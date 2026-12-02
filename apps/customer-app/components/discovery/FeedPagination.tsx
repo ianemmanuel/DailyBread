@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
  * Link-based, not a client component — the feed is a server-rendered page that
  * reads searchParams, so changing page needs no JavaScript at all. It also
  * means each page is a real URL: shareable, back-button-correct and crawlable.
- * Same reasoning as the vendor dashboard's ListPagination.
+ * Same reasoning as the merchant dashboard's ListPagination.
  *
  * The CURRENT params are passed in and rebuilt into each href. A bare
  * `?page=2` href would replace the whole query string and silently drop every

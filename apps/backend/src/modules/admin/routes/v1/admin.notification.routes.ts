@@ -11,7 +11,7 @@ import {
  *
  * No requirePermission gate — every authenticated admin reads/manages only
  * their own notifications (scoped by adminUserId in the service layer),
- * same as how a vendor reads their own VendorNotification rows.
+ * same as how a merchant reads their own MerchantNotification rows.
  */
 const router: Router = Router()
 

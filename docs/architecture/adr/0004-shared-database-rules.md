@@ -1,0 +1,26 @@
+# ADR-0004 — Rules while Express and Go share one Postgres database
+
+**Status:** Accepted · 2026-12-02
+
+## Context
+The Go backend will be built while Express keeps running against the same database. Two writers with two ORMs can corrupt data in ways neither one's tests catch.
+
+## Decision
+1. **One schema owner.** Prisma (`packages/database`) owns the schema and the migration history. Go never creates, alters or migrates shared tables. A schema change Go needs is a Prisma migration in the Turborepo, merged first.
+2. **One writer per table at a time.**
+   - A capability moves to Go with **all** of its writes: routes, webhooks, scheduled jobs and backfills, switched in one cutover.
+   - Go may *read* a table Express still writes. It may not *write* it.
+   - No dual writes. No "write both, compare later".
+3. **Go supplies what Prisma supplied in the client.**
+   - `id` for 66 models (`@default(uuid())`): there is no Postgres default.
+   - `updatedAt` for 46 models: there is no default and no trigger.
+   - Enum values exactly as Postgres defines them.
+   - Quote every identifier: tables are PascalCase, columns camelCase.
+4. **Hand-written constraints are part of the contract.** Currently `AdminUserScope_shape_check` and `AdminUserScope_one_scope_per_admin` (migration `20261006090000`). Go tests must exercise them; adding one requires a Prisma migration plus a note here.
+5. **Optimistic concurrency stays the house pattern.** Conditional `UPDATE … WHERE status = $expected` / `updatedAt = $expected`, with a 409 on zero rows, never last-write-wins.
+6. **Scheduled jobs are single-flight.** Every job takes a Postgres advisory lock for its tick (`apps/backend/src/jobs/singleFlight.ts`), so Express and Go, or two processes of either, never double-run a job during a cutover. Go must use the **same key**: `pg_try_advisory_xact_lock(hashtext('job:<name>'))`. Current names: `document-expiry`, `outlet-compliance`, `compliance-case-sync`, `merchant-ops-notifications`.
+7. **Permissions remain seed data in `@repo/db`.** A permission key Go checks must exist in `permissions.data.ts` first.
+
+## Consequences
+- The Go repository needs a schema snapshot (`pg_dump --schema-only` from a migrated database) for its query tooling, refreshed by a script and drift-checked in CI. It is never hand-edited.
+- When Express is retired, schema ownership moves to Go in one planned step: export the history, adopt Go's migration tool, and freeze Prisma.

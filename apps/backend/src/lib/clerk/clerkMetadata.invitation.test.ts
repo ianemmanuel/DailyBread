@@ -6,7 +6,7 @@ const invitations = {
   revokeInvitation  : vi.fn(),
 }
 vi.mock("@clerk/backend", () => ({ createClerkClient: () => ({ invitations }) }))
-vi.mock("@repo/db", () => ({ VendorApplicationStatus: {} }))
+vi.mock("@repo/db", () => ({ MerchantApplicationStatus: {} }))
 vi.mock("@/env", () => ({ env: { CLERK_ADMIN_SECRET_KEY: "sk_test" } }))
 vi.mock("@/lib/pino/logger", () => {
   const silent: any = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }

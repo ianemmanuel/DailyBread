@@ -8,19 +8,19 @@ import { getMockCountryRevenue } from "@/lib/mock/country-revenue"
 import { CountryActions } from "@/components/countries/CountryActions"
 import { CountryLaunchChecklist } from "@/components/countries/CountryLaunchChecklist"
 import { CountryFinanceLinks } from "@/components/countries/CountryFinanceLinks"
-import { CountryVendorCategoriesPreview } from "@/components/countries/CountryVendorCategoriesPreview"
+import { CountryMerchantCategoriesPreview } from "@/components/countries/CountryMerchantCategoriesPreview"
 import { CountryDocumentsPreview } from "@/components/countries/CountryDocumentsPreview"
 import { CountryReadinessActions } from "@/components/countries/CountryReadinessActions"
 import { CountryInspectionPolicy } from "@/components/countries/CountryInspectionPolicy"
 import { SectionViewMoreHeader } from "@/components/countries/SectionViewMoreHeader"
-import { CountryVendorAccountsSummary } from "@/components/countries/CountryVendorAccountsSummary"
-import { CountryVendorApplicationsSummary } from "@/components/countries/CountryVendorApplicationsSummary"
+import { CountryMerchantAccountsSummary } from "@/components/countries/CountryMerchantAccountsSummary"
+import { CountryMerchantApplicationsSummary } from "@/components/countries/CountryMerchantApplicationsSummary"
 import { RevenueStatCard } from "@/components/countries/RevenueStatCard"
 import { CountryCitiesPreview, type CityPreviewEntry } from "@/components/countries/CountryCitiesPreview"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { Country, CountryVendorSnapshot, CityOutletLeaderboardEntry } from "@repo/types/admin-app"
+import type { Country, CountryMerchantSnapshot, CityOutletLeaderboardEntry } from "@repo/types/admin-app"
 import type { DocumentTypeConfig } from "@/types/document-type.types"
-import type { CountryVendorTypeLink } from "@/types/vendor-type.types"
+import type { CountryMerchantTypeLink } from "@/types/merchant-type.types"
 
 export const revalidate = 60
 
@@ -63,9 +63,9 @@ export default async function CountryDetailPage({ params }: Props) {
     throw err
   }
 
-  const [vendorSnapshot, cityLeaderboard, documentTypesResult, countryVendorTypes] = await Promise.all([
-    adminFetch<CountryVendorSnapshot>(`/admin/v1/countries/${countrySlug}/vendors`, {
-      next: { revalidate: 60, tags: [`country-${countrySlug}-vendors`] },
+  const [merchantSnapshot, cityLeaderboard, documentTypesResult, countryMerchantTypes] = await Promise.all([
+    adminFetch<CountryMerchantSnapshot>(`/admin/v1/countries/${countrySlug}/merchants`, {
+      next: { revalidate: 60, tags: [`country-${countrySlug}-merchants`] },
     }).catch(() => null),
     adminFetch<CityOutletLeaderboardEntry[]>(`/admin/v1/countries/${countrySlug}/cities/leaderboard`, {
       next: { revalidate: 60, tags: [`country-${countrySlug}-cities-leaderboard`] },
@@ -73,14 +73,14 @@ export default async function CountryDetailPage({ params }: Props) {
     adminFetch<DocumentTypeListResult>(`/admin/v1/document-types?countryId=${country.id}&pageSize=5`, {
       next: { revalidate: 60, tags: [`document-types-${country.id}`] },
     }).catch(() => null),
-    adminFetch<CountryVendorTypeLink[]>(`/admin/v1/countries/${countrySlug}/vendor-types`, {
+    adminFetch<CountryMerchantTypeLink[]>(`/admin/v1/countries/${countrySlug}/merchant-types`, {
       next: { revalidate: 60, tags: [`country-${countrySlug}`] },
-    }).catch(() => [] as CountryVendorTypeLink[]),
+    }).catch(() => [] as CountryMerchantTypeLink[]),
   ])
 
   const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
   const checklist = country.checklist ?? {
-    vendorTypeCount: 0, documentTypeCount: 0, outboundPaymentMethodCount: 0, inboundPaymentMethodCount: 0, cityCount: 0,
+    merchantTypeCount: 0, documentTypeCount: 0, outboundPaymentMethodCount: 0, inboundPaymentMethodCount: 0, cityCount: 0,
     financiallyReady: false, financialReadinessReasons: [], readyToActivate: false,
   }
 
@@ -110,8 +110,8 @@ export default async function CountryDetailPage({ params }: Props) {
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           <StatusBadge status={country.status} />
-          <span className={country.readyForVendorOnboarding ? "badge-success" : "badge-neutral"}>
-            {country.readyForVendorOnboarding ? "Ready for Vendors" : "Vendors Not Ready"}
+          <span className={country.readyForMerchantOnboarding ? "badge-success" : "badge-neutral"}>
+            {country.readyForMerchantOnboarding ? "Ready for Merchants" : "Merchants Not Ready"}
           </span>
           <span className={country.readyForCustomerOperations ? "badge-success" : "badge-neutral"}>
             {country.readyForCustomerOperations ? "Ready for Customers" : "Customers Not Ready"}
@@ -129,7 +129,7 @@ export default async function CountryDetailPage({ params }: Props) {
       </div>
 
       <CountryLaunchChecklist
-        vendorTypeCount={checklist.vendorTypeCount}
+        merchantTypeCount={checklist.merchantTypeCount}
         documentTypeCount={checklist.documentTypeCount}
         outboundPaymentMethodCount={checklist.outboundPaymentMethodCount}
         cityCount={checklist.cityCount}
@@ -143,7 +143,7 @@ export default async function CountryDetailPage({ params }: Props) {
       <CountryReadinessActions
         countrySlug={country.slug}
         countryName={country.name}
-        readyForVendorOnboarding={country.readyForVendorOnboarding}
+        readyForMerchantOnboarding={country.readyForMerchantOnboarding}
         readyForCustomerOperations={country.readyForCustomerOperations}
         checklistReady={checklist.readyToActivate}
         hasInboundPaymentMethod={checklist.inboundPaymentMethodCount > 0}
@@ -173,22 +173,22 @@ export default async function CountryDetailPage({ params }: Props) {
             <Store className="h-5 w-5" />
           </div>
           <div>
-            <p className="stat-card-value">{country._count?.vendors ?? 0}</p>
-            <p className="stat-card-label">Vendors</p>
+            <p className="stat-card-value">{country._count?.merchants ?? 0}</p>
+            <p className="stat-card-label">Merchants</p>
           </div>
         </div>
         <RevenueStatCard revenue={getMockCountryRevenue(country.slug)} />
       </div>
 
-      {/* Vendors — accounts and applications get their own minimal cards */}
+      {/* Merchants — accounts and applications get their own minimal cards */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="admin-card space-y-3">
-          <SectionViewMoreHeader title="Vendors" href={`/countries/${country.slug}/vendors`} />
-          <CountryVendorAccountsSummary snapshot={vendorSnapshot} />
+          <SectionViewMoreHeader title="Merchants" href={`/countries/${country.slug}/merchants`} />
+          <CountryMerchantAccountsSummary snapshot={merchantSnapshot} />
         </div>
         <div className="admin-card space-y-3">
-          <SectionViewMoreHeader title="Vendor Applications" href={`/countries/${country.slug}/vendor-applications`} />
-          <CountryVendorApplicationsSummary snapshot={vendorSnapshot} />
+          <SectionViewMoreHeader title="Merchant Applications" href={`/countries/${country.slug}/merchant-applications`} />
+          <CountryMerchantApplicationsSummary snapshot={merchantSnapshot} />
         </div>
       </div>
 
@@ -198,11 +198,11 @@ export default async function CountryDetailPage({ params }: Props) {
         <CountryCitiesPreview entries={cityPreviewEntries} />
       </div>
 
-      {/* Vendor categories + documents — read-only previews, capped at 5 */}
+      {/* Merchant categories + documents — read-only previews, capped at 5 */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="admin-card space-y-3">
-          <SectionViewMoreHeader title="Vendor Categories" href={`/countries/${country.slug}/vendor-categories`} />
-          <CountryVendorCategoriesPreview vendorTypes={countryVendorTypes} />
+          <SectionViewMoreHeader title="Merchant Categories" href={`/countries/${country.slug}/merchant-categories`} />
+          <CountryMerchantCategoriesPreview merchantTypes={countryMerchantTypes} />
         </div>
         <div className="admin-card space-y-3">
           <SectionViewMoreHeader title="Documents" href={`/countries/${country.slug}/documents`} />

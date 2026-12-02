@@ -67,7 +67,7 @@ function codify(value: string): string {
   return value.toUpperCase().trim().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "")
 }
 
-/** Numeric suffix on collision, the same defensive approach the vendor-type
+/** Numeric suffix on collision, the same defensive approach the merchant-type
  *  and food-tag catalogs take: two distinct names can normalize to one slug. */
 async function ensureUniqueSlug(base: string, excludeId?: string): Promise<string> {
   let candidate = base || "category"
@@ -173,7 +173,7 @@ export async function updateTaxCategory(
  * Suspending does NOT retract the rates countries have already set against it,
  * and does not reprice a dish that names it — those stay valid and visible.
  * What it stops is the category being offered to anyone new, which is exactly
- * what suspension means in the cuisine and vendor-type catalogs.
+ * what suspension means in the cuisine and merchant-type catalogs.
  */
 export async function setTaxCategoryStatus(
   categoryId: string,
@@ -245,7 +245,7 @@ export async function getCountryTaxSettings(countryId: string, scope: AdminScope
     // than as an error: "nothing configured" is the honest answer, and the
     // admin page has to render in order to configure it.
     pricesIncludeTax: config?.pricesIncludeTax ?? true,
-    taxRemittedBy   : config?.taxRemittedBy ?? TaxRemitter.VENDOR,
+    taxRemittedBy   : config?.taxRemittedBy ?? TaxRemitter.MERCHANT,
     taxName         : config?.taxName ?? null,
     configExists    : config != null,
     rates,
@@ -275,8 +275,8 @@ export async function setCountryTaxSettings(
   if (typeof input.pricesIncludeTax !== "boolean") {
     throw new ApiError(400, "pricesIncludeTax must be true or false", "INVALID_FIELD")
   }
-  if (input.taxRemittedBy !== TaxRemitter.VENDOR && input.taxRemittedBy !== TaxRemitter.PLATFORM) {
-    throw new ApiError(400, "taxRemittedBy must be VENDOR or PLATFORM", "INVALID_FIELD")
+  if (input.taxRemittedBy !== TaxRemitter.MERCHANT && input.taxRemittedBy !== TaxRemitter.PLATFORM) {
+    throw new ApiError(400, "taxRemittedBy must be MERCHANT or PLATFORM", "INVALID_FIELD")
   }
   const taxName =
     typeof input.taxName === "string" && input.taxName.trim()
@@ -466,7 +466,7 @@ export interface CountryTaxProfile {
 
 /**
  * The read the pricing path needs. No scope argument: this is resolution for a
- * vendor or a customer acting inside their own country, not an admin browsing
+ * merchant or a customer acting inside their own country, not an admin browsing
  * someone else's, and the caller has already established which country applies.
  */
 export async function getCountryTaxProfile(countryId: string): Promise<CountryTaxProfile> {
@@ -490,7 +490,7 @@ export async function getCountryTaxProfile(countryId: string): Promise<CountryTa
 
   return {
     pricesIncludeTax: config?.pricesIncludeTax ?? true,
-    taxRemittedBy   : config?.taxRemittedBy ?? TaxRemitter.VENDOR,
+    taxRemittedBy   : config?.taxRemittedBy ?? TaxRemitter.MERCHANT,
     taxName         : config?.taxName ?? null,
     standardRateBps,
     ratesByCategory,

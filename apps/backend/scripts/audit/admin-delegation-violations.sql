@@ -68,7 +68,7 @@ WHERE sc.scope_rows <> 1
    OR (sc.role_name = 'identity_admin' AND sc.tier = 'CITY')
    OR (sc.role_name = 'super_admin' AND sc.tier <> 'GLOBAL')
    OR sc.role_name IS NULL
-   OR sc.role_name NOT IN ('super_admin','identity_admin','finance','vendor_ops','customer_care','courier_ops','operations_admin')
+   OR sc.role_name NOT IN ('super_admin','identity_admin','finance','merchant_ops','customer_care','courier_ops','operations_admin')
 
 UNION ALL
 

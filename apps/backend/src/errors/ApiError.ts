@@ -12,7 +12,7 @@ export interface ApiErrorDetail {
  * Application error with HTTP status code and optional machine-readable code.
  * Throw this anywhere in route handlers or services:
  *
- *   throw new ApiError(404, "Vendor not found", "VENDOR_NOT_FOUND")
+ *   throw new ApiError(404, "Merchant not found", "MERCHANT_NOT_FOUND")
  *
  * isOperational defaults to true because almost every ApiError you
  * throw by hand IS an expected, known failure — bad input, a record

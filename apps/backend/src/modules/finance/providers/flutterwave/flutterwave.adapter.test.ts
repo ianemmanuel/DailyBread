@@ -224,7 +224,7 @@ describe("Flutterwave adapter — payout (POST /direct-transfers)", () => {
       amount: money(500000, "KES"),
       reference: "po1",
       destination: { bankCode: "044", accountNumber: "0690000031", accountName: "Jane Doe" },
-      narration: "vendor payout",
+      narration: "merchant payout",
     })
     expect(p.providerRef).toBe("trf_1")
     expect(p.status).toBe("PENDING")

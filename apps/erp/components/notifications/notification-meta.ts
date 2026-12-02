@@ -49,9 +49,9 @@ export const NOTIFICATION_ACCENT: Record<AdminNotificationType, string> = {
   PAYOUT_ACCOUNT_NEEDS_REVIEW: "icon-badge-warning",
 }
 
-/** A notification's metadata may carry a vendorId/appealId/citySlug/outletId to deep-link into. */
+/** A notification's metadata may carry a merchantId/appealId/citySlug/outletId to deep-link into. */
 export function deepLinkFor(n: AdminNotification): string | null {
-  const vendorId = typeof n.metadata?.vendorId === "string" ? n.metadata.vendorId : null
+  const merchantId = typeof n.metadata?.merchantId === "string" ? n.metadata.merchantId : null
   const citySlug = typeof n.metadata?.citySlug === "string" ? n.metadata.citySlug : null
   const outletId = typeof n.metadata?.outletId === "string" ? n.metadata.outletId : null
   const payoutAccountId = typeof n.metadata?.payoutAccountId === "string" ? n.metadata.payoutAccountId : null
@@ -62,18 +62,18 @@ export function deepLinkFor(n: AdminNotification): string | null {
     case "OUTLET_AUTO_SUSPENDED":
       return outletId ? `/outlets/${outletId}` : "/outlets"
     case "COMPLIANCE_CASE_STALE":
-      return vendorId ? `/vendors/compliance/${vendorId}` : "/vendors/compliance"
+      return merchantId ? `/merchants/compliance/${merchantId}` : "/merchants/compliance"
     case "APPEAL_STALE_UNCLAIMED":
     case "APPEAL_ESCALATED":
     case "APPEAL_RESOLVED":
-      return "/vendors/appeals"
+      return "/merchants/appeals"
     case "PROFILE_FLAGGED":
     case "PROFILE_STALE_FLAGGED":
-      return vendorId ? `/vendors/accounts/${vendorId}` : "/vendors/profiles"
+      return merchantId ? `/merchants/accounts/${merchantId}` : "/merchants/profiles"
     case "ZONE_STATUS_CHANGED":
     case "ZONE_CAPABILITY_CHANGED":
       return citySlug ? `/cities/${citySlug}/geography` : "/cities"
     default:
-      return vendorId ? `/vendors/accounts/${vendorId}` : null
+      return merchantId ? `/merchants/accounts/${merchantId}` : null
   }
 }

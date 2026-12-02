@@ -20,7 +20,7 @@ import type { ContentModerationProvider, ModerationFlag, ModerationInput } from 
 const filter = new Filter()
 
 /*
- * Screening is on the write path of every vendor edit, so it is bounded rather
+ * Screening is on the write path of every merchant edit, so it is bounded rather
  * than trusted to stay short. Every screened field already has its own length
  * cap well under this; the ceiling exists so a field that loses its cap later
  * can never turn a save into a slow request.

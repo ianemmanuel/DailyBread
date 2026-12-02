@@ -31,7 +31,7 @@ export interface ProviderErrorContext {
   traceId?: string
   /** The provider rejected a specific FIELD in our request (it returned
    *  field-level validation errors) — as opposed to a bare "bad request".
-   *  Lets a caller tell "the vendor's account number is the wrong shape"
+   *  Lets a caller tell "the merchant's account number is the wrong shape"
    *  (actionable, FAILED) apart from an ambiguous rejection (REQUIRES_REVIEW). */
   fieldValidation?: boolean
 }

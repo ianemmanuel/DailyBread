@@ -28,7 +28,7 @@ export const MODIFIER_CONTENT_FLAG = "INAPPROPRIATE_MODIFIER"
  * one of its groups was hidden would sell without that choice, and a REQUIRED
  * group silently missing is a dish that cannot be ordered correctly. So a
  * FLAGGED group (waiting on an admin) and a MANUALLY_REJECTED one (waiting on
- * the vendor) both block, and they block through the same one rule.
+ * the merchant) both block, and they block through the same one rule.
  */
 export function groupBlocksDish(groupReviewStatus: ProfileReviewStatus): boolean {
   return !CUSTOMER_VISIBLE_REVIEW_STATUSES.includes(groupReviewStatus)
@@ -38,7 +38,7 @@ export interface DishReview {
   reviewStatus   : ProfileReviewStatus
   flagReasons    : string[]
   /** Set by a send-back; cleared only by an admin approval or by the
-   *  vendor's own text re-screen. On a FLAGGED dish it therefore means "sent
+   *  merchant's own text re-screen. On a FLAGGED dish it therefore means "sent
    *  back, fixed through its options, and waiting for an ADMIN" — see below. */
   rejectionReason: string | null
 }
@@ -46,8 +46,8 @@ export interface DishReview {
 export interface GroupChange {
   /** Any live group attached to the dish blocks it (groupBlocksDish). */
   blocked        : boolean
-  /** The vendor edited a group's screened text, so it was re-screened. That
-   *  is the vendor responding — the group-side equivalent of editing the
+  /** The merchant edited a group's screened text, so it was re-screened. That
+   *  is the merchant responding — the group-side equivalent of editing the
    *  dish's own words. */
   groupRescreened: boolean
 }
@@ -71,8 +71,8 @@ export interface DishReviewUpdate {
  * Except a dish RE-QUEUED after a send-back (FLAGGED with a rejectionReason
  * still on it). It is waiting for an admin, not for screening: the send-back
  * may have been about more than the options. No group change clears it — not
- * the vendor editing another group, not an admin approving a group it shares.
- * Only approveMenuItem (or the vendor re-screening the dish's own text, the
+ * the merchant editing another group, not an admin approving a group it shares.
+ * Only approveMenuItem (or the merchant re-screening the dish's own text, the
  * established principle-9 path) takes it out of the queue.
  *
  * MANUAL statuses are an admin's verdict and are moved only when the thing
@@ -85,8 +85,8 @@ export interface DishReviewUpdate {
  *     where a re-screening edit replaces a manual verdict.
  *
  *   MANUALLY_REJECTED → FLAGGED (back in the queue) when the dish was carrying
- *     the modifier flag and either the group stopped blocking or the vendor
- *     re-edited it. That is the vendor responding to a send-back — principle 9
+ *     the modifier flag and either the group stopped blocking or the merchant
+ *     re-edited it. That is the merchant responding to a send-back — principle 9
  *     — through the group rather than the dish's own text, which is the only
  *     place the fix can be made. It goes back to the QUEUE, never straight to
  *     approved: the send-back may also have been about the dish itself, and an
@@ -161,7 +161,7 @@ export function assertDishApprovable(blockingGroupNames: string[]): void {
  *   BANNED    → ACTIVE      unban
  *
  * BANNED → SUSPENDED does not exist: it would quietly downgrade a ban into
- * something the vendor can edit their way around. Lifting a ban is its own
+ * something the merchant can edit their way around. Lifting a ban is its own
  * named act, never an ordinary reactivation — the audit log says "unbanned".
  */
 export type MealStatusAction = "suspend" | "reinstate" | "ban" | "unban"
@@ -210,19 +210,19 @@ export const MENU_ITEM_FLAG_REASONS = [
 // ─── Dish-wide authority ──────────────────────────────────────────────────────
 
 /*
- * A DISH (MenuItem) is the vendor's reusable definition; every action on it —
+ * A DISH (MenuItem) is the merchant's reusable definition; every action on it —
  * approve, send back, suspend, ban, and the option-group verdicts that move
  * it — changes the dish at EVERY outlet that sells it, in every city of the
- * vendor's country. That blast radius is fixed by the TARGET, not by who acts.
+ * merchant's country. That blast radius is fixed by the TARGET, not by who acts.
  *
  * So the two questions are separate:
  *
  *   may this admin SEE the dish?   dishReadScopeWhere / dishInReadScope
- *     GLOBAL all · COUNTRY by the vendor's country · CITY only dishes sold
+ *     GLOBAL all · COUNTRY by the merchant's country · CITY only dishes sold
  *     (now or before) at an outlet in one of their cities — enough to
  *     understand the listings they manage
  *   may this admin act DISH-WIDE?  canActDishWide
- *     GLOBAL or COUNTRY tier only. A vendor's outlets all sit in the vendor's
+ *     GLOBAL or COUNTRY tier only. A merchant's outlets all sit in the merchant's
  *     country, so a country admin's dish-wide action never leaves their
  *     country; a city admin's would reach cities they do not hold. A city
  *     admin acts on ONE listing instead (listings.rules).
@@ -234,11 +234,11 @@ export function dishReadScopeWhere(scope: AdminScopeContext): Prisma.MenuItemWhe
   if (scope.isGlobal) return {}
   if (scope.tier === "CITY") {
     return {
-      vendor     : { countryId: { in: scope.countryIds } },
+      merchant     : { countryId: { in: scope.countryIds } },
       outletMeals: { some: { outlet: { cityId: { in: scope.cityIds } } } },
     }
   }
-  return { vendor: { countryId: { in: scope.countryIds } } }
+  return { merchant: { countryId: { in: scope.countryIds } } }
 }
 
 export function dishInReadScope(

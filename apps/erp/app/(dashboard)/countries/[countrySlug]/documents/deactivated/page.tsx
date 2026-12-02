@@ -53,7 +53,7 @@ export default async function DeactivatedDocumentsPage({ params, searchParams }:
         </div>
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Deactivated Documents</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">No longer required from vendors in {country.name}.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">No longer required from merchants in {country.name}.</p>
         </div>
       </div>
 

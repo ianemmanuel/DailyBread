@@ -9,15 +9,15 @@ import { loadOutletClocks, offerAppliesAtAnyOutlet, type OfferRow, type OutletCl
 import { isFilterableState } from "@/lib/pricing/discount-state-filter"
 
 /*
- * Admin oversight of vendor offers.
+ * Admin oversight of merchant offers.
  *
  * Governance, NOT authoring. Merchants self-serve their own promotions with no
  * approval queue — that is how Uber Eats, DoorDash and Bolt Food all work, and
  * an approval step on "10% off Tuesdays" would be an ops bottleneck nobody
  * else accepts. What an admin gets is visibility and a stop button.
  *
- * COUNTRY-SCOPED, like every other vendor surface in this module: a vendor
- * belongs to exactly one country, so scope filters on the vendor's country and
+ * COUNTRY-SCOPED, like every other merchant surface in this module: a merchant
+ * belongs to exactly one country, so scope filters on the merchant's country and
  * a global admin sees everything. `finance:discounts:create` is deliberately
  * NOT wired — it describes platform-funded campaigns, which are deferred, and
  * repurposing it for someone else's offer would misrepresent what it grants.
@@ -34,11 +34,11 @@ const LIST_SELECT = {
   isPaused: true, suspendedAt: true, suspendedByAdminId: true, suspensionReason: true,
   appliesToAllOutlets: true, appliesToAllItems: true,
   createdAt: true,
-  vendor: {
+  merchant: {
     select: {
       id: true, legalBusinessName: true, countryId: true,
       country      : { select: { name: true, currencyCode: true } },
-      vendorProfile: { select: { isPublished: true } },
+      merchantProfile: { select: { isPublished: true } },
     },
   },
   _count: { select: { outlets: true, items: true } },
@@ -52,11 +52,11 @@ type Row = Prisma.DiscountGetPayload<{ select: typeof LIST_SELECT }>
 function present(
   row   : Row,
   now   : Date,
-  /** The vendor's live outlets, each on its own city's clock. */
+  /** The merchant's live outlets, each on its own city's clock. */
   clocks: readonly OutletClock[],
 ) {
-  const { vendor, _count, outlets: _outlets, items: _items, ...rest } = row
-  const live = vendor.vendorProfile?.isPublished === true
+  const { merchant, _count, outlets: _outlets, items: _items, ...rest } = row
+  const live = merchant.merchantProfile?.isPublished === true
   const state = deriveDiscountState(row, now, live)
 
   return {
@@ -65,11 +65,11 @@ function present(
     /* Applying this minute at ANY outlet it targets, each on its own clock —
      * the evaluator the storefront and cart use, never the server's clock. */
     appliesNow: offerAppliesAtAnyOutlet(row as unknown as OfferRow, clocks, live, now),
-    vendor    : {
-      id          : vendor.id,
-      businessName: vendor.legalBusinessName,
-      countryName : vendor.country?.name ?? null,
-      currencyCode: vendor.country?.currencyCode ?? null,
+    merchant    : {
+      id          : merchant.id,
+      businessName: merchant.legalBusinessName,
+      countryName : merchant.country?.name ?? null,
+      currencyCode: merchant.country?.currencyCode ?? null,
       isLive      : live,
     },
     outletCount: _count.outlets,
@@ -83,7 +83,7 @@ export interface ListDiscountsParams {
   search?    : string
   state?     : string
   countryId? : string
-  vendorId?  : string
+  merchantId?  : string
   page?      : number
   pageSize?  : number
 }
@@ -123,9 +123,9 @@ function stateWhere(state: DiscountState, now: Date): Prisma.DiscountWhereInput 
   }
   const notExhausted: Prisma.DiscountWhereInput = { NOT: exhausted }
   const started = { startsAt: { lte: now } }
-  const live: Prisma.DiscountWhereInput = { vendor: { vendorProfile: { isPublished: true } } }
+  const live: Prisma.DiscountWhereInput = { merchant: { merchantProfile: { isPublished: true } } }
   const notLive: Prisma.DiscountWhereInput = {
-    NOT: { vendor: { vendorProfile: { isPublished: true } } },
+    NOT: { merchant: { merchantProfile: { isPublished: true } } },
   }
 
   switch (state) {
@@ -159,25 +159,25 @@ export async function listDiscountsForAdmin(scope: AdminScopeContext, params: Li
   }
 
   /*
-   * Country and vendor both narrow through the `vendor` relation, so they are
-   * collected into one clause rather than written twice — two `vendor` keys in
+   * Country and merchant both narrow through the `merchant` relation, so they are
+   * collected into one clause rather than written twice — two `merchant` keys in
    * the same object would silently overwrite each other, which is how a scope
    * filter goes missing.
    */
-  const vendorWhere: Prisma.VendorAccountWhereInput = {
+  const merchantWhere: Prisma.MerchantAccountWhereInput = {
     ...(params.countryId ? { countryId: params.countryId } : {}),
     ...(scope.isGlobal ? {} : { countryId: { in: scope.countryIds } }),
   }
 
   const where: Prisma.DiscountWhereInput = {
     deletedAt: null,
-    ...(Object.keys(vendorWhere).length > 0 ? { vendor: vendorWhere } : {}),
-    ...(params.vendorId ? { vendorId: params.vendorId } : {}),
+    ...(Object.keys(merchantWhere).length > 0 ? { merchant: merchantWhere } : {}),
+    ...(params.merchantId ? { merchantId: params.merchantId } : {}),
     ...(params.search
       ? {
           OR: [
             { name  : { contains: params.search, mode: "insensitive" as const } },
-            { vendor: { legalBusinessName: { contains: params.search, mode: "insensitive" as const } } },
+            { merchant: { legalBusinessName: { contains: params.search, mode: "insensitive" as const } } },
           ],
         }
       : {}),
@@ -195,9 +195,9 @@ export async function listDiscountsForAdmin(scope: AdminScopeContext, params: Li
     prisma.discount.count({ where }),
   ])
 
-  const clocks = await loadOutletClocks(rows.map((r) => r.vendor.id))
+  const clocks = await loadOutletClocks(rows.map((r) => r.merchant.id))
   return {
-    discounts : rows.map((r) => present(r, now, clocks.get(r.vendor.id) ?? [])),
+    discounts : rows.map((r) => present(r, now, clocks.get(r.merchant.id) ?? [])),
     total,
     page,
     pageSize,
@@ -217,7 +217,7 @@ async function loadInScope(discountId: string, scope: AdminScopeContext) {
    * assertFinanceRecordVisibleOr404 states.
    */
   if (!discount) throw new ApiError(404, "Offer not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(discount.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(discount.merchant.countryId)) {
     throw new ApiError(404, "Offer not found", "NOT_FOUND")
   }
   return discount
@@ -225,16 +225,16 @@ async function loadInScope(discountId: string, scope: AdminScopeContext) {
 
 export async function getDiscountForAdmin(discountId: string, scope: AdminScopeContext) {
   const discount = await loadInScope(discountId, scope)
-  const clocks = await loadOutletClocks([discount.vendor.id])
-  return present(discount, new Date(), clocks.get(discount.vendor.id) ?? [])
+  const clocks = await loadOutletClocks([discount.merchant.id])
+  return present(discount, new Date(), clocks.get(discount.merchant.id) ?? [])
 }
 
 /**
  * Everything the detail page shows, which the list deliberately does not.
  *
- * The list is a queue: name, vendor, value, state, one way in. Targets, caps
+ * The list is a queue: name, merchant, value, state, one way in. Targets, caps
  * and the description belong where the decision is actually made — the same
- * split /finance/payout-accounts and /vendors/meals already use.
+ * split /finance/payout-accounts and /merchants/meals already use.
  */
 export async function getDiscountDetailForAdmin(discountId: string, scope: AdminScopeContext) {
   const base = await loadInScope(discountId, scope)
@@ -256,8 +256,8 @@ export async function getDiscountDetailForAdmin(discountId: string, scope: Admin
       : Promise.resolve(null),
   ])
 
-  const clocks = await loadOutletClocks([base.vendor.id])
-  const presented = present(base, new Date(), clocks.get(base.vendor.id) ?? [])
+  const clocks = await loadOutletClocks([base.merchant.id])
+  const presented = present(base, new Date(), clocks.get(base.merchant.id) ?? [])
 
   return {
     ...presented,
@@ -278,9 +278,9 @@ export async function getDiscountDetailForAdmin(discountId: string, scope: Admin
 /**
  * Stops someone else's offer.
  *
- * Kept apart from the vendor's own pause so neither can silently undo the
- * other: a vendor resuming does not lift this, and lifting this does not resume
- * an offer the vendor had also paused. A reason is required because the vendor
+ * Kept apart from the merchant's own pause so neither can silently undo the
+ * other: a merchant resuming does not lift this, and lifting this does not resume
+ * an offer the merchant had also paused. A reason is required because the merchant
  * is told it verbatim and "your promotion was stopped" with no explanation is
  * a support ticket by construction.
  */
@@ -304,20 +304,20 @@ export async function suspendDiscount(
     data : { suspendedAt: new Date(), suspendedByAdminId: actorId, suspensionReason: clean },
   })
 
-  serviceLog.info({ discountId, actorId, vendorId: discount.vendor.id }, "Discount suspended")
+  serviceLog.info({ discountId, actorId, merchantId: discount.merchant.id }, "Discount suspended")
   auditService.log({
     adminUserId: actorId,
     action     : "discount.suspended",
     entityType : "Discount",
     entityId   : discountId,
     changes    : { after: { suspensionReason: clean } },
-    metadata   : { vendorId: discount.vendor.id, countryId: discount.vendor.countryId, name: discount.name },
+    metadata   : { merchantId: discount.merchant.id, countryId: discount.merchant.countryId, name: discount.name },
   })
   return getDiscountForAdmin(discountId, scope)
 }
 
 /** Lifts the platform's stop. Deliberately does NOT resume the offer: if the
- *  vendor had also paused it, that stays their decision to undo. */
+ *  merchant had also paused it, that stays their decision to undo. */
 export async function liftDiscountSuspension(
   discountId: string,
   actorId   : string,
@@ -340,7 +340,7 @@ export async function liftDiscountSuspension(
     entityType : "Discount",
     entityId   : discountId,
     changes    : { before: { suspensionReason: discount.suspensionReason }, after: { suspensionReason: null } },
-    metadata   : { vendorId: discount.vendor.id, countryId: discount.vendor.countryId },
+    metadata   : { merchantId: discount.merchant.id, countryId: discount.merchant.countryId },
   })
   return getDiscountForAdmin(discountId, scope)
 }

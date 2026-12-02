@@ -54,7 +54,7 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
     defaultValues: {
       name             : "",
       description      : "",
-      scope            : "VENDOR",
+      scope            : "MERCHANT",
       cityId           : "",
       isRequired       : true,
       requiresExpiry   : true,
@@ -118,7 +118,7 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
         <SheetHeader>
           <SheetTitle>New document</SheetTitle>
           <SheetDescription>
-            Defines a document vendors or outlets must upload during onboarding. A code is generated automatically from the name.
+            Defines a document merchants or outlets must upload during onboarding. A code is generated automatically from the name.
           </SheetDescription>
         </SheetHeader>
 
@@ -156,7 +156,7 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
                   <Select
                     value={scopeField.state.value}
                     onValueChange={(v) => {
-                      scopeField.handleChange(v as "VENDOR" | "OUTLET" | "CITY")
+                      scopeField.handleChange(v as "MERCHANT" | "OUTLET" | "CITY")
                       if (v !== "CITY") form.setFieldValue("cityId", "")
                     }}
                   >
@@ -164,9 +164,9 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl" style={{ backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" }}>
-                      <SelectItem value="VENDOR" className="rounded-lg">Vendor — required once per vendor account</SelectItem>
+                      <SelectItem value="MERCHANT" className="rounded-lg">Merchant — required once per merchant account</SelectItem>
                       <SelectItem value="OUTLET" className="rounded-lg">Outlet — required once per outlet, nationwide</SelectItem>
-                      <SelectItem value="CITY" className="rounded-lg">City — once per vendor per city, inherited by their outlets there</SelectItem>
+                      <SelectItem value="CITY" className="rounded-lg">City — once per merchant per city, inherited by their outlets there</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -232,7 +232,7 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Leaving this unlinked to any vendor category on the next page means it applies to every vendor category
+            Leaving this unlinked to any merchant category on the next page means it applies to every merchant category
             in this country. Link specific categories there to restrict it instead.
           </p>
 
@@ -273,7 +273,7 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
           <form.Field name="instructions">
             {(field) => (
               <div className="space-y-1.5">
-                <Label className="text-xs" htmlFor="doc-instructions">Instructions shown to vendor (optional)</Label>
+                <Label className="text-xs" htmlFor="doc-instructions">Instructions shown to merchant (optional)</Label>
                 <Textarea
                   id="doc-instructions"
                   placeholder="e.g. Upload a clear photo of the original document"
@@ -336,7 +336,7 @@ export function DocumentTypeFormSheet({ countryId }: Props) {
                     className="rounded-xl text-sm"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Leave blank to require it immediately. Set a future date to give already-approved vendors a transition window before it counts as a missing-document compliance issue.
+                    Leave blank to require it immediately. Set a future date to give already-approved merchants a transition window before it counts as a missing-document compliance issue.
                   </p>
                 </div>
               )}

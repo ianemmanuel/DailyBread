@@ -14,8 +14,8 @@ export type VerifiedClerkToken = {
  * (https://clerk.com/docs/guides/sessions/manual-jwt-verification), not
  * `@clerk/express`'s clerkMiddleware(). That middleware is configured for ONE
  * Clerk instance (one secret/publishable key); this API trusts FOUR separate
- * instances — customer, vendor, courier, admin — and tells them apart by
- * issuer, which is what makes a vendor token structurally useless on a
+ * instances — customer, merchant, courier, admin — and tells them apart by
+ * issuer, which is what makes a merchant token structurally useless on a
  * customer route. Clerk's checklist, line by line:
  *
  *   signature  — the instance's JWKS public key (by `kid`)       ✔

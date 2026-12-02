@@ -15,42 +15,42 @@ import {
 } from "./images.service"
 
 /*
- * Vendor menus.
+ * Merchant menus.
  *
  * A Menu is ONE outlet's named, branded selection of the Meals that outlet
  * already sells. It references Meal rows and owns nothing about a dish — not
  * price, availability, options or moderation — so nothing a customer sees
  * changes because a menu exists, and no customer read path touches menus.
  *
- * OWNERSHIP is the outlet's (outlet.vendorId), checked on EVERY read and write
+ * OWNERSHIP is the outlet's (outlet.merchantId), checked on EVERY read and write
  * by querying through it: a menu, outlet or meal that is not the caller's is
  * not found, indistinguishable from one that does not exist (principle 6).
  * The database adds a second guarantee: MenuMeal's foreign keys include the
  * outletId, so a meal from another outlet cannot be linked even by a bug here.
  *
- * The ERP reads menus (read-only, country-scoped through the vendor) and
+ * The ERP reads menus (read-only, country-scoped through the merchant) and
  * cannot write them — there is no admin write function in this file.
  */
 
-const serviceLog = logger.child({ module: "vendor-menus-service" })
+const serviceLog = logger.child({ module: "merchant-menus-service" })
 
-async function loadActiveVendor(vendorId: string) {
-  const vendor = await prisma.vendorAccount.findUnique({
-    where : { id: vendorId },
+async function loadActiveMerchant(merchantId: string) {
+  const merchant = await prisma.merchantAccount.findUnique({
+    where : { id: merchantId },
     select: { id: true, status: true, countryId: true },
   })
-  if (!vendor) throw new ApiError(404, "Vendor account not found", "NOT_FOUND")
-  if (vendor.status !== "ACTIVE") throw new ApiError(403, "Your account is not active", "ACCOUNT_INACTIVE")
-  return vendor
+  if (!merchant) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
+  if (merchant.status !== "ACTIVE") throw new ApiError(403, "Your account is not active", "ACCOUNT_INACTIVE")
+  return merchant
 }
 
 /** The caller's own live outlet, or a 404 indistinguishable from a missing one. */
-async function loadOwnedOutlet(vendorId: string, outletId: unknown) {
+async function loadOwnedOutlet(merchantId: string, outletId: unknown) {
   if (typeof outletId !== "string" || !outletId) {
     throw new ApiError(400, "Choose the location this menu is for.", "MISSING_FIELDS")
   }
   const outlet = await prisma.outlet.findFirst({
-    where : { id: outletId, vendorId, deletedAt: null },
+    where : { id: outletId, merchantId, deletedAt: null },
     select: { id: true, name: true },
   })
   if (!outlet) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
@@ -124,7 +124,7 @@ function presentMeal(meal: MealRow) {
 type PresentedMeal = ReturnType<typeof presentMeal>
 
 /**
- * Meals grouped by the dish's EXISTING section, in the vendor's section order
+ * Meals grouped by the dish's EXISTING section, in the merchant's section order
  * then dish order, with unsectioned dishes last — the same arrangement the
  * storefront uses. No grouping is stored on the menu.
  */
@@ -148,7 +148,7 @@ const MENU_SELECT = {
   id: true, name: true, description: true, outletId: true,
   imageOriginalKey: true, imageKey: true, imageWidth: true, imageHeight: true, imageBlurDataUrl: true,
   createdAt: true, updatedAt: true,
-  outlet: { select: { id: true, name: true, vendorId: true } },
+  outlet: { select: { id: true, name: true, merchantId: true } },
 } as const
 
 type MenuRow = Prisma.MenuGetPayload<{ select: typeof MENU_SELECT }>
@@ -202,17 +202,17 @@ async function mealCounts(menuIds: string[]): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.menuId, r._count._all]))
 }
 
-// ─── Vendor reads ─────────────────────────────────────────────────────────────
+// ─── Merchant reads ─────────────────────────────────────────────────────────────
 
-export async function listMenus(vendorId: string, params: { outletId?: unknown } = {}) {
-  await loadActiveVendor(vendorId)
+export async function listMenus(merchantId: string, params: { outletId?: unknown } = {}) {
+  await loadActiveMerchant(merchantId)
   // A filter on an outlet that is not the caller's is a 404, not an empty list.
   const outletFilter = params.outletId !== undefined && params.outletId !== ""
-    ? { outletId: (await loadOwnedOutlet(vendorId, params.outletId)).id }
+    ? { outletId: (await loadOwnedOutlet(merchantId, params.outletId)).id }
     : {}
 
   const menus = await prisma.menu.findMany({
-    where  : { outlet: { vendorId, deletedAt: null }, ...outletFilter },
+    where  : { outlet: { merchantId, deletedAt: null }, ...outletFilter },
     orderBy: [{ outlet: { name: "asc" } }, { name: "asc" }],
     select : MENU_SELECT,
   })
@@ -220,31 +220,31 @@ export async function listMenus(vendorId: string, params: { outletId?: unknown }
   return menus.map((m) => presentMenuSummary(m, counts.get(m.id) ?? 0))
 }
 
-/** The caller's own menu, or 404 — scoped through the outlet's vendor. */
-async function loadOwnedMenu(vendorId: string, menuId: string): Promise<MenuRow> {
+/** The caller's own menu, or 404 — scoped through the outlet's merchant. */
+async function loadOwnedMenu(merchantId: string, menuId: string): Promise<MenuRow> {
   const menu = await prisma.menu.findFirst({
-    where : { id: menuId, outlet: { vendorId, deletedAt: null } },
+    where : { id: menuId, outlet: { merchantId, deletedAt: null } },
     select: MENU_SELECT,
   })
   if (!menu) throw new ApiError(404, "Menu not found", "NOT_FOUND")
   return menu
 }
 
-export async function getMenu(vendorId: string, menuId: string) {
-  const vendor = await loadActiveVendor(vendorId)
-  return presentMenuDetail(await loadOwnedMenu(vendorId, menuId), vendor.countryId)
+export async function getMenu(merchantId: string, menuId: string) {
+  const merchant = await loadActiveMerchant(merchantId)
+  return presentMenuDetail(await loadOwnedMenu(merchantId, menuId), merchant.countryId)
 }
 
 /** Every live meal at one of the caller's outlets — what a menu there may list. */
-export async function listOutletMealsForMenu(vendorId: string, outletId: unknown) {
-  const vendor = await loadActiveVendor(vendorId)
-  const outlet = await loadOwnedOutlet(vendorId, outletId)
+export async function listOutletMealsForMenu(merchantId: string, outletId: unknown) {
+  const merchant = await loadActiveMerchant(merchantId)
+  const outlet = await loadOwnedOutlet(merchantId, outletId)
   const [meals, currency] = await Promise.all([
     prisma.meal.findMany({
       where : { outletId: outlet.id, deletedAt: null, menuItem: { deletedAt: null } },
       select: MEAL_SELECT,
     }),
-    getCurrencyForCountry(vendor.countryId),
+    getCurrencyForCountry(merchant.countryId),
   ])
   return {
     outlet,
@@ -253,7 +253,7 @@ export async function listOutletMealsForMenu(vendorId: string, outletId: unknown
   }
 }
 
-// ─── Vendor writes ────────────────────────────────────────────────────────────
+// ─── Merchant writes ────────────────────────────────────────────────────────────
 
 export interface CreateMenuInput {
   outletId   ?: unknown
@@ -278,17 +278,17 @@ export type UpdateMenuInput = CreateMenuInput
  *      this menu (unique columns, menu-only prefixes), so nothing else can
  *      reference what is deleted.
  */
-export async function createMenu(vendorId: string, input: CreateMenuInput) {
-  const vendor = await loadActiveVendor(vendorId)
-  const outlet = await loadOwnedOutlet(vendorId, input.outletId)
+export async function createMenu(merchantId: string, input: CreateMenuInput) {
+  const merchant = await loadActiveMerchant(merchantId)
+  const outlet = await loadOwnedOutlet(merchantId, input.outletId)
   const name = assertMenuName(input.name)
   const description = normalizeOptionalText(input.description, MAX_MENU_DESCRIPTION_LENGTH, "Description")
   const mealIds = resolveMenuMealIds(input.mealIds, await outletMealIds(outlet.id))
-  const logo = planMenuLogo(input.imageKey, vendorId, null)
+  const logo = planMenuLogo(input.imageKey, merchantId, null)
   if (logo.kind !== "staged") throw new ApiError(400, "A menu needs an image or logo.", "MISSING_IMAGE")
   await assertNameFreeAtOutlet(outlet.id, name)
 
-  const [published] = await publishStagedImages(vendorId, [{ stagedKey: logo.stagedKey, position: 0 }], MENU_LOGO_PROFILE)
+  const [published] = await publishStagedImages(merchantId, [{ stagedKey: logo.stagedKey, position: 0 }], MENU_LOGO_PROFILE)
   const image = published!
 
   const created = await prisma.$transaction(async (tx) => {
@@ -297,7 +297,7 @@ export async function createMenu(vendorId: string, input: CreateMenuInput) {
         outletId: outlet.id, name, description,
         imageOriginalKey: image.originalKey, imageKey: image.imageKey,
         imageWidth: image.width, imageHeight: image.height, imageBlurDataUrl: image.blurDataUrl,
-        vendorUpdatedAt: new Date(),
+        merchantUpdatedAt: new Date(),
       },
       select: { id: true },
     })
@@ -311,13 +311,13 @@ export async function createMenu(vendorId: string, input: CreateMenuInput) {
   })
 
   await clearStaged([image])
-  serviceLog.info({ vendorId, outletId: outlet.id, menuId: created.id, meals: mealIds.length }, "Menu created")
-  return presentMenuDetail(await loadOwnedMenu(vendorId, created.id), vendor.countryId)
+  serviceLog.info({ merchantId, outletId: outlet.id, menuId: created.id, meals: mealIds.length }, "Menu created")
+  return presentMenuDetail(await loadOwnedMenu(merchantId, created.id), merchant.countryId)
 }
 
-export async function updateMenu(vendorId: string, menuId: string, input: UpdateMenuInput) {
-  const vendor = await loadActiveVendor(vendorId)
-  const existing = await loadOwnedMenu(vendorId, menuId)
+export async function updateMenu(merchantId: string, menuId: string, input: UpdateMenuInput) {
+  const merchant = await loadActiveMerchant(merchantId)
+  const existing = await loadOwnedMenu(merchantId, menuId)
 
   // A menu belongs to its outlet for life: its meal links are that outlet's
   // meals. Refused rather than ignored, so a client never believes it moved.
@@ -331,11 +331,11 @@ export async function updateMenu(vendorId: string, menuId: string, input: Update
   const mealIds = input.mealIds === undefined
     ? null
     : resolveMenuMealIds(input.mealIds, await outletMealIds(existing.outletId))
-  const logo = planMenuLogo(input.imageKey, vendorId, existing.imageOriginalKey)
+  const logo = planMenuLogo(input.imageKey, merchantId, existing.imageOriginalKey)
   await assertNameFreeAtOutlet(existing.outletId, name, existing.id)
 
   const published: PublishedImage[] = logo.kind === "staged"
-    ? await publishStagedImages(vendorId, [{ stagedKey: logo.stagedKey, position: 0 }], MENU_LOGO_PROFILE)
+    ? await publishStagedImages(merchantId, [{ stagedKey: logo.stagedKey, position: 0 }], MENU_LOGO_PROFILE)
     : []
   const next = published[0]
 
@@ -343,7 +343,7 @@ export async function updateMenu(vendorId: string, menuId: string, input: Update
     await tx.menu.update({
       where: { id: existing.id },
       data : {
-        name, description, vendorUpdatedAt: new Date(),
+        name, description, merchantUpdatedAt: new Date(),
         ...(next
           ? {
               imageOriginalKey: next.originalKey, imageKey: next.imageKey,
@@ -371,14 +371,14 @@ export async function updateMenu(vendorId: string, menuId: string, input: Update
       deleteImageObjects([{ originalKey: existing.imageOriginalKey, imageKey: existing.imageKey }]),
     ])
   }
-  serviceLog.info({ vendorId, menuId: existing.id, replacedLogo: !!next }, "Menu updated")
-  return presentMenuDetail(await loadOwnedMenu(vendorId, existing.id), vendor.countryId)
+  serviceLog.info({ merchantId, menuId: existing.id, replacedLogo: !!next }, "Menu updated")
+  return presentMenuDetail(await loadOwnedMenu(merchantId, existing.id), merchant.countryId)
 }
 
 // ─── ERP: read only ───────────────────────────────────────────────────────────
 
 /*
- * The ERP reads vendor menus under the existing VENDORS_MEALS_READ permission
+ * The ERP reads merchant menus under the existing MERCHANTS_MEALS_READ permission
  * — menus are a view of meals, and a reader of meals already sees everything
  * a menu contains. A menu belongs to ONE outlet, so it is scoped exactly like
  * a listing (outletScopeWhere): a CITY admin reads their city's menus, not
@@ -392,7 +392,7 @@ function scopeWhere(scope: AdminScopeContext): Prisma.MenuWhereInput {
   const scoped = outletScopeWhere(scope)
   return {
     AND: [
-      { outlet: { deletedAt: null, vendor: { deletedAt: null } } },
+      { outlet: { deletedAt: null, merchant: { deletedAt: null } } },
       ...(scoped ? [{ outlet: scoped }] : []),
     ],
   }
@@ -400,30 +400,30 @@ function scopeWhere(scope: AdminScopeContext): Prisma.MenuWhereInput {
 
 export async function listMenusForAdmin(
   scope : AdminScopeContext,
-  params: { vendorId?: unknown; outletId?: unknown },
+  params: { merchantId?: unknown; outletId?: unknown },
 ) {
   // Drill-downs are further AND entries — layered INSIDE the scope, never
-  // instead of it (a vendorId used to arrive as its own `AND` key and would
+  // instead of it (a merchantId used to arrive as its own `AND` key and would
   // have replaced the scope's).
   const where: Prisma.MenuWhereInput = {
     AND: [
       scopeWhere(scope),
       ...(typeof params.outletId === "string" && params.outletId ? [{ outletId: params.outletId }] : []),
-      ...(typeof params.vendorId === "string" && params.vendorId ? [{ outlet: { vendorId: params.vendorId } }] : []),
+      ...(typeof params.merchantId === "string" && params.merchantId ? [{ outlet: { merchantId: params.merchantId } }] : []),
     ],
   }
   const menus = await prisma.menu.findMany({
     where, orderBy: [{ outlet: { name: "asc" } }, { name: "asc" }], select: MENU_SELECT, take: 200,
   })
   const counts = await mealCounts(menus.map((m) => m.id))
-  return menus.map((m) => ({ ...presentMenuSummary(m, counts.get(m.id) ?? 0), vendorId: m.outlet.vendorId }))
+  return menus.map((m) => ({ ...presentMenuSummary(m, counts.get(m.id) ?? 0), merchantId: m.outlet.merchantId }))
 }
 
 export async function getMenuForAdmin(menuId: string, scope: AdminScopeContext) {
   const menu = await prisma.menu.findFirst({
     where : { id: menuId, ...scopeWhere(scope) },
-    select: { ...MENU_SELECT, outlet: { select: { id: true, name: true, vendorId: true, vendor: { select: { countryId: true } } } } },
+    select: { ...MENU_SELECT, outlet: { select: { id: true, name: true, merchantId: true, merchant: { select: { countryId: true } } } } },
   })
   if (!menu) throw new ApiError(404, "Menu not found", "NOT_FOUND")
-  return { ...(await presentMenuDetail(menu, menu.outlet.vendor.countryId)), vendorId: menu.outlet.vendorId }
+  return { ...(await presentMenuDetail(menu, menu.outlet.merchant.countryId)), merchantId: menu.outlet.merchantId }
 }

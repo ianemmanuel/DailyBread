@@ -29,7 +29,7 @@ interface Props {
   readOnly?: boolean
   /**
    * "queue" — used by the launch-queue page (/countries/activation): swaps
-   * Currency/Vendors for checklist progress (vendor types / doc types
+   * Currency/Merchants for checklist progress (merchant types / doc types
    * linked), and swaps the Actions column for a plain "View details" link
    * instead of an inline Activate button — activation only happens from
    * the country's own detail page now.
@@ -48,8 +48,8 @@ function StatusBadge({ status }: { status: string }) {
 export function CountriesTable({ countries, canWrite = false, isGlobal = false, readOnly = false, variant = "default", pagination }: Props) {
   const isQueue = variant === "queue"
   // The plain read-only table (the /countries home page — always active
-  // countries only) doesn't need Region/Vendors/Status columns: status is
-  // implied (every row is active), and vendors/region belong on the
+  // countries only) doesn't need Region/Merchants/Status columns: status is
+  // implied (every row is active), and merchants/region belong on the
   // country's own detail page, one click away via "View details."
   const isHome = !isQueue && readOnly
   if (countries.length === 0) {
@@ -71,7 +71,7 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
               <TableHead className="text-xs uppercase tracking-wide">Country</TableHead>
               {isQueue ? (
                 <>
-                  <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Vendor Types</TableHead>
+                  <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Merchant Types</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Doc Types</TableHead>
                 </>
               ) : (
@@ -81,7 +81,7 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
                 </>
               )}
               <TableHead className="text-xs uppercase tracking-wide">Cities</TableHead>
-              {!isQueue && !isHome && <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Vendors</TableHead>}
+              {!isQueue && !isHome && <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Merchants</TableHead>}
               {!isHome && <TableHead className="text-xs uppercase tracking-wide">Status</TableHead>}
               {(!readOnly || isQueue || isHome) && <TableHead className="text-right text-xs uppercase tracking-wide">Actions</TableHead>}
             </TableRow>
@@ -107,7 +107,7 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
                     <TableCell className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                         <Tag className="h-3.5 w-3.5 text-muted-foreground" />
-                        {country._count.vendorTypes}
+                        {country._count.merchantTypes}
                       </span>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
@@ -139,7 +139,7 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
                   <TableCell className="hidden sm:table-cell">
                     <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                       <Store className="h-3.5 w-3.5 text-muted-foreground" />
-                      {country._count.vendors}
+                      {country._count.merchants}
                     </span>
                   </TableCell>
                 )}

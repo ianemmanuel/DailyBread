@@ -6,7 +6,7 @@ import { HttpStatus } from "@/constants/httpStatus"
  * The currency a country prices in — the ONE place a country becomes a
  * currency and its minor-unit scale.
  *
- * Finance owns the Currency reference table, so finance answers this. Vendor
+ * Finance owns the Currency reference table, so finance answers this. Merchant
  * forms, customer prices and the admin queue all used to answer it themselves,
  * each with a guess for the case where the answer was missing — and the guess
  * was always "two decimal places", which is exactly the assumption minor units

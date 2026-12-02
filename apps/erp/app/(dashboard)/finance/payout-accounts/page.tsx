@@ -17,7 +17,7 @@ import { PAYOUT_STATUS_BADGE, PAYOUT_STATUS_LABEL, PAYOUT_FAILURE_LABEL } from "
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { AdminPayoutAccountListResult } from "@repo/types/admin-app"
 
-export const metadata: Metadata = { title: "Vendor Payout Accounts" }
+export const metadata: Metadata = { title: "Merchant Payout Accounts" }
 export const revalidate = 30
 
 const PAGE_SIZE = 10
@@ -35,13 +35,13 @@ interface PageProps {
   searchParams: Promise<{ page?: string; search?: string; country?: string; status?: string }>
 }
 
-export default async function VendorPayoutAccountsPage({ searchParams }: PageProps) {
+export default async function MerchantPayoutAccountsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
   // Finance-domain operational view — held by the finance role (and super
   // admin). A country-scoped finance admin only ever sees their own country's
   // accounts (enforced by the backend, not this page).
   if (!session.permissions.includes(AdminPermissions.FINANCE_PAYOUTS_READ)) redirect("/overview")
-  const canManage = session.permissions.includes(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_MANAGE)
+  const canManage = session.permissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE)
 
   const params  = await searchParams
   const page    = params.page   ?? "1"
@@ -78,9 +78,9 @@ export default async function VendorPayoutAccountsPage({ searchParams }: PagePro
       <div className="admin-card flex flex-wrap items-center gap-4">
         <div className="icon-badge icon-badge-primary h-12 w-12"><Landmark className="h-5 w-5" /></div>
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Vendor Payout Accounts</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Merchant Payout Accounts</h1>
           <p className="text-sm text-muted-foreground">
-            The verification state of every vendor&apos;s bank / mobile-money / wallet payout account
+            The verification state of every merchant&apos;s bank / mobile-money / wallet payout account
             {session.scope.isGlobal ? " across all countries" : " in your country"}. Only a verified account can receive payouts.
           </p>
         </div>
@@ -124,7 +124,7 @@ export default async function VendorPayoutAccountsPage({ searchParams }: PagePro
       </div>
 
       <TableFilterBar
-        searchPlaceholder="Search vendor, bank, or account holder…"
+        searchPlaceholder="Search merchant, bank, or account holder…"
         defaultSearch={search}
         {...(showFilter ? { countryOptions: countries.map((c) => ({ value: c.slug, label: c.name })), defaultCountry: country } : {})}
       />
@@ -136,7 +136,7 @@ export default async function VendorPayoutAccountsPage({ searchParams }: PagePro
            * THIS tab we can say where it did match instead of a dead end.
            * The status tabs default to a work queue (Requires review), so a
            * plain "no results" here is usually the status filter hiding a
-           * real match, not an absent vendor.
+           * real match, not an absent merchant.
            */
           const elsewhere = Object.entries({
             REQUIRES_REVIEW: counts.requiresReview,
@@ -172,7 +172,7 @@ export default async function VendorPayoutAccountsPage({ searchParams }: PagePro
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/30 hover:bg-muted/30">
-                  <TableHead className="text-xs uppercase tracking-wide">Vendor</TableHead>
+                  <TableHead className="text-xs uppercase tracking-wide">Merchant</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide md:table-cell">Country</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Method / account</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Status</TableHead>
@@ -184,7 +184,7 @@ export default async function VendorPayoutAccountsPage({ searchParams }: PagePro
                   <TableRow key={a.id} className="hover:bg-muted/10">
                     <TableCell className="font-medium text-foreground">
                       <Link href={`/finance/payout-accounts/${a.id}`} className="hover:text-primary hover:underline">
-                        {a.vendorName}
+                        {a.merchantName}
                       </Link>
                       {a.accountHolderName && (
                         <p className="text-xs font-normal text-muted-foreground">{a.accountHolderName}</p>

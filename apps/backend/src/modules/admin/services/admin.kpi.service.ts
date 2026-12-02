@@ -14,7 +14,7 @@ import type {
   KPIResult,
   CountryKPIs,
   CityKPIs,
-  VendorKPIs,
+  MerchantKPIs,
   OutletKPIs,
   CustomerKPIs,
 } from "@repo/types/backend"
@@ -23,10 +23,10 @@ import {
   currentMonthStart,
   previousMonthStart,
 } from "../helpers/kpi.helper"
-import { getCountriesByStatus, getCountryVendorSnapshot } from "./admin.country.service"
+import { getCountriesByStatus, getCountryMerchantSnapshot } from "./admin.country.service"
 
 // Re-export the geography helpers so existing callers don't break
-export { getCountriesByStatus, getCountryVendorSnapshot }
+export { getCountriesByStatus, getCountryMerchantSnapshot }
 
 /* ── Scope filter builders ───────────────────────────────────
    Centralise the scope → Prisma where clause derivation so each
@@ -41,13 +41,13 @@ function cityWhere(scope: AdminScopeContext) {
   return scope.isGlobal ? {} : { country: { id: { in: scope.countryIds } } }
 }
 
-function vendorWhere(scope: AdminScopeContext) {
+function merchantWhere(scope: AdminScopeContext) {
   return scope.isGlobal ? {} : { countryId: { in: scope.countryIds } }
 }
 
 function outletWhere(scope: AdminScopeContext) {
-  // Outlet has no direct countryId — must go through vendor
-  return scope.isGlobal ? {} : { vendor: { countryId: { in: scope.countryIds } } }
+  // Outlet has no direct countryId — must go through merchant
+  return scope.isGlobal ? {} : { merchant: { countryId: { in: scope.countryIds } } }
 }
 
 
@@ -106,16 +106,16 @@ export async function getCityKPIs(scope: AdminScopeContext): Promise<CityKPIs> {
 } 
 
 /**
- * Vendor KPIs
+ * Merchant KPIs
  * Tracks: total active accounts, suspended accounts,
  *         pending applications (SUBMITTED + UNDER_REVIEW) + trend on total.
  *
- * "total" = all non-deleted vendor accounts (active + suspended + banned).
+ * "total" = all non-deleted merchant accounts (active + suspended + banned).
  * We separate this from applications because an application can exist
  * without an account (pre-approval stage).
  */
-export async function getVendorKPIs( scope: AdminScopeContext ): Promise<VendorKPIs>{
-  const where = vendorWhere(scope)
+export async function getMerchantKPIs( scope: AdminScopeContext ): Promise<MerchantKPIs>{
+  const where = merchantWhere(scope)
   const thisMonth = currentMonthStart()
 
   const [
@@ -133,38 +133,38 @@ export async function getVendorKPIs( scope: AdminScopeContext ): Promise<VendorK
     totalLastMonth,
     activeLastMonth
   ] = await prisma.$transaction([
-    prisma.vendorAccount.count({ where: { ...where, deletedAt: null } }),
-    prisma.vendorAccount.count({ where: { ...where, deletedAt: null, status: "ACTIVE" } }),
-    prisma.vendorAccount.count({ where: { ...where, deletedAt: null, status: "SUSPENDED" } }),
-    // Ban is identity-level (VendorUser.isBanned), not VendorAccount.status
-    // — see schema-changes.md / admin.vendor.service.ts's banVendor.
-    prisma.vendorAccount.count({ where: { ...where, deletedAt: null, user: { isBanned: true } } }),
+    prisma.merchantAccount.count({ where: { ...where, deletedAt: null } }),
+    prisma.merchantAccount.count({ where: { ...where, deletedAt: null, status: "ACTIVE" } }),
+    prisma.merchantAccount.count({ where: { ...where, deletedAt: null, status: "SUSPENDED" } }),
+    // Ban is identity-level (MerchantUser.isBanned), not MerchantAccount.status
+    // — see schema-changes.md / admin.merchant.service.ts's banMerchant.
+    prisma.merchantAccount.count({ where: { ...where, deletedAt: null, user: { isBanned: true } } }),
     // Pending = submitted OR currently under review — both need admin action
-    prisma.vendorApplication.count({
+    prisma.merchantApplication.count({
       where: {...where, status: { in: ["SUBMITTED", "UNDER_REVIEW"] }},
     }),
-    prisma.vendorApplication.count({
+    prisma.merchantApplication.count({
       where: {...where, status: { in: ["APPROVED"] }, createdAt: { lt: thisMonth }},
     }),
-    prisma.vendorApplication.count({
+    prisma.merchantApplication.count({
       where: {...where, status: { in: ["APPROVED"] }},
     }),
-    prisma.vendorApplication.count({
+    prisma.merchantApplication.count({
       where: {...where, status: { in: ["REJECTED"] }, createdAt: { lt: thisMonth }},
     }),
-    prisma.vendorApplication.count({
+    prisma.merchantApplication.count({
       where: {...where, status: { in: ["REJECTED"] }},
     }),
-    prisma.vendorApplication.count({ 
+    prisma.merchantApplication.count({ 
       where: {...where, createdAt: { lt: thisMonth }}
     }),
-    prisma.vendorApplication.count({ 
+    prisma.merchantApplication.count({ 
       where: {...where}
     }),
-    prisma.vendorAccount.count({
+    prisma.merchantAccount.count({
       where: { ...where, deletedAt: null, createdAt: { lt: thisMonth } },
     }),
-    prisma.vendorAccount.count({
+    prisma.merchantAccount.count({
        where: { ...where, deletedAt: null, status: "ACTIVE", createdAt: { lt: thisMonth } } 
     }),
   ])
@@ -177,8 +177,8 @@ export async function getVendorKPIs( scope: AdminScopeContext ): Promise<VendorK
     banned,
     pendingApplications,
     trend: {
-      totalVendors: buildTrend(total, totalLastMonth),
-      activeVendors: buildTrend(active, activeLastMonth),
+      totalMerchants: buildTrend(total, totalLastMonth),
+      activeMerchants: buildTrend(active, activeLastMonth),
       totalApplications : buildTrend(totalApplications, totalApplicationsLastMonth),
       approvedApplications : buildTrend(approvedApplications, approvedApplicationsLastMonth),
       rejectedApplications : buildTrend(rejectedApplications, rejectedApplicationsLastMonth)
@@ -241,10 +241,10 @@ export async function getCustomerKPIs( _scope: AdminScopeContext ): Promise<Cust
 export async function getPlatformKPIs(
   scope: AdminScopeContext,
 ): Promise<KPIResult> {
-  const [countries, cities, vendors, outlets, customers] = await Promise.all([
+  const [countries, cities, merchants, outlets, customers] = await Promise.all([
     getCountryKPIs(scope),
     getCityKPIs(scope),
-    getVendorKPIs(scope),
+    getMerchantKPIs(scope),
     getOutletKPIs(scope),
     getCustomerKPIs(scope),
   ])
@@ -252,7 +252,7 @@ export async function getPlatformKPIs(
   return {
     countries,
     cities,
-    vendors,
+    merchants,
     outlets,
     customers,
     computedAt: new Date().toISOString(),

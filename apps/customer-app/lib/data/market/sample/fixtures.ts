@@ -12,7 +12,7 @@ import { pexels } from "@/constants/home/placeholder-data"
  *     production builds (see SAMPLE_DATA_ENABLED);
  *   - every section that renders them says "Sample" on screen;
  *   - the kitchens are invented and deliberately carry no outlet id, so no
- *     card can link to a storefront that does not exist, and no real vendor
+ *     card can link to a storefront that does not exist, and no real merchant
  *     is ever shown a menu they did not write (principle 11).
  *
  * Delete this folder when the meal-plan read lands — `meal-plans.ts` is the

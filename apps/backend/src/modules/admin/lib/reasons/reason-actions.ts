@@ -6,7 +6,7 @@ import { ApiError } from "@/middleware/error"
  * permission that governs each (RBAC Meals, C3).
  *
  * An action's name is its AUDIT VERB, exactly as the service that takes the
- * action records it (MealReasonActions for meals; the vendor, outlet, customer
+ * action records it (MealReasonActions for meals; the merchant, outlet, customer
  * and admin-user services for the rest). These are the only values an
  * `AdminActionReason.appliesTo` may hold: a reason for an action that does not
  * exist would be offered to nobody, and a free-text verb is how one would
@@ -21,20 +21,20 @@ import { ApiError } from "@/middleware/error"
  */
 export const REASON_ACTION_PERMISSIONS: Readonly<Record<string, AdminPermissionKey>> = Object.freeze({
   // Meals — review
-  [MealReasonActions.DISH_SEND_BACK] : AdminPermissions.VENDORS_MEALS_MODERATE,
-  [MealReasonActions.GROUP_SEND_BACK]: AdminPermissions.VENDORS_MEALS_MODERATE,
-  [MealReasonActions.LISTING_HIDE]   : AdminPermissions.VENDORS_MEALS_MODERATE,
+  [MealReasonActions.DISH_SEND_BACK] : AdminPermissions.MERCHANTS_MEALS_MODERATE,
+  [MealReasonActions.GROUP_SEND_BACK]: AdminPermissions.MERCHANTS_MEALS_MODERATE,
+  [MealReasonActions.LISTING_HIDE]   : AdminPermissions.MERCHANTS_MEALS_MODERATE,
   // Meals — enforcement
-  [MealReasonActions.DISH_SUSPEND]   : AdminPermissions.VENDORS_MEALS_ENFORCE,
-  [MealReasonActions.DISH_BAN]       : AdminPermissions.VENDORS_MEALS_ENFORCE,
-  [MealReasonActions.LISTING_SUSPEND]: AdminPermissions.VENDORS_MEALS_ENFORCE,
-  // Vendor applications and accounts
-  "vendor_application.rejected"      : AdminPermissions.VENDORS_APPLICATIONS_REJECT,
-  "vendor_application.needs_revision": AdminPermissions.VENDORS_APPLICATIONS_REVIEW,
-  "vendor_account.suspended"         : AdminPermissions.VENDORS_ACCOUNTS_SUSPEND,
-  "vendor_account.banned"            : AdminPermissions.VENDORS_ACCOUNTS_BAN,
+  [MealReasonActions.DISH_SUSPEND]   : AdminPermissions.MERCHANTS_MEALS_ENFORCE,
+  [MealReasonActions.DISH_BAN]       : AdminPermissions.MERCHANTS_MEALS_ENFORCE,
+  [MealReasonActions.LISTING_SUSPEND]: AdminPermissions.MERCHANTS_MEALS_ENFORCE,
+  // Merchant applications and accounts
+  "merchant_application.rejected"      : AdminPermissions.MERCHANTS_APPLICATIONS_REJECT,
+  "merchant_application.needs_revision": AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW,
+  "merchant_account.suspended"         : AdminPermissions.MERCHANTS_ACCOUNTS_SUSPEND,
+  "merchant_account.banned"            : AdminPermissions.MERCHANTS_ACCOUNTS_BAN,
   // Outlets
-  "outlet.suspended"                 : AdminPermissions.VENDORS_OUTLETS_MODERATE,
+  "outlet.suspended"                 : AdminPermissions.MERCHANTS_OUTLETS_MODERATE,
   // Customers
   "customer.suspended"               : AdminPermissions.CUSTOMERS_ACCOUNTS_SUSPEND,
   "customer.refund"                  : AdminPermissions.CUSTOMERS_ORDERS_REFUND,

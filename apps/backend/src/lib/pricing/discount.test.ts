@@ -20,7 +20,7 @@ const BASE = {
 const NOW = new Date("2026-06-01T12:00:00Z")
 
 describe("deriveDiscountState", () => {
-  it("is RUNNING for a live vendor inside the dates", () => {
+  it("is RUNNING for a live merchant inside the dates", () => {
     expect(deriveDiscountState(BASE, NOW, true)).toBe("RUNNING")
   })
 
@@ -30,7 +30,7 @@ describe("deriveDiscountState", () => {
   })
 
   it("is AWAITING_GO_LIVE once started but the storefront is unpublished", () => {
-    // The whole point of letting a vendor schedule during onboarding: the offer
+    // The whole point of letting a merchant schedule during onboarding: the offer
     // is real and simply cannot be reached yet.
     expect(deriveDiscountState(BASE, NOW, false)).toBe("AWAITING_GO_LIVE")
   })
@@ -58,7 +58,7 @@ describe("deriveDiscountState", () => {
 
   it("reports PAUSED over EXPIRED, and SUSPENDED over everything", () => {
     // Ordered by what is most useful to say, not by severity: a suspended
-    // offer is the one the vendor cannot fix by making a new one.
+    // offer is the one the merchant cannot fix by making a new one.
     const both = { ...BASE, isPaused: true, endsAt: new Date("2026-05-01T00:00:00Z") }
     expect(deriveDiscountState(both, NOW, true)).toBe("PAUSED")
     expect(deriveDiscountState({ ...both, suspendedAt: NOW }, NOW, true)).toBe("SUSPENDED")

@@ -14,7 +14,7 @@ import { providerSecretsResolver } from "../secrets/provider-secrets.resolver"
  * actually operate financially in this country?". Consumed by:
  *   - the Admin ERP finance-config view
  *   - country activation / launch-readiness (admin.country.service.ts)
- *   - (later) vendor payout onboarding, customer checkout
+ *   - (later) merchant payout onboarding, customer checkout
  *
  * There is exactly ONE readiness system — this one. The decision rules are
  * in finance.readiness.compute.ts (pure, unit-tested); this file only

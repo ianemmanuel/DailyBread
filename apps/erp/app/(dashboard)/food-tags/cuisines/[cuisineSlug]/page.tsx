@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Cuisine" }
  * no file-picker code and no client JS at all. Editing is a step from here.
  *
  * Reading is not scope-filtered — a cuisine is platform vocabulary every
- * vendor and customer can already see, and a country lead who cannot read the
+ * merchant and customer can already see, and a country lead who cannot read the
  * catalogue cannot curate their market from it. Writing stays global-only,
  * and the backend decides that, not this page.
  */
@@ -34,7 +34,7 @@ interface CuisineDetail {
   name: string
   description: string | null
   status: TaxonomyStatus
-  vendorCount: number
+  merchantCount: number
   hasImage: boolean
   hasOriginal: boolean
   image: {
@@ -126,7 +126,7 @@ export default async function CuisineDetailsPage({
                 id         : cuisine.id,
                 name       : cuisine.name,
                 status     : cuisine.status,
-                vendorCount: cuisine.vendorCount,
+                merchantCount: cuisine.merchantCount,
               }}
             />
           </div>
@@ -189,9 +189,9 @@ export default async function CuisineDetailsPage({
               <Store className="size-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-lg font-semibold text-foreground">{cuisine.vendorCount}</p>
+              <p className="text-lg font-semibold text-foreground">{cuisine.merchantCount}</p>
               <p className="truncate text-xs text-muted-foreground">
-                {cuisine.vendorCount === 1 ? "vendor uses this" : "vendors use this"}
+                {cuisine.merchantCount === 1 ? "merchant uses this" : "merchants use this"}
               </p>
             </div>
           </section>

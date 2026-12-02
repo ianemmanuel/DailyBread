@@ -14,14 +14,14 @@ import { resolveAdminScope, type PermissionSubject } from "@/lib/permissions/eff
  */
 
 const perm = (key: string, isActive = true) => ({ permission: { key, isActive } })
-const MEALS_READ = "vendors:meals:read"
-const MEALS_MOD  = "vendors:meals:moderate"
+const MEALS_READ = "merchants:meals:read"
+const MEALS_MOD  = "merchants:meals:moderate"
 const KENYA = [{ id: "s1", adminUserId: "a1", scopeType: "COUNTRY", countryId: "ke", cityId: null, city: null }]
 
 function adminUser(over: Record<string, unknown> = {}) {
   return {
     id: "a1", email: "a@example.test", firstName: "A", lastName: "B", middleName: null, status: "active",
-    role       : { name: "vendor_ops", displayName: "Vendor Ops", permissions: [perm(MEALS_READ), perm(MEALS_MOD)] },
+    role       : { name: "merchant_ops", displayName: "Merchant Ops", permissions: [perm(MEALS_READ), perm(MEALS_MOD)] },
     permissions: [perm(MEALS_READ), perm(MEALS_MOD)],
     scopes     : KENYA,
     ...over,
@@ -58,7 +58,7 @@ describe("adminAuthChain — effective permissions at request time", () => {
   })
 
   it("a stale out-of-pool grant is ineffective — and the protected handler never runs", () => {
-    const req = runChain(adminUser({ role: { name: "vendor_ops", displayName: "Vendor Ops", permissions: [perm(MEALS_READ)] } }))
+    const req = runChain(adminUser({ role: { name: "merchant_ops", displayName: "Merchant Ops", permissions: [perm(MEALS_READ)] } }))
     expect(req.adminPermissions).toEqual([MEALS_READ])
     const { code, mutate } = callGate(req, MEALS_MOD)
     expect(code).toBe("FORBIDDEN")

@@ -23,7 +23,7 @@ export interface ClerkUserCreatedData {
   email_addresses           : ClerkEmailAddress[]
   first_name                : string | null
   last_name                 : string | null
-  /** Optional because the vendor and admin apps do not collect a phone. The
+  /** Optional because the merchant and admin apps do not collect a phone. The
    *  customer app does, and adding it here rather than in a second payload type
    *  keeps one description of what Clerk sends. */
   primary_phone_number_id?  : string | null
@@ -74,7 +74,7 @@ export function verifyWebhookRequest(req: Request, secret: string): ClerkWebhook
  * NOT guaranteed to be the primary address. Falls back to the first
  * address on the account if the primary pointer doesn't resolve to one
  * (seen with some social-login signups) — better to sync with *an*
- * email than drop the vendor's signup entirely over a pointer mismatch.
+ * email than drop the merchant's signup entirely over a pointer mismatch.
  */
 export function extractPrimaryEmail(data: ClerkUserCreatedData): string | null {
   if (!data.email_addresses?.length) return null

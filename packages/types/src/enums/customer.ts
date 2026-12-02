@@ -17,7 +17,7 @@ export type ConsumerStatus = (typeof ConsumerStatus)[keyof typeof ConsumerStatus
 /**
  * Why a customer's address can or cannot be served. Mirrors
  * customer.serviceability.ts exactly — the backend returns the code and the
- * customer app owns the wording, the same split VendorGoLiveBlocker makes.
+ * customer app owns the wording, the same split MerchantGoLiveBlocker makes.
  */
 export const ServiceabilityStatus = {
   SERVICEABLE        : "SERVICEABLE",

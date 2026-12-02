@@ -31,9 +31,9 @@ import type { FoodTagKind, TaxonomyStatus } from "@/types/food-tag.types"
  * this actually reads, and `FoodTagRow` satisfies them structurally, so the
  * table needed no change.
  *
- * There is deliberately no delete. Vendor profiles reference these rows
+ * There is deliberately no delete. Merchant profiles reference these rows
  * (onDelete: Restrict in the schema), and a customer-facing tag that vanished
- * would silently rewrite what a vendor said about themselves. Suspending stops
+ * would silently rewrite what a merchant said about themselves. Suspending stops
  * it being offered to anyone new while every existing selection stays intact —
  * which is exactly what the confirmation copy has to say, or an admin will
  * assume "suspend" means "remove".
@@ -45,8 +45,8 @@ interface Props {
     id    : string
     name  : string
     status: TaxonomyStatus
-    /** Vendor profiles already carrying it — what makes this a real decision. */
-    vendorCount: number
+    /** Merchant profiles already carrying it — what makes this a real decision. */
+    merchantCount: number
   }
   singular: string
   /** "compact" for a table row, "prominent" for a details-page toolbar. */
@@ -122,18 +122,18 @@ export function FoodTagStatusActions({ kind, tag, singular, presentation = "comp
                 {suspending ? (
                   <>
                     <p>
-                      No country will be able to newly offer this {singular}, and vendors won&apos;t see it
+                      No country will be able to newly offer this {singular}, and merchants won&apos;t see it
                       when editing their profile.
                     </p>
                     <p>
-                      {tag.vendorCount > 0
-                        ? `The ${tag.vendorCount} vendor${tag.vendorCount === 1 ? "" : "s"} already using it keep it on their profile — nothing is removed.`
-                        : "No vendor is using it, so nothing changes for anyone today."}
+                      {tag.merchantCount > 0
+                        ? `The ${tag.merchantCount} merchant${tag.merchantCount === 1 ? "" : "s"} already using it keep it on their profile — nothing is removed.`
+                        : "No merchant is using it, so nothing changes for anyone today."}
                     </p>
                   </>
                 ) : (
                   <p>
-                    Countries will be able to offer this {singular} again, and it reappears for vendors
+                    Countries will be able to offer this {singular} again, and it reappears for merchants
                     in markets where it&apos;s switched on.
                   </p>
                 )}

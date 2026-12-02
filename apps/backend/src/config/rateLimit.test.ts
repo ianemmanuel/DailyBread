@@ -25,7 +25,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 })
 const ISSUERS: Record<ClerkAppType, string> = {
   customer: "https://customer.clerk.test",
-  vendor  : "https://vendor.clerk.test",
+  merchant  : "https://merchant.clerk.test",
   courier : "https://courier.clerk.test",
   admin   : "https://admin.clerk.test",
 }
@@ -57,7 +57,7 @@ beforeAll(async () => {
   app.use(createRateLimiter({ windowMs: 60_000, budget: { direct: 2, client: 2, identity: 2, server: 2 }, message: "slow", appliesTo: isExpensiveRoute }, SECRET))
   app.get("/api/customer/v1/meals/:id", (_req, res) => { res.json({ ok: true }) })                        // public
   app.get("/api/customer/v1/account", requireApp("customer"), (_req, res) => { res.json({ ok: true }) })   // customer only
-  app.get("/api/vendor/v1/session", requireApp("vendor"), (_req, res) => { res.json({ ok: true }) })
+  app.get("/api/merchant/v1/session", requireApp("merchant"), (_req, res) => { res.json({ ok: true }) })
   app.get("/api/admin/v1/kpis", requireApp("admin"), (_req, res) => { res.json({ ok: true }) })
   app.get("/api/admin/v1/audit/export", requireApp("admin"), (_req, res) => { res.json({ ok: true }) })     // expensive
   await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", () => resolve()) })
@@ -75,9 +75,9 @@ const statuses = async (n: number, path: string, headers: Record<string, string>
 
 describe("rate limiting in the real middleware order", () => {
   it("verified users get independent budgets, keyed by instance + id", async () => {
-    expect(await statuses(5, "/api/vendor/v1/session", bearer("vendor", "v_alice"))).toEqual([200, 200, 200, 200, 429])
-    // Another vendor on the same server address is untouched…
-    expect((await get("/api/vendor/v1/session", bearer("vendor", "v_bob"))).status).toBe(200)
+    expect(await statuses(5, "/api/merchant/v1/session", bearer("merchant", "v_alice"))).toEqual([200, 200, 200, 200, 429])
+    // Another merchant on the same server address is untouched…
+    expect((await get("/api/merchant/v1/session", bearer("merchant", "v_bob"))).status).toBe(200)
     // …and so is an admin who happens to share the id string.
     expect((await get("/api/admin/v1/kpis", bearer("admin", "v_alice"))).status).toBe(200)
   })
@@ -103,7 +103,7 @@ describe("rate limiting in the real middleware order", () => {
       (await get("/api/customer/v1/meals/m1", { [CLIENT_IP_HEADER]: "192.0.2.1" })).status,
       (await get("/api/customer/v1/meals/m1", { [INTERNAL_KEY_HEADER]: "wrong".repeat(10), [CLIENT_IP_HEADER]: "192.0.2.2" })).status,
       (await get("/api/customer/v1/meals/m1", { Authorization: "Bearer not-a-jwt" })).status,
-      (await get("/api/customer/v1/meals/m1", { Authorization: `Bearer ${jwt.sign({ sub: "x", iss: ISSUERS.vendor }, "guess", { algorithm: "HS256" })}` })).status,
+      (await get("/api/customer/v1/meals/m1", { Authorization: `Bearer ${jwt.sign({ sub: "x", iss: ISSUERS.merchant }, "guess", { algorithm: "HS256" })}` })).status,
     ]
     expect(out).toEqual([200, 200, 200, 429])
   })
@@ -111,8 +111,8 @@ describe("rate limiting in the real middleware order", () => {
   it("auth still refuses after the limiters: anonymous or foreign-instance callers get 401", async () => {
     const visitor = { [INTERNAL_KEY_HEADER]: SECRET, [CLIENT_IP_HEADER]: "198.51.100.50" }
     expect((await get("/api/customer/v1/account", visitor)).status).toBe(401)
-    expect((await get("/api/customer/v1/account", bearer("vendor", "v_dave"))).status).toBe(401)
-    expect((await get("/api/vendor/v1/session", bearer("customer", "c_erin"))).status).toBe(401)
+    expect((await get("/api/customer/v1/account", bearer("merchant", "v_dave"))).status).toBe(401)
+    expect((await get("/api/merchant/v1/session", bearer("customer", "c_erin"))).status).toBe(401)
   })
 
   it("a request is charged ONCE by the general limiter", async () => {
@@ -138,19 +138,19 @@ describe("rate limiting in the real middleware order", () => {
 describe("isExpensiveRoute", () => {
   it("names uploads, exports and image-processing writes — and nothing else", () => {
     const yes: Array<[string, string]> = [
-      ["POST", "/api/vendor/v1/menu/images/presign"],
-      ["POST", "/api/vendor/v1/documents/presign"],
-      ["GET",  "/api/admin/v1/vendors/accounts/export"],
-      ["POST", "/api/vendor/v1/menu/items"],
-      ["PUT",  "/api/vendor/v1/menu/items/abc"],
-      ["POST", "/api/vendor/v1/menu/menus"],
-      ["PUT",  "/api/vendor/v1/menu/menus/abc"],
+      ["POST", "/api/merchant/v1/menu/images/presign"],
+      ["POST", "/api/merchant/v1/documents/presign"],
+      ["GET",  "/api/admin/v1/merchants/accounts/export"],
+      ["POST", "/api/merchant/v1/menu/items"],
+      ["PUT",  "/api/merchant/v1/menu/items/abc"],
+      ["POST", "/api/merchant/v1/menu/menus"],
+      ["PUT",  "/api/merchant/v1/menu/menus/abc"],
       ["PUT",  "/api/admin/v1/food-tags/cuisines/italian/image"],
       ["PATCH", "/api/admin/v1/marketing/hero-promotions/p1"],
     ]
     const no: Array<[string, string]> = [
-      ["GET",  "/api/vendor/v1/menu/items"],
-      ["PUT",  "/api/vendor/v1/menu/items/order"],
+      ["GET",  "/api/merchant/v1/menu/items"],
+      ["PUT",  "/api/merchant/v1/menu/items/order"],
       ["GET",  "/api/customer/v1/meals/m1"],
       ["POST", "/api/customer/v1/cart/price"],
       ["GET",  "/api/admin/v1/kpis"],

@@ -83,7 +83,7 @@ const FIFTEEN_MINUTES = 15 * 60 * 1000
 export const GENERAL_BUDGET: Budget = { direct: 300, client: 300, identity: 600, server: 3_000 }
 
 /*
- * expensive — 60 per 15 min, for everyone: a vendor saving twenty dishes
+ * expensive — 60 per 15 min, for everyone: a merchant saving twenty dishes
  * with photos uses ~40 (a presign per photo plus the save); an admin
  * exports a handful of CSVs. Anonymous callers reach none of these routes
  * successfully, but they are still charged by IP before the auth chain
@@ -94,14 +94,14 @@ export const EXPENSIVE_BUDGET: Budget = { direct: 60, client: 60, identity: 60, 
 /** Routes that cost far more than a read. Path is the full API path. */
 export function isExpensiveRoute({ method, path }: { method: string; path: string }): boolean {
   const p = path.replace(/\/+$/, "")
-  // Every presigned upload (vendor documents, payout proof, meal photos,
+  // Every presigned upload (merchant documents, payout proof, meal photos,
   // outlet documents, inspection photos, hero and cuisine images).
   if (method === "POST" && p.endsWith("/presign")) return true
   // Every CSV export.
   if (method === "GET" && p.endsWith("/export")) return true
   // Writes that publish (decode + re-encode) images synchronously.
-  if (/^\/api\/vendor\/v1\/menu\/(items|menus)$/.test(p) && method === "POST") return true
-  if (/^\/api\/vendor\/v1\/menu\/(items|menus)\/(?!order$)[^/]+$/.test(p) && method === "PUT") return true
+  if (/^\/api\/merchant\/v1\/menu\/(items|menus)$/.test(p) && method === "POST") return true
+  if (/^\/api\/merchant\/v1\/menu\/(items|menus)\/(?!order$)[^/]+$/.test(p) && method === "PUT") return true
   if (/^\/api\/admin\/v1\/food-tags\/cuisines\/[^/]+\/image$/.test(p) && method === "PUT") return true
   if (/^\/api\/admin\/v1\/marketing\/hero-promotions(\/[^/]+)?$/.test(p) && (method === "POST" || method === "PATCH")) return true
   return false

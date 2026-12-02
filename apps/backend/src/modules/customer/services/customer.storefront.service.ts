@@ -17,9 +17,9 @@ import {
   offerAppliesNow, priceAtOutlet, sortOffersStable, toDiscountOffer,
   type OfferRow, type OutletClock,
 } from "@/modules/meals"
-import { SELLABLE_OUTLET_WHERE } from "./customer.visibility"
+import { sellableOutletWhere } from "./customer.visibility"
 import {
-  breakdownFor, getCountryTaxProfile, loadVendorOffers, signKey,
+  breakdownFor, getCountryTaxProfile, loadMerchantOffers, signKey,
 } from "./customer.presentation"
 import { getCurrencyForCountry } from "@/modules/finance"
 
@@ -85,16 +85,16 @@ export async function getStorefront(
   now       : Date = new Date(),
 ): Promise<Storefront> {
   const outlet = await prisma.outlet.findFirst({
-    where : { id: outletId, ...SELLABLE_OUTLET_WHERE },
+    where : sellableOutletWhere(now, { id: outletId }),
     select: {
-      id: true, vendorId: true, cityId: true, name: true, zoneId: true,
+      id: true, merchantId: true, cityId: true, name: true, zoneId: true,
       addressLine1: true, neighborhood: true, latitude: true, longitude: true,
       phone: true, ratings: true, totalReviews: true,
       deliveryFeeMinor: true, minimumOrderMinor: true,
-      vendor: {
+      merchant: {
         select: {
           countryId: true,
-          vendorProfile: {
+          merchantProfile: {
             select: {
               displayName: true, tagline: true, description: true,
               logoStorageKey: true, coverStorageKey: true,
@@ -127,24 +127,24 @@ export async function getStorefront(
   }
 
   const [items, offers, currency, taxProfile, resolved] = await Promise.all([
-    loadMenu(outlet.vendorId, outlet.id),
-    loadVendorOffers(outlet.vendorId),
-    getCurrencyForCountry(outlet.vendor.countryId),
-    getCountryTaxProfile(outlet.vendor.countryId),
+    loadMenu(outlet.merchantId, outlet.id),
+    loadMerchantOffers(outlet.merchantId),
+    getCurrencyForCountry(outlet.merchant.countryId),
+    getCountryTaxProfile(outlet.merchant.countryId),
     location ? resolveDiscoveryLocation(location, customerId) : Promise.resolve(null),
   ])
 
   /* The outlet's own clock decides every daily window, and a stable order means
    * the chips lead with the same offer on every render. `true`: an outlet only
-   * reaches this point through SELLABLE_OUTLET_WHERE, which requires the
-   * vendor's storefront to be published. */
+   * reaches this point through sellableOutletWhere, which requires the
+   * merchant's storefront to be published. */
   const clock: OutletClock = { id: outlet.id, timeZone: city.timezone }
   const liveOffers = sortOffersStable(
     offers.filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone)),
   )
   const isOpenNow = isOpenAt(outlet.operatingHours as TradingDay[], now, city.timezone)
 
-  const profile = outlet.vendor.vendorProfile
+  const profile = outlet.merchant.merchantProfile
   const [logoUrl, coverUrl] = await Promise.all([
     signKey(profile?.logoStorageKey),
     signKey(profile?.coverStorageKey),
@@ -160,7 +160,7 @@ export async function getStorefront(
 
   return {
     outletId    : outlet.id,
-    vendorId    : outlet.vendorId,
+    merchantId    : outlet.merchantId,
     name        : outlet.name,
     displayName : profile?.displayName ?? outlet.name,
     tagline     : profile?.tagline ?? null,
@@ -229,17 +229,17 @@ async function deliveryVerdict(
  */
 export async function getMealDetail(mealId: string, now: Date = new Date()): Promise<MealDetail> {
   const meal = await prisma.meal.findFirst({
-    where : { id: mealId, ...SELLABLE_MEAL_WHERE, outlet: SELLABLE_OUTLET_WHERE },
+    where : { id: mealId, ...SELLABLE_MEAL_WHERE, outlet: sellableOutletWhere(now) },
     select: {
       id: true, isAvailable: true, priceMinorOverride: true,
       menuItem: { select: MENU_ITEM_SELECT },
       outlet  : {
         select: {
-          id: true, vendorId: true, cityId: true, zoneId: true, name: true, neighborhood: true,
-          vendor: {
+          id: true, merchantId: true, cityId: true, zoneId: true, name: true, neighborhood: true,
+          merchant: {
             select: {
               countryId    : true,
-              vendorProfile: { select: { displayName: true, logoStorageKey: true } },
+              merchantProfile: { select: { displayName: true, logoStorageKey: true } },
             },
           },
           operatingHours: {
@@ -259,10 +259,10 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
   }
 
   const [offers, currency, taxProfile, logoUrl] = await Promise.all([
-    loadVendorOffers(outlet.vendorId),
-    getCurrencyForCountry(outlet.vendor.countryId),
-    getCountryTaxProfile(outlet.vendor.countryId),
-    signKey(outlet.vendor.vendorProfile?.logoStorageKey),
+    loadMerchantOffers(outlet.merchantId),
+    getCurrencyForCountry(outlet.merchant.countryId),
+    getCountryTaxProfile(outlet.merchant.countryId),
+    signKey(outlet.merchant.merchantProfile?.logoStorageKey),
   ])
 
   const liveOffers = sortOffersStable(
@@ -285,7 +285,7 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
     outlet    : {
       outletId   : outlet.id,
       name       : outlet.name,
-      displayName: outlet.vendor.vendorProfile?.displayName ?? outlet.name,
+      displayName: outlet.merchant.merchantProfile?.displayName ?? outlet.name,
       logoUrl,
       neighborhood: outlet.neighborhood,
     },
@@ -301,19 +301,19 @@ type MenuItemRow = Prisma.MenuItemGetPayload<{ select: typeof MENU_ITEM_SELECT }
 /**
  * Every dish this outlet sells, with its per-outlet row attached.
  *
- * Ordered exactly as the vendor authored it — section position, then the dish's
+ * Ordered exactly as the merchant authored it — section position, then the dish's
  * position inside its section, then name as a stable tie-break. That is the
- * same ordering the vendor's own arrange screen writes, so what the customer
- * sees is what the vendor arranged.
+ * same ordering the merchant's own arrange screen writes, so what the customer
+ * sees is what the merchant arranged.
  *
  * Unsectioned dishes sort AFTER every section, which is why the nulls-last
  * handling exists below: a section is a deliberate grouping and the leftovers
  * belong underneath it.
  */
-async function loadMenu(vendorId: string, outletId: string) {
+async function loadMenu(merchantId: string, outletId: string) {
   return prisma.menuItem.findMany({
     where: {
-      vendorId,
+      merchantId,
       // Only dishes actually offered at THIS outlet. The Meal row is what makes
       // a catalog entry sellable at a location.
       outletMeals: { some: { ...SELLABLE_MEAL_WHERE, outletId } },
@@ -344,7 +344,7 @@ function buildSections(items: MenuRow[], context: ItemContext): StorefrontSectio
   // loadMenu only returns dishes with a live Meal at this outlet.
   const presented = items.map((item) => presentItem(item, item.outletMeals[0]!, context))
 
-  // Group preserving the vendor's authored order. A Map keeps insertion order,
+  // Group preserving the merchant's authored order. A Map keeps insertion order,
   // so sorting the sections once is enough.
   const buckets = new Map<string, { id: string; name: string; position: number; items: StorefrontMenuItem[] }>()
 
@@ -378,7 +378,7 @@ function presentItem(
   /*
    * The meals evaluator's one composition — the outlet's price when it set one,
    * then the single best percentage offer applying here now, under the ceiling.
-   * The vendor's preview of this same dish at this same outlet runs exactly
+   * The merchant's preview of this same dish at this same outlet runs exactly
    * this, so the two cannot disagree.
    */
   const { priceMinor, wasPriceMinor, offer } = priceAtOutlet({
@@ -387,13 +387,13 @@ function presentItem(
     priceMinorOverride: meal.priceMinorOverride,
     outlet            : context.clock,
     offers            : context.liveOffers,
-    vendorIsLive      : true,
+    merchantIsLive      : true,
     now               : context.now,
     currency          : context.currency,
   })
 
   // Processed public masters at stable URLs — never a signed link to the
-  // vendor's original, and identical on every render, so next/image and the
+  // merchant's original, and identical on every render, so next/image and the
   // CDN can actually cache them.
   const images = item.images
     .map((image) => presentMealImage(image))
@@ -474,20 +474,20 @@ function slowestPrep(items: ReadonlyArray<{ prepTimeMinutes: number | null }>): 
 /** Exported for the cart, which needs the same outlet resolution and must not
  *  reimplement it — a cart priced against an outlet the storefront would 404
  *  is exactly the drift this avoids. */
-export async function assertSellableOutlet(outletId: string): Promise<{
+export async function assertSellableOutlet(outletId: string, now: Date = new Date()): Promise<{
   outlet: {
-    id: string; vendorId: string; cityId: string; zoneId: string | null
+    id: string; merchantId: string; cityId: string; zoneId: string | null
     countryId: string
     deliveryFeeMinor: number | null; minimumOrderMinor: number | null
   }
   city: OperatingCity
 }> {
   const outlet = await prisma.outlet.findFirst({
-    where : { id: outletId, ...SELLABLE_OUTLET_WHERE },
+    where : sellableOutletWhere(now, { id: outletId }),
     select: {
-      id: true, vendorId: true, cityId: true, zoneId: true,
+      id: true, merchantId: true, cityId: true, zoneId: true,
       deliveryFeeMinor: true, minimumOrderMinor: true,
-      vendor: { select: { countryId: true } },
+      merchant: { select: { countryId: true } },
       operatingHours: {
         where : { isActive: true, validFrom: null },
         select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
@@ -505,10 +505,10 @@ export async function assertSellableOutlet(outletId: string): Promise<{
   return {
     outlet: {
       id       : outlet.id,
-      vendorId : outlet.vendorId,
+      merchantId : outlet.merchantId,
       cityId   : outlet.cityId,
       zoneId   : outlet.zoneId,
-      countryId: outlet.vendor.countryId,
+      countryId: outlet.merchant.countryId,
       deliveryFeeMinor : outlet.deliveryFeeMinor,
       minimumOrderMinor: outlet.minimumOrderMinor,
     },

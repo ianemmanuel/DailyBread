@@ -3,7 +3,7 @@ import {
   assertMenuName, planMenuLogo, resolveMenuMealIds, menuOriginalKeyForStaged, MAX_MENU_MEALS,
 } from "./menus.rules"
 
-const V = "vendor-1"
+const V = "merchant-1"
 const STAGED = `meal-uploads/${V}/0f0f.webp`
 
 describe("assertMenuName", () => {
@@ -28,19 +28,19 @@ describe("planMenuLogo", () => {
     expect(planMenuLogo(STAGED, V, null)).toEqual({ kind: "staged", stagedKey: STAGED })
   })
   it("keeps the current logo when its key is sent back, or the field is omitted", () => {
-    expect(planMenuLogo("menu-images/vendor-1/a.png", V, "menu-images/vendor-1/a.png")).toEqual({ kind: "keep" })
-    expect(planMenuLogo(undefined, V, "menu-images/vendor-1/a.png")).toEqual({ kind: "keep" })
+    expect(planMenuLogo("menu-images/merchant-1/a.png", V, "menu-images/merchant-1/a.png")).toEqual({ kind: "keep" })
+    expect(planMenuLogo(undefined, V, "menu-images/merchant-1/a.png")).toEqual({ kind: "keep" })
   })
   // The ownership guarantee for images: a forged key cannot attach someone
   // else's object, staged or saved.
-  it("refuses another vendor's staged key, and any saved key that is not this menu's", () => {
-    expect(() => planMenuLogo("meal-uploads/vendor-2/x.webp", V, null)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }))
-    expect(() => planMenuLogo("menu-images/vendor-2/x.png", V, "menu-images/vendor-1/a.png"))
+  it("refuses another merchant's staged key, and any saved key that is not this menu's", () => {
+    expect(() => planMenuLogo("meal-uploads/merchant-2/x.webp", V, null)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }))
+    expect(() => planMenuLogo("menu-images/merchant-2/x.png", V, "menu-images/merchant-1/a.png"))
       .toThrow(expect.objectContaining({ code: "FORBIDDEN" }))
-    expect(() => planMenuLogo("meal-images/vendor-1/dish.png", V, null)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }))
+    expect(() => planMenuLogo("meal-images/merchant-1/dish.png", V, null)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }))
   })
   it("refuses traversal and prefix collisions", () => {
-    expect(() => planMenuLogo(`meal-uploads/${V}/../vendor-2/x.webp`, V, null)).toThrow()
+    expect(() => planMenuLogo(`meal-uploads/${V}/../merchant-2/x.webp`, V, null)).toThrow()
     expect(() => planMenuLogo(`meal-uploads/${V}-extra/x.webp`, V, null)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }))
   })
 })
@@ -61,7 +61,7 @@ describe("resolveMenuMealIds", () => {
     expect(resolveMenuMealIds([], atOutlet)).toEqual([])
     expect(resolveMenuMealIds(undefined, atOutlet)).toEqual([])
   })
-  // Another outlet's or another vendor's meal is indistinguishable from none.
+  // Another outlet's or another merchant's meal is indistinguishable from none.
   it("refuses any meal that is not at this outlet as not found", () => {
     expect(() => resolveMenuMealIds(["m1", "elsewhere"], atOutlet)).toThrow(expect.objectContaining({ code: "MEAL_NOT_FOUND" }))
   })

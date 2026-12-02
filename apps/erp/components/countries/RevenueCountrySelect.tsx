@@ -21,8 +21,8 @@ interface Props {
 }
 
 /**
- * Scope selector for /countries/revenue, /finance/vendor-categories and
- * /finance/vendors — the shared searchable select, plus an "All countries
+ * Scope selector for /countries/revenue, /finance/merchant-categories and
+ * /finance/merchants — the shared searchable select, plus an "All countries
  * (aggregate)" row since revenue can be viewed platform-wide as well as
  * per-country. Pushes `?country=<slug>` (or clears it) through the URL.
  */

@@ -1,18 +1,18 @@
 /*
- * Vendor menus, through the REAL vendor and admin routers, with a real R2
+ * Merchant menus, through the REAL merchant and admin routers, with a real R2
  * upload for the logo.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.menus.smoke.ts
  *
  * Pins: create/read/update with the logo on the meal-photo pipeline; a menu
  * lists only its own outlet's meals (refused in the service AND by the
- * database); another vendor cannot read, write, attach meals to, or use
+ * database); another merchant cannot read, write, attach meals to, or use
  * images of a menu that is not theirs — every such attempt answers like a
  * missing resource; the ERP reads menus in scope and cannot mutate them; and
  * no customer read path exposes menus.
  *
  * Creates its own fixtures under MARKER, sweeps strays first, cleans up after.
- * Needs an active vendor type, an admin user, and the public media bucket.
+ * Needs an active merchant type, an admin user, and the public media bucket.
  */
 import express from "express"
 import sharp from "sharp"
@@ -20,7 +20,7 @@ import type { AddressInfo } from "node:net"
 import { prisma } from "@repo/db"
 import { AdminPermissions } from "@repo/types/enums"
 import type { AdminScopeContext } from "@repo/types/backend"
-import vendorRoutes from "@/modules/vendor/routes"
+import merchantRoutes from "@/modules/merchant/routes"
 import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { drainAuditQueue } from "@/services/audit"
@@ -47,19 +47,19 @@ function check(label: string, condition: boolean, detail?: unknown) {
 
 type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
-let vendorCtx: { userId: string } | null = null
+let merchantCtx: { userId: string } | null = null
 let adminCtx: { adminUser: { id: string }; adminPermissions: string[]; adminScope: AdminScopeContext } | null = null
 const app = express()
 app.use(express.json())
-app.use("/api/vendor", (req, _res, next) => {
-  if (vendorCtx) {
-    (req as unknown as Json).vendor = {
-      user: { id: vendorCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
+app.use("/api/merchant", (req, _res, next) => {
+  if (merchantCtx) {
+    (req as unknown as Json).merchant = {
+      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
       application: null, account: null, state: "ACTIVE",
     }
   }
   next()
-}, vendorRoutes)
+}, merchantRoutes)
 app.use("/api/admin/v1", (req, _res, next) => { if (adminCtx) Object.assign(req, adminCtx); next() }, adminV1Router)
 app.use(errorHandler)
 
@@ -75,7 +75,7 @@ async function call(method: string, path: string, body?: unknown): Promise<{ sta
   try { json = text ? JSON.parse(text) : {} } catch { /* not JSON */ }
   return { status: res.status, json }
 }
-const asVendor = (userId: string) => { vendorCtx = { userId } }
+const asMerchant = (userId: string) => { merchantCtx = { userId } }
 const asAdmin = (id: string, permissions: string[], scope: AdminScopeContext) => {
   adminCtx = { adminUser: { id }, adminPermissions: permissions, adminScope: scope }
 }
@@ -84,13 +84,13 @@ const stagedKeys = new Set<string>()
 const savedKeys  = new Set<string>()   // [original, public] pairs, for cleanup
 
 async function sweep() {
-  const vendors = await prisma.vendorAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
+  const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
   const menus = await prisma.menu.findMany({
-    where : { outlet: { vendorId: { in: vendors.map((v) => v.id) } } },
+    where : { outlet: { merchantId: { in: merchants.map((v) => v.id) } } },
     select: { imageOriginalKey: true, imageKey: true },
   })
   const images = await prisma.menuItemImage.findMany({
-    where : { menuItem: { vendorId: { in: vendors.map((v) => v.id) } } },
+    where : { menuItem: { merchantId: { in: merchants.map((v) => v.id) } } },
     select: { originalKey: true, imageKey: true },
   })
   await Promise.all([
@@ -100,33 +100,33 @@ async function sweep() {
     ]),
     ...[...stagedKeys, ...savedKeys].map((k) => R2Service.deleteObject(k).catch(() => undefined)),
   ])
-  await prisma.vendorAccount.deleteMany({ where: { id: { in: vendors.map((v) => v.id) } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
-async function makeVendor(tag: string, countryId: string, vendorTypeId: string) {
+async function makeMerchant(tag: string, countryId: string, merchantTypeId: string) {
   const email = `${MARKER}-${tag}@example.test`
-  const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-  const application = await prisma.vendorApplication.create({ data: { userId: user.id, countryId, vendorTypeId, businessEmail: email } })
-  const account = await prisma.vendorAccount.create({
+  const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
+  const application = await prisma.merchantApplication.create({ data: { userId: user.id, countryId, merchantTypeId, businessEmail: email } })
+  const account = await prisma.merchantAccount.create({
     data: {
-      userId: user.id, vendorTypeId, countryId, applicationId: application.id,
+      userId: user.id, merchantTypeId, countryId, applicationId: application.id,
       legalBusinessName: `${MARKER} ${tag}`, businessEmail: email, businessPhone: `+997${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road", status: "ACTIVE",
-      vendorProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(vendorId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
   return prisma.outlet.create({
     data: {
-      vendorId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -137,10 +137,10 @@ const logo = (w = 600, h = 400) =>
   sharp({ create: { width: w, height: h, channels: 3, background: { r: 30, g: 120, b: 200 } } }).png().toBuffer()
 
 async function stage(userId: string, bytes: Buffer, contentType = "image/png"): Promise<string> {
-  const saved = vendorCtx
-  vendorCtx = { userId }
-  const presign = await call("POST", "/api/vendor/v1/menu/images/presign", { contentType, fileSize: bytes.byteLength })
-  vendorCtx = saved
+  const saved = merchantCtx
+  merchantCtx = { userId }
+  const presign = await call("POST", "/api/merchant/v1/menu/images/presign", { contentType, fileSize: bytes.byteLength })
+  merchantCtx = saved
   if (presign.status !== 200) throw new Error(`presign failed: ${JSON.stringify(presign.json)}`)
   const { storageKey, uploadUrl } = presign.json.data as { storageKey: string; uploadUrl: string }
   const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": contentType }, body: new Uint8Array(bytes) })
@@ -153,10 +153,10 @@ async function main() {
   console.log("\n── menus smoke ─────────────────────────────────────────────\n")
   await sweep()
 
-  const vendorType = await prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
+  const merchantType = await prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
   const admin = await prisma.adminUser.findFirst({ select: { id: true } })
-  if (!vendorType || !admin || !publicMediaStorage.isConfigured()) {
-    console.error("  SKIPPED — needs an active vendor type, an admin user and the public media bucket")
+  if (!merchantType || !admin || !publicMediaStorage.isConfigured()) {
+    console.error("  SKIPPED — needs an active merchant type, an admin user and the public media bucket")
     return
   }
 
@@ -182,41 +182,41 @@ async function main() {
     data: { cityId: city.id, name: "ZZ-MENUS", publicName: "ZZ Menus", boundaries: square(-150, -149), level: "MARKETPLACE", status: "ACTIVE" },
   })
 
-  const vendorA = await makeVendor("a", countryA.id, vendorType.id)
-  const vendorB = await makeVendor("b", countryB.id, vendorType.id)
-  const o1 = await makeOutlet(vendorA.id, city.id, zone.id, "One")
-  const o2 = await makeOutlet(vendorA.id, city.id, zone.id, "Two")
-  const oB = await makeOutlet(vendorB.id, cityB.id, null, "B")
+  const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
+  const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
+  const o1 = await makeOutlet(merchantA.id, city.id, zone.id, "One")
+  const o2 = await makeOutlet(merchantA.id, city.id, zone.id, "Two")
+  const oB = await makeOutlet(merchantB.id, cityB.id, null, "B")
   clearOperatingCityCache(); clearCurrencyCache()
 
   const server = app.listen(0)
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const I = "/api/vendor/v1/menu/items"
-  const MN = "/api/vendor/v1/menu/menus"
+  const I = "/api/merchant/v1/menu/items"
+  const MN = "/api/merchant/v1/menu/menus"
 
   try {
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     const dish = async (name: string, outletIds: string[]) =>
       (await call("POST", I, { name: `${MARKER} ${name}`, basePriceMinor: 50000, outletIds })).json.data as Json
     const plate = await dish("Plate", [o1.id, o2.id])
     const soup  = await dish("Soup", [o1.id])
     const mealAt = (d: Json, outletId: string) => (d.outlets as Json[]).find((o) => o.outletId === outletId)!.mealId as string
-    asVendor(vendorB.userId)
+    asMerchant(merchantB.userId)
     const bDish = (await call("POST", I, { name: `${MARKER} B Dish`, basePriceMinor: 900, outletIds: [oB.id] })).json.data as Json
     const bMeal = mealAt(bDish, oB.id)
 
     // ── 1. create / read ──
     console.log("  ── 1. create and read\n")
-    asVendor(vendorA.userId)
-    const staged1 = await stage(vendorA.userId, await logo())
+    asMerchant(merchantA.userId)
+    const staged1 = await stage(merchantA.userId, await logo())
     const created = await call("POST", MN, {
       outletId: o1.id, name: `${MARKER} Breakfast`, description: "Mornings", imageKey: staged1,
       mealIds: [mealAt(plate, o1.id)],
       // Principle 7 — not client-settable, and must not reach a write.
-      imageOriginalKey: "x", vendorId: vendorB.id,
+      imageOriginalKey: "x", merchantId: merchantB.id,
     })
     const menu = created.json.data as Json
-    check("a vendor creates a menu for their outlet", created.status === 201 && menu?.outlet?.id === o1.id, created.json)
+    check("a merchant creates a menu for their outlet", created.status === 201 && menu?.outlet?.id === o1.id, created.json)
     check("…detail key set", Object.keys(menu ?? {}).sort().join(",")
       === "createdAt,currency,description,id,image,imageStorageKey,mealCount,mealIds,name,outlet,sections,updatedAt", Object.keys(menu ?? {}))
     check("…listing exactly the meal chosen, grouped by its section",
@@ -224,8 +224,8 @@ async function main() {
 
     const row = await prisma.menu.findUniqueOrThrow({ where: { id: menu.id } })
     savedKeys.add(row.imageOriginalKey)
-    check("the logo's original is kept privately under menu-images/<vendorId>/",
-      row.imageOriginalKey.startsWith(`menu-images/${vendorA.id}/`) && await R2Service.objectExists(row.imageOriginalKey))
+    check("the logo's original is kept privately under menu-images/<merchantId>/",
+      row.imageOriginalKey.startsWith(`menu-images/${merchantA.id}/`) && await R2Service.objectExists(row.imageOriginalKey))
     check("…and its public master is a menus/ WebP the server produced", row.imageKey.startsWith("menus/") && row.imageKey.endsWith(".webp"))
     const pub = await fetch(menu.image.url)
     const meta = await sharp(Buffer.from(await pub.arrayBuffer())).metadata()
@@ -233,7 +233,7 @@ async function main() {
     check("…and the consumed staging upload is cleared", !(await R2Service.objectExists(staged1)))
 
     const listed = await call("GET", MN)
-    check("the vendor's list shows it", (listed.json.data as Json[]).some((m) => m.id === menu.id && m.mealCount === 1))
+    check("the merchant's list shows it", (listed.json.data as Json[]).some((m) => m.id === menu.id && m.mealCount === 1))
     check("…filterable by outlet", ((await call("GET", `${MN}?outletId=${o2.id}`)).json.data as Json[]).length === 0)
     check("GET one returns it", (await call("GET", `${MN}/${menu.id}`)).json.data?.id === menu.id)
     const picker = (await call("GET", `${MN}/outlet-meals?outletId=${o1.id}`)).json.data as Json
@@ -247,12 +247,12 @@ async function main() {
       const r = await call("POST", MN, body)
       check(label, r.status === status && r.json.code === code, { status: r.status, code: r.json.code })
     }
-    const ok = { outletId: o1.id, name: `${MARKER} Valid`, imageKey: await stage(vendorA.userId, await logo()) }
+    const ok = { outletId: o1.id, name: `${MARKER} Valid`, imageKey: await stage(merchantA.userId, await logo()) }
     await bad("a menu without a logo is refused", { ...ok, imageKey: undefined }, 400, "MISSING_IMAGE")
     await bad("a nameless menu is refused", { ...ok, name: " " }, 400, "MISSING_FIELDS")
-    await bad("a meal from ANOTHER outlet of the same vendor is refused", { ...ok, mealIds: [mealAt(plate, o2.id)] }, 404, "MEAL_NOT_FOUND")
+    await bad("a meal from ANOTHER outlet of the same merchant is refused", { ...ok, mealIds: [mealAt(plate, o2.id)] }, 404, "MEAL_NOT_FOUND")
     await bad("a second menu with the same name at the outlet is refused", { ...ok, name: `${MARKER} breakfast` }, 409, "DUPLICATE_MENU_NAME")
-    await bad("a logo too small to render well is refused", { ...ok, imageKey: await stage(vendorA.userId, await logo(120, 80)) }, 400, "IMAGE_TOO_SMALL")
+    await bad("a logo too small to render well is refused", { ...ok, imageKey: await stage(merchantA.userId, await logo(120, 80)) }, 400, "IMAGE_TOO_SMALL")
     check("a refused save leaves the valid staged upload in place (the lifecycle rule or a discard removes it)",
       await R2Service.objectExists(ok.imageKey as string))
     check("…and created no menu", (await prisma.menu.count({ where: { outletId: o1.id } })) === 1)
@@ -281,7 +281,7 @@ async function main() {
     const oldOriginal = row.imageOriginalKey
     const oldPublicUrl = menu.image.url as string
     const replaced = await call("PUT", `${MN}/${menu.id}`, {
-      name: `${MARKER} Breakfast & Brunch`, imageKey: await stage(vendorA.userId, await logo(800, 800)),
+      name: `${MARKER} Breakfast & Brunch`, imageKey: await stage(merchantA.userId, await logo(800, 800)),
     })
     const rowAfter = await prisma.menu.findUniqueOrThrow({ where: { id: menu.id } })
     savedKeys.add(rowAfter.imageOriginalKey)
@@ -296,9 +296,9 @@ async function main() {
     check("a meal removed from the outlet drops out of the menu on read",
       (await call("GET", `${MN}/${menu.id}`)).json.data?.mealCount === 1)
 
-    // ── 4. another vendor ──
-    console.log("\n  ── 4. another vendor = nothing there\n")
-    asVendor(vendorB.userId)
+    // ── 4. another merchant ──
+    console.log("\n  ── 4. another merchant = nothing there\n")
+    asMerchant(merchantB.userId)
     const missing = "00000000-0000-4000-8000-000000000000"
     const same = async (label: string, method: string, path: string, missingPath: string, body?: unknown) => {
       const a = await call(method, path, body)
@@ -310,7 +310,7 @@ async function main() {
     await same("B updating A's menu = a missing menu", "PUT", `${MN}/${menu.id}`, `${MN}/${missing}`, { name: "Hijacked" })
     await same("B listing A's outlet's meals = a missing outlet", "GET", `${MN}/outlet-meals?outletId=${o1.id}`, `${MN}/outlet-meals?outletId=${missing}`)
     await same("B filtering its list by A's outlet = a missing outlet", "GET", `${MN}?outletId=${o1.id}`, `${MN}?outletId=${missing}`)
-    const bStaged = await stage(vendorB.userId, await logo())
+    const bStaged = await stage(merchantB.userId, await logo())
     await same("B creating a menu on A's outlet = a missing outlet", "POST", MN, MN,
       { outletId: o1.id, name: `${MARKER} Hijack`, imageKey: bStaged })
     check("…and A's menu is unchanged", (await prisma.menu.findUniqueOrThrow({ where: { id: menu.id } })).name === `${MARKER} Breakfast & Brunch`)
@@ -323,14 +323,14 @@ async function main() {
     check("B cannot put A's meal on its menu (404 MEAL_NOT_FOUND)", steal.status === 404 && steal.json.code === "MEAL_NOT_FOUND", steal.json)
     const stealImg = await call("PUT", `${MN}/${bMenu.json.data?.id}`, { name: `${MARKER} B Menu`, imageKey: rowAfter.imageOriginalKey })
     check("B cannot attach A's saved logo by its key (403 FORBIDDEN)", stealImg.status === 403 && stealImg.json.code === "FORBIDDEN", stealImg.json)
-    const aStaged = await stage(vendorA.userId, await logo())
+    const aStaged = await stage(merchantA.userId, await logo())
     const stealStaged = await call("PUT", `${MN}/${bMenu.json.data?.id}`, { name: `${MARKER} B Menu`, imageKey: aStaged })
     check("…nor A's staged upload (403 FORBIDDEN)", stealStaged.status === 403 && stealStaged.json.code === "FORBIDDEN", stealStaged.json)
 
     // ── 5. the ERP: read only, in scope ──
     console.log("\n  ── 5. ERP read-only\n")
-    const AM = "/api/admin/v1/vendors/meals/menus"
-    asAdmin(admin.id, [AdminPermissions.VENDORS_MEALS_READ], { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
+    const AM = "/api/admin/v1/merchants/meals/menus"
+    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ], { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
     const al = await call("GET", AM)
     check("an admin with meals:read in A's country lists A's menus",
       al.status === 200 && (al.json.data as Json[]).some((m) => m.id === menu.id), al.json)
@@ -343,7 +343,7 @@ async function main() {
       const r = await call(method, path, { name: "Admin edit", outletId: o1.id })
       check(`${method} ${path.replace(menu.id, ":id")} is not a route for the ERP`, r.status === 404, [r.status, r.json.code])
     }
-    asAdmin(admin.id, [AdminPermissions.VENDORS_MEALS_READ, AdminPermissions.VENDORS_MEALS_MODERATE, AdminPermissions.VENDORS_MEALS_ENFORCE], { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" })
+    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ, AdminPermissions.MERCHANTS_MEALS_MODERATE, AdminPermissions.MERCHANTS_MEALS_ENFORCE], { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" })
     const modWrite = await call("PUT", `${AM}/${menu.id}`, { name: "Admin edit" })
     check("…not even with moderate permission and global scope", modWrite.status === 404, modWrite.status)
     check("…and the menu is unchanged after every attempt",
@@ -362,11 +362,11 @@ async function main() {
     // Isolate the menu's effect: the same storefront with the menus present
     // and with them gone must be identical.
     const withMenus = JSON.stringify(await getStorefront(o1.id, null, null))
-    for (const m of await prisma.menu.findMany({ where: { outlet: { vendorId: vendorA.id } } })) {
+    for (const m of await prisma.menu.findMany({ where: { outlet: { merchantId: merchantA.id } } })) {
       await publicMediaStorage.delete(m.imageKey).catch(() => undefined)
       await R2Service.deleteObject(m.imageOriginalKey).catch(() => undefined)
     }
-    await prisma.menu.deleteMany({ where: { outlet: { vendorId: vendorA.id } } })
+    await prisma.menu.deleteMany({ where: { outlet: { merchantId: merchantA.id } } })
     check("the storefront is byte-identical with and without menus",
       withMenus === JSON.stringify(await getStorefront(o1.id, null, null)))
     check("…and deleting a menu leaves its meals and dishes in place",

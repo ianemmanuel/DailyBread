@@ -6,15 +6,15 @@ import { sendSuccess } from "@/helpers/api-response/response"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 
-const docLog = logger.child({ module: "admin:vendor-document" })
+const docLog = logger.child({ module: "admin:merchant-document" })
 
 /**
- * GET /api/admin/v1/vendors/documents/:id/signed-url
+ * GET /api/admin/v1/merchants/documents/:id/signed-url
  *
  * Generates a short-lived R2 signed URL for admin in-browser document preview.
  * Uses R2Service.generateViewUrl() from lib/r2/r2.service.ts.
  *
- * Permission: VENDORS_DOCUMENTS_VIEW (checked by route middleware).
+ * Permission: MERCHANTS_DOCUMENTS_VIEW (checked by route middleware).
  * Scope: document's country must be within actor's scope.
  */
 export const handleGetDocumentSignedUrl: RequestHandler = async (req, res, next) => {
@@ -22,18 +22,18 @@ export const handleGetDocumentSignedUrl: RequestHandler = async (req, res, next)
     const { adminScope } = req as unknown as AdminRequest
     const { id }         = req.params as { id: string }
 
-    const document = await prisma.vendorDocument.findUnique({
+    const document = await prisma.merchantDocument.findUnique({
       where  : { id },
       include: {
-        vendor     : { select: { countryId: true } },
+        merchant     : { select: { countryId: true } },
         application: { select: { countryId: true } },
       },
     })
 
     if (!document) throw new ApiError(404, "Document not found", "NOT_FOUND")
 
-    // Determine country from the document's owner (vendor account or application)
-    const countryId = document.vendor?.countryId ?? document.application?.countryId
+    // Determine country from the document's owner (merchant account or application)
+    const countryId = document.merchant?.countryId ?? document.application?.countryId
 
     // Scope guard
     if (!adminScope.isGlobal && countryId && !adminScope.countryIds.includes(countryId)) {

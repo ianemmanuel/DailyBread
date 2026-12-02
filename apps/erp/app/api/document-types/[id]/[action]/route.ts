@@ -8,7 +8,7 @@ const BACKEND = process.env.BACKEND_API_URL
  * PATCH /api/document-types/[id]/[action]
  * Actions: activate | deactivate (toggles ACTIVE <-> INACTIVE only —
  * DEPRECATED/ARCHIVED aren't reachable through this endpoint) | scope
- * (VENDOR <-> OUTLET). deactivate/scope forward a JSON body
+ * (MERCHANT <-> OUTLET). deactivate/scope forward a JSON body
  * ({ reason } / { scope }) — activate takes none.
  */
 export async function PATCH(

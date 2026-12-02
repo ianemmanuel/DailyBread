@@ -14,7 +14,7 @@
  * Every row seeds with status: GeoStatus.INACTIVE (see countries.seed.ts) —
  * existing in the database is not the same as DailyBread operating there.
  * An authorized admin activates a country via the existing
- * activateCountry() admin operation before it becomes vendor-visible.
+ * activateCountry() admin operation before it becomes merchant-visible.
  */
 export interface CountrySeedRow {
   name: string

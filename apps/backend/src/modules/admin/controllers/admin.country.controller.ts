@@ -8,13 +8,13 @@ import {
     deactivateCountry,
     getCountriesByStatus,
     getCountry,
-    getCountryVendorSnapshot,
-    getVendorOnboardingLeaderboard,
+    getCountryMerchantSnapshot,
+    getMerchantOnboardingLeaderboard,
     getCityOutletLeaderboard,
     listCitiesForCountry,
     listCountriesForScope,
     removeCountryFromRegion,
-    setVendorOnboardingReadiness,
+    setMerchantOnboardingReadiness,
     setCustomerOperationsReadiness,
     setOutletInspectionPolicy,
 } from "../services/admin.country.service"
@@ -55,21 +55,21 @@ export const handleDeactivateCountry: RequestHandler = async (req, res, next) =>
   } catch (err) { next(err) }
 }
 
-export const handleSetReadyForVendors: RequestHandler = async (req, res, next) => {
+export const handleSetReadyForMerchants: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
     const { countryRef } = req.params as { countryRef: string }
-    const data = await setVendorOnboardingReadiness(countryRef, true, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country marked ready for vendor onboarding")
+    const data = await setMerchantOnboardingReadiness(countryRef, true, adminUser.id, adminScope)
+    return sendSuccess(res, data, "Country marked ready for merchant onboarding")
   } catch (err) { next(err) }
 }
 
-export const handleSetNotReadyForVendors: RequestHandler = async (req, res, next) => {
+export const handleSetNotReadyForMerchants: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
     const { countryRef } = req.params as { countryRef: string }
-    const data = await setVendorOnboardingReadiness(countryRef, false, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country marked not ready for vendor onboarding")
+    const data = await setMerchantOnboardingReadiness(countryRef, false, adminUser.id, adminScope)
+    return sendSuccess(res, data, "Country marked not ready for merchant onboarding")
   } catch (err) { next(err) }
 }
 
@@ -181,7 +181,7 @@ export const handleListCities: RequestHandler = async (req, res, next) => {
     } catch (err) { next(err) }
 }
 
-export const handleGetVendorOnboardingLeaderboard: RequestHandler = async (req, res, next) => {
+export const handleGetMerchantOnboardingLeaderboard: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
     const { quarter } = req.query as { quarter?: string }
@@ -190,7 +190,7 @@ export const handleGetVendorOnboardingLeaderboard: RequestHandler = async (req, 
       throw new ApiError(400, "quarter must be 'current' or 'previous'", "INVALID_QUARTER")
     }
 
-    const data = await getVendorOnboardingLeaderboard(adminScope, quarter as "current" | "previous" | undefined)
+    const data = await getMerchantOnboardingLeaderboard(adminScope, quarter as "current" | "previous" | undefined)
     return sendSuccess(res, data, "Onboarding leaderboard fetched")
   } catch (err) { next(err) }
 }
@@ -204,14 +204,14 @@ export const handleGetCityOutletLeaderboard: RequestHandler = async (req, res, n
   } catch (err) { next(err) }
 }
 
-export const handleGetCountryVendorSnapshot: RequestHandler = async (req, res, next) => {
+export const handleGetCountryMerchantSnapshot: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
     // Route param is :countryRef (see admin.country.routes.ts) — this used
     // to destructure a nonexistent `countrySlug`, so the snapshot call
     // always ran with `undefined` and 404'd before this fix.
     const { countryRef } = req.params as { countryRef: string }
-    const snapshot = await getCountryVendorSnapshot(countryRef, adminScope)
-    return sendSuccess(res, snapshot, "Vendor snapshot fetched")
+    const snapshot = await getCountryMerchantSnapshot(countryRef, adminScope)
+    return sendSuccess(res, snapshot, "Merchant snapshot fetched")
   } catch (err) { next(err) }
 }

@@ -3,7 +3,7 @@ import { ApiError } from "@/middleware/error"
 /*
  * Menu rules. Pure — no I/O, no Prisma — so pricing, image ownership and
  * outlet selection are unit-testable on their own, the same convention as
- * the vendor module's profileMedia, payoutProof and placement rules.
+ * the merchant module's profileMedia, payoutProof and placement rules.
  *
  * The two things worth not re-deriving later live here: money is only ever an
  * integer in minor units, and a storage key is only ever accepted after it has
@@ -115,11 +115,11 @@ export function assertMealName(value: unknown): string {
 // ─── Outlet selection ─────────────────────────────────────────────────────────
 
 /**
- * Which of the vendor's outlets sell this dish.
+ * Which of the merchant's outlets sell this dish.
  *
  * An empty selection is refused rather than quietly meaning "all": a dish sold
- * nowhere is invisible to every customer, and a vendor who saved one would
- * reasonably think the save had failed. Callers pass the vendor's real outlet
+ * nowhere is invisible to every customer, and a merchant who saved one would
+ * reasonably think the save had failed. Callers pass the merchant's real outlet
  * ids, so an id belonging to someone else can never survive this.
  */
 export function resolveSelectedOutlets(selected: unknown, ownedOutletIds: string[]): string[] {
@@ -131,7 +131,7 @@ export function resolveSelectedOutlets(selected: unknown, ownedOutletIds: string
     )
   }
 
-  // The common case by far is one outlet, and asking a single-location vendor
+  // The common case by far is one outlet, and asking a single-location merchant
   // to pick it would be a control with one option and no decision behind it.
   if (selected === undefined || selected === null) {
     if (ownedOutletIds.length === 1) return [ownedOutletIds[0]!]

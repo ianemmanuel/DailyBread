@@ -19,23 +19,23 @@ export const MAX_MENU_MEALS              = 300
 
 /*
  * A menu logo is uploaded through the SAME staging prefix as a dish photo
- * (meal-uploads/<vendorId>/ — one presign endpoint, one R2 lifecycle rule that
+ * (meal-uploads/<merchantId>/ — one presign endpoint, one R2 lifecycle rule that
  * expires anything never saved) and is then kept under its OWN permanent
  * prefixes, so a menu's objects and a dish's can never be confused:
  *
- *   private original   menu-images/<vendorId>/<uuid>.<ext>
+ *   private original   menu-images/<merchantId>/<uuid>.<ext>
  *   public master      menus/<uuid>.webp
  *
- * The vendor id segment is load-bearing, exactly as for meal images: it is
+ * The merchant id segment is load-bearing, exactly as for meal images: it is
  * what makes "is this key yours" a prefix check.
  */
-export const menuOriginalPrefix = (vendorId: string) => `menu-images/${vendorId}`
+export const menuOriginalPrefix = (merchantId: string) => `menu-images/${merchantId}`
 export const MENU_PUBLIC_PREFIX = "menus"
 
 /** The permanent private key for a staged logo upload. */
-export function menuOriginalKeyForStaged(stagedKey: string, vendorId: string): string {
-  const fileName = stagedKey.slice(`${mealUploadPrefix(vendorId)}/`.length)
-  return `${menuOriginalPrefix(vendorId)}/${fileName}`
+export function menuOriginalKeyForStaged(stagedKey: string, merchantId: string): string {
+  const fileName = stagedKey.slice(`${mealUploadPrefix(merchantId)}/`.length)
+  return `${menuOriginalPrefix(merchantId)}/${fileName}`
 }
 
 // ─── Text ─────────────────────────────────────────────────────────────────────
@@ -64,12 +64,12 @@ export type LogoPlan =
  * a fresh staged upload of the caller's own. On update the form sends back the
  * current logo's ORIGINAL key to mean "keep it" (the same convention dish
  * photos use) or omits the field; anything else must be the caller's own
- * staged upload. Another vendor's key — staged or saved — is refused by the
+ * staged upload. Another merchant's key — staged or saved — is refused by the
  * prefix check, so a forged key can never attach someone else's object.
  */
 export function planMenuLogo(
   submitted         : unknown,
-  vendorId          : string,
+  merchantId          : string,
   currentOriginalKey: string | null,
 ): LogoPlan {
   if (currentOriginalKey !== null && (submitted === undefined || submitted === currentOriginalKey)) {
@@ -78,7 +78,7 @@ export function planMenuLogo(
   if (submitted === undefined || submitted === null || submitted === "") {
     throw new ApiError(400, "A menu needs an image or logo.", "MISSING_IMAGE")
   }
-  return { kind: "staged", stagedKey: assertOwnedStagedKey(submitted, vendorId) }
+  return { kind: "staged", stagedKey: assertOwnedStagedKey(submitted, merchantId) }
 }
 
 // ─── The meals ────────────────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ export function planMenuLogo(
  *
  * `outletMealIds` is the set of the OUTLET's live meals — built server-side
  * from the outlet the menu belongs to. An id outside it (another outlet's
- * meal, another vendor's, a deleted one, or one that never existed) is
+ * meal, another merchant's, a deleted one, or one that never existed) is
  * refused as not found and never distinguished from the others (principle 6).
  * An empty list is allowed: a menu can be set up before its dishes are.
  */

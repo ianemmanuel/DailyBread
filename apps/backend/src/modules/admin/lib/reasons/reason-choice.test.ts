@@ -20,13 +20,13 @@ const ALLERGEN: ReasonRow = {
 function code(fn: () => unknown): string | undefined {
   try { fn(); return undefined } catch (e) { return e instanceof ApiError ? e.code : "NOT_API_ERROR" }
 }
-const pick = (over: Record<string, unknown> = {}) => ({ code: ALLERGEN.code, vendorMessage: undefined, internalNote: undefined, ...over })
+const pick = (over: Record<string, unknown> = {}) => ({ code: ALLERGEN.code, merchantMessage: undefined, internalNote: undefined, ...over })
 
 describe("chooseReason — predefined reasons", () => {
-  it("a selected reason supplies its own vendor explanation", () => {
+  it("a selected reason supplies its own merchant explanation", () => {
     expect(chooseReason(pick(), A.LISTING_HIDE, CITY, ALLERGEN)).toEqual({
       reasonId: "r1", code: "INCORRECT_ALLERGENS", label: "Incorrect allergen information",
-      vendorMessage: ALLERGEN.description, isOther: false, internalNote: null,
+      merchantMessage: ALLERGEN.description, isOther: false, internalNote: null,
     })
   })
   it("the internal note is optional and kept separate", () => {
@@ -44,9 +44,9 @@ describe("chooseReason — predefined reasons", () => {
   it("a reason that does not apply to this action is refused", () => {
     expect(code(() => chooseReason(pick(), A.DISH_BAN, COUNTRY, ALLERGEN))).toBe("REASON_NOT_APPLICABLE")
   })
-  it("a predefined reason cannot carry the admin's own vendor text", () => {
-    expect(code(() => chooseReason(pick({ vendorMessage: "my own words" }), A.LISTING_HIDE, COUNTRY, ALLERGEN)))
-      .toBe("VENDOR_MESSAGE_ONLY_FOR_OTHER")
+  it("a predefined reason cannot carry the admin's own merchant text", () => {
+    expect(code(() => chooseReason(pick({ merchantMessage: "my own words" }), A.LISTING_HIDE, COUNTRY, ALLERGEN)))
+      .toBe("MERCHANT_MESSAGE_ONLY_FOR_OTHER")
   })
   it("a reason with no explanation configured cannot justify an action", () => {
     expect(code(() => chooseReason(pick(), A.LISTING_HIDE, COUNTRY, { ...ALLERGEN, description: "  " })))
@@ -55,7 +55,7 @@ describe("chooseReason — predefined reasons", () => {
 })
 
 describe("chooseReason — Other, the controlled exception", () => {
-  const other = (vendorMessage: unknown) => ({ code: OTHER_REASON_CODE, vendorMessage, internalNote: undefined })
+  const other = (merchantMessage: unknown) => ({ code: OTHER_REASON_CODE, merchantMessage, internalNote: undefined })
   const text = "The photo shows a different dish from the one described."
 
   it("a CITY admin cannot use Other", () => {
@@ -66,7 +66,7 @@ describe("chooseReason — Other, the controlled exception", () => {
     expect(canUseOtherReason(COUNTRY)).toBe(true)
     expect(canUseOtherReason(GLOBAL)).toBe(true)
     const snap = chooseReason(other(text), A.LISTING_SUSPEND, COUNTRY, null)
-    expect(snap).toMatchObject({ reasonId: null, code: "OTHER", label: "Other", vendorMessage: text, isOther: true })
+    expect(snap).toMatchObject({ reasonId: null, code: "OTHER", label: "Other", merchantMessage: text, isOther: true })
     expect(chooseReason(other(text), A.DISH_BAN, GLOBAL, null).isOther).toBe(true)
   })
   it("Other with an empty or token explanation is refused", () => {
@@ -83,7 +83,7 @@ describe("audit snapshots", () => {
   it("are structured, and the internal note sits beside the reason", () => {
     const meta = reasonAuditMetadata(chooseReason(pick({ internalNote: "n" }), A.LISTING_HIDE, CITY, ALLERGEN))
     expect(meta).toEqual({
-      reason: { reasonId: "r1", code: "INCORRECT_ALLERGENS", label: ALLERGEN.label, vendorMessage: ALLERGEN.description, isOther: false },
+      reason: { reasonId: "r1", code: "INCORRECT_ALLERGENS", label: ALLERGEN.label, merchantMessage: ALLERGEN.description, isOther: false },
       internalNote: "n",
     })
   })
@@ -91,11 +91,11 @@ describe("audit snapshots", () => {
     const meta = reasonAuditMetadata(chooseReason(pick(), A.LISTING_HIDE, CITY, ALLERGEN))
     const reworded = { ...ALLERGEN, label: "Allergens", description: "Something else entirely now." }
     void reworded
-    expect(readAuditReason(meta)).toMatchObject({ label: ALLERGEN.label, vendorMessage: ALLERGEN.description })
+    expect(readAuditReason(meta)).toMatchObject({ label: ALLERGEN.label, merchantMessage: ALLERGEN.description })
   })
   it("old free-text records read back as legacy text, never as an invented reason", () => {
     expect(readAuditReason({ reason: "Customer complaint" }))
-      .toEqual({ code: null, label: null, vendorMessage: null, isOther: false, internalNote: null, legacyText: "Customer complaint" })
+      .toEqual({ code: null, label: null, merchantMessage: null, isOther: false, internalNote: null, legacyText: "Customer complaint" })
     expect(readAuditReason(null).legacyText).toBeNull()
   })
 })

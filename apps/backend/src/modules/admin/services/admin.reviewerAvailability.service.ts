@@ -1,4 +1,4 @@
-import { prisma, AdminReviewAvailability, AdminScopeType, VendorApplicationStatus } from "@repo/db"
+import { prisma, AdminReviewAvailability, AdminScopeType, MerchantApplicationStatus } from "@repo/db"
 import { ApiError } from "@/errors/ApiError"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
@@ -23,7 +23,7 @@ export interface SetAvailabilityInput {
  * Exported so the identity module (admin.user.service.ts) can reuse it
  * for the Identity & Access-managed "mark unavailable" action, which
  * follows the full admin-hierarchy scope rules rather than just the
- * vendor-reviewer scope check below.
+ * merchant-reviewer scope check below.
  */
 export async function applyAvailabilityChange(
   targetAdminId: string,
@@ -140,15 +140,15 @@ export async function listUnavailableReviewersWithCaseload(actorScope: AdminScop
 
   if (unavailable.length === 0) return []
 
-  const caseloadCounts = await prisma.vendorApplication.groupBy({
+  const caseloadCounts = await prisma.merchantApplication.groupBy({
     by   : ["assignedReviewerId"],
     where: {
       assignedReviewerId: { in: unavailable.map((u) => u.id) },
       status: {
         in: [
-          VendorApplicationStatus.SUBMITTED,
-          VendorApplicationStatus.UNDER_REVIEW,
-          VendorApplicationStatus.NEEDS_REVISION,
+          MerchantApplicationStatus.SUBMITTED,
+          MerchantApplicationStatus.UNDER_REVIEW,
+          MerchantApplicationStatus.NEEDS_REVISION,
         ],
       },
     },

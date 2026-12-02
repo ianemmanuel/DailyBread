@@ -102,7 +102,7 @@ type PromotionRow = Awaited<ReturnType<typeof findPromotionOr404>>
  * Turns a stored key into the shape a client renders.
  *
  * The ONE exit point where a key becomes a URL, mirroring presentMenuItem and
- * presentVendorProfile. The database never holds a URL, so changing CDN domain
+ * presentMerchantProfile. The database never holds a URL, so changing CDN domain
  * or storage provider is a config change rather than a data migration.
  */
 export function presentHeroPromotion(row: PromotionRow, scope?: AdminScopeContext) {
@@ -355,7 +355,7 @@ export async function presignHeroImageUpload(input: PresignHeroImageInput) {
  *
  * Synchronous on purpose: there is no queue in this project, this takes a
  * second or two for one image, and an admin gets a finished promotion instead
- * of a pending state to poll. Add a queue when thousands of vendor photos need
+ * of a pending state to poll. Add a queue when thousands of merchant photos need
  * one — not for a handful of admin uploads.
  */
 async function processHeroImage(originalKey: string) {

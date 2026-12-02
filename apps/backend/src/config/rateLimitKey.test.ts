@@ -12,14 +12,14 @@ const req = (headers: Record<string, string | string[]> = {}, extra: Partial<Rat
 
 describe("resolveRateLimitKey", () => {
   it("a verified user is charged by instance + user id — never by address", () => {
-    const r = resolveRateLimitKey(req({}, { rateLimitPrincipal: { app: "vendor", userId: "user_1" } }), SECRET)
-    expect(r).toEqual({ key: "user:vendor:user_1", kind: "identity" })
+    const r = resolveRateLimitKey(req({}, { rateLimitPrincipal: { app: "merchant", userId: "user_1" } }), SECRET)
+    expect(r).toEqual({ key: "user:merchant:user_1", kind: "identity" })
   })
 
   it("the same id under two Clerk instances is two budgets", () => {
-    const vendor = resolveRateLimitKey(req({}, { rateLimitPrincipal: { app: "vendor", userId: "user_1" } }), SECRET)
+    const merchant = resolveRateLimitKey(req({}, { rateLimitPrincipal: { app: "merchant", userId: "user_1" } }), SECRET)
     const admin  = resolveRateLimitKey(req({}, { rateLimitPrincipal: { app: "admin",  userId: "user_1" } }), SECRET)
-    expect(vendor.key).not.toBe(admin.key)
+    expect(merchant.key).not.toBe(admin.key)
   })
 
   it("a verified user wins over any forwarded client, so one user is one budget from anywhere", () => {

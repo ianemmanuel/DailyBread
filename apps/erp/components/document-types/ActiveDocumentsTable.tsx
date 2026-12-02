@@ -26,7 +26,7 @@ interface Props {
 
 export function scopeLabel(dt: { scope: string; city: { name: string } | null }): string {
   if (dt.scope === "CITY") return dt.city ? `City — ${dt.city.name}` : "City"
-  return dt.scope === "VENDOR" ? "Vendor" : "Outlet"
+  return dt.scope === "MERCHANT" ? "Merchant" : "Outlet"
 }
 
 export function ActiveDocumentsTable({ result, page, countryId, countrySlug, basePath, canWrite, emptyTitle, emptyDescription }: Props) {
@@ -69,9 +69,9 @@ export function ActiveDocumentsTable({ result, page, countryId, countrySlug, bas
                   </span>
                 </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                  {dt.vendorTypeConfigs.length === 0
-                    ? "All vendor categories"
-                    : dt.vendorTypeConfigs.map((c) => c.vendorType.name).join(", ")}
+                  {dt.merchantTypeConfigs.length === 0
+                    ? "All merchant categories"
+                    : dt.merchantTypeConfigs.map((c) => c.merchantType.name).join(", ")}
                 </TableCell>
                 <TableCell className="text-right">
                   {canWrite && <DocumentActionSheet documentType={dt} countryId={countryId} countrySlug={countrySlug} />}

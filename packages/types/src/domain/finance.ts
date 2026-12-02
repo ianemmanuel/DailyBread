@@ -18,7 +18,7 @@ import type {
   ProviderWebhookEventStatus,
   NormalizedWebhookEventType,
 } from "../enums/finance"
-import type { PayoutVerificationFailureCode, PayoutRiskFlag } from "./vendor"
+import type { PayoutVerificationFailureCode, PayoutRiskFlag } from "./merchant"
 
 //* ─── Money ──────────────────────────────────────────────────────────────
 //* The canonical representation of a monetary amount everywhere in the
@@ -185,12 +185,12 @@ export interface CountryFinancialConfig {
    */
   bankVerificationProviderAccountId: string | null
   /**
-   * HOW this country verifies vendor bank payout accounts — distinct from
+   * HOW this country verifies merchant bank payout accounts — distinct from
    * the binding above, which says WHO does it.
    *   PROVIDER — automatic; a usable bank-verification provider account is
    *     required and financial readiness fails without one.
    *   MANUAL   — no provider can resolve a bank account in this market, so
-   *     the vendor uploads a proof document (a PAYOUT_ACCOUNT-scoped
+   *     the merchant uploads a proof document (a PAYOUT_ACCOUNT-scoped
    *     document type) and an admin verifies it by hand. A legitimate
    *     operating mode: readiness passes without a bound account.
    * No fallback between the two — see BankVerificationMode.
@@ -336,8 +336,8 @@ export interface ProviderWebhookEvent {
   processedAt: string | null
 }
 
-//* ─── Finance → Vendor Payout Accounts (operational verification queue) ──
-//* Safe, cross-vendor view of a vendor payout account for a finance/
+//* ─── Finance → Merchant Payout Accounts (operational verification queue) ──
+//* Safe, cross-merchant view of a merchant payout account for a finance/
 //* compliance admin. Never carries a full account number or any encrypted /
 //* raw-provider value — the backend masks before this leaves it.
 
@@ -346,8 +346,8 @@ export type AdminPayoutAccountStatusFilter =
 
 export interface AdminPayoutAccountListItem {
   id                : string
-  vendorId          : string
-  vendorName        : string
+  merchantId          : string
+  merchantName        : string
   countryName       : string
   countryCode       : string
   currency          : string
@@ -390,7 +390,7 @@ export interface AdminPayoutAccountAuditEntry {
 }
 
 /*
- * Proof of bank-account ownership, uploaded by the vendor where their
+ * Proof of bank-account ownership, uploaded by the merchant where their
  * country verifies manually (no provider can resolve a bank account there).
  * This document IS the evidence the reviewer decides on: it must show the
  * account holder's name and number and be stamped by the bank. `viewUrl` is

@@ -1238,9 +1238,9 @@ export async function listDelegableAdmins(
 
 //* ─── Availability (Identity & Access-managed) ───────────────────────────────
 //
-// A vendor_ops reviewer can already set their OWN availability, or have a
-// privileged vendor_ops peer set it, via admin.reviewerAvailability.service.ts
-// (gated by vendors:reviewers:manage_availability, scoped to country/city
+// A merchant_ops reviewer can already set their OWN availability, or have a
+// privileged merchant_ops peer set it, via admin.reviewerAvailability.service.ts
+// (gated by merchants:reviewers:manage_availability, scoped to country/city
 // only). This is the identity-module counterpart, through the same
 // target-management rule as suspend/deactivate. Both paths write through the
 // same applyAvailabilityChange so the schema fields and audit event shape

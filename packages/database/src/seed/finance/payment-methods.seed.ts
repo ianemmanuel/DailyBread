@@ -3,7 +3,7 @@ import { PAYMENT_METHODS } from './data/payment-methods.data'
 
 /*
  * Idempotent — isActive is deliberately left untouched on update, same
- * reasoning as vendor-types.seed.ts and countries.seed.ts: re-running the
+ * reasoning as merchant-types.seed.ts and countries.seed.ts: re-running the
  * seed must not silently re-activate a payment method an admin
  * deliberately deactivated.
  */

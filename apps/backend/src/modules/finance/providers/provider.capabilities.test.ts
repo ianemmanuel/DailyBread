@@ -126,7 +126,7 @@ describe("country-enabled vs provider capability (Phase 1B)", () => {
   })
 })
 
-describe("isOutboundMethodPayable — what a vendor may be OFFERED as a payout method", () => {
+describe("isOutboundMethodPayable — what a merchant may be OFFERED as a payout method", () => {
   const active = (caps: string[]) => ({ status: "ACTIVE", enabledCapabilities: caps, providerStatus: "ACTIVE" })
 
   it("offers a method wired to an ACTIVE account that enables its payout capability", () => {
@@ -205,7 +205,7 @@ describe("providerRouteClassFor — capability-scoped routing", () => {
 
 /*
  * BANK_LIST routes with the payout, not with verification. The bank the
- * vendor picks becomes the stored bankCode, which is later handed to the
+ * merchant picks becomes the stored bankCode, which is later handed to the
  * provider that actually moves the money — so the directory has to come from
  * that provider. It also has to work in a MANUAL-verification country, which
  * has no bank-verification account bound at all.

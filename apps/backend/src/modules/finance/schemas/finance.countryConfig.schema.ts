@@ -8,7 +8,7 @@ export const setBankVerificationProviderAccountSchema = z
   .object({ providerAccountId: z.string().uuid().nullable() })
   .strict()
 
-// How this country verifies vendor bank payout accounts. PROVIDER requires a
+// How this country verifies merchant bank payout accounts. PROVIDER requires a
 // bound bank-verification provider account; MANUAL uses a proof document +
 // admin review (markets with no bank-resolution provider at all).
 export const setBankVerificationModeSchema = z

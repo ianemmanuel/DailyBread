@@ -48,7 +48,7 @@ console.log("toggleOption")
   check("multi choice adds", toggleOption(extras, ["cheese"], "egg").join() === "cheese,egg")
   check("multi choice at its max refuses — never drops an earlier choice",
     toggleOption(extras, ["cheese", "egg"], "bacon").join() === "cheese,egg")
-  check("choices are kept in the vendor's option order",
+  check("choices are kept in the merchant's option order",
     toggleOption(extras, ["bacon"], "cheese").join() === "cheese,bacon")
 }
 
@@ -114,7 +114,7 @@ console.log("gallery")
 console.log("meta description")
 {
   const base = { name: "Pilau", outlet: { name: "Westlands", displayName: "Mama's" }, city: { name: "Nairobi" } }
-  check("the vendor's own words when there are any",
+  check("the merchant's own words when there are any",
     mealMetaDescription({ ...base, description: "Spiced rice,\n slow cooked." }) === "Spiced rice, slow cooked.")
   check("a plain statement of what and where otherwise",
     mealMetaDescription({ ...base, description: null }) === "Pilau from Westlands · by Mama's, in Nairobi.")
@@ -136,13 +136,13 @@ console.log("outlet identity")
 {
   const westlands = outletIdentity({ name: "Westlands", displayName: "Mama's Kitchen" })
   check("the OUTLET name leads, the business is attribution",
-    westlands.name === "Westlands" && westlands.vendor === "Mama's Kitchen", westlands)
+    westlands.name === "Westlands" && westlands.merchant === "Mama's Kitchen", westlands)
   const karen = outletIdentity({ name: "Karen", displayName: "Mama's Kitchen" })
-  check("two outlets of one vendor are told apart", karen.name !== westlands.name && karen.vendor === westlands.vendor)
+  check("two outlets of one merchant are told apart", karen.name !== westlands.name && karen.merchant === westlands.merchant)
   check("no byline when it would only repeat the outlet name",
-    outletIdentity({ name: "Mama's Kitchen", displayName: "Mama's Kitchen" }).vendor === null)
+    outletIdentity({ name: "Mama's Kitchen", displayName: "Mama's Kitchen" }).merchant === null)
   check("no byline when the outlet name already contains the business",
-    outletIdentity({ name: "Mama's Kitchen Westlands", displayName: "mama's kitchen" }).vendor === null)
+    outletIdentity({ name: "Mama's Kitchen Westlands", displayName: "mama's kitchen" }).merchant === null)
   check("a blank outlet name falls back to the business, never to nothing",
     outletIdentity({ name: "  ", displayName: "Mama's Kitchen" }).name === "Mama's Kitchen")
   check("one-line label for titles",

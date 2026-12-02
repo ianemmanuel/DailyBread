@@ -24,7 +24,7 @@ const address = (id: string, citySlug: string): CustomerAddress => ({
   countryId: "ke", latitude: 0, longitude: 0, isDefault: false, createdAt: "2026-01-01T00:00:00Z",
   serviceability: {
     status: "SERVICEABLE", isServiceable: true, zoneId: "z", zoneName: "Zone", platformDelivers: true,
-    vendorMaySelfDeliver: true, cityId: citySlug, cityName: citySlug, citySlug, countryId: "ke",
+    merchantMaySelfDeliver: true, cityId: citySlug, cityName: citySlug, citySlug, countryId: "ke",
   },
 })
 

@@ -83,8 +83,8 @@ export function CountryTaxPositionCard({ countrySlug, countryName, settings, can
         label="Menu prices in this market"
         hint={
           inclusive
-            ? "A vendor types the price a customer pays, and tax is carved out of it. The convention in Kenya, the UK, the EU and most of Africa."
-            : "A vendor types what they keep, and tax is added at checkout. The United States convention."
+            ? "A merchant types the price a customer pays, and tax is carved out of it. The convention in Kenya, the UK, the EU and most of Africa."
+            : "A merchant types what they keep, and tax is added at checkout. The United States convention."
         }
       >
         <Segments
@@ -104,7 +104,7 @@ export function CountryTaxPositionCard({ countrySlug, countryName, settings, can
           value={remitter}
           onChange={(v) => setRemitter(v as TaxRemitter)}
           options={[
-            { value: "VENDOR", label: TAX_REMITTER_LABELS.VENDOR },
+            { value: "MERCHANT", label: TAX_REMITTER_LABELS.MERCHANT },
             { value: "PLATFORM", label: TAX_REMITTER_LABELS.PLATFORM },
           ]}
         />
@@ -112,7 +112,7 @@ export function CountryTaxPositionCard({ countrySlug, countryName, settings, can
 
       <Field
         label="What this market calls it"
-        hint="Shown to vendors and customers verbatim. Left empty it reads as a generic “Tax”."
+        hint="Shown to merchants and customers verbatim. Left empty it reads as a generic “Tax”."
       >
         <Input
           value={taxName}

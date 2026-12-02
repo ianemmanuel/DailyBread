@@ -9,7 +9,7 @@ import { z } from "zod"
 export const documentTypeBaseSchema = z.object({
   name             : z.string().min(2, "Name must be at least 2 characters").max(120, "Name is too long"),
   description      : z.string().max(500, "Description is too long"),
-  scope            : z.enum(["VENDOR", "OUTLET", "CITY"]),
+  scope            : z.enum(["MERCHANT", "OUTLET", "CITY"]),
   // Required only when scope is CITY — enforced by the .refine() below,
   // not here, so this field alone stays optional.
   cityId           : z.string().optional(),
@@ -18,7 +18,7 @@ export const documentTypeBaseSchema = z.object({
   expiryWarningDays: z.number().int().min(0, "Must be 0 or more").max(365, "Must be 365 or fewer"),
   instructions     : z.string().max(1000, "Instructions are too long"),
   sampleUrl        : z.union([z.literal(""), z.string().url("Must be a valid URL")]),
-  // Compliance framework (phase 2) — see /vendors/compliance.
+  // Compliance framework (phase 2) — see /merchants/compliance.
   complianceSeverity: z.enum(["LOW", "MEDIUM", "CRITICAL"]),
   gracePeriodDays   : z.number().int().min(0, "Must be 0 or more").max(365, "Must be 365 or fewer"),
   // Empty string = enforced immediately (no rollout window).

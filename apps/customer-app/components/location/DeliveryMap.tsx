@@ -12,7 +12,7 @@ import type { CityViewport } from "@repo/types/customer-app"
  * ── It shows a place; it decides nothing ───────────────────────────────────
  *
  * No boundary, no zone polygon and no coverage colouring is drawn here. The
- * vendor dashboard's picker does draw them, and it should — a merchant is
+ * merchant dashboard's picker does draw them, and it should — a merchant is
  * choosing where to build a business and needs to see the operating map. A
  * customer is choosing where their dinner goes, and publishing the zone
  * geometry to an anonymous page would hand over the coverage footprint exactly

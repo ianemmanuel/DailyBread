@@ -5,12 +5,12 @@
  *   1. read: list + detail, permission gate, GLOBAL / COUNTRY / CITY scope
  *      through the OUTLET (a city admin sees their city, not their country),
  *      out-of-scope ids 404, filters routed through the real controller,
- *      price source, vendor state, and the blockers ⇔ predicate agreement
+ *      price source, merchant state, and the blockers ⇔ predicate agreement
  *   2. marketplace controls — see the second half
  *
  * Driven over real HTTP through the REAL application routers, with only the
  * identity middleware replaced — the same harness as meals.adminModeration.
- * Builds its own throwaway countries, cities, zone, vendors and outlets, cleans
+ * Builds its own throwaway countries, cities, zone, merchants and outlets, cleans
  * up after itself and sweeps strays from an aborted earlier run first.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.listings.smoke.ts
@@ -20,7 +20,7 @@ import type { AddressInfo } from "node:net"
 import { prisma } from "@repo/db"
 import { AdminPermissions, MEAL_REASON_ACTIONS } from "@repo/types/enums"
 import type { AdminScopeContext } from "@repo/types/backend"
-import vendorRoutes from "@/modules/vendor/routes"
+import merchantRoutes from "@/modules/merchant/routes"
 import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
@@ -48,20 +48,20 @@ function check(label: string, condition: boolean, detail?: unknown) {
 
 type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
-let vendorCtx: { userId: string } | null = null
+let merchantCtx: { userId: string } | null = null
 let adminCtx : { adminUser: { id: string }; adminPermissions: string[]; adminScope: AdminScopeContext } | null = null
 
 const app = express()
 app.use(express.json())
-app.use("/api/vendor", (req, _res, next) => {
-  if (vendorCtx) {
-    (req as unknown as Json).vendor = {
-      user: { id: vendorCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
+app.use("/api/merchant", (req, _res, next) => {
+  if (merchantCtx) {
+    (req as unknown as Json).merchant = {
+      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
       application: null, account: null, state: "ACTIVE",
     }
   }
   next()
-}, vendorRoutes)
+}, merchantRoutes)
 app.use("/api/admin/v1", (req, _res, next) => {
   if (adminCtx) Object.assign(req, adminCtx)
   next()
@@ -98,48 +98,48 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: res.status, json }
 }
 
-const asVendor = (userId: string) => { vendorCtx = { userId } }
+const asMerchant = (userId: string) => { merchantCtx = { userId } }
 const asAdmin  = (id: string, permissions: string[], scope: AdminScopeContext) => {
   adminCtx = { adminUser: { id }, adminPermissions: permissions, adminScope: scope }
 }
 
 async function sweep() {
   await prisma.adminActionReason.deleteMany({ where: { code: { startsWith: MARKER } } })
-  const vendors = await prisma.vendorAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
-  const vendorIds = vendors.map((v) => v.id)
-  const meals = await prisma.meal.findMany({ where: { outlet: { vendorId: { in: vendorIds } } }, select: { id: true } })
+  const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
+  const merchantIds = merchants.map((v) => v.id)
+  const meals = await prisma.meal.findMany({ where: { outlet: { merchantId: { in: merchantIds } } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityType: "Meal", entityId: { in: meals.map((m) => m.id) } } })
-  await prisma.vendorAccount.deleteMany({ where: { id: { in: vendorIds } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
-async function makeVendor(tag: string, countryId: string, vendorTypeId: string) {
+async function makeMerchant(tag: string, countryId: string, merchantTypeId: string) {
   const email = `${MARKER}-${tag}@example.test`
-  const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-  const application = await prisma.vendorApplication.create({
-    data: { userId: user.id, countryId, vendorTypeId, businessEmail: email },
+  const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
+  const application = await prisma.merchantApplication.create({
+    data: { userId: user.id, countryId, merchantTypeId, businessEmail: email },
   })
-  const account = await prisma.vendorAccount.create({
+  const account = await prisma.merchantAccount.create({
     data: {
-      userId: user.id, vendorTypeId, countryId, applicationId: application.id,
+      userId: user.id, merchantTypeId, countryId, applicationId: application.id,
       legalBusinessName: `${MARKER} ${tag} Ltd`, businessEmail: email,
       businessPhone: `+997${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road",
       status: "ACTIVE",
-      vendorProfile: { create: { displayName: `${MARKER} ${tag} Foods`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag} Foods`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(vendorId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
   return prisma.outlet.create({
     data: {
-      vendorId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -166,14 +166,14 @@ async function main() {
   // consequential actions need one). Swept with the rest.
   await prisma.adminActionReason.create({ data: {
     code: SMOKE_REASON, label: "Smoke reason",
-    description: "Smoke-test reason explaining this action to the vendor.",
+    description: "Smoke-test reason explaining this action to the merchant.",
     appliesTo: [...MEAL_REASON_ACTIONS],
   } })
 
-  const vendorType = await prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
+  const merchantType = await prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
   const admin      = await prisma.adminUser.findFirst({ select: { id: true } })
-  if (!vendorType || !admin) {
-    console.error("  SKIPPED — needs an active vendor type and an admin user")
+  if (!merchantType || !admin) {
+    console.error("  SKIPPED — needs an active merchant type and an admin user")
     return
   }
 
@@ -206,11 +206,11 @@ async function main() {
     data: { cityId: cityA1.id, name: "ZZ-LISTINGS", publicName: "ZZ Listings Area", boundaries: square(-150, -149), level: "MARKETPLACE", status: "ACTIVE" },
   })
 
-  const vendorA = await makeVendor("a", countryA.id, vendorType.id)
-  const vendorB = await makeVendor("b", countryB.id, vendorType.id)
-  const o1 = await makeOutlet(vendorA.id, cityA1.id, zone.id, "Langata")
-  const o2 = await makeOutlet(vendorA.id, cityA2.id, null, "Westlands")
-  const oB = await makeOutlet(vendorB.id, cityB.id, null, "Kampala Road")
+  const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
+  const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
+  const o1 = await makeOutlet(merchantA.id, cityA1.id, zone.id, "Langata")
+  const o2 = await makeOutlet(merchantA.id, cityA2.id, null, "Westlands")
+  const oB = await makeOutlet(merchantB.id, cityB.id, null, "Kampala Road")
 
   clearOperatingCityCache()
   clearCurrencyCache()
@@ -218,23 +218,23 @@ async function main() {
   const server = app.listen(0)
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
-  const READ = AdminPermissions.VENDORS_MEALS_READ
-  const MOD  = AdminPermissions.VENDORS_MEALS_MODERATE
-  const ENF  = AdminPermissions.VENDORS_MEALS_ENFORCE  // the split: sanctions need enforce
+  const READ = AdminPermissions.MERCHANTS_MEALS_READ
+  const MOD  = AdminPermissions.MERCHANTS_MEALS_MODERATE
+  const ENF  = AdminPermissions.MERCHANTS_MEALS_ENFORCE  // the split: sanctions need enforce
   const GLOBAL : AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" }
   const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" }
   const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" }
   // As buildScopeContext builds it: the city's country folded into countryIds.
   const CITY_A1: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [cityA1.id], tier: "CITY" }
-  const L = "/api/admin/v1/vendors/meals/listings"
+  const L = "/api/admin/v1/merchants/meals/listings"
   const q = `search=${encodeURIComponent(MARKER)}&pageSize=100`
 
   try {
     // ════════════════════════════════════════════════════════════════════
     console.log("  ── 1. read-only listings\n")
 
-    asVendor(vendorA.userId)
-    const wingsRes = await call("POST", "/api/vendor/v1/menu/items", {
+    asMerchant(merchantA.userId)
+    const wingsRes = await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id], priceOverrides: { [o2.id]: 75000 },
       modifierGroups: [{
@@ -242,14 +242,14 @@ async function main() {
         options: [{ name: "Ranch", priceDeltaMinor: 0 }, { name: "Blue cheese", priceDeltaMinor: 5000 }],
       }],
     })
-    check("vendor created the dish", wingsRes.status === 201 || wingsRes.status === 200, wingsRes.json)
+    check("merchant created the dish", wingsRes.status === 201 || wingsRes.status === 200, wingsRes.json)
     // A control dish at o1, always sellable, so hiding the wings never hides
     // the OUTLET (an outlet with nothing to sell disappears on its own).
-    await call("POST", "/api/vendor/v1/menu/items", {
+    await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Plain Chips`, basePriceMinor: 20000, outletIds: [o1.id],
     })
-    asVendor(vendorB.userId)
-    await call("POST", "/api/vendor/v1/menu/items", {
+    asMerchant(merchantB.userId)
+    await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Rolex`, basePriceMinor: 300000, outletIds: [oB.id],
     })
 
@@ -291,8 +291,8 @@ async function main() {
     // Detail shape
     asAdmin(admin.id, [READ], SCOPE_A)
     const d1 = (await call("GET", `${L}/${w1}`)).json.data as Json
-    check("detail names outlet, vendor byline, city and country",
-      d1.outlet.name === `${MARKER} Langata` && d1.vendor.displayName === `${MARKER} a Foods`
+    check("detail names outlet, merchant byline, city and country",
+      d1.outlet.name === `${MARKER} Langata` && d1.merchant.displayName === `${MARKER} a Foods`
       && d1.outlet.cityName === cityA1.name && d1.country.name === countryA.name, d1)
     check("detail carries content: description, options, area name",
       d1.dish.description === "Twelve wings, glazed." && d1.dish.modifierGroups[0]?.options.length === 2
@@ -305,44 +305,44 @@ async function main() {
     check("dish outletCount is 2", d1.dish.outletCount === 2)
 
     // Filters, through the real controller mapper
-    const mapped = listingFiltersFrom({ search: " x ", country: "ke", vendor: "v", outlet: "o", vendorState: "removed", junk: "1", adminStatus: "x" })
+    const mapped = listingFiltersFrom({ search: " x ", country: "ke", merchant: "v", outlet: "o", merchantState: "removed", junk: "1", adminStatus: "x" })
     check("controller mapper keeps every listing filter, trims, drops unknown keys",
-      JSON.stringify(mapped) === JSON.stringify({ search: "x", countrySlug: "ke", vendorId: "v", outletId: "o", vendorState: "removed" }), mapped)
-    check("controller mapper drops an unknown vendorState", listingFiltersFrom({ vendorState: "nope" }).vendorState === undefined)
+      JSON.stringify(mapped) === JSON.stringify({ search: "x", countrySlug: "ke", merchantId: "v", outletId: "o", merchantState: "removed" }), mapped)
+    check("controller mapper drops an unknown merchantState", listingFiltersFrom({ merchantState: "nope" }).merchantState === undefined)
     const byOutlet = await ids(SCOPE_A, `&outlet=${o2.id}`)
     check("outlet drill-down", byOutlet.ids.length === 1 && byOutlet.ids[0] === w2, byOutlet.ids)
-    const byVendor = await ids(GLOBAL, `&vendor=${vendorB.id}`)
-    check("vendor drill-down", byVendor.ids.length === 1 && byVendor.ids[0] === rolex, byVendor.ids)
+    const byMerchant = await ids(GLOBAL, `&merchant=${merchantB.id}`)
+    check("merchant drill-down", byMerchant.ids.length === 1 && byMerchant.ids[0] === rolex, byMerchant.ids)
     const byOutletName = await ids(GLOBAL, "", `pageSize=100&search=${encodeURIComponent("Kampala Road")}`)
     check("search matches the outlet name", byOutletName.ids.includes(rolex) && !byOutletName.ids.includes(w1))
     const byDisplay = await ids(GLOBAL, "", `pageSize=100&search=${encodeURIComponent(`${MARKER} b Foods`)}`)
-    check("search matches the vendor's display name", byDisplay.ids.length === 1 && byDisplay.ids[0] === rolex, byDisplay.ids)
-    const vendorScopedOutside = await ids(SCOPE_A, `&vendor=${vendorB.id}`)
-    check("a vendor drill-down outside scope returns nothing", vendorScopedOutside.ids.length === 0)
+    check("search matches the merchant's display name", byDisplay.ids.length === 1 && byDisplay.ids[0] === rolex, byDisplay.ids)
+    const merchantScopedOutside = await ids(SCOPE_A, `&merchant=${merchantB.id}`)
+    check("a merchant drill-down outside scope returns nothing", merchantScopedOutside.ids.length === 0)
 
-    // Vendor state
-    asVendor(vendorA.userId)
-    await call("PATCH", `/api/vendor/v1/menu/meals/${w2}/availability`, { isAvailable: false })
-    const off = await ids(SCOPE_A, "&vendorState=unavailable")
-    check("vendorState=unavailable lists the 86'd listing only", off.ids.length === 1 && off.ids[0] === w2, off.ids)
+    // Merchant state
+    asMerchant(merchantA.userId)
+    await call("PATCH", `/api/merchant/v1/menu/meals/${w2}/availability`, { isAvailable: false })
+    const off = await ids(SCOPE_A, "&merchantState=unavailable")
+    check("merchantState=unavailable lists the 86'd listing only", off.ids.length === 1 && off.ids[0] === w2, off.ids)
     asAdmin(admin.id, [READ], SCOPE_A)
     const d2off = (await call("GET", `${L}/${w2}`)).json.data as Json
     check("an 86'd listing is still sellable on the dish side (shown greyed out)",
       d2off.isAvailable === false && d2off.dishSellable === true && d2off.blockers.length === 0)
 
-    // Vendor removes o2 from the dish → listing removed, hidden from default
-    asVendor(vendorA.userId)
-    const putBack = await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    // Merchant removes o2 from the dish → listing removed, hidden from default
+    asMerchant(merchantA.userId)
+    const putBack = await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id],
     })
-    check("vendor removed o2 from the dish", putBack.status === 200, putBack.json)
+    check("merchant removed o2 from the dish", putBack.status === 200, putBack.json)
     const current = await ids(SCOPE_A)
     check("default view hides a removed listing", !current.ids.includes(w2) && current.ids.includes(w1), current.ids)
-    const removed = await ids(SCOPE_A, "&vendorState=removed")
-    check("vendorState=removed shows it", removed.ids.length === 1 && removed.ids[0] === w2, removed.ids)
-    const every = await ids(SCOPE_A, "&vendorState=all")
-    check("vendorState=all shows both", every.ids.includes(w1) && every.ids.includes(w2))
+    const removed = await ids(SCOPE_A, "&merchantState=removed")
+    check("merchantState=removed shows it", removed.ids.length === 1 && removed.ids[0] === w2, removed.ids)
+    const every = await ids(SCOPE_A, "&merchantState=all")
+    check("merchantState=all shows both", every.ids.includes(w1) && every.ids.includes(w2))
     asAdmin(admin.id, [READ], SCOPE_A)
     const d2gone = (await call("GET", `${L}/${w2}`)).json.data as Json
     check("a removed listing still opens, with its blocker named",
@@ -370,8 +370,8 @@ async function main() {
         === dishRow.updatedAt.getTime())
 
     // Put o2 back for section 2.
-    asVendor(vendorA.userId)
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    asMerchant(merchantA.userId)
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id], priceOverrides: { [o2.id]: 75000 },
     })
@@ -390,7 +390,7 @@ async function main() {
       where : { id: wingsId },
       select: { name: true, description: true, basePriceMinor: true, adminStatus: true, reviewStatus: true, isArchived: true },
     })
-    const notes = (type: string) => prisma.vendorNotification.count({ where: { vendorId: vendorA.id, type: type as never } })
+    const notes = (type: string) => prisma.merchantNotification.count({ where: { merchantId: merchantA.id, type: type as never } })
     const wingsOnStorefront = async () => {
       const s = await getStorefront(o1.id, null, null).catch(() => null)
       return (s?.sections ?? []).flatMap((x) => x.items).find((i) => i.id === wingsId) ?? null
@@ -434,10 +434,10 @@ async function main() {
     check("CITY moderator hides a listing in their city", res!.status === 200 && !!res!.json.data.adminHiddenAt, res!.json)
     check("hide purges the cached city feeds", hidePurges.includes("city-inventory"), hidePurges)
     const afterHide = await state(w1)
-    check("hide leaves vendor availability, price and removal untouched",
+    check("hide leaves merchant availability, price and removal untouched",
       afterHide.isAvailable === w1Before.isAvailable && afterHide.priceMinorOverride === w1Before.priceMinorOverride
       && afterHide.deletedAt === null && afterHide.adminStatus === "ACTIVE")
-    check("hide modifies no vendor-owned dish content", JSON.stringify(await dishSnapshot()) === JSON.stringify(dishBefore))
+    check("hide modifies no merchant-owned dish content", JSON.stringify(await dishSnapshot()) === JSON.stringify(dishBefore))
     const hiddenView = await customerView()
     check("hidden: off the storefront menu", !hiddenView.onMenu)
     check("hidden: meal page 404s as MEAL_NOT_FOUND", hiddenView.detail === "MEAL_NOT_FOUND", hiddenView.detail)
@@ -459,11 +459,11 @@ async function main() {
     const stale = await call("POST", A(w1, "unhide"), { expectedStatus: "ACTIVE", expectedHidden: false })
     check("an action on a stale view is refused (STATUS_CHANGED)", stale.status === 409 && stale.json.code === "STATUS_CHANGED", stale.json)
 
-    // ── the vendor cannot lift it
-    asVendor(vendorA.userId)
-    await call("PATCH", `/api/vendor/v1/menu/meals/${w1}/availability`, { isAvailable: false })
-    await call("PATCH", `/api/vendor/v1/menu/meals/${w1}/availability`, { isAvailable: true })
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    // ── the merchant cannot lift it
+    asMerchant(merchantA.userId)
+    await call("PATCH", `/api/merchant/v1/menu/meals/${w1}/availability`, { isAvailable: false })
+    await call("PATCH", `/api/merchant/v1/menu/meals/${w1}/availability`, { isAvailable: true })
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id], priceOverrides: { [o2.id]: 75000 },
     })
@@ -478,8 +478,8 @@ async function main() {
       legacy.status === 400 && legacy.json.code === "UNSUPPORTED_FIELD", legacy.json)
     res = await call("POST", A(w1, "suspend"), { reasonCode: SMOKE_REASON, internalNote: "Customer reports of raw chicken", expectedStatus: "ACTIVE", expectedHidden: true })
     check("suspend a hidden listing (independent controls)", res.status === 200 && res.json.data.adminStatus === "SUSPENDED", res.json)
-    check("suspension notifies the vendor once", (await notes("MEAL_SUSPENDED")) === 1)
-    const note = await prisma.vendorNotification.findFirst({ where: { vendorId: vendorA.id, type: "MEAL_SUSPENDED" } })
+    check("suspension notifies the merchant once", (await notes("MEAL_SUSPENDED")) === 1)
+    const note = await prisma.merchantNotification.findFirst({ where: { merchantId: merchantA.id, type: "MEAL_SUSPENDED" } })
     check("the notice names the outlet and does NOT carry the admin's reason",
       !!note && note.title.includes("Langata") && !note.message.includes("raw chicken") && !note.title.includes("raw chicken"), note)
 
@@ -493,13 +493,13 @@ async function main() {
     check("detail names exactly the suspension", JSON.stringify(dSus.blockers) === JSON.stringify(["LISTING_SUSPENDED"]), dSus.blockers)
     await agree("suspended")
 
-    asVendor(vendorA.userId)
-    await call("PATCH", `/api/vendor/v1/menu/meals/${w1}/availability`, { isAvailable: true })
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    asMerchant(merchantA.userId)
+    await call("PATCH", `/api/merchant/v1/menu/meals/${w1}/availability`, { isAvailable: true })
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id], priceOverrides: { [o2.id]: 75000 },
     })
-    check("the vendor cannot lift a suspension by editing", (await state(w1)).adminStatus === "SUSPENDED")
+    check("the merchant cannot lift a suspension by editing", (await state(w1)).adminStatus === "SUSPENDED")
     check("a listing suspension never touches the DISH's own status", (await dishSnapshot()).adminStatus === "ACTIVE")
 
     // ── filters and counts
@@ -516,37 +516,37 @@ async function main() {
     })
     check("reinstate lifts the suspension", res!.status === 200 && res!.json.data.adminStatus === "ACTIVE", res!.json)
     check("reinstate purges the city feeds", reinstatePurges.includes("city-inventory"))
-    check("reinstatement notifies the vendor", (await notes("MEAL_REINSTATED")) === 1)
+    check("reinstatement notifies the merchant", (await notes("MEAL_REINSTATED")) === 1)
     const back = await customerView()
     check("reinstated: back on storefront, meal page and cart",
       back.onMenu && back.detail === "shown" && back.cartProblem === null, back)
     check("reinstate again is refused", (await call("POST", A(w1, "reinstate"), {})).json.code === "INVALID_STATUS_TRANSITION")
 
-    // ── vendor availability stays the vendor's
-    asVendor(vendorA.userId)
-    await call("PATCH", `/api/vendor/v1/menu/meals/${w1}/availability`, { isAvailable: false })
+    // ── merchant availability stays the merchant's
+    asMerchant(merchantA.userId)
+    await call("PATCH", `/api/merchant/v1/menu/meals/${w1}/availability`, { isAvailable: false })
     const offView = await customerView()
-    check("vendor Off + platform visible: shown greyed out, cart says sold out",
+    check("merchant Off + platform visible: shown greyed out, cart says sold out",
       offView.onMenu && offView.item?.isAvailable === false && offView.cartProblem?.includes("sold out") === true, offView)
-    await call("PATCH", `/api/vendor/v1/menu/meals/${w1}/availability`, { isAvailable: true })
+    await call("PATCH", `/api/merchant/v1/menu/meals/${w1}/availability`, { isAvailable: true })
 
     // ── removed listings
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id],
     })
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     check("a removed listing cannot be hidden", (await call("POST", A(w2, "hide"), { reasonCode: SMOKE_REASON })).json.code === "LISTING_REMOVED")
     // Suspend while live, remove, re-add: the control survives the round trip.
-    asVendor(vendorA.userId)
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    asMerchant(merchantA.userId)
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id], priceOverrides: { [o2.id]: 75000 },
     })
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     await call("POST", A(w2, "suspend"), { reasonCode: SMOKE_REASON, internalNote: "Investigating" })
-    asVendor(vendorA.userId)
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    asMerchant(merchantA.userId)
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id],
     })
@@ -555,19 +555,19 @@ async function main() {
     check("a suspension can be lifted even while the listing is removed", res.status === 200, res.json)
     await call("POST", A(w2, "suspend"), { reasonCode: SMOKE_REASON, internalNote: "x" }).then((r) =>
       check("…but not re-imposed on a removed listing", r.json.code === "LISTING_REMOVED", r.json))
-    asVendor(vendorA.userId)
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    asMerchant(merchantA.userId)
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id], priceOverrides: { [o2.id]: 75000 },
     })
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     await call("POST", A(w2, "hide"), { reasonCode: SMOKE_REASON })
-    asVendor(vendorA.userId)
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    asMerchant(merchantA.userId)
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id],
     })
-    await call("PUT", `/api/vendor/v1/menu/items/${wingsId}`, {
+    await call("PUT", `/api/merchant/v1/menu/items/${wingsId}`, {
       name: `${MARKER} Crispy Honey Garlic Wings`, description: "Twelve wings, glazed.", basePriceMinor: 70000,
       outletIds: [o1.id, o2.id],
     })
@@ -583,7 +583,7 @@ async function main() {
       && hist.find((h) => h.action === "meal.suspended")?.reason?.internalNote === "Customer reports of raw chicken"
       && hist.find((h) => h.action === "meal.suspended")?.reason?.label === "Smoke reason", hist)
 
-    // ── global moderator, other vendor's listing
+    // ── global moderator, other merchant's listing
     asAdmin(admin.id, [READ, MOD, ENF], GLOBAL)
     check("GLOBAL moderator can act anywhere", (await call("POST", A(rolex, "hide"), { reasonCode: SMOKE_REASON })).status === 200)
     check("…and it touches only that listing", (await state(w1)).adminHiddenAt === null)
@@ -593,12 +593,12 @@ async function main() {
     console.log("\n  ── 3. dish-wide actions need country authority\n")
 
     // A dish sold ONLY in city A2 — invisible to a city-A1 admin.
-    asVendor(vendorA.userId)
-    const westRes = await call("POST", "/api/vendor/v1/menu/items", {
+    asMerchant(merchantA.userId)
+    const westRes = await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Westlands Special`, basePriceMinor: 50000, outletIds: [o2.id],
     })
     const westId = westRes.json.data.id as string
-    const D = "/api/admin/v1/vendors/meals"
+    const D = "/api/admin/v1/merchants/meals"
 
     asAdmin(admin.id, [READ, MOD, ENF], CITY_A1)
     const cityDishes = await call("GET", `${D}?search=${encodeURIComponent(MARKER)}&pageSize=100`)

@@ -13,7 +13,7 @@
 --     not filter groups at all — if the group is required, every order fails.
 --   AFTER it  SELLABLE_MENU_ITEM_WHERE also refuses any dish with a blocking
 --     group (the read-side guard), so customers no longer see these dishes.
---     The rows are still WRONG: the ERP and the vendor read the dish as
+--     The rows are still WRONG: the ERP and the merchant read the dish as
 --     approved while customers cannot see it, and nothing in either queue
 --     says why. Remediate them either way.
 --
@@ -23,7 +23,7 @@
 --   blocking_links     groupBlocksDish                meals/lib/moderation.rules.ts
 --                      (= NOT in CUSTOMER_VISIBLE_REVIEW_STATUSES)
 --   listing_outlets    SELLABLE_MEAL_WHERE + the SQL half of
---                      SELLABLE_OUTLET_WHERE          customer/services/customer.visibility.ts
+--                      sellableOutletWhere            customer/services/customer.visibility.ts
 --
 -- ── Population ─────────────────────────────────────────────────────────────
 --   ROWS: one per (dish, blocking group) for every dish whose OWN status would
@@ -34,7 +34,7 @@
 --   the Phase 10 deploy: where customers SEE it; after: where it would be
 --   but for the read-side guard). Every customer read (storefront, meal page,
 --   city and nearby feeds, cart) admits an outlet only through
---   SELLABLE_OUTLET_WHERE, which requires isTemporarilyClosed = false — a
+--   sellableOutletWhere, which excludes an outlet whose temporarilyClosedUntil is still ahead — a
 --   temporarily closed outlet lists nothing, so it is correctly not counted.
 --   Two filters the app applies in memory are omitted, and both only ever
 --   REMOVE outlets, so this is an upper bound: the outlet's zone must permit
@@ -68,8 +68,8 @@
 --                             group.
 --
 -- ── Remediation — see CLAUDE.md "Meal moderation"; never hand-write UPDATEs ─
---   Resolve each GROUP through the ERP (/vendors/meals/<menu_item_id>):
---   "Approve options" or "Send back". Both are audited, notify the vendor and
+--   Resolve each GROUP through the ERP (/merchants/meals/<menu_item_id>):
+--   "Approve options" or "Send back". Both are audited, notify the merchant and
 --   re-evaluate every dish sharing the group in one transaction. Re-run until
 --   0 rows.
 -- ════════════════════════════════════════════════════════════════════════════
@@ -102,15 +102,15 @@ listing_outlets AS (
   SELECT m."menuItemId", count(DISTINCT o.id) AS n
     FROM "Meal" m
     JOIN "Outlet" o         ON o.id = m."outletId"
-    JOIN "VendorAccount" v  ON v.id = o."vendorId"
-    JOIN "VendorProfile" vp ON vp."vendorAccountId" = v.id
+    JOIN "MerchantAccount" v  ON v.id = o."merchantId"
+    JOIN "MerchantProfile" vp ON vp."merchantAccountId" = v.id
    WHERE m."deletedAt" IS NULL
      AND m."adminStatus" = 'ACTIVE'
      AND o."deletedAt" IS NULL
-     AND o."vendorDisabledAt" IS NULL
+     AND o."merchantDisabledAt" IS NULL
      AND o."adminStatus" = 'ACTIVE'
      AND o."clearanceStatus" = 'CLEARED'
-     AND o."isTemporarilyClosed" = false
+     AND (o."temporarilyClosedUntil" IS NULL OR o."temporarilyClosedUntil" <= now())
      AND o."reviewStatus" IN ('AUTO_APPROVED', 'MANUALLY_APPROVED')
      AND v."deletedAt" IS NULL
      AND v.status = 'ACTIVE'
@@ -127,8 +127,8 @@ live_rows AS (
    GROUP BY m."menuItemId"
 )
 SELECT v."countryId"            AS country_id,
-       v.id                     AS vendor_id,
-       v."legalBusinessName"    AS vendor,
+       v.id                     AS merchant_id,
+       v."legalBusinessName"    AS merchant,
        vi.id                    AS menu_item_id,
        vi.name                  AS dish,
        vi."reviewStatus"        AS dish_status,
@@ -142,7 +142,7 @@ SELECT v."countryId"            AS country_id,
        COALESCE(lr.n, 0)        AS live_outlet_rows
   FROM visible_items vi
   JOIN blocking_links bl     ON bl."menuItemId" = vi.id
-  JOIN "VendorAccount" v     ON v.id = vi."vendorId"
+  JOIN "MerchantAccount" v     ON v.id = vi."merchantId"
   LEFT JOIN listing_outlets lo ON lo."menuItemId" = vi.id
   LEFT JOIN live_rows lr     ON lr."menuItemId" = vi.id
  ORDER BY outlets_listing_upper_bound DESC, live_outlet_rows DESC,

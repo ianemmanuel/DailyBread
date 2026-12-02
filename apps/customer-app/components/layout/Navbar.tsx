@@ -20,7 +20,7 @@ import { useAfterAuthUrl } from "./useAfterAuthUrl"
 import { NavLinks } from "./NavLinks"
 
 /*
- * A Client Component, like the vendor dashboard's Navbar, and for a concrete
+ * A Client Component, like the merchant dashboard's Navbar, and for a concrete
  * reason: Clerk's <Show> has two versions. Rendered from a Server Component it
  * calls `await auth()`, which reads the request headers and turns EVERY page
  * using this navbar dynamic. Rendered from a Client Component it reads the

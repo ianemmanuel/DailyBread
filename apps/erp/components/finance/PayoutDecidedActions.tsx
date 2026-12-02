@@ -21,9 +21,9 @@ import {
  * point are different in kind, so they are different buttons:
  *
  *   Deactivate — take the account out of service. Operational and immediate;
- *                the vendor stops being paid to it.
+ *                the merchant stops being paid to it.
  *   Flag       — get a second opinion from a senior in-country finance admin
- *                without touching the vendor's ability to be paid.
+ *                without touching the merchant's ability to be paid.
  */
 
 type Op = "deactivate" | "flag"
@@ -31,7 +31,7 @@ type Op = "deactivate" | "flag"
 interface Props {
   accountId : string
   identifier: string
-  vendorName: string
+  merchantName: string
   /** Already deactivated accounts only offer the flag. */
   isActive  : boolean
   canManage : boolean
@@ -40,7 +40,7 @@ interface Props {
 const COPY: Record<Op, {
   label      : string
   title      : string
-  description: (identifier: string, vendorName: string) => string
+  description: (identifier: string, merchantName: string) => string
   placeholder: string
   confirm    : string
   success    : string
@@ -49,8 +49,8 @@ const COPY: Record<Op, {
   deactivate: {
     label      : "Deactivate",
     title      : "Deactivate payout account",
-    description: (identifier, vendorName) =>
-      `${identifier} stops being a payout destination immediately and loses its default flag, so ${vendorName} will be prompted to choose another. The verification itself stays on the record — this is not a rejection.`,
+    description: (identifier, merchantName) =>
+      `${identifier} stops being a payout destination immediately and loses its default flag, so ${merchantName} will be prompted to choose another. The verification itself stays on the record — this is not a rejection.`,
     placeholder: "Why this account is being taken out of service…",
     confirm    : "Deactivate account",
     success    : "Payout account deactivated",
@@ -59,8 +59,8 @@ const COPY: Record<Op, {
   flag: {
     label      : "Flag for review",
     title      : "Flag for senior review",
-    description: (identifier, vendorName) =>
-      `Senior finance admins in ${vendorName}'s country are notified to take another look at ${identifier}. Nothing changes about the account — it stays verified and payable until someone decides otherwise.`,
+    description: (identifier, merchantName) =>
+      `Senior finance admins in ${merchantName}'s country are notified to take another look at ${identifier}. Nothing changes about the account — it stays verified and payable until someone decides otherwise.`,
     placeholder: "What concerns you about this account…",
     confirm    : "Send for review",
     success    : "Flagged for senior review",
@@ -68,7 +68,7 @@ const COPY: Record<Op, {
   },
 }
 
-export function PayoutDecidedActions({ accountId, identifier, vendorName, isActive, canManage }: Props) {
+export function PayoutDecidedActions({ accountId, identifier, merchantName, isActive, canManage }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState<Op | null>(null)
   const [pending, setPending] = useState<Op | null>(null)
@@ -136,7 +136,7 @@ export function PayoutDecidedActions({ accountId, identifier, vendorName, isActi
                 </div>
                 <AlertDialogTitle>{active.title}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {active.description(identifier, vendorName)}
+                  {active.description(identifier, merchantName)}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <div className="space-y-1.5">

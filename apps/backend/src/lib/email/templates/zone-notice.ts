@@ -4,7 +4,7 @@ import { renderEmailShell, composeBody, formatDate, type EmailTone } from "./_sh
 /*
  * Zone-change notifications — one place owns every bit of human phrasing for
  * "an operational zone changed", used for both the in-app notification rows
- * and the vendor / admin emails. See admin.zone.notification.service.ts.
+ * and the merchant / admin emails. See admin.zone.notification.service.ts.
  */
 
 type OpStatus = "ACTIVE" | "SUSPENDED" | "MAINTENANCE" | "EMERGENCY"
@@ -43,9 +43,9 @@ export interface ZoneContext {
   zoneName: string
 }
 
-// ─── Vendor-facing wording ────────────────────────────────────────────────────
+// ─── Merchant-facing wording ────────────────────────────────────────────────────
 
-export function zoneChangeVendorSummary(c: ZoneChangeDescriptor, ctx: ZoneContext): { headline: string; body: string } {
+export function zoneChangeMerchantSummary(c: ZoneChangeDescriptor, ctx: ZoneContext): { headline: string; body: string } {
   const where = `${ctx.zoneName}, ${ctx.cityName}`
 
   if (c.kind === "LIFECYCLE") {
@@ -101,7 +101,7 @@ function levelLoss(from: Level, to: Level): string {
     return "Meal plans are no longer offered in this zone; existing plans will be wound down per your agreement."
   }
   if (LEVEL_RANK[from] >= LEVEL_RANK.PLATFORM_DELIVERY && LEVEL_RANK[to] < LEVEL_RANK.PLATFORM_DELIVERY) {
-    return "Platform delivery is no longer available here — on-demand orders switch to vendor self-delivery."
+    return "Platform delivery is no longer available here — on-demand orders switch to merchant self-delivery."
   }
   return "On-demand ordering is no longer available in this zone."
 }
@@ -109,12 +109,12 @@ function levelLoss(from: Level, to: Level): string {
 // ─── Admin-facing wording ─────────────────────────────────────────────────────
 
 export interface ZoneAdminContext extends ZoneContext {
-  vendorCount: number
+  merchantCount: number
   outletCount: number
 }
 
 export function zoneChangeAdminSummary(c: ZoneChangeDescriptor, ctx: ZoneAdminContext): { headline: string; body: string } {
-  const scope = `${ctx.vendorCount} vendor${ctx.vendorCount === 1 ? "" : "s"} (${ctx.outletCount} outlet${ctx.outletCount === 1 ? "" : "s"})`
+  const scope = `${ctx.merchantCount} merchant${ctx.merchantCount === 1 ? "" : "s"} (${ctx.outletCount} outlet${ctx.outletCount === 1 ? "" : "s"})`
 
   if (c.kind === "LIFECYCLE") {
     return {
@@ -152,11 +152,11 @@ function facts(c: ZoneChangeDescriptor, ctx: ZoneContext): Array<{ label: string
   return rows
 }
 
-export function buildZoneVendorEmail(
+export function buildZoneMerchantEmail(
   c: ZoneChangeDescriptor,
   ctx: ZoneContext,
 ): { subject: string; html: string; text: string } {
-  const { headline, body } = zoneChangeVendorSummary(c, ctx)
+  const { headline, body } = zoneChangeMerchantSummary(c, ctx)
   return {
     subject: headline,
     html: renderEmailShell({
@@ -166,10 +166,10 @@ export function buildZoneVendorEmail(
         heading: headline,
         paragraphs: [body],
         facts: facts(c, ctx),
-        cta: { label: "Open vendor dashboard", url: env.VENDOR_DASHBOARD_URL },
+        cta: { label: "Open merchant dashboard", url: env.MERCHANT_DASHBOARD_URL },
       }),
       footerNote: "DailyBread · Automated operations notice.",
-      vendorFooter: true,
+      merchantFooter: true,
     }),
     text: `${headline}\n\n${body}\n\nQuestions? Contact ${env.SUPPORT_EMAIL}.`,
   }
@@ -192,7 +192,7 @@ export function buildZoneAdminEmail(
         paragraphs: [body],
         facts: [
           ...facts(c, ctx),
-          { label: "Affected", value: `${ctx.vendorCount} vendor${ctx.vendorCount === 1 ? "" : "s"} · ${ctx.outletCount} outlet${ctx.outletCount === 1 ? "" : "s"}` },
+          { label: "Affected", value: `${ctx.merchantCount} merchant${ctx.merchantCount === 1 ? "" : "s"} · ${ctx.outletCount} outlet${ctx.outletCount === 1 ? "" : "s"}` },
         ],
         cta: { label: "View zone configuration", url: link },
       }),

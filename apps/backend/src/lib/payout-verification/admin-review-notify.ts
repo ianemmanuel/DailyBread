@@ -6,25 +6,25 @@ import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
 const log = logger.child({ module: "payout-review-notify" })
 
 /*
- * Operational fan-out when a vendor's payout account lands in FAILED or
+ * Operational fan-out when a merchant's payout account lands in FAILED or
  * REQUIRES_REVIEW at creation time: an in-app AdminNotification to every
  * active admin who can act on it — EFFECTIVE holders of
- * VENDORS_PAYOUT_ACCOUNTS_MANAGE (lib/permissions/effective.ts) who are either GLOBAL-scoped or
- * COUNTRY-scoped to the vendor's country (§15 — country issues go to that
+ * MERCHANTS_PAYOUT_ACCOUNTS_MANAGE (lib/permissions/effective.ts) who are either GLOBAL-scoped or
+ * COUNTRY-scoped to the merchant's country (§15 — country issues go to that
  * country's team plus global finance/ops; never a blanket broadcast).
  *
  * Lives in lib/ (not the admin module) and writes prisma.adminNotification
- * directly — the vendor service must not import admin code (same rule /
+ * directly — the merchant service must not import admin code (same rule /
  * pattern as lib/moderation/profile-flag-notify.ts). Fully best-effort:
  * never throws; the account row + its audit-log entry are the durable
- * record. Content is SAFE only — vendor, country, bank name, masked
+ * record. Content is SAFE only — merchant, country, bank name, masked
  * identifier, status. Never an account number, never a raw provider string.
  */
 
 export async function notifyAdminsPayoutAccountNeedsReview(params: {
   accountId    : string
-  vendorId     : string
-  vendorName   : string
+  merchantId     : string
+  merchantName   : string
   countryId    : string
   countryName  : string
   bankLabel    : string          // e.g. "Equity Bank" / "M-Pesa" / "PayPal"
@@ -37,7 +37,7 @@ export async function notifyAdminsPayoutAccountNeedsReview(params: {
         // Holders who can ACT: an effective grant. Pool membership alone used
         // to qualify ("by role pool OR individual grant"), which notified
         // admins who had never been given the permission.
-        ...effectivelyHoldsWhere(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_MANAGE),
+        ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE),
         scopes: {
           some: {
             OR: [
@@ -52,9 +52,9 @@ export async function notifyAdminsPayoutAccountNeedsReview(params: {
     if (recipients.length === 0) return
 
     const verb = params.status === "FAILED" ? "failed automatic verification" : "needs a manual review"
-    const title = `Payout account ${params.status === "FAILED" ? "failed verification" : "needs review"} — ${params.vendorName}`
+    const title = `Payout account ${params.status === "FAILED" ? "failed verification" : "needs review"} — ${params.merchantName}`
     const message =
-      `${params.vendorName} (${params.countryName}) added a ${params.bankLabel} payout account ${params.maskedAccount} that ${verb}.`
+      `${params.merchantName} (${params.countryName}) added a ${params.bankLabel} payout account ${params.maskedAccount} that ${verb}.`
 
     await Promise.allSettled(
       recipients.map((r) =>
@@ -64,7 +64,7 @@ export async function notifyAdminsPayoutAccountNeedsReview(params: {
             type       : "PAYOUT_ACCOUNT_NEEDS_REVIEW",
             title,
             message,
-            metadata   : { vendorId: params.vendorId, payoutAccountId: params.accountId },
+            metadata   : { merchantId: params.merchantId, payoutAccountId: params.accountId },
           },
         }),
       ),

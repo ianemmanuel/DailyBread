@@ -9,11 +9,11 @@ import { effectiveListPriceMinor } from "../menu.rules"
 /*
  * Which offer prices a dish, at an outlet, at a moment — the ONE answer.
  *
- * The vendor's meal preview, the customer storefront, the cart and the admin
+ * The merchant's meal preview, the customer storefront, the cart and the admin
  * "applies now" flag all ask this, and before this file each asked it
  * slightly differently (base price vs outlet price, server clock vs outlet
  * clock, ceiling re-applied vs not). Two answers to one pricing question is
- * how a vendor is shown a price their customer never pays. Pure: offers are
+ * how a merchant is shown a price their customer never pays. Pure: offers are
  * handed in, nothing is read.
  *
  * The arithmetic below — the lifecycle, the daily window, the percentage and
@@ -21,7 +21,7 @@ import { effectiveListPriceMinor } from "../menu.rules"
  * This file is the SELECTION on top of it: does an offer apply here now, which
  * one wins, and what the customer is told it is.
  *
- * Offers are AUTHORED in the vendor module; this only evaluates rows handed to
+ * Offers are AUTHORED in the merchant module; this only evaluates rows handed to
  * it in the OfferRow shape.
  */
 
@@ -71,14 +71,14 @@ export interface OutletClock {
 }
 
 /**
- * A vendor's offers as the vendor module hands them over — everything that
+ * A merchant's offers as the merchant module hands them over — everything that
  * could price one of its dishes (paused and scheduled ones included, since a
- * vendor's own view shows them), plus whether its storefront is live, because
+ * merchant's own view shows them), plus whether its storefront is live, because
  * an offer on an unpublished storefront never applies.
  */
-export interface VendorOffers {
+export interface MerchantOffers {
   offers      : OfferRow[]
-  vendorIsLive: boolean
+  merchantIsLive: boolean
 }
 
 // ─── Does an offer apply ─────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ export interface VendorOffers {
  * Three separate questions, and conflating the first two is how a happy-hour
  * offer gets reported as expired at three in the afternoon:
  *   - LIFECYCLE: started, not ended, not paused or suspended, not exhausted,
- *     and the vendor's storefront is live;
+ *     and the merchant's storefront is live;
  *   - WINDOW: its days and "HH:mm" hours, read on the OUTLET's clock — never
  *     the server's, which is wrong by the offset between the two;
  *   - TARGETING: all outlets, or this one.
@@ -97,12 +97,12 @@ export interface VendorOffers {
 export function offerAppliesNow(
   offer       : OfferRow,
   outletId    : string,
-  vendorIsLive: boolean,
+  merchantIsLive: boolean,
   now         : Date,
   /** The OUTLET's IANA timezone (its City.timezone). */
   timeZone    : string,
 ): boolean {
-  if (deriveDiscountState(offer, now, vendorIsLive) !== "RUNNING") return false
+  if (deriveDiscountState(offer, now, merchantIsLive) !== "RUNNING") return false
   if (!isWithinWindow(offer, now, timeZone)) return false
   if (!offer.appliesToAllOutlets && !offer.outlets.some((o) => o.outletId === outletId)) return false
   return true
@@ -114,10 +114,10 @@ export function offerAppliesNow(
 export function offerAppliesAtAnyOutlet(
   offer       : OfferRow,
   outlets     : readonly OutletClock[],
-  vendorIsLive: boolean,
+  merchantIsLive: boolean,
   now         : Date,
 ): boolean {
-  return outlets.some((o) => offerAppliesNow(offer, o.id, vendorIsLive, now, o.timeZone))
+  return outlets.some((o) => offerAppliesNow(offer, o.id, merchantIsLive, now, o.timeZone))
 }
 
 /** Whether a percentage offer covers this particular dish. An order-level
@@ -218,7 +218,7 @@ export function formatMinor(minor: number, currency: CustomerCurrency): string {
 /**
  * What a customer is told an offer is.
  *
- * Discount.name is the vendor's own internal label ("Q3 push", "clear the
+ * Discount.name is the merchant's own internal label ("Q3 push", "clear the
  * fridge") and explicitly not customer-facing copy, so the customer sees the
  * VALUE, generated here — and the percentage it can actually take, after the
  * ceiling, so the label never promises more than the price delivers.
@@ -280,13 +280,13 @@ export function priceAtOutlet(input: {
   priceMinorOverride: number | null | undefined
   outlet            : OutletClock
   offers            : readonly OfferRow[]
-  vendorIsLive      : boolean
+  merchantIsLive      : boolean
   now               : Date
   currency          : CustomerCurrency
 }): OutletPrice {
   const listPriceMinor = effectiveListPriceMinor(input.basePriceMinor, input.priceMinorOverride)
   const applying = input.offers.filter((o) =>
-    offerAppliesNow(o, input.outlet.id, input.vendorIsLive, input.now, input.outlet.timeZone))
+    offerAppliesNow(o, input.outlet.id, input.merchantIsLive, input.now, input.outlet.timeZone))
   const best = bestOfferForItem(applying, input.menuItemId, listPriceMinor, input.currency)
   return {
     listPriceMinor,

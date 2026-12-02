@@ -70,7 +70,7 @@ describe("financeBankVerificationProvider", () => {
     expect(outcome.failureCode).toBe("PROVIDER_REJECTED")
   })
 
-  it("FAILED (INVALID_ACCOUNT) when the provider rejected a specific FIELD — the vendor can fix it", async () => {
+  it("FAILED (INVALID_ACCOUNT) when the provider rejected a specific FIELD — the merchant can fix it", async () => {
     const err = new ProviderError("INVALID_REQUEST", "bad request", "FLUTTERWAVE", { fieldValidation: true })
     const provider = createFinanceBankVerificationProvider(gatewayThatThrows(err))
     const outcome = await provider.verify(BANK_INPUT)

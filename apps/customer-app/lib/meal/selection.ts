@@ -26,7 +26,7 @@
  * will call when orders exist.
  *
  * It is also not floored. The server floors a line at zero only as defence in
- * depth (vendor validation refuses groups that could go negative), so a
+ * depth (merchant validation refuses groups that could go negative), so a
  * negative sum here means the data is not what we expect — the preview says
  * nothing rather than show a made-up "free".
  */
@@ -54,7 +54,7 @@ export function toggleOption(group: Group, current: readonly string[], optionId:
   if (group.maxSelect === 1) return [optionId]
   if (current.length >= group.maxSelect) return [...current]
 
-  // Kept in the vendor's authored order, so a summary reads like the menu.
+  // Kept in the merchant's authored order, so a summary reads like the menu.
   const next = new Set([...current, optionId])
   return group.options.filter((o) => next.has(o.id)).map((o) => o.id)
 }

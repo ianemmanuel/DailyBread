@@ -9,7 +9,7 @@ import {
 /*
  * A dish's OWN option groups — pure rules, no I/O.
  *
- * Groups used to be a vendor-wide library attached to many dishes; they now
+ * Groups used to be a merchant-wide library attached to many dishes; they now
  * belong to exactly one (MenuItemModifierGroup.groupId is unique). So the
  * groups arrive INSIDE the dish's save, the whole set at once, and what this
  * file decides is (1) whether that set is valid and (2) how to reconcile each
@@ -90,7 +90,7 @@ export interface OptionPlan {
   /** Rows kept (or brought back), with their final values. */
   updates : { id: string; option: NormalizedOption }[]
   creates : NormalizedOption[]
-  /** Live rows the vendor removed, with the name they keep once deleted. */
+  /** Live rows the merchant removed, with the name they keep once deleted. */
   removals: { id: string; name: string }[]
   /** Already-deleted rows whose name a live option now needs. */
   asides  : { id: string; name: string }[]
@@ -181,7 +181,7 @@ export function groupTextChanged(
 
 // ─── Copying cannot launder a verdict ─────────────────────────────────────────
 
-/** Added to a group whose wording is identical to one of the vendor's groups
+/** Added to a group whose wording is identical to one of the merchant's groups
  *  still under review or sent back. */
 export const UNRESOLVED_COPY_FLAG = "MATCHES_UNRESOLVED_GROUP"
 

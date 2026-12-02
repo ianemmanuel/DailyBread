@@ -3,7 +3,7 @@ import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
-import { getAllowedDocumentTypes } from "@/modules/vendor/services/vendor.document.service"
+import { getAllowedDocumentTypes } from "@/modules/merchant"
 
 const serviceLog = logger.child({ module: "admin-document-type-service" })
 
@@ -72,11 +72,11 @@ export async function listDocumentTypesForCountry(
       skip,
       take   : pageSize,
       include: {
-        vendorTypeConfigs: {
-          include: { vendorType: { select: { id: true, name: true } } },
+        merchantTypeConfigs: {
+          include: { merchantType: { select: { id: true, name: true } } },
         },
         city  : { select: { id: true, name: true } },
-        _count: { select: { vendorDocuments: true, storeDocuments: true } },
+        _count: { select: { merchantDocuments: true, storeDocuments: true } },
       },
       orderBy: { name: "asc" },
     }),
@@ -85,8 +85,8 @@ export async function listDocumentTypesForCountry(
 
   // deactivatedByAdminId is a plain id (not a Prisma relation — see
   // createdByAdminId elsewhere in this schema), so resolve display names
-  // in a single batch, same technique as getCountryVendorSnapshot's
-  // vendor-type-name Map.
+  // in a single batch, same technique as getCountryMerchantSnapshot's
+  // merchant-type-name Map.
   const deactivatorIds = [...new Set(documentTypes.map((d) => d.deactivatedByAdminId).filter((id): id is string => !!id))]
   const deactivatorMap = deactivatorIds.length > 0
     ? new Map(
@@ -100,7 +100,7 @@ export async function listDocumentTypesForCountry(
       const { _count, ...rest } = d
       return {
         ...rest,
-        documentCount    : _count.vendorDocuments + _count.storeDocuments,
+        documentCount    : _count.merchantDocuments + _count.storeDocuments,
         deactivatedByName: d.deactivatedByAdminId ? deactivatorMap.get(d.deactivatedByAdminId) ?? null : null,
       }
     }),
@@ -115,11 +115,11 @@ export async function getDocumentType(id: string, scope: AdminScopeContext) {
   const documentType = await prisma.documentTypeConfig.findUnique({
     where  : { id },
     include: {
-      vendorTypeConfigs: {
-        include: { vendorType: { select: { id: true, name: true } } },
+      merchantTypeConfigs: {
+        include: { merchantType: { select: { id: true, name: true } } },
       },
       city  : { select: { id: true, name: true } },
-      _count: { select: { vendorDocuments: true, storeDocuments: true } },
+      _count: { select: { merchantDocuments: true, storeDocuments: true } },
     },
   })
 
@@ -127,12 +127,12 @@ export async function getDocumentType(id: string, scope: AdminScopeContext) {
   assertCountryInScope(documentType.countryId, scope)
 
   const { _count, ...rest } = documentType
-  return { ...rest, documentCount: _count.vendorDocuments + _count.storeDocuments }
+  return { ...rest, documentCount: _count.merchantDocuments + _count.storeDocuments }
 }
 
 /*
- * CITY scope means "tied to one specific city" (a vendor uploads it once
- * per city they operate in) — VENDOR and OUTLET are both nationwide by
+ * CITY scope means "tied to one specific city" (a merchant uploads it once
+ * per city they operate in) — MERCHANT and OUTLET are both nationwide by
  * definition, so cityId is meaningless for them and is force-cleared
  * regardless of what's passed. Validates the city belongs to the country
  * and exists when required.
@@ -241,16 +241,16 @@ export async function updateDocumentType(
   if (!existing) throw new ApiError(404, "Document type not found", "NOT_FOUND")
   assertCountryInScope(existing.countryId, scope)
 
-  // Roadmap VM-P1-05 — changing scope (e.g. VENDOR -> CITY) after real
+  // Roadmap VM-P1-05 — changing scope (e.g. MERCHANT -> CITY) after real
   // documents already exist against this type would quietly change what
-  // those existing VendorDocument/OutletDocument rows mean. Once any exist,
+  // those existing MerchantDocument/OutletDocument rows mean. Once any exist,
   // block the change — deactivate-and-recreate is the safe path instead.
   if (input.scope != null && input.scope !== existing.scope) {
-    const [vendorDocCount, outletDocCount] = await Promise.all([
-      prisma.vendorDocument.count({ where: { documentTypeId: id } }),
+    const [merchantDocCount, outletDocCount] = await Promise.all([
+      prisma.merchantDocument.count({ where: { documentTypeId: id } }),
       prisma.outletDocument.count({ where: { documentTypeId: id } }),
     ])
-    if (vendorDocCount + outletDocCount > 0) {
+    if (merchantDocCount + outletDocCount > 0) {
       throw new ApiError(
         400,
         "This document type already has real documents uploaded against it — its scope can no longer be changed. Deactivate it and create a new one instead.",
@@ -261,7 +261,7 @@ export async function updateDocumentType(
 
   // scope/cityId travel together — changing one without validating against
   // the other could leave a CITY-scoped doc with no city, or a stray city
-  // on a VENDOR/OUTLET doc. Resolve whenever either is present in the input.
+  // on a MERCHANT/OUTLET doc. Resolve whenever either is present in the input.
   const nextScope = input.scope ?? existing.scope
   const cityId = (input.scope != null || input.cityId != null)
     ? await resolveCityForScope(nextScope, input.cityId ?? existing.cityId ?? undefined, existing.countryId)
@@ -302,7 +302,7 @@ export async function updateDocumentType(
 }
 
 /*
- * Quick one-click VENDOR<->OUTLET toggle only — CITY is deliberately
+ * Quick one-click MERCHANT<->OUTLET toggle only — CITY is deliberately
  * excluded (rejected by the controller before this is even called): moving
  * to CITY scope needs a city picked, which doesn't fit a single-click
  * action. CITY scope changes go through updateDocumentType (the full edit
@@ -310,7 +310,7 @@ export async function updateDocumentType(
  */
 export async function setDocumentTypeScope(
   id: string,
-  docScope: "VENDOR" | "OUTLET",
+  docScope: "MERCHANT" | "OUTLET",
   actorId: string,
   scope: AdminScopeContext,
 ) {
@@ -379,66 +379,66 @@ export async function setDocumentTypeStatus(
   return { success: true }
 }
 
-//* ─── Vendor type requirements ───────────────────────────────────────────
+//* ─── Merchant type requirements ───────────────────────────────────────────
 
-export async function assignDocumentTypeToVendorType(
+export async function assignDocumentTypeToMerchantType(
   documentTypeId: string,
-  vendorTypeId  : string,
+  merchantTypeId  : string,
   isRequired    : boolean | undefined,
   actorId       : string,
   scope         : AdminScopeContext,
 ) {
-  const [documentType, vendorType] = await Promise.all([
+  const [documentType, merchantType] = await Promise.all([
     prisma.documentTypeConfig.findUnique({ where: { id: documentTypeId } }),
-    prisma.vendorType.findUnique({ where: { id: vendorTypeId } }),
+    prisma.merchantType.findUnique({ where: { id: merchantTypeId } }),
   ])
   if (!documentType) throw new ApiError(404, "Document type not found", "NOT_FOUND")
-  if (!vendorType) throw new ApiError(404, "Vendor type not found", "NOT_FOUND")
+  if (!merchantType) throw new ApiError(404, "Merchant type not found", "NOT_FOUND")
   assertCountryInScope(documentType.countryId, scope)
 
-  const duplicate = await prisma.documentTypeVendorType.findUnique({
-    where: { documentTypeId_vendorTypeId: { documentTypeId, vendorTypeId } },
+  const duplicate = await prisma.documentTypeMerchantType.findUnique({
+    where: { documentTypeId_merchantTypeId: { documentTypeId, merchantTypeId } },
   })
   if (duplicate) {
-    throw new ApiError(409, "This document type is already linked to this vendor type", "ALREADY_ASSIGNED")
+    throw new ApiError(409, "This document type is already linked to this merchant type", "ALREADY_ASSIGNED")
   }
 
-  const created = await prisma.documentTypeVendorType.create({
-    data: { documentTypeId, vendorTypeId, isRequired: isRequired ?? true },
+  const created = await prisma.documentTypeMerchantType.create({
+    data: { documentTypeId, merchantTypeId, isRequired: isRequired ?? true },
   })
 
-  serviceLog.info({ documentTypeId, vendorTypeId, actorId }, "Document type assigned to vendor type")
+  serviceLog.info({ documentTypeId, merchantTypeId, actorId }, "Document type assigned to merchant type")
   auditService.log({
     adminUserId: actorId,
-    action     : "document_type_vendor_type.assigned",
-    entityType : "DocumentTypeVendorType",
+    action     : "document_type_merchant_type.assigned",
+    entityType : "DocumentTypeMerchantType",
     entityId   : created.id,
-    changes    : { after: { documentTypeId, vendorTypeId, isRequired: created.isRequired } },
+    changes    : { after: { documentTypeId, merchantTypeId, isRequired: created.isRequired } },
   })
 
   return created
 }
 
-export async function updateDocumentTypeVendorTypeRequirement(
+export async function updateDocumentTypeMerchantTypeRequirement(
   id: string,
   isRequired: boolean,
   actorId: string,
   scope: AdminScopeContext,
 ) {
-  const existing = await prisma.documentTypeVendorType.findUnique({
+  const existing = await prisma.documentTypeMerchantType.findUnique({
     where  : { id },
     include: { documentType: { select: { countryId: true } } },
   })
   if (!existing) throw new ApiError(404, "Requirement not found", "NOT_FOUND")
   assertCountryInScope(existing.documentType.countryId, scope)
 
-  const updated = await prisma.documentTypeVendorType.update({ where: { id }, data: { isRequired } })
+  const updated = await prisma.documentTypeMerchantType.update({ where: { id }, data: { isRequired } })
 
   serviceLog.info({ id, actorId, isRequired }, "Document type requirement updated")
   auditService.log({
     adminUserId: actorId,
-    action     : "document_type_vendor_type.updated",
-    entityType : "DocumentTypeVendorType",
+    action     : "document_type_merchant_type.updated",
+    entityType : "DocumentTypeMerchantType",
     entityId   : id,
     changes    : { before: { isRequired: existing.isRequired }, after: { isRequired } },
   })
@@ -446,44 +446,44 @@ export async function updateDocumentTypeVendorTypeRequirement(
   return updated
 }
 
-export async function removeDocumentTypeFromVendorType(
+export async function removeDocumentTypeFromMerchantType(
   id: string,
   actorId: string,
   scope: AdminScopeContext,
 ) {
-  const existing = await prisma.documentTypeVendorType.findUnique({
+  const existing = await prisma.documentTypeMerchantType.findUnique({
     where  : { id },
     include: { documentType: { select: { countryId: true } } },
   })
   if (!existing) throw new ApiError(404, "Requirement not found", "NOT_FOUND")
   assertCountryInScope(existing.documentType.countryId, scope)
 
-  await prisma.documentTypeVendorType.delete({ where: { id } })
+  await prisma.documentTypeMerchantType.delete({ where: { id } })
 
-  serviceLog.warn({ id, actorId }, "Document type removed from vendor type")
+  serviceLog.warn({ id, actorId }, "Document type removed from merchant type")
   auditService.log({
     adminUserId: actorId,
-    action     : "document_type_vendor_type.removed",
-    entityType : "DocumentTypeVendorType",
+    action     : "document_type_merchant_type.removed",
+    entityType : "DocumentTypeMerchantType",
     entityId   : id,
-    changes    : { before: { documentTypeId: existing.documentTypeId, vendorTypeId: existing.vendorTypeId } },
+    changes    : { before: { documentTypeId: existing.documentTypeId, merchantTypeId: existing.merchantTypeId } },
   })
 
   return { success: true }
 }
 
 /*
- * "Given country X and vendor type Y, what documents must this vendor
- * provide" — reuses vendor.document.service.ts's getAllowedDocumentTypes,
- * the same function the live vendor onboarding flow already calls. This
+ * "Given country X and merchant type Y, what documents must this merchant
+ * provide" — reuses merchant.document.service.ts's getAllowedDocumentTypes,
+ * the same function the live merchant onboarding flow already calls. This
  * is deliberately NOT reimplemented here — one query, one source of truth,
- * consumed by both the vendor-facing and admin-facing sides.
+ * consumed by both the merchant-facing and admin-facing sides.
  */
-export async function getRequirementsForCountryAndVendorType(
+export async function getRequirementsForCountryAndMerchantType(
   countryId: string,
-  vendorTypeId: string,
+  merchantTypeId: string,
   scope: AdminScopeContext,
 ) {
   assertCountryInScope(countryId, scope)
-  return getAllowedDocumentTypes({ countryId, vendorTypeId })
+  return getAllowedDocumentTypes({ countryId, merchantTypeId })
 }

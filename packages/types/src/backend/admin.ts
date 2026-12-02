@@ -44,10 +44,10 @@ export type {
   ClaimApplicationResponse,
   ReassignApplicationRequest,
   EscalateApplicationRequest,
-  ListVendorAccountsParams,
-  VendorAccountListItem,
-  VendorAccountDetail,
-  SuspendVendorRequest,
+  ListMerchantAccountsParams,
+  MerchantAccountListItem,
+  MerchantAccountDetail,
+  SuspendMerchantRequest,
   SetReviewAvailabilityRequest,
   UnavailableReviewerCaseload,
   AdminActionReason,
@@ -62,11 +62,11 @@ export type {
   AddPayoutAccountRequest,
   OperatingHoursEntry,
   idParam,
-  VendorTypeSummary,
-  VendorTypeListResult,
-  VendorTypeStats,
+  MerchantTypeSummary,
+  MerchantTypeListResult,
+  MerchantTypeStats,
 
-} from "../domain/vendor"
+} from "../domain/merchant"
 
 
 export type { 
@@ -74,7 +74,7 @@ export type {
   KPITrend, 
   CityKPIs, 
   OutletKPIs, 
-  VendorKPIs, 
+  MerchantKPIs, 
   KPIResult,
   CustomerKPIs
 } from "../domain/kpi"
@@ -140,7 +140,7 @@ export type {
   CountryListResult,
   CreateCountryRequest,
   CountryWithCities,
-  CountryVendorSnapshot,
+  CountryMerchantSnapshot,
   CountryOnboardingLeaderboardEntry,
 } from "../domain/country"
 

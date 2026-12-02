@@ -18,7 +18,7 @@ export interface ModerationFlag {
 export type ModerationReason =
   | "INAPPROPRIATE_CONTENT"   // profanity / slur / obscenity
   | "POSSIBLE_IMPERSONATION"  // display name is confusingly close to a known brand
-  | "DUPLICATE_DISPLAY_NAME"  // exact same public name as another vendor in-country
+  | "DUPLICATE_DISPLAY_NAME"  // exact same public name as another merchant in-country
 
 /** Free-text fields to screen, keyed by a stable field name. Nullish values
  *  are skipped. */

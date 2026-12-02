@@ -14,7 +14,7 @@ const authLog = logger.child({ module: "auth:customer" })
  *
  * Verifies the JWT came from the CUSTOMER Clerk instance specifically. The
  * issuer check is the load-bearing line: verifyClerkJwt trusts four issuers,
- * so without it a valid vendor or admin token would authenticate as a
+ * so without it a valid merchant or admin token would authenticate as a
  * customer. Everything else (the ConsumerAccount row, its status) is
  * loadCustomerContext's job.
  */

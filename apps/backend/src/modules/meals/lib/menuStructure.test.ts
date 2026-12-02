@@ -14,7 +14,7 @@ describe("normalizePrepTime", () => {
   })
 
   it("treats not-said as null rather than zero", () => {
-    // A vendor who hasn't said is different from one who said zero, and
+    // A merchant who hasn't said is different from one who said zero, and
     // nothing downstream should have to guess which it was.
     expect(normalizePrepTime(undefined)).toBeNull()
     expect(normalizePrepTime(null)).toBeNull()

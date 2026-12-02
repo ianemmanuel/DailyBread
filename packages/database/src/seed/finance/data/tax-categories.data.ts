@@ -9,7 +9,7 @@
  *
  * Deliberately small. A category only earns a place here if some market
  * charges a DIFFERENT rate for it; anything finer is a reporting concern, not
- * a pricing one. A flat-rate market configures STANDARD alone and its vendors
+ * a pricing one. A flat-rate market configures STANDARD alone and its merchants
  * never meet the concept.
  *
  * Keyed on `code`, which is stable — name and slug are both admin-editable, so

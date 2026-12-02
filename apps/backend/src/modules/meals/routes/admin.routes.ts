@@ -27,7 +27,7 @@ import {
 
 /*
  * Meal moderation for the ERP, mounted by the admin v1 router at
- * /admin/v1/vendors/meals — the URLs are unchanged by the move into this
+ * /admin/v1/merchants/meals — the URLs are unchanged by the move into this
  * module.
  *
  * Same shape as taxAdminRouter and marketingAdminRouter: the admin module runs
@@ -38,16 +38,16 @@ import {
  */
 const mealsAdminRouter: Router = Router()
 
-const MEALS_READ     = requirePermission(AdminPermissions.VENDORS_MEALS_READ)
-const MEALS_MODERATE = requirePermission(AdminPermissions.VENDORS_MEALS_MODERATE)
+const MEALS_READ     = requirePermission(AdminPermissions.MERCHANTS_MEALS_READ)
+const MEALS_MODERATE = requirePermission(AdminPermissions.MERCHANTS_MEALS_MODERATE)
 // Marketplace SANCTIONS — suspend / reinstate / ban / unban a dish, suspend /
 // reinstate a listing — are a separate trust from the content verdict.
-const MEALS_ENFORCE  = requirePermission(AdminPermissions.VENDORS_MEALS_ENFORCE)
+const MEALS_ENFORCE  = requirePermission(AdminPermissions.MERCHANTS_MEALS_ENFORCE)
 
 mealsAdminRouter.get("/", MEALS_READ, handleListMenuItems)
 // Before "/:itemId", or the literal segment parses as an id and 404s.
 mealsAdminRouter.get("/export", MEALS_READ, handleExportMenuItemsCsv)
-// Vendor menus are READ-ONLY to the ERP: GET routes only, and the service has
+// Merchant menus are READ-ONLY to the ERP: GET routes only, and the service has
 // no admin write function — a POST/PUT/DELETE here matches no route. Before
 // "/:itemId" for the same reason as /export.
 mealsAdminRouter.get("/menus",         MEALS_READ, handleListMenusForAdmin)
@@ -59,7 +59,7 @@ mealsAdminRouter.get("/reasons/library/:id", MEALS_READ, handleReasonDetail)
 // Reasons for an action are what an ACTING admin needs: a moderator (send back,
 // hide) or an enforcer (suspend, ban). The service then requires the key that
 // governs the requested action (lib/reasons/reason-actions.ts).
-mealsAdminRouter.get("/reasons", requireAnyPermission([AdminPermissions.VENDORS_MEALS_MODERATE, AdminPermissions.VENDORS_MEALS_ENFORCE]), handleReasonsForAction)
+mealsAdminRouter.get("/reasons", requireAnyPermission([AdminPermissions.MERCHANTS_MEALS_MODERATE, AdminPermissions.MERCHANTS_MEALS_ENFORCE]), handleReasonsForAction)
 mealsAdminRouter.get("/escalations",       MEALS_READ, handleListEscalations)
 mealsAdminRouter.post("/escalations/:id/resolve", MEALS_MODERATE, handleResolveEscalation)
 
@@ -84,7 +84,7 @@ mealsAdminRouter.post("/:itemId/send-back", MEALS_MODERATE, handleSendBackMenuIt
 mealsAdminRouter.post("/:itemId/status",    MEALS_ENFORCE,  handleSetMenuItemStatus)
 
 // Option groups carry their own verdict — one group can sit on many dishes.
-// Same permission as the dish verdict: it is the same act (judging vendor
+// Same permission as the dish verdict: it is the same act (judging merchant
 // wording a customer reads), and the dishes follow the group automatically.
 mealsAdminRouter.post("/modifier-groups/:groupId/approve",   MEALS_MODERATE, handleApproveModifierGroup)
 mealsAdminRouter.post("/modifier-groups/:groupId/send-back", MEALS_MODERATE, handleSendBackModifierGroup)

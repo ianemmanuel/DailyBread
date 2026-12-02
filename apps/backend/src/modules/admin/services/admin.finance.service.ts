@@ -1,13 +1,13 @@
 import { prisma, OutletAdminStatus, GeoStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
-import { buildVendorScopeFilter } from "./admin.vendor.service"
+import { buildMerchantScopeFilter } from "./admin.merchant.service"
 
 /*
  * Read-only, lightweight lookups for the Finance domain (/finance/*) —
  * deliberately a separate service file, not a reuse of admin.outlet.
  * service.ts / admin.city.service.ts, because those are gated on
- * VENDORS_OUTLETS_READ / SETTINGS_GEOGRAPHY_READ respectively, permissions
+ * MERCHANTS_OUTLETS_READ / SETTINGS_GEOGRAPHY_READ respectively, permissions
  * a pure `finance`-role admin doesn't hold (confirmed: finance's pool has
  * neither). A finance admin needs to see which outlets/cities exist for
  * revenue ranking purposes without gaining outlet-moderation or geography-
@@ -19,8 +19,8 @@ import { buildVendorScopeFilter } from "./admin.vendor.service"
 export interface FinanceOutletLite {
   id       : string
   name     : string
-  vendorId : string
-  vendorName: string
+  merchantId : string
+  merchantName: string
   cityId   : string
   cityName : string
   countryId: string
@@ -38,7 +38,7 @@ export async function listOutletsForFinance(
     deletedAt  : null,
     adminStatus: OutletAdminStatus.ACTIVE,
     ...(cityId ? { cityId } : {}),
-    vendor: { ...buildVendorScopeFilter(scope, countryId), deletedAt: null },
+    merchant: { ...buildMerchantScopeFilter(scope, countryId), deletedAt: null },
   }
 
   const [rows, total] = await Promise.all([
@@ -46,7 +46,7 @@ export async function listOutletsForFinance(
       where,
       skip, take: pageSize,
       orderBy: { createdAt: "desc" },
-      select : { id: true, name: true, cityId: true, vendorId: true, vendor: { select: { id: true, legalBusinessName: true, countryId: true } } },
+      select : { id: true, name: true, cityId: true, merchantId: true, merchant: { select: { id: true, legalBusinessName: true, countryId: true } } },
     }),
     prisma.outlet.count({ where }),
   ])
@@ -59,8 +59,8 @@ export async function listOutletsForFinance(
 
   return {
     outlets: rows.map((r) => ({
-      id: r.id, name: r.name, vendorId: r.vendorId, vendorName: r.vendor.legalBusinessName,
-      cityId: r.cityId, cityName: cityById.get(r.cityId) ?? "—", countryId: r.vendor.countryId,
+      id: r.id, name: r.name, merchantId: r.merchantId, merchantName: r.merchant.legalBusinessName,
+      cityId: r.cityId, cityName: cityById.get(r.cityId) ?? "—", countryId: r.merchant.countryId,
     })),
     total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)),
   }

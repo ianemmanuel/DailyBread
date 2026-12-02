@@ -81,48 +81,48 @@ export const navSections: NavSection[] = [
   },
   {
     // Document types moved under Countries (they're country configuration,
-    // not a vendor concept — see /countries/[slug]/documents) — no
-    // "Document Types" entry here anymore. Vendor Categories (formerly
-    // "Vendor Types") also isn't here — see the section below for why.
-    title: "Vendors",
+    // not a merchant concept — see /countries/[slug]/documents) — no
+    // "Document Types" entry here anymore. Merchant Categories (formerly
+    // "Merchant Types") also isn't here — see the section below for why.
+    title: "Merchants",
     items: [
-      { label: "Home",         href: "/vendors",              icon: Store },
-      { label: "Applications", href: "/vendors/applications", icon: FileCheck2 },
-      { label: "Accounts",     href: "/vendors/accounts",     icon: Briefcase },
+      { label: "Home",         href: "/merchants",              icon: Store },
+      { label: "Applications", href: "/merchants/applications", icon: FileCheck2 },
+      { label: "Accounts",     href: "/merchants/accounts",     icon: Briefcase },
       // Outlets + Inspections were promoted to their own top-level section —
-      // see "Outlets" below. /vendors/outlets and /vendors/inspections still
+      // see "Outlets" below. /merchants/outlets and /merchants/inspections still
       // redirect there, so old links keep working.
-      { label: "Compliance",   href: "/vendors/compliance",   icon: ShieldAlert,     requiredPermission: AdminPermissions.VENDORS_COMPLIANCE_READ },
-      { label: "Appeals",      href: "/vendors/appeals",      icon: Scale,       requiredPermission: AdminPermissions.VENDORS_APPEALS_READ },
-      { label: "Offers",       href: "/vendors/discounts",  icon: BadgePercent, requiredPermission: AdminPermissions.FINANCE_DISCOUNTS_READ },
-      { label: "Profiles",     href: "/vendors/profiles",     icon: UserCheck,   requiredPermission: AdminPermissions.VENDORS_PROFILES_READ },
+      { label: "Compliance",   href: "/merchants/compliance",   icon: ShieldAlert,     requiredPermission: AdminPermissions.MERCHANTS_COMPLIANCE_READ },
+      { label: "Appeals",      href: "/merchants/appeals",      icon: Scale,       requiredPermission: AdminPermissions.MERCHANTS_APPEALS_READ },
+      { label: "Offers",       href: "/merchants/discounts",  icon: BadgePercent, requiredPermission: AdminPermissions.FINANCE_DISCOUNTS_READ },
+      { label: "Profiles",     href: "/merchants/profiles",     icon: UserCheck,   requiredPermission: AdminPermissions.MERCHANTS_PROFILES_READ },
       // Revenue moved to its own "Finance" section below (CLAUDE.md) —
-      // no entry here any more; /vendors/revenue still redirects there.
+      // no entry here any more; /merchants/revenue still redirects there.
     ],
   },
   {
     /*
-     * Promoted out of Vendors (Phase 2.1). Meals are a marketplace domain of
-     * their own: a DISH is the vendor's reusable definition, a LISTING is one
-     * dish sold at one outlet, and both are governed here — not a vendor
+     * Promoted out of Merchants (Phase 2.1). Meals are a marketplace domain of
+     * their own: a DISH is the merchant's reusable definition, a LISTING is one
+     * dish sold at one outlet, and both are governed here — not a merchant
      * sub-list. Deliberately small; "Action Reasons" is the operations corner (the
      * controlled reason library every consequential action draws on).
      */
     title: "Meals",
     items: [
-      { label: "Overview", href: "/meals",          icon: LayoutDashboard, requiredPermission: AdminPermissions.VENDORS_MEALS_READ },
-      { label: "Listings", href: "/meals/listings", icon: Store,           requiredPermission: AdminPermissions.VENDORS_MEALS_READ },
-      { label: "Dishes",   href: "/meals/dishes",   icon: UtensilsCrossed, requiredPermission: AdminPermissions.VENDORS_MEALS_READ },
-      { label: "Action Reasons", href: "/meals/reasons",  icon: ListChecks,      requiredPermission: AdminPermissions.VENDORS_MEALS_READ },
+      { label: "Overview", href: "/meals",          icon: LayoutDashboard, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Listings", href: "/meals/listings", icon: Store,           requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Dishes",   href: "/meals/dishes",   icon: UtensilsCrossed, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Action Reasons", href: "/meals/reasons",  icon: ListChecks,      requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
     ],
   },
   {
     /*
-     * Promoted out of Vendors (2026-09-10). An outlet is a full domain here,
-     * not a vendor sub-list: its own detail page, documents, moderation,
+     * Promoted out of Merchants (2026-09-10). An outlet is a full domain here,
+     * not a merchant sub-list: its own detail page, documents, moderation,
      * clearance, inspections, go-live status and location. Ops teams work
      * outlet-first, the same reason DoorDash and Uber Eats internal tooling is
-     * store-centric — and the Vendors section had grown to seven items.
+     * store-centric — and the Merchants section had grown to seven items.
      *
      * Inspections sits under it rather than beside it: an inspection is
      * entirely about an outlet, so separating them would split one concern
@@ -130,36 +130,36 @@ export const navSections: NavSection[] = [
      */
     title: "Outlets",
     items: [
-      { label: "All outlets",  href: "/outlets",             icon: MapPin,         requiredPermission: AdminPermissions.VENDORS_OUTLETS_READ },
-      { label: "Inspections",  href: "/outlets/inspections", icon: ClipboardCheck, requiredPermission: AdminPermissions.VENDORS_OUTLETS_READ },
+      { label: "All outlets",  href: "/outlets",             icon: MapPin,         requiredPermission: AdminPermissions.MERCHANTS_OUTLETS_READ },
+      { label: "Inspections",  href: "/outlets/inspections", icon: ClipboardCheck, requiredPermission: AdminPermissions.MERCHANTS_OUTLETS_READ },
     ],
   },
   {
     /*
      * One section for every admin-curated global vocabulary (2026-09-10).
      *
-     * Vendor Categories and Food Tags used to be two separate top-level
+     * Merchant Categories and Food Tags used to be two separate top-level
      * sections doing the identical job: a global catalog an ops admin owns,
      * with per-country enablement a country admin controls. Two siblings for
      * one concern was clutter, so they merged here.
      *
      * Deliberately NOT nested under Countries: that section is gated on
      * requiresGlobalTier + SETTINGS_GEOGRAPHY_WRITE, which the country-scoped
-     * vendor_ops admins who actually curate these lists do not hold — nesting
+     * merchant_ops admins who actually curate these lists do not hold — nesting
      * would silently cut off the people who use it most. Gated on read only;
      * creating and editing entries is further restricted to GLOBAL scope
      * inside each page, since the backend enforces that anyway.
      */
     title: "Catalog",
     items: [
-      { label: "Vendor categories", href: "/vendor-categories",          icon: Tag,      requiredPermission: AdminPermissions.SETTINGS_VENDOR_TYPES_READ },
+      { label: "Merchant categories", href: "/merchant-categories",          icon: Tag,      requiredPermission: AdminPermissions.SETTINGS_MERCHANT_TYPES_READ },
       { label: "Cuisines",          href: "/food-tags/cuisines",         icon: Utensils, requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Dietary tags",      href: "/food-tags/dietary-tags",     icon: Leaf,     requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
-      { label: "Adoption",          href: "/vendor-categories/adoption", icon: PieChart, requiredPermission: AdminPermissions.SETTINGS_VENDOR_TYPES_READ },
+      { label: "Adoption",          href: "/merchant-categories/adoption", icon: PieChart, requiredPermission: AdminPermissions.SETTINGS_MERCHANT_TYPES_READ },
       // Revenue moved under Finance (CLAUDE.md, 2026-08-27) — catalog health
       // (Adoption) stays here, financial reporting moved to where the rest of
-      // financial reporting lives. /vendor-categories/revenue still redirects
-      // to /finance/vendor-categories.
+      // financial reporting lives. /merchant-categories/revenue still redirects
+      // to /finance/merchant-categories.
     ],
   },
   {
@@ -172,7 +172,7 @@ export const navSections: NavSection[] = [
     ],
   },
   {
-    // Countries (launch configuration — activation readiness, vendor
+    // Countries (launch configuration — activation readiness, merchant
     // types, document types) is restricted to super_admin and the
     // (currently global-only) operations_admin role. Every item here
     // gates on SETTINGS_GEOGRAPHY_WRITE — today only those two roles
@@ -194,26 +194,26 @@ export const navSections: NavSection[] = [
   },
   {
     // New top-level Finance domain (CLAUDE.md) — merges the old
-    // /countries/revenue + /vendors/revenue into one section. Gated on
+    // /countries/revenue + /merchants/revenue into one section. Gated on
     // FINANCE_REPORTS_READ, which the finance role holds by default and
-    // vendor_ops holds only as a pool ceiling (individually grantable to
-    // a specific "regulated" vendor_ops admin, never automatic — see
+    // merchant_ops holds only as a pool ceiling (individually grantable to
+    // a specific "regulated" merchant_ops admin, never automatic — see
     // loadPermissions.ts) — so this is visible to finance admins and only
-    // the specific vendor_ops admins a super_admin/identity_admin has
-    // chosen to grant it to, not every vendor_ops admin by default.
+    // the specific merchant_ops admins a super_admin/identity_admin has
+    // chosen to grant it to, not every merchant_ops admin by default.
     title: "Finance",
     items: [
       { label: "Home",             href: "/finance",                    icon: TrendingUp,  requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
-      { label: "Vendors",          href: "/finance/vendors",             icon: Store,       requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
+      { label: "Merchants",          href: "/finance/merchants",             icon: Store,       requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
       { label: "Outlets",          href: "/finance/outlets",             icon: MapPin,      requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
-      { label: "Vendor Categories", href: "/finance/vendor-categories",  icon: Tag,         requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
+      { label: "Merchant Categories", href: "/finance/merchant-categories",  icon: Tag,         requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
       { label: "Needs Attention",  href: "/finance/needs-attention",     icon: ShieldAlert, requiredPermission: AdminPermissions.FINANCE_REPORTS_READ },
-      // The operational verification queue for vendor payout accounts —
+      // The operational verification queue for merchant payout accounts —
       // pending / failed / requires-review / verified / deactivated. Its own
       // permission (finance:payouts:read, held by the finance role); acting
-      // on an account reuses vendors:payout_accounts:manage. Country-scoped
+      // on an account reuses merchants:payout_accounts:manage. Country-scoped
       // finance admins only see their own country (enforced backend-side).
-      { label: "Vendor Payout Accounts", href: "/finance/payout-accounts", icon: Landmark, requiredPermission: AdminPermissions.FINANCE_PAYOUTS_READ },
+      { label: "Merchant Payout Accounts", href: "/finance/payout-accounts", icon: Landmark, requiredPermission: AdminPermissions.FINANCE_PAYOUTS_READ },
       // Payment Gateways moved here from its own top-level section
       // (CLAUDE.md, 2026-08-27) — it's platform financial infrastructure,
       // same domain as everything else in this section, matching how

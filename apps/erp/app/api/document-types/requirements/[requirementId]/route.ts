@@ -6,10 +6,10 @@ const BACKEND = process.env.BACKEND_API_URL
 
 /**
  * PATCH /api/document-types/requirements/[requirementId]
- * Toggles isRequired on a document-type <-> vendor-type link. Body: { isRequired }
+ * Toggles isRequired on a document-type <-> merchant-type link. Body: { isRequired }
  *
  * DELETE /api/document-types/requirements/[requirementId]
- * Unlinks a vendor type from a document type entirely.
+ * Unlinks a merchant type from a document type entirely.
  *
  * Both take an optional `documentTypeId` query param purely so this route
  * can invalidate that document type's detail cache — the backend itself

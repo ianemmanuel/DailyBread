@@ -14,7 +14,7 @@ const serviceLog = logger.child({ module: "admin-outlet-inspection-service" })
 /*
  * Admin-side outlet premises inspections — the meal-plan-eligibility gate
  * (see OutletInspection in schema.prisma, getOutletMealPlanReadiness in the
- * vendor module). Deliberately far simpler than the compliance-case
+ * merchant module). Deliberately far simpler than the compliance-case
  * machinery: no claim / escalate / reassign. An admin schedules a visit,
  * conducts it, records PASS/FAIL with a checklist + photos, or waives the
  * requirement outright. Same "one MODERATE-tier permission, scope-checked
@@ -33,12 +33,12 @@ async function loadOutletInScope(outletId: string, scope: AdminScopeContext) {
   const outlet = await prisma.outlet.findUnique({
     where : { id: outletId },
     select: {
-      id: true, name: true, cityId: true, vendorId: true, deletedAt: true,
-      vendor: { select: { id: true, countryId: true, legalBusinessName: true, businessEmail: true } },
+      id: true, name: true, cityId: true, merchantId: true, deletedAt: true,
+      merchant: { select: { id: true, countryId: true, legalBusinessName: true, businessEmail: true } },
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(outlet.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(outlet.merchant.countryId)) {
     throw new ApiError(403, "This outlet is outside your scope", "SCOPE_FORBIDDEN")
   }
   return outlet
@@ -50,22 +50,22 @@ async function loadInspectionInScope(inspectionId: string, scope: AdminScopeCont
     include: {
       outlet: {
         select: {
-          id: true, name: true, cityId: true, vendorId: true,
-          vendor: { select: { id: true, countryId: true, legalBusinessName: true, businessEmail: true } },
+          id: true, name: true, cityId: true, merchantId: true,
+          merchant: { select: { id: true, countryId: true, legalBusinessName: true, businessEmail: true } },
         },
       },
     },
   })
   if (!inspection) throw new ApiError(404, "Inspection not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(inspection.outlet.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(inspection.outlet.merchant.countryId)) {
     throw new ApiError(403, "This inspection is outside your scope", "SCOPE_FORBIDDEN")
   }
   return inspection
 }
 
-// ─── Notify (vendor, best-effort) ────────────────────────────────────────────
+// ─── Notify (merchant, best-effort) ────────────────────────────────────────────
 
-const VENDOR_NOTIFY_TYPE: Record<OutletInspectionKind, "OUTLET_INSPECTION_SCHEDULED" | "OUTLET_INSPECTION_PASSED" | "OUTLET_INSPECTION_FAILED" | "OUTLET_INSPECTION_CANCELLED"> = {
+const MERCHANT_NOTIFY_TYPE: Record<OutletInspectionKind, "OUTLET_INSPECTION_SCHEDULED" | "OUTLET_INSPECTION_PASSED" | "OUTLET_INSPECTION_FAILED" | "OUTLET_INSPECTION_CANCELLED"> = {
   SCHEDULED: "OUTLET_INSPECTION_SCHEDULED",
   PASSED   : "OUTLET_INSPECTION_PASSED",
   FAILED   : "OUTLET_INSPECTION_FAILED",
@@ -73,11 +73,11 @@ const VENDOR_NOTIFY_TYPE: Record<OutletInspectionKind, "OUTLET_INSPECTION_SCHEDU
 }
 
 interface NotifyCtx {
-  vendorId: string; vendorEmail: string; outletId: string; outletName: string
+  merchantId: string; merchantEmail: string; outletId: string; outletName: string
   scheduledFor?: Date | null; validUntil?: Date | null; failureReasons?: string[]; findings?: string | null
 }
 
-async function notifyVendorInspection(kind: OutletInspectionKind, c: NotifyCtx): Promise<void> {
+async function notifyMerchantInspection(kind: OutletInspectionKind, c: NotifyCtx): Promise<void> {
   try {
     const email = buildOutletInspectionEmail({
       outletName: c.outletName, kind,
@@ -85,19 +85,19 @@ async function notifyVendorInspection(kind: OutletInspectionKind, c: NotifyCtx):
       failureReasons: c.failureReasons, findings: c.findings,
     })
     await Promise.allSettled([
-      prisma.vendorNotification.create({
+      prisma.merchantNotification.create({
         data: {
-          vendorId: c.vendorId,
-          type    : VENDOR_NOTIFY_TYPE[kind],
+          merchantId: c.merchantId,
+          type    : MERCHANT_NOTIFY_TYPE[kind],
           title   : email.subject,
           message : email.text.split("\n\n")[1] ?? email.subject,
           metadata: { outletId: c.outletId, kind },
         },
       }),
-      sendEmail({ to: c.vendorEmail, ...email }),
+      sendEmail({ to: c.merchantEmail, ...email }),
     ])
   } catch (err) {
-    serviceLog.error({ err, outletId: c.outletId, kind }, "notifyVendorInspection failed")
+    serviceLog.error({ err, outletId: c.outletId, kind }, "notifyMerchantInspection failed")
   }
 }
 
@@ -134,8 +134,8 @@ interface ListFilters {
   status?     : InspectionStatus
   countrySlug?: string
   search?     : string
-  /** Narrow to one vendor's outlets — how the queue is grouped per vendor. */
-  vendorId?   : string
+  /** Narrow to one merchant's outlets — how the queue is grouped per merchant. */
+  merchantId?   : string
   page?       : number
   pageSize?   : number
 }
@@ -145,7 +145,7 @@ export async function listInspections(scope: AdminScopeContext, params: ListFilt
   const skip = (page - 1) * pageSize
 
   const countryId = params.countrySlug ? await getCountryIdFromSlug(params.countrySlug, scope) : undefined
-  const vendorCountryFilter: Prisma.VendorAccountWhereInput = scope.isGlobal
+  const merchantCountryFilter: Prisma.MerchantAccountWhereInput = scope.isGlobal
     ? (countryId ? { countryId } : {})
     : { countryId: { in: scope.countryIds } }
 
@@ -153,23 +153,23 @@ export async function listInspections(scope: AdminScopeContext, params: ListFilt
     ...(status ? { status } : {}),
     outlet: {
       deletedAt: null,
-      ...(params.vendorId ? { vendorId: params.vendorId } : {}),
-      // The vendor filter is layered ON TOP of the scope filter, never instead
-      // of it — passing a vendorId from another country still resolves to zero.
-      vendor   : { ...vendorCountryFilter, deletedAt: null },
+      ...(params.merchantId ? { merchantId: params.merchantId } : {}),
+      // The merchant filter is layered ON TOP of the scope filter, never instead
+      // of it — passing a merchantId from another country still resolves to zero.
+      merchant   : { ...merchantCountryFilter, deletedAt: null },
       ...(search
         ? {
             OR: [
               { name: { contains: search, mode: "insensitive" } },
-              { vendor: { legalBusinessName: { contains: search, mode: "insensitive" } } },
+              { merchant: { legalBusinessName: { contains: search, mode: "insensitive" } } },
             ],
           }
         : {}),
     },
   }
 
-  const scopedOutletVendor: Prisma.OutletWhereInput = {
-    deletedAt: null, vendor: { ...vendorCountryFilter, deletedAt: null },
+  const scopedOutletMerchant: Prisma.OutletWhereInput = {
+    deletedAt: null, merchant: { ...merchantCountryFilter, deletedAt: null },
   }
 
   const [rows, total, scheduled, inProgress, failed] = await Promise.all([
@@ -180,15 +180,15 @@ export async function listInspections(scope: AdminScopeContext, params: ListFilt
         outlet: {
           select: {
             id: true, name: true, cityId: true,
-            vendor: { select: { id: true, legalBusinessName: true, countryId: true } },
+            merchant: { select: { id: true, legalBusinessName: true, countryId: true } },
           },
         },
       },
     }),
     prisma.outletInspection.count({ where }),
-    prisma.outletInspection.count({ where: { status: "SCHEDULED", outlet: scopedOutletVendor } }),
-    prisma.outletInspection.count({ where: { status: "IN_PROGRESS", outlet: scopedOutletVendor } }),
-    prisma.outletInspection.count({ where: { status: "FAILED", outlet: scopedOutletVendor } }),
+    prisma.outletInspection.count({ where: { status: "SCHEDULED", outlet: scopedOutletMerchant } }),
+    prisma.outletInspection.count({ where: { status: "IN_PROGRESS", outlet: scopedOutletMerchant } }),
+    prisma.outletInspection.count({ where: { status: "FAILED", outlet: scopedOutletMerchant } }),
   ])
 
   const cityIds = [...new Set(rows.map((r) => r.outlet.cityId))]
@@ -201,7 +201,7 @@ export async function listInspections(scope: AdminScopeContext, params: ListFilt
     inspections: rows.map((r) => ({
       ...toRow(r),
       outlet: { id: r.outlet.id, name: r.outlet.name },
-      vendor: { id: r.outlet.vendor.id, legalBusinessName: r.outlet.vendor.legalBusinessName, countryId: r.outlet.vendor.countryId },
+      merchant: { id: r.outlet.merchant.id, legalBusinessName: r.outlet.merchant.legalBusinessName, countryId: r.outlet.merchant.countryId },
       city  : cityById.get(r.outlet.cityId) ? { name: cityById.get(r.outlet.cityId)!.name } : null,
     })),
     counts    : { scheduled, inProgress, failed },
@@ -228,8 +228,8 @@ export async function getInspection(inspectionId: string, scope: AdminScopeConte
     photos,
     checklist        : r.checklist,
     scheduledByAdminId: r.scheduledByAdminId,
-    outlet: { id: r.outlet.id, name: r.outlet.name, vendorId: r.outlet.vendorId },
-    vendor: { id: r.outlet.vendor.id, legalBusinessName: r.outlet.vendor.legalBusinessName, countryId: r.outlet.vendor.countryId },
+    outlet: { id: r.outlet.id, name: r.outlet.name, merchantId: r.outlet.merchantId },
+    merchant: { id: r.outlet.merchant.id, legalBusinessName: r.outlet.merchant.legalBusinessName, countryId: r.outlet.merchant.countryId },
   }
 }
 
@@ -270,8 +270,8 @@ export async function scheduleInspection(
     changes    : { after: { outletId, scheduledFor } },
   })
 
-  void notifyVendorInspection("SCHEDULED", {
-    vendorId: outlet.vendorId, vendorEmail: outlet.vendor.businessEmail,
+  void notifyMerchantInspection("SCHEDULED", {
+    merchantId: outlet.merchantId, merchantEmail: outlet.merchant.businessEmail,
     outletId, outletName: outlet.name, scheduledFor,
   })
 
@@ -353,8 +353,8 @@ export async function recordInspectionOutcome(
     metadata   : passed ? {} : { failureReasons: updated.failureReasons },
   })
 
-  void notifyVendorInspection(passed ? "PASSED" : "FAILED", {
-    vendorId: inspection.outlet.vendorId, vendorEmail: inspection.outlet.vendor.businessEmail,
+  void notifyMerchantInspection(passed ? "PASSED" : "FAILED", {
+    merchantId: inspection.outlet.merchantId, merchantEmail: inspection.outlet.merchant.businessEmail,
     outletId: inspection.outlet.id, outletName: inspection.outlet.name,
     validUntil: updated.validUntil, failureReasons: updated.failureReasons, findings: updated.findings,
   })
@@ -388,8 +388,8 @@ export async function cancelInspection(
     metadata   : reason?.trim() ? { reason: reason.trim() } : {},
   })
 
-  void notifyVendorInspection("CANCELLED", {
-    vendorId: inspection.outlet.vendorId, vendorEmail: inspection.outlet.vendor.businessEmail,
+  void notifyMerchantInspection("CANCELLED", {
+    merchantId: inspection.outlet.merchantId, merchantEmail: inspection.outlet.merchant.businessEmail,
     outletId: inspection.outlet.id, outletName: inspection.outlet.name,
   })
 

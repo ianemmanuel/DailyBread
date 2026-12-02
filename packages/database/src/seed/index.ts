@@ -23,11 +23,11 @@
  *   3. Admin     — roles/permissions/action reasons. Independent of
  *      geography for the data itself, but AdminUserScope rows reference
  *      Country/City, so keep it after geography once that module exists.
- *   4. Vendor    — vendor types + country/vendor-type joins. Depends on
- *      geography (VendorTypeCountry) and optionally on admin document
+ *   4. Merchant    — merchant types + country/merchant-type joins. Depends on
+ *      geography (MerchantTypeCountry) and optionally on admin document
  *      type configs.
  *   5. Finance   — payment-method catalog. Independent of everything
- *      above (it's a global catalog, same shape as vendor types); ordered
+ *      above (it's a global catalog, same shape as merchant types); ordered
  *      last simply to keep reference-data seeding grouped together.
  */
 import 'dotenv/config'
@@ -36,7 +36,7 @@ import { prisma } from '../index'
 import { seedSystem } from './system'
 import { seedAdmin } from './admin'
 import { seedGeography } from './geography'
-import { seedVendor } from './vendor'
+import { seedMerchant } from './merchant'
 import { seedFinance } from './finance'
 
 async function seed() {
@@ -54,8 +54,8 @@ async function seed() {
   await seedAdmin()
   console.log()
 
-  console.log("── Vendor ─────────────────────────────────")
-  await seedVendor()
+  console.log("── Merchant ─────────────────────────────────")
+  await seedMerchant()
   console.log()
 
   console.log("── Finance ────────────────────────────────")

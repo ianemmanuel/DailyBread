@@ -18,19 +18,19 @@ const hookLog = logger.child({ module: "webhook:customer" })
 /*
  * Inbound webhooks from the Customer Clerk application.
  *
- * Mounted at /webhooks/clerk/customer — a sibling of the vendor path on the
+ * Mounted at /webhooks/clerk/customer — a sibling of the merchant path on the
  * same ngrok tunnel. Svix verifies the signature over the RAW body, which is
  * why bootstrap/app.ts mounts express.raw() for /webhooks/clerk ahead of
  * express.json().
  *
- * Customers self-register, exactly like vendors, so user.created is an upsert
+ * Customers self-register, exactly like merchants, so user.created is an upsert
  * and Svix retries are safe by construction.
  *
- * Three differences from the vendor handler, each for a reason:
+ * Three differences from the merchant handler, each for a reason:
  *
  *   1. user.updated IS handled. A customer's name, email and phone are their
- *      own profile and they change them in Clerk. A vendor's are attached to a
- *      legal application an admin reviewed, which is why the vendor handler
+ *      own profile and they change them in Clerk. A merchant's are attached to a
+ *      legal application an admin reviewed, which is why the merchant handler
  *      deliberately ignores updates. Ignoring them here would leave a
  *      customer's account page showing an address they no longer use.
  *

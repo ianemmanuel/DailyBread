@@ -14,7 +14,7 @@ import {
 import { adminFetch } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { getFilterableCountries } from "@/lib/countries/filterable-countries"
-import { getMockOutletRevenue } from "@/lib/mock/vendor-revenue"
+import { getMockOutletRevenue } from "@/lib/mock/merchant-revenue"
 import { formatCurrency } from "@/lib/mock/country-revenue"
 import { RevenueCountrySelect } from "@/components/countries/RevenueCountrySelect"
 import { EmptyState } from "@/components/shared/EmptyState"
@@ -47,7 +47,7 @@ const PERIOD_OPTIONS: { value: string; label: string; months: number }[] = [
  */
 export default async function FinanceOutletsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.FINANCE_REPORTS_READ)) redirect("/vendors")
+  if (!session.permissions.includes(AdminPermissions.FINANCE_REPORTS_READ)) redirect("/merchants")
 
   const { country: countryParam, city: cityParam, period: periodParam } = await searchParams
   const { countries: allCountries, showFilter } = await getFilterableCountries(session.scope.isGlobal)
@@ -180,7 +180,7 @@ export default async function FinanceOutletsPage({ searchParams }: PageProps) {
                 <TableRow className="bg-muted/30 hover:bg-muted/30">
                   <TableHead className="w-10 text-xs uppercase tracking-wide">#</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Outlet</TableHead>
-                  <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Vendor</TableHead>
+                  <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Merchant</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide md:table-cell">City</TableHead>
                   <TableHead className="text-right text-xs uppercase tracking-wide">Revenue — {period.label}</TableHead>
                 </TableRow>
@@ -193,7 +193,7 @@ export default async function FinanceOutletsPage({ searchParams }: PageProps) {
                       <Link href={`/outlets/${o.id}`} className="hover:text-primary hover:underline">{o.name}</Link>
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                      <Link href={`/vendors/accounts/${o.vendorId}`} className="hover:text-primary hover:underline">{o.vendorName}</Link>
+                      <Link href={`/merchants/accounts/${o.merchantId}`} className="hover:text-primary hover:underline">{o.merchantName}</Link>
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{o.cityName}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums text-foreground">
@@ -210,7 +210,7 @@ export default async function FinanceOutletsPage({ searchParams }: PageProps) {
       {selectedCountry && (
         <p className="-mt-4 text-xs text-muted-foreground">
           Figures shown in {selectedCountry.currency ?? "USD"}. Illustrative — no Orders/Payments model exists yet
-          (see <TrendingUp className="inline h-3 w-3" /> lib/mock/vendor-revenue.ts).
+          (see <TrendingUp className="inline h-3 w-3" /> lib/mock/merchant-revenue.ts).
         </p>
       )}
     </div>

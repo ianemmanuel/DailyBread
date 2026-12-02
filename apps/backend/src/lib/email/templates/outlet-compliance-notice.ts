@@ -2,7 +2,7 @@ import { env } from "@/env"
 import { renderEmailShell, composeBody, formatDate, type EmailTone } from "./_shell"
 
 /*
- * Outlet-document compliance emails — vendor-facing. One builder, four kinds:
+ * Outlet-document compliance emails — merchant-facing. One builder, four kinds:
  *   EXPIRING      — a document is approaching its expiry date (reminder)
  *   EXPIRED_GRACE — it expired; still in the grace window, act now
  *   SUSPENDED     — CRITICAL doc expired past grace, outlet taken offline
@@ -79,10 +79,10 @@ export function buildOutletComplianceEmail(p: OutletComplianceParams): { subject
         heading,
         paragraphs,
         facts,
-        cta: p.kind === "RESOLVED" ? undefined : { label: "Go to Documents", url: env.VENDOR_DASHBOARD_URL },
+        cta: p.kind === "RESOLVED" ? undefined : { label: "Go to Documents", url: env.MERCHANT_DASHBOARD_URL },
       }),
       footerNote: "DailyBread · Automated outlet compliance notice.",
-      vendorFooter: true,
+      merchantFooter: true,
     }),
     text: `${heading}\n\n${paragraphs.join("\n\n")}\n\nQuestions? Contact ${env.SUPPORT_EMAIL}.`,
   }

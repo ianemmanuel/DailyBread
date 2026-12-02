@@ -17,7 +17,7 @@
  *   - pricing: a feed row, the storefront, the detail and the cart agree on
  *     price, was-price, offer and label for every case Phase 6 defined;
  *   - facets count MEALS by the dish's own cuisines, never outlets or the
- *     vendor profile's cuisines;
+ *     merchant profile's cuisines;
  *   - UGX (0 decimals), images, modifiers, and the pinned key sets;
  *   - location: anonymous storefront, a signed-in addressId, ownership, and
  *     the delivery verdict.
@@ -27,7 +27,7 @@
  * cases call the REAL controller handlers with `req.customer` set — the mapper
  * under test is the real one either way.
  *
- * Builds its own country, cities, zones, vendor, outlets, dishes, offers and
+ * Builds its own country, cities, zones, merchant, outlets, dishes, offers and
  * customers; cleans up after itself and sweeps strays from an aborted run.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/customer.meals.smoke.ts
@@ -117,10 +117,10 @@ const keys = (o: unknown) => Object.keys((o ?? {}) as object).sort().join(",")
 async function sweep() {
   await prisma.consumerAddress.deleteMany({ where: { consumer: { email: { startsWith: MARKER } } } })
   await prisma.consumerAccount.deleteMany({ where: { email: { startsWith: MARKER } } })
-  // Vendor cascades: profile, outlets → meals, menu → images and links, groups, discounts.
-  await prisma.vendorAccount.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  // Merchant cascades: profile, outlets → meals, menu → images and links, groups, discounts.
+  await prisma.merchantAccount.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   /* After the menu, which holds Restrict links to both. */
   await prisma.cuisine.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.dietaryTag.deleteMany({ where: { slug: { startsWith: MARKER } } })
@@ -133,11 +133,11 @@ async function main() {
   console.log("\n── customer meals smoke ────────────────────────────────────\n")
   await sweep()
 
-  const vendorType = await prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
+  const merchantType = await prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
   const hotFood    = await prisma.taxCategory.findFirst({ where: { code: "HOT_PREPARED_FOOD" }, select: { id: true } })
   const ugx        = await prisma.currency.findUnique({ where: { code: "UGX" } })
-  if (!vendorType || !hotFood || !ugx || !publicMediaStorage.isConfigured()) {
-    console.error("  SKIPPED — needs an active vendor type, the HOT_PREPARED_FOOD tax category, the UGX currency and a configured public media bucket")
+  if (!merchantType || !hotFood || !ugx || !publicMediaStorage.isConfigured()) {
+    console.error("  SKIPPED — needs an active merchant type, the HOT_PREPARED_FOOD tax category, the UGX currency and a configured public media bucket")
     return
   }
 
@@ -184,18 +184,18 @@ async function main() {
   const c3 = await taxonomy("cuisine", "c3")
   const t1 = await taxonomy("dietaryTag", "t1")
 
-  // ── Vendor ──
+  // ── Merchant ──
   const email = `${MARKER}-v@example.test`
-  const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-v`, email } })
-  const application = await prisma.vendorApplication.create({
-    data: { userId: user.id, countryId: country.id, vendorTypeId: vendorType.id, businessEmail: email },
+  const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-v`, email } })
+  const application = await prisma.merchantApplication.create({
+    data: { userId: user.id, countryId: country.id, merchantTypeId: merchantType.id, businessEmail: email },
   })
-  const vendor = await prisma.vendorAccount.create({
+  const merchant = await prisma.merchantAccount.create({
     data: {
-      userId: user.id, vendorTypeId: vendorType.id, countryId: country.id, applicationId: application.id,
-      legalBusinessName: `${MARKER} Vendor`, businessEmail: email, businessPhone: "+9993000000",
+      userId: user.id, merchantTypeId: merchantType.id, countryId: country.id, applicationId: application.id,
+      legalBusinessName: `${MARKER} Merchant`, businessEmail: email, businessPhone: "+9993000000",
       ownerFirstName: "Smoke", ownerLastName: "Meals", businessAddress: "1 Test Road", status: "ACTIVE",
-      vendorProfile: {
+      merchantProfile: {
         create: {
           displayName: `${MARKER} Kitchen`, isPublished: true, reviewStatus: "AUTO_APPROVED",
           cuisines: { create: { cuisineId: c3.id } },
@@ -207,7 +207,7 @@ async function main() {
   const outlet = (name: string, at: typeof P, cityId: string, zoneId: string, radiusKm: number, fee: number | null = null) =>
     prisma.outlet.create({
       data: {
-        vendorId: vendor.id, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+        merchantId: merchant.id, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
         latitude: at.latitude, longitude: at.longitude, deliveryRadius: radiusKm, deliveryFeeMinor: fee,
         adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
       },
@@ -225,7 +225,7 @@ async function main() {
   const dish = (name: string, basePriceMinor: number, extra: Json = {}) =>
     prisma.menuItem.create({
       data: {
-        vendorId: vendor.id, name: `${MARKER} ${name}`, basePriceMinor, taxCategoryId: hotFood.id,
+        merchantId: merchant.id, name: `${MARKER} ${name}`, basePriceMinor, taxCategoryId: hotFood.id,
         adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED", ...extra,
       },
     })
@@ -276,7 +276,7 @@ async function main() {
   //    group, on a dish of its own — a visible dish may not carry one ──
   const size = await prisma.modifierGroup.create({
     data: {
-      vendorId: vendor.id, name: `${MARKER} Size`, minSelect: 1, maxSelect: 1, reviewStatus: "AUTO_APPROVED",
+      merchantId: merchant.id, name: `${MARKER} Size`, minSelect: 1, maxSelect: 1, reviewStatus: "AUTO_APPROVED",
       options: {
         create: [
           { name: "Regular", priceDeltaMinor: 0,    position: 0 },
@@ -290,7 +290,7 @@ async function main() {
    * zero-delta option keeps the price comparable with the menu. */
   const regular = await prisma.modifierOption.findFirstOrThrow({ where: { groupId: size.id, name: "Regular" } })
   const hidden = await prisma.modifierGroup.create({
-    data: { vendorId: vendor.id, name: `${MARKER} Hidden`, reviewStatus: "FLAGGED", options: { create: [{ name: "X" }] } },
+    data: { merchantId: merchant.id, name: `${MARKER} Hidden`, reviewStatus: "FLAGGED", options: { create: [{ name: "X" }] } },
   })
   await prisma.menuItemModifierGroup.createMany({
     data: [{ menuItemId: plate.id, groupId: size.id, position: 0 }, { menuItemId: heldBack.id, groupId: hidden.id, position: 0 }],
@@ -318,7 +318,7 @@ async function main() {
   const now  = new Date()
   const past = new Date(now.getTime() - 86_400_000)
   const offer = (name: string, data: Json) => prisma.discount.create({
-    data: { vendorId: vendor.id, name: `${MARKER} ${name}`, type: "PERCENTAGE_OFF_ITEMS", startsAt: past, ...data },
+    data: { merchantId: merchant.id, name: `${MARKER} ${name}`, type: "PERCENTAGE_OFF_ITEMS", startsAt: past, ...data },
   })
 
   const cityMeals = async (query = "pageSize=50") =>
@@ -430,7 +430,7 @@ async function main() {
     const facet = (all.availableCuisines as Json[])
     check("the cuisine facet counts MEALS (3 carry C1, across only 2 outlets)",
       facet.find((f) => f.id === c1.id)?.count === 3 && facet.find((f) => f.id === c2.id)?.count === 1, facet)
-    check("…and never the vendor profile's cuisines", !facet.some((f) => f.id === c3.id), facet)
+    check("…and never the merchant profile's cuisines", !facet.some((f) => f.id === c3.id), facet)
     check("places' facet DOES carry the profile cuisine — the two describe different things",
       (places?.availableCuisines ?? []).some((f) => f.id === c3.id))
 
@@ -480,7 +480,7 @@ async function main() {
       { price: 10800, was: 12000, offer: dTarget.id, label: "10% off" })
     await agree("the 50% ceiling, everywhere (5000 → 2500, \"50% off\")", mSoup.id, soup.id, oNear.id,
       { price: 2500, was: 5000, offer: dCeiling.id, label: "50% off" })
-    check("the label is generated, never the vendor's offer name",
+    check("the label is generated, never the merchant's offer name",
       far.feedRow?.offer?.label === "10% off" && !JSON.stringify(far).includes(`${MARKER} Target`))
 
     const dBig = await offer("Big", { percentBps: 2500, appliesToAllItems: true, appliesToAllOutlets: true })

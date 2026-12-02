@@ -9,7 +9,7 @@ import {
 
 /*
  * A separate router from /admin/v1/users: reviewer availability is a
- * vendor_ops concern gated by vendors:reviewers:manage_availability (scoped
+ * merchant_ops concern gated by merchants:reviewers:manage_availability (scoped
  * to country/city in its service), not an identity-lifecycle action. (It was
  * first split out because /users sat behind a role-name guard; that guard is
  * gone, but the two remain different capabilities.)
@@ -20,12 +20,12 @@ reviewerRouter.patch("/me/availability", handleSetOwnAvailability)
 
 reviewerRouter.get(
   "/unavailable",
-  requirePermission(AdminPermissions.VENDORS_REVIEWERS_MANAGE_AVAILABILITY),
+  requirePermission(AdminPermissions.MERCHANTS_REVIEWERS_MANAGE_AVAILABILITY),
   handleListUnavailableReviewers,
 )
 reviewerRouter.patch(
   "/:adminUserId/availability",
-  requirePermission(AdminPermissions.VENDORS_REVIEWERS_MANAGE_AVAILABILITY),
+  requirePermission(AdminPermissions.MERCHANTS_REVIEWERS_MANAGE_AVAILABILITY),
   handleSetReviewerAvailability,
 )
 

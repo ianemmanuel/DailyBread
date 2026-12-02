@@ -11,7 +11,7 @@ import { OTHER_REASON_CODE, OTHER_MIN_LENGTH, type MealReasonAction } from "@rep
 
 /*
  * The reason step of every consequential meal action (send back, hide,
- * suspend, ban). The admin CHOOSES a predefined reason and the vendor
+ * suspend, ban). The admin CHOOSES a predefined reason and the merchant
  * explanation comes with it, read-only — they never retype it. "Other" is
  * offered only when the server says this admin may use it (country/global),
  * and then the explanation becomes mandatory editable text.
@@ -22,20 +22,20 @@ import { OTHER_REASON_CODE, OTHER_MIN_LENGTH, type MealReasonAction } from "@rep
 
 export interface ReasonValue {
   reasonCode   : string
-  vendorMessage: string
+  merchantMessage: string
   internalNote : string
 }
 
-export const EMPTY_REASON: ReasonValue = { reasonCode: "", vendorMessage: "", internalNote: "" }
+export const EMPTY_REASON: ReasonValue = { reasonCode: "", merchantMessage: "", internalNote: "" }
 
-interface OfferedReason { code: string; label: string; vendorMessage: string }
+interface OfferedReason { code: string; label: string; merchantMessage: string }
 interface Offer { reasons: OfferedReason[]; canUseOther: boolean; canEscalate: boolean }
 
 /** The request-body fields for a reason-backed action. */
 export function reasonBody(v: ReasonValue) {
   return {
     reasonCode: v.reasonCode,
-    ...(v.reasonCode === OTHER_REASON_CODE ? { vendorMessage: v.vendorMessage.trim() } : {}),
+    ...(v.reasonCode === OTHER_REASON_CODE ? { merchantMessage: v.merchantMessage.trim() } : {}),
     ...(v.internalNote.trim() ? { internalNote: v.internalNote.trim() } : {}),
   }
 }
@@ -43,7 +43,7 @@ export function reasonBody(v: ReasonValue) {
 /** Whether the dialog may submit — an early hint only; the server decides. */
 export function reasonReady(v: ReasonValue): boolean {
   if (!v.reasonCode) return false
-  if (v.reasonCode === OTHER_REASON_CODE) return v.vendorMessage.trim().length >= OTHER_MIN_LENGTH
+  if (v.reasonCode === OTHER_REASON_CODE) return v.merchantMessage.trim().length >= OTHER_MIN_LENGTH
   return true
 }
 
@@ -99,7 +99,7 @@ export function ReasonPicker({ action, countryId, value, onChange, onOffer }: Pr
         ) : (
           <Select
             value={value.reasonCode}
-            onValueChange={(code) => onChange({ ...value, reasonCode: code, vendorMessage: "" })}
+            onValueChange={(code) => onChange({ ...value, reasonCode: code, merchantMessage: "" })}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Choose a reason" />
@@ -114,9 +114,9 @@ export function ReasonPicker({ action, countryId, value, onChange, onOffer }: Pr
 
       {selected && (
         <div className="space-y-1.5">
-          <Label className="text-xs">What the vendor is told</Label>
+          <Label className="text-xs">What the merchant is told</Label>
           <p className="rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-sm text-foreground">
-            {selected.vendorMessage}
+            {selected.merchantMessage}
           </p>
         </div>
       )}
@@ -126,12 +126,12 @@ export function ReasonPicker({ action, countryId, value, onChange, onOffer }: Pr
           <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning-bg px-3 py-2 text-xs text-foreground">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
             &ldquo;Other&rdquo; is an exception for cases no standard reason covers. It is recorded as such. Write
-            the explanation the vendor should read.
+            the explanation the merchant should read.
           </p>
-          <Label className="text-xs">Explanation for the vendor *</Label>
+          <Label className="text-xs">Explanation for the merchant *</Label>
           <Textarea
-            value={value.vendorMessage}
-            onChange={(e) => onChange({ ...value, vendorMessage: e.target.value })}
+            value={value.merchantMessage}
+            onChange={(e) => onChange({ ...value, merchantMessage: e.target.value })}
             className="min-h-20 text-sm"
             placeholder="What is wrong, and what would make it acceptable…"
           />
@@ -145,7 +145,7 @@ export function ReasonPicker({ action, countryId, value, onChange, onOffer }: Pr
           value={value.internalNote}
           onChange={(e) => onChange({ ...value, internalNote: e.target.value })}
           className="min-h-16 text-sm"
-          placeholder="For the audit trail — never shown to the vendor."
+          placeholder="For the audit trail — never shown to the merchant."
         />
       </div>
 

@@ -4,25 +4,26 @@ import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
-import { getOutletGoLiveStatus, getOutletMealPlanReadiness } from "@/modules/vendor/services/vendor.outlet.service"
-import { resolveCapabilitiesForPoint } from "@/modules/vendor/services/vendor.geography.service"
-import { describePlacement, zoneCoverageStatus } from "@/modules/vendor/services/vendor.placement"
+import { getOutletGoLiveStatus, getOutletMealPlanReadiness } from "@/modules/merchant"
+import { resolveCapabilitiesForPoint } from "@/modules/merchant"
+import { describePlacement, zoneCoverageStatus } from "@/modules/merchant"
 import { toCsv } from "@/lib/csv"
 import type { AdminOutletCoverage, AdminCoverageZone, ZoneBoundary } from "@repo/types/backend"
+import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
 
 const serviceLog = logger.child({ module: "admin-outlet-service" })
 
 /*
  * Admin-side outlet moderation — the gap documented throughout CLAUDE.md's
- * "Vendor management" section (no admin.outlet.* surface existed at all
+ * "Merchant management" section (no admin.outlet.* surface existed at all
  * before this). Two independent axes, same as the schema already implied:
- *   - reviewStatus: resolves a vendor-side profanity/duplicate/proximity
+ *   - reviewStatus: resolves a merchant-side profanity/duplicate/proximity
  *     flag (approve clears it, reject requires a reason and is purely a
  *     content-moderation verdict — it does NOT itself suspend the outlet).
  *   - adminStatus: the operational lifecycle (suspend/reinstate/ban/unban),
- *     independent of review — mirrors VendorAccount's suspend/reinstate/
+ *     independent of review — mirrors MerchantAccount's suspend/reinstate/
  *     ban/unban, just outlet-scoped and behind one MODERATE permission
- *     instead of four (see VENDORS_OUTLETS_MODERATE's comment in
+ *     instead of four (see MERCHANTS_OUTLETS_MODERATE's comment in
  *     packages/types/src/enums/admin.ts for why).
  */
 
@@ -37,15 +38,15 @@ interface OutletFilters {
   adminStatus? : OutletAdminStatus
   countrySlug? : string
   search?      : string
-  /** Filter to one vendor's outlets — used by the "View in Outlet Moderation" link off the vendor account detail page's own outlet table. */
-  vendorId?    : string
+  /** Filter to one merchant's outlets — used by the "View in Outlet Moderation" link off the merchant account detail page's own outlet table. */
+  merchantId?    : string
 }
 
 //* Shared where-builder — used by both listOutlets and exportOutletsCsv.
 async function buildOutletsWhere(params: OutletFilters, scope: AdminScopeContext) {
-  const { reviewStatus, adminStatus, search, vendorId } = params
+  const { reviewStatus, adminStatus, search, merchantId } = params
   const countryId = params.countrySlug ? await getCountryIdFromSlug(params.countrySlug, scope) : undefined
-  const vendorCountryFilter = scope.isGlobal
+  const merchantCountryFilter = scope.isGlobal
     ? (countryId ? { countryId } : {})
     : { countryId: { in: scope.countryIds } }
 
@@ -53,13 +54,13 @@ async function buildOutletsWhere(params: OutletFilters, scope: AdminScopeContext
     deletedAt: null,
     ...(reviewStatus ? { reviewStatus } : {}),
     ...(adminStatus ? { adminStatus } : {}),
-    ...(vendorId ? { vendorId } : {}),
-    vendor: { ...vendorCountryFilter, deletedAt: null },
+    ...(merchantId ? { merchantId } : {}),
+    merchant: { ...merchantCountryFilter, deletedAt: null },
     ...(search
       ? {
           OR: [
             { name: { contains: search, mode: "insensitive" as const } },
-            { vendor: { legalBusinessName: { contains: search, mode: "insensitive" as const } } },
+            { merchant: { legalBusinessName: { contains: search, mode: "insensitive" as const } } },
           ],
         }
       : {}),
@@ -74,7 +75,7 @@ export async function listOutlets(
   const skip = (page - 1) * pageSize
 
   const countryId = params.countrySlug ? await getCountryIdFromSlug(params.countrySlug, scope) : undefined
-  const vendorCountryFilter = scope.isGlobal
+  const merchantCountryFilter = scope.isGlobal
     ? (countryId ? { countryId } : {})
     : { countryId: { in: scope.countryIds } }
 
@@ -85,15 +86,15 @@ export async function listOutlets(
       where,
       skip,
       take   : pageSize,
-      include: { vendor: { select: { id: true, legalBusinessName: true, countryId: true } } },
+      include: { merchant: { select: { id: true, legalBusinessName: true, countryId: true } } },
       orderBy: [{ flaggedAt: "desc" }, { createdAt: "desc" }],
     }),
     prisma.outlet.count({ where }),
-    prisma.outlet.count({ where: { deletedAt: null, reviewStatus: OutletReviewStatus.FLAGGED, vendor: { ...vendorCountryFilter, deletedAt: null } } }),
-    prisma.outlet.count({ where: { deletedAt: null, adminStatus: OutletAdminStatus.SUSPENDED, vendor: { ...vendorCountryFilter, deletedAt: null } } }),
-    prisma.outlet.count({ where: { deletedAt: null, adminStatus: "SUSPENDED_COMPLIANCE", vendor: { ...vendorCountryFilter, deletedAt: null } } }),
-    prisma.outlet.count({ where: { deletedAt: null, adminStatus: OutletAdminStatus.BANNED, vendor: { ...vendorCountryFilter, deletedAt: null } } }),
-    prisma.outlet.count({ where: { deletedAt: null, clearanceStatus: "PENDING_DOCUMENTS", vendor: { ...vendorCountryFilter, deletedAt: null } } }),
+    prisma.outlet.count({ where: { deletedAt: null, reviewStatus: OutletReviewStatus.FLAGGED, merchant: { ...merchantCountryFilter, deletedAt: null } } }),
+    prisma.outlet.count({ where: { deletedAt: null, adminStatus: OutletAdminStatus.SUSPENDED, merchant: { ...merchantCountryFilter, deletedAt: null } } }),
+    prisma.outlet.count({ where: { deletedAt: null, adminStatus: "SUSPENDED_COMPLIANCE", merchant: { ...merchantCountryFilter, deletedAt: null } } }),
+    prisma.outlet.count({ where: { deletedAt: null, adminStatus: OutletAdminStatus.BANNED, merchant: { ...merchantCountryFilter, deletedAt: null } } }),
+    prisma.outlet.count({ where: { deletedAt: null, clearanceStatus: "PENDING_DOCUMENTS", merchant: { ...merchantCountryFilter, deletedAt: null } } }),
   ])
 
   const cityIds = [...new Set(outlets.map((o) => o.cityId))]
@@ -103,7 +104,12 @@ export async function listOutlets(
   const cityById = new Map(cities.map((c) => [c.id, c]))
 
   return {
-    outlets: outlets.map((o) => ({ ...o, vendor: o.vendor, city: cityById.get(o.cityId) ?? null })),
+    outlets: outlets.map((o) => ({
+      ...o,
+      isTemporarilyClosed: isTemporarilyClosed(o.temporarilyClosedUntil, new Date()),
+      merchant: o.merchant,
+      city: cityById.get(o.cityId) ?? null,
+    })),
     counts : {
       flagged            : flaggedCount,
       suspended          : suspendedCount,
@@ -126,11 +132,11 @@ export async function exportOutletsCsv(scope: AdminScopeContext, params: OutletF
     where,
     take   : MAX_OUTLETS_EXPORT_ROWS,
     orderBy: [{ flaggedAt: "desc" }, { createdAt: "desc" }],
-    include: { vendor: { select: { legalBusinessName: true } } },
+    include: { merchant: { select: { legalBusinessName: true } } },
   })
   return toCsv(rows.map((o) => ({
     name              : o.name,
-    vendor            : o.vendor.legalBusinessName,
+    merchant            : o.merchant.legalBusinessName,
     reviewStatus      : o.reviewStatus,
     adminStatus       : o.adminStatus,
     flagReasons       : o.flagReasons.join("; "),
@@ -140,7 +146,7 @@ export async function exportOutletsCsv(scope: AdminScopeContext, params: OutletF
     createdAt         : o.createdAt.toISOString().slice(0, 10),
   })), [
     { key: "name",                   label: "Outlet" },
-    { key: "vendor",                 label: "Vendor" },
+    { key: "merchant",                 label: "Merchant" },
     { key: "reviewStatus",           label: "Review Status" },
     { key: "adminStatus",            label: "Admin Status" },
     { key: "flagReasons",            label: "Flag Reasons" },
@@ -154,16 +160,16 @@ export async function exportOutletsCsv(scope: AdminScopeContext, params: OutletF
 async function getOutletWithScope(outletId: string, scope: AdminScopeContext) {
   const outlet = await prisma.outlet.findUnique({
     where  : { id: outletId },
-    include: { vendor: { select: { id: true, legalBusinessName: true, countryId: true } } },
+    include: { merchant: { select: { id: true, legalBusinessName: true, countryId: true } } },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
-  assertCountryInScope(outlet.vendor.countryId, scope)
+  assertCountryInScope(outlet.merchant.countryId, scope)
   return outlet
 }
 
 /** A stored boundary that isn't a well-formed polygon reads as "not drawn yet"
- *  — the same normalisation the vendor's coverage read applies, so the ERP map
- *  and the vendor's map agree about whether a city is mapped at all. */
+ *  — the same normalisation the merchant's coverage read applies, so the ERP map
+ *  and the merchant's map agree about whether a city is mapped at all. */
 function normalizeBoundary(value: unknown): ZoneBoundary | null {
   if (!value || typeof value !== "object") return null
   const type = (value as { type?: unknown }).type
@@ -178,11 +184,11 @@ function normalizeBoundary(value: unknown): ZoneBoundary | null {
  *
  * Folded into the outlet response rather than exposed as its own endpoint on
  * purpose: the city boundary and zone routes are gated on settings:geography:*
- * and settings:zones:read, which the vendor_ops admins who moderate outlets do
+ * and settings:zones:read, which the merchant_ops admins who moderate outlets do
  * not hold — a map behind those gates would simply never render for the people
- * who need it. Reading it here reuses vendors:outlets:read, which the caller has
+ * who need it. Reading it here reuses merchants:outlets:read, which the caller has
  * already been checked for, and the data is the same read-only geometry the
- * vendor is shown for their own outlet.
+ * merchant is shown for their own outlet.
  *
  * The pin is re-resolved against the polygons rather than read from
  * Outlet.zoneId so the verdict can never disagree with the shapes drawn
@@ -244,10 +250,14 @@ export async function getOutletForAdmin(outletId: string, scope: AdminScopeConte
       return null
     }),
   ])
-  return { ...outlet, city, goLiveStatus, mealPlanReadiness, coverage }
+  return {
+    ...outlet,
+    isTemporarilyClosed: isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()),
+    city, goLiveStatus, mealPlanReadiness, coverage,
+  }
 }
 
-//* Review — resolves a vendor-side flag. Approve doesn't undo the flag
+//* Review — resolves a merchant-side flag. Approve doesn't undo the flag
 //* history (flagReasons stays as an audit trail); reject requires a
 //* reason and is a pure content-moderation verdict — it deliberately does
 //* NOT touch adminStatus, same "the flag is visible, the operational

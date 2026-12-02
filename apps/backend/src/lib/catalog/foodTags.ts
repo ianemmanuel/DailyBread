@@ -1,17 +1,17 @@
 import { prisma, GeoStatus, TaxonomyStatus } from "@repo/db"
 import { ApiError } from "@/middleware/error"
-import type { VendorFoodTag } from "@repo/types/backend"
+import type { MerchantFoodTag } from "@repo/types/backend"
 
 /*
- * The cuisines and dietary tags a vendor in one country may pick from, and the
+ * The cuisines and dietary tags a merchant in one country may pick from, and the
  * validation of a selection against them.
  *
  * "May pick from" is the whole point: an entry has to be ACTIVE in the global
- * catalog AND switched on for the vendor's own country. A country team curates
+ * catalog AND switched on for the merchant's own country. A country team curates
  * their market (admin.foodTag.service.ts), and this is the read that makes
- * that curation real on the vendor's side.
+ * that curation real on the merchant's side.
  *
- * In lib/ because two owners tag with it — a vendor PROFILE (vendor module) and
+ * In lib/ because two owners tag with it — a merchant PROFILE (merchant module) and
  * a DISH (meals module) — and neither may import the other. The availability
  * rule is shared; the CAPS are not, so every caller passes its own.
  *
@@ -23,8 +23,8 @@ import type { VendorFoodTag } from "@repo/types/backend"
 const AVAILABLE_SELECT = { id: true, slug: true, name: true, description: true } as const
 
 export interface AvailableFoodTags {
-  cuisines   : VendorFoodTag[]
-  dietaryTags: VendorFoodTag[]
+  cuisines   : MerchantFoodTag[]
+  dietaryTags: MerchantFoodTag[]
 }
 
 export async function getAvailableFoodTags(countryId: string): Promise<AvailableFoodTags> {
@@ -50,8 +50,8 @@ export async function getAvailableFoodTags(countryId: string): Promise<Available
   ])
 
   return {
-    cuisines   : cuisines as VendorFoodTag[],
-    dietaryTags: dietaryTags as VendorFoodTag[],
+    cuisines   : cuisines as MerchantFoodTag[],
+    dietaryTags: dietaryTags as MerchantFoodTag[],
   }
 }
 
@@ -61,13 +61,13 @@ export interface SelectedFoodTags {
 }
 
 /**
- * Validates what the vendor submitted against what their country actually
+ * Validates what the merchant submitted against what their country actually
  * offers, and returns the de-duplicated ids to write.
  *
  * The frontend only ever renders enabled options, so a mismatch here means
  * either a stale page (an admin disabled the tag mid-edit) or a hand-crafted
  * request. Both get the same specific error rather than a silent drop — a
- * vendor who ticked something and saw it vanish without explanation would
+ * merchant who ticked something and saw it vanish without explanation would
  * reasonably assume the save was broken.
  */
 export async function resolveSelectedFoodTags(
@@ -105,7 +105,7 @@ function normalizeIds(value: unknown, max: number, label: string): string[] {
   return ids
 }
 
-function assertAllAvailable(ids: string[], available: VendorFoodTag[], label: string): void {
+function assertAllAvailable(ids: string[], available: MerchantFoodTag[], label: string): void {
   if (ids.length === 0) return
   const allowed = new Set(available.map((t) => t.id))
   const unknown = ids.filter((id) => !allowed.has(id))

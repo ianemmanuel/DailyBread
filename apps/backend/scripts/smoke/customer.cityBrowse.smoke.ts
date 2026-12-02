@@ -14,7 +14,7 @@
  *   - an unknown, boundary-less or not-customer-ready city is `null`, so the
  *     route can 404 exactly as that city's pages do.
  *
- * Builds its own throwaway geography, vendor and outlets, then cleans up and
+ * Builds its own throwaway geography, merchant and outlets, then cleans up and
  * sweeps strays from an aborted earlier run first.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/customer.cityBrowse.smoke.ts
@@ -54,11 +54,11 @@ function check(label: string, condition: boolean, detail?: unknown) {
 }
 
 /*
- * The fixture borrows an EXISTING vendor rather than building one.
+ * The fixture borrows an EXISTING merchant rather than building one.
  *
- * A VendorAccount requires an application, a vendor type and a dozen business
+ * A MerchantAccount requires an application, a merchant type and a dozen business
  * fields; none of that is what this test is about, and fabricating it would
- * make the smoke a test of vendor onboarding. What IS created here — the city,
+ * make the smoke a test of merchant onboarding. What IS created here — the city,
  * its zones, the outlets and their meals — is exactly what the rules under
  * test read, and all of it is marker-named and removed afterwards.
  */
@@ -109,26 +109,26 @@ async function main() {
     },
   })
 
-  /* A vendor that is already VISIBLE to customers — the outlet rules under
+  /* A merchant that is already VISIBLE to customers — the outlet rules under
    * test all sit downstream of that, so borrowing one keeps this smoke about
    * geography instead of onboarding. */
-  const vendor = await prisma.vendorAccount.findFirst({
+  const merchant = await prisma.merchantAccount.findFirst({
     where : {
       deletedAt: null, status: "ACTIVE",
-      vendorProfile: { isPublished: true, reviewStatus: { in: ["AUTO_APPROVED", "MANUALLY_APPROVED"] } },
+      merchantProfile: { isPublished: true, reviewStatus: { in: ["AUTO_APPROVED", "MANUALLY_APPROVED"] } },
     },
     select: { id: true },
   })
 
-  if (!vendor) {
-    console.error("  SKIPPED — no published vendor in this database to attach fixture outlets to")
+  if (!merchant) {
+    console.error("  SKIPPED — no published merchant in this database to attach fixture outlets to")
     await sweep()
     await prisma.$disconnect()
     return
   }
 
   /*
-   * A cuisine tagged on the DISH and deliberately not on the vendor's profile.
+   * A cuisine tagged on the DISH and deliberately not on the merchant's profile.
    * That is the arrangement the facet used to miss entirely: the card printed
    * the cuisine, `?cuisineId=` matched it, and no chip was ever offered.
    */
@@ -141,20 +141,20 @@ async function main() {
 
   const menuItem = await prisma.menuItem.create({
     data: {
-      vendorId: vendor.id, name: `${MARKER} Dish`, basePriceMinor: 50000,
+      merchantId: merchant.id, name: `${MARKER} Dish`, basePriceMinor: 50000,
       isArchived: false, adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
       cuisines: { create: { cuisineId: cuisine.id } },
     },
   })
 
-  /** An outlet that can sell, with one dish, so SELLABLE_OUTLET_WHERE passes. */
+  /** An outlet that can sell, with one dish, so sellableOutletWhere passes. */
   async function makeOutlet(
     name: string, at: typeof WEST, zoneId: string, radiusKm: number,
     deliveryFeeMinor: number | null = null,
   ) {
     const outlet = await prisma.outlet.create({
       data: {
-        vendorId: vendor.id, cityId: city.id, zoneId,
+        merchantId: merchant.id, cityId: city.id, zoneId,
         name, addressLine1: "1 Test Road",
         latitude: at.latitude, longitude: at.longitude,
         deliveryRadius: radiusKm, deliveryFeeMinor,
@@ -177,7 +177,7 @@ async function main() {
    */
   const secondDish = await prisma.menuItem.create({
     data: {
-      vendorId: vendor.id, name: `${MARKER} Second Dish`, basePriceMinor: 60000,
+      merchantId: merchant.id, name: `${MARKER} Second Dish`, basePriceMinor: 60000,
       isArchived: false, adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
       cuisines: { create: { cuisineId: cuisine.id } },
     },
@@ -242,7 +242,7 @@ async function main() {
     /*
      * ── The facet must cover the same ground as the FILTER ───────────────
      *
-     * A cuisine reaches an outlet through the vendor's profile OR through a
+     * A cuisine reaches an outlet through the merchant's profile OR through a
      * dish it sells, and the card and `?cuisineId=` both honour the pair. The
      * facet counted profile links alone, so this fixture — dish-tagged, not
      * profile-tagged — produced a card reading "<cuisine>" above a filter bar

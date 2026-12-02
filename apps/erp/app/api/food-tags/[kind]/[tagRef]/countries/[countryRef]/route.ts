@@ -8,7 +8,7 @@ const BACKEND = process.env.BACKEND_API_URL
  * PUT /api/food-tags/[kind]/[tagRef]/countries/[countryRef] — Body: { enabled }
  *
  * The per-country half of the catalog: the one mutation a country-scoped
- * vendor_ops admin can reach, since the backend checks the country is in their
+ * merchant_ops admin can reach, since the backend checks the country is in their
  * scope rather than requiring GLOBAL.
  */
 export async function PUT(

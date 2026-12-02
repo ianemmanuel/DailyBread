@@ -9,10 +9,10 @@ import type { Country } from "@repo/types/admin-app"
 import { DocumentTypeStatusBadge } from "@/components/document-types/DocumentTypeStatusBadge"
 import { DocumentTypeStatusAction } from "@/components/document-types/DocumentTypeStatusAction"
 import { DocumentTypeFormDialog } from "@/components/document-types/DocumentTypeFormDialog"
-import { DocumentTypeVendorTypeManager } from "@/components/document-types/DocumentTypeVendorTypeManager"
+import { DocumentTypeMerchantTypeManager } from "@/components/document-types/DocumentTypeMerchantTypeManager"
 import { scopeLabel } from "@/components/document-types/ActiveDocumentsTable"
 import type { DocumentTypeConfig } from "@/types/document-type.types"
-import type { VendorType, VendorTypeListResult } from "@/types/vendor-type.types"
+import type { MerchantType, MerchantTypeListResult } from "@/types/merchant-type.types"
 
 export const revalidate = 60
 
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CountryDocumentDetailPage({ params }: Props) {
   const session = await getAdminSession()
 
-  // Documents are country configuration, not a "vendors" concept, so this
+  // Documents are country configuration, not a "merchants" concept, so this
   // follows the countries hierarchy's access policy — either global +
   // SETTINGS_GEOGRAPHY_WRITE, or a country-scoped admin holding
   // SETTINGS_DOCUMENTS_READ for their own country (CLAUDE.md's
@@ -60,11 +60,11 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
   // silent cross-country render.
   if (documentType.countryId !== country.id) notFound()
 
-  const vendorTypesResult = await adminFetch<VendorTypeListResult>(
-    `/admin/v1/vendor-types?countryId=${country.id}&pageSize=200`,
-    { next: { revalidate: 120, tags: [`vendor-types-${country.id}`] } },
+  const merchantTypesResult = await adminFetch<MerchantTypeListResult>(
+    `/admin/v1/merchant-types?countryId=${country.id}&pageSize=200`,
+    { next: { revalidate: 120, tags: [`merchant-types-${country.id}`] } },
   ).catch(() => null)
-  const vendorTypes: VendorType[] = vendorTypesResult?.vendorTypes ?? []
+  const merchantTypes: MerchantType[] = merchantTypesResult?.merchantTypes ?? []
 
   const canToggleStatus = documentType.status === "ACTIVE" || documentType.status === "INACTIVE"
 
@@ -104,7 +104,7 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
           )}
           {documentType.instructions && (
             <div className="rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
-              <p className="text-xs font-medium text-foreground">Shown to vendors</p>
+              <p className="text-xs font-medium text-foreground">Shown to merchants</p>
               <p className="mt-0.5 text-xs text-muted-foreground">{documentType.instructions}</p>
             </div>
           )}
@@ -138,10 +138,10 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
         </div>
       </div>
 
-      <DocumentTypeVendorTypeManager
+      <DocumentTypeMerchantTypeManager
         documentTypeId={documentType.id}
-        links={documentType.vendorTypeConfigs}
-        allVendorTypes={vendorTypes}
+        links={documentType.merchantTypeConfigs}
+        allMerchantTypes={merchantTypes}
         canWrite={canWrite}
       />
     </div>

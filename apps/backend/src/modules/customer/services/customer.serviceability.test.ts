@@ -113,7 +113,7 @@ describe("describeServiceability", () => {
     )
     expect(marketplaceOnly.isServiceable).toBe(true)
     expect(marketplaceOnly.platformDelivers).toBe(false)
-    expect(marketplaceOnly.vendorMaySelfDeliver).toBe(true)
+    expect(marketplaceOnly.merchantMaySelfDeliver).toBe(true)
   })
 })
 

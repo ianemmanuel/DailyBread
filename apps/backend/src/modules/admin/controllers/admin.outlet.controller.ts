@@ -18,14 +18,14 @@ import {
 export const handleListOutlets: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
-    const { reviewStatus, adminStatus, country, search, vendor, page, pageSize } = req.query as Record<string, string>
+    const { reviewStatus, adminStatus, country, search, merchant, page, pageSize } = req.query as Record<string, string>
 
     const data = await listOutlets(adminScope, {
       reviewStatus: reviewStatus as OutletReviewStatus | undefined,
       adminStatus : adminStatus as OutletAdminStatus | undefined,
       countrySlug : country,
       search,
-      vendorId: vendor,
+      merchantId: merchant,
       page    : page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     })
@@ -36,17 +36,17 @@ export const handleListOutlets: RequestHandler = async (req, res, next) => {
 export const handleExportOutletsCsv: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
-    const { reviewStatus, adminStatus, country, search, vendor } = req.query as Record<string, string>
+    const { reviewStatus, adminStatus, country, search, merchant } = req.query as Record<string, string>
 
     const csv = await exportOutletsCsv(adminScope, {
       reviewStatus: reviewStatus as OutletReviewStatus | undefined,
       adminStatus : adminStatus as OutletAdminStatus | undefined,
       countrySlug : country,
       search,
-      vendorId: vendor,
+      merchantId: merchant,
     })
     res.setHeader("Content-Type", "text/csv; charset=utf-8")
-    res.setHeader("Content-Disposition", `attachment; filename="vendor-outlets-${new Date().toISOString().slice(0, 10)}.csv"`)
+    res.setHeader("Content-Disposition", `attachment; filename="merchant-outlets-${new Date().toISOString().slice(0, 10)}.csv"`)
     return res.status(200).send(csv)
   } catch (err) { next(err) }
 }

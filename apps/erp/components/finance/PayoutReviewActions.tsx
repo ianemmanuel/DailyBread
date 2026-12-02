@@ -17,7 +17,7 @@ import type { AdminPayoutAccountDetail } from "@repo/types/admin-app"
 
 /*
  * Claim / release / escalate / reassign for one payout account — the same
- * control set and wording as ComplianceIssueActions and VendorAppealActions,
+ * control set and wording as ComplianceIssueActions and MerchantAppealActions,
  * so an admin who has worked either of those queues already knows this one.
  *
  * The two hand-offs are deliberately different actions, matching the backend:
@@ -32,7 +32,7 @@ import type { AdminPayoutAccountDetail } from "@repo/types/admin-app"
 
 interface Props {
   accountId : string
-  vendorName: string
+  merchantName: string
   detail    : AdminPayoutAccountDetail
   actorId   : string
   can: {
@@ -44,7 +44,7 @@ interface Props {
 
 type Target = { id: string; name: string; email: string }
 
-export function PayoutReviewActions({ accountId, vendorName, detail, actorId, can }: Props) {
+export function PayoutReviewActions({ accountId, merchantName, detail, actorId, can }: Props) {
   const router = useRouter()
   const [busy, setBusy] = React.useState<string | null>(null)
   const [reason, setReason] = React.useState("")
@@ -116,7 +116,7 @@ export function PayoutReviewActions({ accountId, vendorName, detail, actorId, ca
             <AlertDialogHeader>
               <AlertDialogTitle>Escalate this payout account</AlertDialogTitle>
               <AlertDialogDescription>
-                It returns to the open pool for {vendorName}&apos;s country. Any admin there who receives
+                It returns to the open pool for {merchantName}&apos;s country. Any admin there who receives
                 payout escalations can pick it up — you will not be able to act on it again.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -152,7 +152,7 @@ export function PayoutReviewActions({ accountId, vendorName, detail, actorId, ca
               <AlertDialogDescription>
                 {state === "ESCALATED"
                   ? "This account is in the escalation pool, so only admins who receive payout escalations are listed."
-                  : "Pick an admin in this vendor's country to take the review."}
+                  : "Pick an admin in this merchant's country to take the review."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <Select value={targetId} onValueChange={setTargetId}>

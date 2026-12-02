@@ -85,7 +85,7 @@ export function FoodTagsTable({
         title={`No ${singular}s yet`}
         description={
           canManageCatalog
-            ? `Create the first ${singular} to make it available to vendors.`
+            ? `Create the first ${singular} to make it available to merchants.`
             : `A global admin hasn't added any ${singular}s yet.`
         }
       />
@@ -103,7 +103,7 @@ export function FoodTagsTable({
               <th className="px-4 py-3 font-medium">Name</th>
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium whitespace-nowrap">Countries</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">Vendors</th>
+              <th className="px-4 py-3 font-medium whitespace-nowrap">Merchants</th>
               {showCountryColumn && (
                 <th className="px-4 py-3 font-medium whitespace-nowrap">
                   Offered in {countryName ?? "country"}
@@ -158,7 +158,7 @@ export function FoodTagsTable({
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                      <Store className="size-3.5" />{tag.vendorCount}
+                      <Store className="size-3.5" />{tag.merchantCount}
                     </span>
                   </td>
 

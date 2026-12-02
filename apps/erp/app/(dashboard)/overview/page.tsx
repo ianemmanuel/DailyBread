@@ -50,7 +50,7 @@ const MOCK_STATS = [
     icon: Users,
   },
   {
-    label: "Active Vendors",
+    label: "Active Merchants",
     value: "134",
     change: "+4",
     trend: "up" as const,
@@ -88,7 +88,7 @@ const MOCK_TOP_MEAL_PLANS = [
 ]
 
 const MOCK_RECENT_ACTIVITY = [
-  { type: "vendor", message: "New vendor registered", detail: "Green Bowl Kitchens", time: "2 min ago", icon: Users },
+  { type: "merchant", message: "New merchant registered", detail: "Green Bowl Kitchens", time: "2 min ago", icon: Users },
   { type: "order", message: "Order #ORD-2547 received", detail: "Esther Johnson", time: "2 min ago", icon: ShoppingBag },
   { type: "payment", message: "Payment received", detail: "₦12,450 from Michael Adeyemi", time: "15 min ago", icon: TrendingUp },
   { type: "update", message: "Meal plan updated", detail: "Protein Plus Plan", time: "1 hr ago", icon: Package },

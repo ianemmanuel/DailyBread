@@ -63,14 +63,14 @@ const CAPABILITIES: ProviderCapability[] = [
 /** Bank lists change essentially never — cached in-memory per environment +
  *  country, same "Map + expiry timestamp" shape as FlutterwaveTokenManager's
  *  token cache (flutterwave.token.ts), for the same reason: avoid a
- *  provider round trip on every vendor's setup-page visit without any new
+ *  provider round trip on every merchant's setup-page visit without any new
  *  infra. Per-adapter-instance (the registry holds one adapter instance),
  *  not global/module-level. */
 const BANK_LIST_CACHE_TTL_MS = 6 * 60 * 60 * 1000 // 6 hours
 
 /* Currencies Flutterwave v4 /banks/account-resolve actually accepts. NGN
  * only in practice today (USD needs an extra country field we don't send).
- * A currency outside this set => UNSUPPORTED_CAPABILITY, so the vendor
+ * A currency outside this set => UNSUPPORTED_CAPABILITY, so the merchant
  * payout flow falls back to manual review rather than a false FAILED. */
 const ACCOUNT_RESOLVE_CURRENCIES = new Set(["NGN"])
 
@@ -418,7 +418,7 @@ export function createFlutterwaveAdapter(deps: FlutterwaveAdapterDeps = {}): Pay
         path: "/direct-transfers",
         idempotencyKey: input.reference,
         json: {
-          type: "bank", // V1 vendor payouts are bank-only
+          type: "bank", // V1 merchant payouts are bank-only
           action: "instant",
           reference: input.reference,
           narration: input.narration,
@@ -458,7 +458,7 @@ export function createFlutterwaveAdapter(deps: FlutterwaveAdapterDeps = {}): Pay
    * v4 Bank Account Look Up (developer.flutterwave.com/reference/bank_account_resolve_post):
    * POST /banks/account-resolve, body discriminated by `currency`. The
    * request shape below is the common NGN/GHS/UGX/KES-style minimal form
-   * ({ currency, account: { code, number } }) — the only shape Vendor 1D
+   * ({ currency, account: { code, number } }) — the only shape Merchant 1D
    * needs (a bank code + account number, no personal/corporate discriminator
    * fields like GBP requires). A currency whose resolve request needs more
    * than that isn't reachable yet — the caller (Finance's gateway) doesn't

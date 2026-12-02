@@ -20,13 +20,13 @@ export type {
     KPITrend, 
     CityKPIs, 
     OutletKPIs, 
-    VendorKPIs, 
+    MerchantKPIs, 
     KPIResult
 } from "../domain/kpi"
 
 export type { RegionBreakdown, RegionSummaryResult } from "../domain/region"
 
-//* Vendor applications — review workflow (Vendor Applications vertical slice)
+//* Merchant applications — review workflow (Merchant Applications vertical slice)
 export type {
     AdminActionReason,
     RejectApplicationRequest,
@@ -49,7 +49,7 @@ export {
   tierRequiresEndDate,
 } from "../enums/marketing"
 export type { HeroPromotionPriorityTier } from "../enums/marketing"
-export { VendorApplicationStatus } from "../enums/vendor"
+export { MerchantApplicationStatus } from "../enums/merchant"
 export { DocumentStatus } from "../enums/document"
 
 export type { ServiceAreaMode } from "../enums/geography"
@@ -66,24 +66,24 @@ export type {
     CountrySummaryResult,
     CountryListResult,
     CountryWithCities,
-    CountryVendorSnapshot,
+    CountryMerchantSnapshot,
     CountryOnboardingLeaderboardEntry,
     UpdateCountryRequest,
 } from "../domain/country"
 
-//* Vendor types
+//* Merchant types
 export type {
-    VendorTypeSummary,
-    VendorTypeListResult,
-    VendorTypeStats,
-    VendorGoLiveStatus,
-    VendorGoLiveBlocker,
+    MerchantTypeSummary,
+    MerchantTypeListResult,
+    MerchantTypeStats,
+    MerchantGoLiveStatus,
+    MerchantGoLiveBlocker,
     OutletGoLiveStatus,
     OutletClearanceStatus,
     OutletGoLiveBlocker,
     AdminOutletDocumentRow,
     OutletDocumentSeverity,
-    VendorDocumentActionStatus,
+    MerchantDocumentActionStatus,
     OutletInspectionPolicy,
     OutletInspectionStatus,
     OutletInspectionRow,
@@ -92,8 +92,8 @@ export type {
     OutletInspectionDetail,
     OutletMealPlanBlocker,
     OutletMealPlanReadiness,
-} from "../domain/vendor"
-export type { VendorTypeStatus } from "../enums/vendor"
+} from "../domain/merchant"
+export type { MerchantTypeStatus } from "../enums/merchant"
 export type {
     City,
     CityDetail,
@@ -172,7 +172,7 @@ export type {
   AdminPayoutAccountDetail,
   AdminPayoutProofDocument,
 } from "../domain/finance"
-export type { PayoutVerificationFailureCode, PayoutRiskFlag } from "../domain/vendor"
+export type { PayoutVerificationFailureCode, PayoutRiskFlag } from "../domain/merchant"
 export {
   FinanceReferenceStatus,
   PaymentProviderCapability,

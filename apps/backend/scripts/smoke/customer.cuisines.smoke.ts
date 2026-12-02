@@ -5,7 +5,7 @@
  *   - the list is PAGED with a TOTAL, pages never overlap, and a country
  *     narrows it to ACTIVE enablements only;
  *   - the detail read 404s a withdrawn cuisine and lists only countries OPEN
- *     TO CUSTOMERS (a country still onboarding vendors is never named);
+ *     TO CUSTOMERS (a country still onboarding merchants is never named);
  *   - page/pageSize/limit route through the REAL controller (bug class #1).
  *
  * Builds its own throwaway rows, cleans up, and sweeps strays first.
@@ -104,7 +104,7 @@ async function main() {
     check("a cuisine resolves by slug", detail?.cuisine.id === a!.id)
     check("it names the customer-open country it is on in", detail?.countryIds.includes(open.id) === true)
     check(
-      "and NEVER a country still onboarding vendors",
+      "and NEVER a country still onboarding merchants",
       detail?.countryIds.includes(onboarding.id) === false,
       detail?.countryIds,
     )

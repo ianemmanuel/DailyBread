@@ -78,8 +78,8 @@ export function DocumentTypeStatusAction({ id, name, status }: Props) {
           <AlertDialogTitle>{isActive ? "Deactivate" : "Activate"} {name}?</AlertDialogTitle>
           <AlertDialogDescription>
             {isActive
-              ? "Vendors won't be asked to upload this document during onboarding until it's reactivated."
-              : "Vendors will be asked to upload this document during onboarding again."}
+              ? "Merchants won't be asked to upload this document during onboarding until it's reactivated."
+              : "Merchants will be asked to upload this document during onboarding again."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

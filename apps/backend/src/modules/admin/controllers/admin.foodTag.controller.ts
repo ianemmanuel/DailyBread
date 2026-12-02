@@ -108,7 +108,7 @@ export const handleSetFoodTagStatus: RequestHandler = async (req, res, next) => 
 
 //* PUT /admin/v1/food-tags/:kind/:tagRef/countries/:countryRef
 //* Body: { enabled: boolean }. Country scope — this is the half a
-//* country-scoped vendor_ops admin can reach.
+//* country-scoped merchant_ops admin can reach.
 export const handleSetFoodTagCountryAvailability: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest

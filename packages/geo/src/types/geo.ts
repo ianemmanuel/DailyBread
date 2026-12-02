@@ -1,7 +1,7 @@
 /**
  * @repo/geo — shared geographic types.
  * Pure types only. No I/O. No side-effects.
- * Consumed by: backend services, admin dashboard, vendor dashboard, customer app.
+ * Consumed by: backend services, admin dashboard, merchant dashboard, customer app.
  */
 
 export interface GeoPoint {

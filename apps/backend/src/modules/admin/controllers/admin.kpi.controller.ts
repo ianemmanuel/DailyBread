@@ -6,7 +6,7 @@ import {
   getPlatformKPIs,
   getCountryKPIs,
   getCityKPIs,
-  getVendorKPIs,
+  getMerchantKPIs,
   getOutletKPIs,
   getCustomerKPIs,
 } from "../services/admin.kpi.service"
@@ -40,11 +40,11 @@ export const handleGetCityKPIs: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-export const handleGetVendorKPIs: RequestHandler = async (req, res, next) => {
+export const handleGetMerchantKPIs: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
-    const data = await getVendorKPIs(adminScope)
-    return sendSuccess(res, data, "Vendor KPIs fetched")
+    const data = await getMerchantKPIs(adminScope)
+    return sendSuccess(res, data, "Merchant KPIs fetched")
   } catch (err) { next(err) }
 }
 

@@ -95,7 +95,7 @@ export async function CountryTaxManager({ searchParams }: Props) {
 
       {/*
         * Without a standard rate nothing in this market can be broken down at
-        * all — the vendor form falls back to showing no tax line. That is the
+        * all — the merchant form falls back to showing no tax line. That is the
         * single most important thing to say on this page, so it leads.
         */}
       {!settings.hasStandardRate && (
@@ -104,7 +104,7 @@ export async function CountryTaxManager({ searchParams }: Props) {
           <div className="text-sm">
             <p className="font-medium text-foreground">No standard rate set for {selected.name}.</p>
             <p className="mt-1 text-muted-foreground">
-              Until one exists, no meal price in this market can be split into net and tax, and vendors
+              Until one exists, no meal price in this market can be split into net and tax, and merchants
               see no tax line at all. Set the rate that applies to ordinary prepared food and mark it as
               the default.
             </p>

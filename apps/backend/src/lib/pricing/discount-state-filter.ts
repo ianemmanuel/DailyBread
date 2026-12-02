@@ -21,8 +21,8 @@ import type { DiscountLifecycleInput, DiscountState } from "./discount"
  */
 
 export interface StateMatchInput extends DiscountLifecycleInput {
-  /** Whether the owning vendor's storefront is published. */
-  vendorIsLive: boolean
+  /** Whether the owning merchant's storefront is published. */
+  merchantIsLive: boolean
 }
 
 /**
@@ -51,9 +51,9 @@ export function matchesState(row: StateMatchInput, state: DiscountState, now: Da
     case "SCHEDULED":
       return !suspended && !paused && !expired && !exhausted && notStarted
     case "AWAITING_GO_LIVE":
-      return !suspended && !paused && !expired && !exhausted && !notStarted && !row.vendorIsLive
+      return !suspended && !paused && !expired && !exhausted && !notStarted && !row.merchantIsLive
     case "RUNNING":
-      return !suspended && !paused && !expired && !exhausted && !notStarted && row.vendorIsLive
+      return !suspended && !paused && !expired && !exhausted && !notStarted && row.merchantIsLive
   }
 }
 

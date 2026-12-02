@@ -73,7 +73,7 @@ describe("lowestEffectivePriceMinor", () => {
 })
 
 describe("resolveSelectedOutlets", () => {
-  it("auto-selects for a single-outlet vendor, who has no decision to make", () => {
+  it("auto-selects for a single-outlet merchant, who has no decision to make", () => {
     expect(resolveSelectedOutlets(undefined, ["o1"])).toEqual(["o1"])
   })
 
@@ -81,13 +81,13 @@ describe("resolveSelectedOutlets", () => {
     expect(() => resolveSelectedOutlets(undefined, ["o1", "o2"])).toThrow(ApiError)
   })
 
-  /* A dish sold nowhere is invisible, and a vendor who saved one would
+  /* A dish sold nowhere is invisible, and a merchant who saved one would
    * reasonably think the save had failed. */
   it("refuses an empty selection rather than treating it as 'all'", () => {
     expect(() => resolveSelectedOutlets([], ["o1", "o2"])).toThrow(ApiError)
   })
 
-  it("refuses an outlet the vendor does not own", () => {
+  it("refuses an outlet the merchant does not own", () => {
     expect(() => resolveSelectedOutlets(["o1", "someone-elses"], ["o1", "o2"])).toThrow(ApiError)
   })
 
@@ -95,7 +95,7 @@ describe("resolveSelectedOutlets", () => {
     expect(resolveSelectedOutlets(["o1", "o1", "o2"], ["o1", "o2"])).toEqual(["o1", "o2"])
   })
 
-  it("tells a vendor with no outlets to create one first", () => {
+  it("tells a merchant with no outlets to create one first", () => {
     expect(() => resolveSelectedOutlets(["o1"], [])).toThrow(ApiError)
   })
 })

@@ -12,7 +12,7 @@ import { logger } from "@/lib/pino/logger"
  *                returning garbage.
  *   • lookups  — a keyed HMAC-SHA256 "blind index": a deterministic hash of
  *                the normalised value, so we can find "is this same account
- *                number used by another vendor" without ever decrypting.
+ *                number used by another merchant" without ever decrypting.
  *
  * Keys come from env (base64, 32 bytes each). In dev they're optional — we
  * fall back to a fixed, obviously-insecure key with a loud warning, the same
@@ -32,7 +32,7 @@ function warnOnce() {
   warned = true
   logger.warn(
     { module: "field-encryption" },
-    "PAYOUT_ENCRYPTION_KEY / PAYOUT_BLIND_INDEX_KEY not set — using an insecure dev fallback. Do NOT use this for real vendor data.",
+    "PAYOUT_ENCRYPTION_KEY / PAYOUT_BLIND_INDEX_KEY not set — using an insecure dev fallback. Do NOT use this for real merchant data.",
   )
 }
 

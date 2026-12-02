@@ -1,7 +1,7 @@
 /**
  * Small "this needs a look" indicator for a queue pill — used on the
- * Unassigned/Escalated tabs of /vendors/applications and the
- * Unclaimed/Escalated tabs of /vendors/compliance. Deliberately just a
+ * Unassigned/Escalated tabs of /merchants/applications and the
+ * Unclaimed/Escalated tabs of /merchants/compliance. Deliberately just a
  * dot, not a live count badge — same "subtle glow, not a live counter"
  * convention as the sidebar's compliance nav dot (see
  * admin.session.controller.ts's hasOpenComplianceIssues).

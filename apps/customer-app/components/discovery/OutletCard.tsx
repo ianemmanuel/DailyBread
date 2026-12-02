@@ -36,7 +36,7 @@ export function OutletCard({
   const eta = formatEta(outlet.eta)
   const closed = !outlet.isOpenNow
   /* The card is ONE outlet: its own name leads, the business is attribution,
-     so two locations of one vendor never read as duplicates. */
+     so two locations of one merchant never read as duplicates. */
   const identity = outletIdentity(outlet)
 
   return (
@@ -89,8 +89,8 @@ export function OutletCard({
             <h3 className="clamp-1 font-display text-base font-semibold tracking-tight text-foreground">
               {identity.name}
             </h3>
-            {identity.vendor && (
-              <p className="clamp-1 text-sm text-muted-foreground">by {identity.vendor}</p>
+            {identity.merchant && (
+              <p className="clamp-1 text-sm text-muted-foreground">by {identity.merchant}</p>
             )}
           </div>
 

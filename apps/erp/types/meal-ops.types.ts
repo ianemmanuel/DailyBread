@@ -35,7 +35,7 @@ export interface MealReasonLibraryRow {
   /** SYSTEM identifier — generated from the first name, never edited. */
   code         : string
   label        : string
-  vendorMessage: string | null
+  merchantMessage: string | null
   isActive     : boolean
   /** Only the meal actions this reason justifies. */
   appliesTo    : MealReasonAction[]
@@ -69,7 +69,7 @@ export interface MealReasonLibrary {
 export interface MealReasonDetail extends MealReasonLibraryRow {
   createdAt: string
   /** For a country version: the platform reason it replaces. */
-  platform : { id: string; label: string; vendorMessage: string | null } | null
+  platform : { id: string; label: string; merchantMessage: string | null } | null
   canCreateCountry: { id: string; name: string } | null
   authorableActions: MealReasonAction[]
 }

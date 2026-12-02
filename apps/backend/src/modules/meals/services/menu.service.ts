@@ -33,26 +33,26 @@ import { getCurrencyForCountry, type CountryCurrency } from "@/modules/finance"
 import { deriveDiscountState } from "@/lib/pricing/discount"
 import {
   effectivePercentBps, offerAppliesAtAnyOutlet, offerCoversItem, offerLabel, priceAtOutlet,
-  sortOffersStable, type OfferRow, type OutletClock, type VendorOffers,
+  sortOffersStable, type OfferRow, type OutletClock, type MerchantOffers,
 } from "../lib/pricing/offers"
 import { loadOutletClocks } from "./outletClocks.service"
 import { computeTax, formatRateBps } from "@/lib/pricing/tax"
 
 /*
- * The vendor's menu.
+ * The merchant's menu.
  *
- * A dish is authored ONCE (MenuItem) and sold at one or more of the vendor's
+ * A dish is authored ONCE (MenuItem) and sold at one or more of the merchant's
  * outlets (Meal). Everything descriptive lives on the item; only price,
  * availability and platform status vary per outlet. See the migration comment
  * on 20260910160000_add_menu_catalog for why, and CLAUDE.md for the industry
  * precedent.
  *
  * Money is only ever an integer in minor units here. The scale belongs to the
- * vendor's country currency and is never assumed to be 2 — getMenuContext
+ * merchant's country currency and is never assumed to be 2 — getMenuContext
  * hands it to the form, which is the only place a decimal ever exists.
  */
 
-const serviceLog = logger.child({ module: "vendor-menu-service" })
+const serviceLog = logger.child({ module: "merchant-menu-service" })
 
 /** Which field a moderation hit came from. MenuItem has no flagDetails column,
  *  so the reason string carries the granularity, same as Outlet. */
@@ -64,14 +64,14 @@ const MENU_FLAG_BY_FIELD: Record<string, string> = {
   portionSize: "INAPPROPRIATE_PORTION",
 }
 
-async function loadActiveVendor(vendorId: string) {
-  const vendor = await prisma.vendorAccount.findUnique({
-    where : { id: vendorId },
+async function loadActiveMerchant(merchantId: string) {
+  const merchant = await prisma.merchantAccount.findUnique({
+    where : { id: merchantId },
     select: { id: true, status: true, countryId: true },
   })
-  if (!vendor) throw new ApiError(404, "Vendor account not found", "NOT_FOUND")
-  if (vendor.status !== "ACTIVE") throw new ApiError(403, "Your account is not active", "ACCOUNT_INACTIVE")
-  return vendor
+  if (!merchant) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
+  if (merchant.status !== "ACTIVE") throw new ApiError(403, "Your account is not active", "ACCOUNT_INACTIVE")
+  return merchant
 }
 
 // ─── Context: what the form needs to render at all ───────────────────────────
@@ -80,35 +80,35 @@ async function loadActiveVendor(vendorId: string) {
  * One read for everything the meal form depends on.
  *
  * Currency is the reason this exists rather than the form hardcoding anything:
- * the vendor's country owns it (Country.currencyCode), and minorUnitDigits is
+ * the merchant's country owns it (Country.currencyCode), and minorUnitDigits is
  * what turns "1,250" into 125000 or 1250 depending on the market. A form that
  * assumed two decimals would silently misprice every UGX and JPY meal.
  */
-export async function getMenuContext(vendorId: string) {
-  const vendor = await loadActiveVendor(vendorId)
+export async function getMenuContext(merchantId: string) {
+  const merchant = await loadActiveMerchant(merchantId)
 
   const [currency, outlets, sections, tagOptions, taxProfile, taxCategories] = await Promise.all([
     // Finance's answer, never a guess — see getCurrencyForCountry.
-    getCurrencyForCountry(vendor.countryId),
+    getCurrencyForCountry(merchant.countryId),
     prisma.outlet.findMany({
-      where  : { vendorId, deletedAt: null },
+      where  : { merchantId, deletedAt: null },
       orderBy: [{ isMainOutlet: "desc" }, { name: "asc" }],
       select : { id: true, name: true, addressLine1: true, isMainOutlet: true, adminStatus: true },
     }),
     prisma.menuSection.findMany({
-      where  : { vendorId, deletedAt: null, status: TaxonomyStatus.ACTIVE },
+      where  : { merchantId, deletedAt: null, status: TaxonomyStatus.ACTIVE },
       orderBy: [{ position: "asc" }, { name: "asc" }],
       select : { id: true, name: true, position: true },
     }),
-    getAvailableFoodTags(vendor.countryId),
-    // Tax is a property of the vendor's market, so the form is TOLD what a
+    getAvailableFoodTags(merchant.countryId),
+    // Tax is a property of the merchant's market, so the form is TOLD what a
     // typed price means rather than assuming a convention.
-    getCountryTaxProfile(vendor.countryId),
+    getCountryTaxProfile(merchant.countryId),
     // Only the categories this country has actually rated. A flat-rate market
-    // returns one row, the form hides the control entirely, and the vendor
+    // returns one row, the form hides the control entirely, and the merchant
     // never meets the concept — which is the whole point of the fallback.
     prisma.countryTaxRate.findMany({
-      where  : { countryId: vendor.countryId, status: "ACTIVE", taxCategory: { deletedAt: null } },
+      where  : { countryId: merchant.countryId, status: "ACTIVE", taxCategory: { deletedAt: null } },
       orderBy: [{ isStandard: "desc" }, { taxCategory: { name: "asc" } }],
       select : {
         rateBps    : true,
@@ -151,10 +151,10 @@ export async function getMenuContext(vendorId: string) {
 
 // ─── Sections ─────────────────────────────────────────────────────────────────
 
-export async function listMenuSections(vendorId: string) {
-  await loadActiveVendor(vendorId)
+export async function listMenuSections(merchantId: string) {
+  await loadActiveMerchant(merchantId)
   return prisma.menuSection.findMany({
-    where  : { vendorId, deletedAt: null },
+    where  : { merchantId, deletedAt: null },
     orderBy: [{ position: "asc" }, { name: "asc" }],
     select : {
       id: true, name: true, position: true, status: true,
@@ -163,10 +163,10 @@ export async function listMenuSections(vendorId: string) {
   })
 }
 
-async function assertSectionNameAvailable(vendorId: string, name: string, excludeId?: string) {
+async function assertSectionNameAvailable(merchantId: string, name: string, excludeId?: string) {
   const existing = await prisma.menuSection.findFirst({
     where : {
-      vendorId,
+      merchantId,
       name     : { equals: name, mode: "insensitive" },
       deletedAt: null,
       ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -178,36 +178,36 @@ async function assertSectionNameAvailable(vendorId: string, name: string, exclud
   }
 }
 
-export async function createMenuSection(vendorId: string, name: unknown) {
-  await loadActiveVendor(vendorId)
+export async function createMenuSection(merchantId: string, name: unknown) {
+  await loadActiveMerchant(merchantId)
   const clean = assertSectionName(name)
-  await assertSectionNameAvailable(vendorId, clean)
+  await assertSectionNameAvailable(merchantId, clean)
 
   // New sections go to the end; reordering is its own action, not a side
   // effect of creating one.
   const last = await prisma.menuSection.findFirst({
-    where  : { vendorId, deletedAt: null },
+    where  : { merchantId, deletedAt: null },
     orderBy: { position: "desc" },
     select : { position: true },
   })
 
   return prisma.menuSection.create({
-    data  : { vendorId, name: clean, position: nextPosition(last?.position) },
+    data  : { merchantId, name: clean, position: nextPosition(last?.position) },
     select: { id: true, name: true, position: true },
   })
 }
 
-export async function renameMenuSection(vendorId: string, sectionId: string, name: unknown) {
-  await loadActiveVendor(vendorId)
+export async function renameMenuSection(merchantId: string, sectionId: string, name: unknown) {
+  await loadActiveMerchant(merchantId)
 
   const section = await prisma.menuSection.findFirst({
-    where : { id: sectionId, vendorId, deletedAt: null },
+    where : { id: sectionId, merchantId, deletedAt: null },
     select: { id: true },
   })
   if (!section) throw new ApiError(404, "That section doesn't exist", "SECTION_NOT_FOUND")
 
   const clean = assertSectionName(name)
-  await assertSectionNameAvailable(vendorId, clean, sectionId)
+  await assertSectionNameAvailable(merchantId, clean, sectionId)
 
   return prisma.menuSection.update({
     where : { id: sectionId },
@@ -219,40 +219,40 @@ export async function renameMenuSection(vendorId: string, sectionId: string, nam
 /**
  * Removes a section. Its dishes are NEVER removed with it — they fall back to
  * unsectioned and stay on the menu, which is what MenuItem.sectionId being
- * nullable is for. A vendor tidying their headings must not be able to delete
+ * nullable is for. A merchant tidying their headings must not be able to delete
  * forty dishes by accident.
  *
  * The soft delete is why this nulls sectionId explicitly: the SetNull on the
  * relation only fires on a real row delete, which this deliberately is not.
  */
-export async function deleteMenuSection(vendorId: string, sectionId: string) {
-  await loadActiveVendor(vendorId)
+export async function deleteMenuSection(merchantId: string, sectionId: string) {
+  await loadActiveMerchant(merchantId)
 
   const section = await prisma.menuSection.findFirst({
-    where : { id: sectionId, vendorId, deletedAt: null },
+    where : { id: sectionId, merchantId, deletedAt: null },
     select: { id: true, name: true, _count: { select: { items: true } } },
   })
   if (!section) throw new ApiError(404, "That section doesn't exist", "SECTION_NOT_FOUND")
 
   await prisma.$transaction([
     prisma.menuItem.updateMany({
-      where: { sectionId, vendorId, deletedAt: null },
+      where: { sectionId, merchantId, deletedAt: null },
       data : { sectionId: null },
     }),
     prisma.menuSection.update({ where: { id: sectionId }, data: { deletedAt: new Date() } }),
   ])
 
-  serviceLog.info({ vendorId, sectionId, freedItems: section._count.items }, "Menu section deleted")
+  serviceLog.info({ merchantId, sectionId, freedItems: section._count.items }, "Menu section deleted")
   return { id: sectionId, deleted: true, freedItems: section._count.items }
 }
 
 /** The submitted order IS the order — see resolveOrdering for why a partial
  *  list is refused rather than guessed at. */
-export async function reorderMenuSections(vendorId: string, sectionIds: unknown) {
-  await loadActiveVendor(vendorId)
+export async function reorderMenuSections(merchantId: string, sectionIds: unknown) {
+  await loadActiveMerchant(merchantId)
 
   const existing = await prisma.menuSection.findMany({
-    where : { vendorId, deletedAt: null },
+    where : { merchantId, deletedAt: null },
     select: { id: true },
   })
   const ordered = resolveOrdering(sectionIds, existing.map((s) => s.id))
@@ -263,7 +263,7 @@ export async function reorderMenuSections(vendorId: string, sectionIds: unknown)
     ),
   )
 
-  return listMenuSections(vendorId)
+  return listMenuSections(merchantId)
 }
 
 /**
@@ -275,22 +275,22 @@ export async function reorderMenuSections(vendorId: string, sectionIds: unknown)
  * section, which the meal form already does.
  */
 export async function reorderMenuItems(
-  vendorId : string,
+  merchantId : string,
   sectionId: string | null,
   itemIds  : unknown,
 ) {
-  await loadActiveVendor(vendorId)
+  await loadActiveMerchant(merchantId)
 
   if (sectionId) {
     const section = await prisma.menuSection.findFirst({
-      where : { id: sectionId, vendorId, deletedAt: null },
+      where : { id: sectionId, merchantId, deletedAt: null },
       select: { id: true },
     })
     if (!section) throw new ApiError(404, "That section doesn't exist", "SECTION_NOT_FOUND")
   }
 
   const existing = await prisma.menuItem.findMany({
-    where : { vendorId, deletedAt: null, sectionId },
+    where : { merchantId, deletedAt: null, sectionId },
     select: { id: true },
   })
   const ordered = resolveOrdering(itemIds, existing.map((i) => i.id))
@@ -354,38 +354,38 @@ const ITEM_SELECT = {
 } as const
 
 /*
- * What a dish COSTS, per outlet, in the vendor's own view — computed by the
- * meals evaluator exactly as the storefront computes it, so a vendor is never
+ * What a dish COSTS, per outlet, in the merchant's own view — computed by the
+ * meals evaluator exactly as the storefront computes it, so a merchant is never
  * shown a price their customer does not pay.
  *
- * The offers themselves are vendor data, handed in by the vendor module at the
- * router mount (see OfferPreview); nothing here imports vendor code. Without
+ * The offers themselves are merchant data, handed in by the merchant module at the
+ * router mount (see OfferPreview); nothing here imports merchant code. Without
  * them — a caller that has none — every outlet simply shows its list price.
  */
 interface PricingContext {
   offers      : OfferRow[]
-  vendorIsLive: boolean
+  merchantIsLive: boolean
   now         : Date
   currency    : CountryCurrency
-  /** Every live outlet of the vendor, on its own clock, by outlet id. */
+  /** Every live outlet of the merchant, on its own clock, by outlet id. */
   clocks      : Map<string, OutletClock>
 }
 
 async function pricingContext(
-  vendorId : string,
+  merchantId : string,
   countryId: string,
-  source   : VendorOffers | undefined,
+  source   : MerchantOffers | undefined,
 ): Promise<PricingContext> {
   const [currency, clocks] = await Promise.all([
     getCurrencyForCountry(countryId),
-    loadOutletClocks([vendorId]),
+    loadOutletClocks([merchantId]),
   ])
   return {
     offers      : sortOffersStable(source?.offers ?? []),
-    vendorIsLive: source?.vendorIsLive ?? false,
+    merchantIsLive: source?.merchantIsLive ?? false,
     now         : new Date(),
     currency,
-    clocks      : new Map((clocks.get(vendorId) ?? []).map((c) => [c.id, c])),
+    clocks      : new Map((clocks.get(merchantId) ?? []).map((c) => [c.id, c])),
   }
 }
 
@@ -412,7 +412,7 @@ async function presentMenuItem(
 
   /*
    * What the price actually breaks down to, computed here rather than in the
-   * dashboard so the vendor's screen and any future customer checkout can
+   * dashboard so the merchant's screen and any future customer checkout can
    * never disagree about the same dish. Null when the country has set no
    * rate: saying nothing is honest, inventing a zero is not.
    */
@@ -436,8 +436,8 @@ async function presentMenuItem(
     .filter((c): c is OutletClock => c !== undefined)
 
   /*
-   * The offers ON this dish, for the vendor to see and manage — scheduled and
-   * paused ones included, so a vendor knows one is coming or why it is not
+   * The offers ON this dish, for the merchant to see and manage — scheduled and
+   * paused ones included, so a merchant knows one is coming or why it is not
    * running. Deliberately NO price here: which offer a customer gets, and what
    * they pay, differs by outlet (targeting, local prices, local hours), so the
    * price lives on each outlet row below and nowhere else. Only percentage
@@ -447,15 +447,15 @@ async function presentMenuItem(
     .filter((offer) => offerCoversItem(offer, item.id))
     .map((offer) => ({
       id        : offer.id,
-      /** The vendor's own label for it — theirs to read. */
+      /** The merchant's own label for it — theirs to read. */
       name      : offer.name,
       /** What a CUSTOMER is told it is. */
       label     : offerLabel(offer, pricing.currency),
       /** After the platform ceiling — what it can actually take. */
       percentBps: effectivePercentBps(offer),
-      state     : deriveDiscountState(offer, pricing.now, pricing.vendorIsLive),
+      state     : deriveDiscountState(offer, pricing.now, pricing.merchantIsLive),
       /** True when it is taking money off at ANY of this dish's outlets now. */
-      appliesNow: offerAppliesAtAnyOutlet(offer, dishClocks, pricing.vendorIsLive, pricing.now),
+      appliesNow: offerAppliesAtAnyOutlet(offer, dishClocks, pricing.merchantIsLive, pricing.now),
     }))
 
   return {
@@ -467,7 +467,7 @@ async function presentMenuItem(
     cuisines   : cuisines.map((c) => c.cuisine),
     dietaryTags: dietaryTags.map((d) => d.dietaryTag),
     /*
-     * What a customer chooses on this dish, in the vendor's own order. A
+     * What a customer chooses on this dish, in the merchant's own order. A
      * deleted group is filtered here rather than relied on to be absent: the
      * join is hard-deleted on delete, so this is belt and braces against a
      * group that was soft-deleted by some other path.
@@ -507,7 +507,7 @@ async function presentMenuItem(
         priceMinorOverride: m.priceMinorOverride,
         outlet            : pricing.clocks.get(m.outletId) ?? { id: m.outletId, timeZone: "UTC" },
         offers            : pricing.clocks.has(m.outletId) ? pricing.offers : [],
-        vendorIsLive      : pricing.vendorIsLive,
+        merchantIsLive      : pricing.merchantIsLive,
         now               : pricing.now,
         currency          : pricing.currency,
       }),
@@ -516,16 +516,16 @@ async function presentMenuItem(
 }
 
 export async function listMenuItems(
-  vendorId: string,
+  merchantId: string,
   params  : { search?: string; sectionId?: string; outletId?: string; page?: number; pageSize?: number } = {},
-  offers? : VendorOffers,
+  offers? : MerchantOffers,
 ) {
-  const vendor = await loadActiveVendor(vendorId)
+  const merchant = await loadActiveMerchant(merchantId)
   const page     = Math.max(params.page ?? 1, 1)
   const pageSize = Math.min(Math.max(params.pageSize ?? 20, 1), 100)
 
   const where = {
-    vendorId,
+    merchantId,
     deletedAt: null,
     ...(params.search
       ? {
@@ -543,8 +543,8 @@ export async function listMenuItems(
 
   // One tax read, one pricing context for the whole page, never one per row.
   const [taxProfile, pricing, items, total] = await Promise.all([
-    getCountryTaxProfile(vendor.countryId),
-    pricingContext(vendorId, vendor.countryId, offers),
+    getCountryTaxProfile(merchant.countryId),
+    pricingContext(merchantId, merchant.countryId, offers),
     prisma.menuItem.findMany({
       where,
       skip   : (page - 1) * pageSize,
@@ -570,15 +570,15 @@ export async function listMenuItems(
   }
 }
 
-export async function getMenuItem(vendorId: string, itemId: string, offers?: VendorOffers) {
-  const vendor = await loadActiveVendor(vendorId)
+export async function getMenuItem(merchantId: string, itemId: string, offers?: MerchantOffers) {
+  const merchant = await loadActiveMerchant(merchantId)
   const [item, taxProfile, pricing] = await Promise.all([
     prisma.menuItem.findFirst({
-      where : { id: itemId, vendorId, deletedAt: null },
+      where : { id: itemId, merchantId, deletedAt: null },
       select: ITEM_SELECT,
     }),
-    getCountryTaxProfile(vendor.countryId),
-    pricingContext(vendorId, vendor.countryId, offers),
+    getCountryTaxProfile(merchant.countryId),
+    pricingContext(merchantId, merchant.countryId, offers),
   ])
   if (!item) throw new ApiError(404, "Meal not found", "NOT_FOUND")
   return presentMenuItem(item, taxProfile, pricing)
@@ -587,10 +587,10 @@ export async function getMenuItem(vendorId: string, itemId: string, offers?: Ven
 // ─── Images ───────────────────────────────────────────────────────────────────
 
 export async function presignMealImage(
-  vendorId: string,
+  merchantId: string,
   input   : { contentType?: unknown; fileSize?: unknown },
 ) {
-  await loadActiveVendor(vendorId)
+  await loadActiveMerchant(merchantId)
   if (typeof input.contentType !== "string") {
     throw new ApiError(400, "contentType is required", "MISSING_FIELDS")
   }
@@ -599,27 +599,27 @@ export async function presignMealImage(
   // saved (processPublicBoundedImage). Uploads land in STAGING, which an R2
   // lifecycle rule expires if they are never attached.
   const extension  = resolveImageExtension(input.contentType, Number(input.fileSize))
-  const storageKey = buildOriginalKey(mealUploadPrefix(vendorId), extension)
+  const storageKey = buildOriginalKey(mealUploadPrefix(merchantId), extension)
   const uploadUrl  = await R2Service.generateUploadUrl(storageKey, input.contentType)
 
   return { storageKey, uploadUrl }
 }
 
 /**
- * Removes an upload the vendor discarded before saving.
+ * Removes an upload the merchant discarded before saving.
  *
  * Only a STAGED upload can go this way. A photo on a saved dish — live,
  * archived or deleted alike — is managed through that dish (removing it from
  * the gallery and saving), never as a loose key, so a stale tab cannot delete
  * a photo out from under a row. Deleting a staged key that was never uploaded
- * is a no-op success — the vendor's intent is satisfied either way.
+ * is a no-op success — the merchant's intent is satisfied either way.
  */
-export async function discardMealImage(vendorId: string, storageKey: unknown) {
-  await loadActiveVendor(vendorId)
+export async function discardMealImage(merchantId: string, storageKey: unknown) {
+  await loadActiveMerchant(merchantId)
 
   if (typeof storageKey === "string") {
     const saved = await prisma.menuItemImage.findFirst({
-      where : { originalKey: storageKey, menuItem: { vendorId } },
+      where : { originalKey: storageKey, menuItem: { merchantId } },
       select: { id: true },
     })
     if (saved) {
@@ -631,7 +631,7 @@ export async function discardMealImage(vendorId: string, storageKey: unknown) {
     }
   }
 
-  const key = assertOwnedStagedKey(storageKey, vendorId)
+  const key = assertOwnedStagedKey(storageKey, merchantId)
   await R2Service.deleteObject(key).catch((err) => {
     serviceLog.warn({ err, key }, "Failed to delete discarded meal upload")
   })
@@ -675,7 +675,7 @@ function assertNoLegacyGroupIds(input: UpsertMenuItemInput) {
 async function screenMenuItem(name: string, description: string | null, portionSize: string | null): Promise<string[]> {
   /*
    * Same non-blocking stance as outlets and profiles: a hit raises a flag for
-   * review and never refuses the save. The vendor's meal is created either way,
+   * review and never refuses the save. The merchant's meal is created either way,
    * it simply is not published until an admin clears it.
    */
   const hits = await getModerationProvider().screenText({
@@ -691,10 +691,10 @@ async function screenMenuItem(name: string, description: string | null, portionS
   return flags
 }
 
-async function assertNameAvailable(vendorId: string, name: string, excludeId?: string) {
+async function assertNameAvailable(merchantId: string, name: string, excludeId?: string) {
   const dup = await prisma.menuItem.findFirst({
     where : {
-      vendorId,
+      merchantId,
       name     : { equals: name, mode: "insensitive" },
       deletedAt: null,
       ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -717,8 +717,8 @@ function normalizeOverrides(raw: unknown, outletIds: string[]): Map<string, numb
   return out
 }
 
-export async function createMenuItem(vendorId: string, input: UpsertMenuItemInput, offers?: VendorOffers) {
-  const vendor = await loadActiveVendor(vendorId)
+export async function createMenuItem(merchantId: string, input: UpsertMenuItemInput, offers?: MerchantOffers) {
+  const merchant = await loadActiveMerchant(merchantId)
 
   const name           = assertMealName(input.name)
   const description    = normalizeOptionalText(input.description, MAX_MEAL_DESCRIPTION_LENGTH, "Description")
@@ -726,25 +726,25 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
   const prepTimeMinutes = normalizePrepTime(input.prepTimeMinutes)
   const basePriceMinor = assertValidPriceMinor(input.basePriceMinor)
   // A new dish has nothing attached, so every photo must be a staged upload.
-  const imagePlan = planMealImages(input.imageKeys, vendorId, [])
+  const imagePlan = planMealImages(input.imageKeys, merchantId, [])
 
-  await assertNameAvailable(vendorId, name)
+  await assertNameAvailable(merchantId, name)
 
   const ownedOutlets = await prisma.outlet.findMany({
-    where : { vendorId, deletedAt: null },
+    where : { merchantId, deletedAt: null },
     select: { id: true },
   })
   const outletIds = resolveSelectedOutlets(input.outletIds, ownedOutlets.map((o) => o.id))
   const overrides = normalizeOverrides(input.priceOverrides, outletIds)
 
-  const sectionId       = await resolveSectionId(vendorId, input.sectionId)
-  const taxCategoryId   = await resolveTaxCategoryId(vendor.countryId, input.taxCategoryId)
+  const sectionId       = await resolveSectionId(merchantId, input.sectionId)
+  const taxCategoryId   = await resolveTaxCategoryId(merchant.countryId, input.taxCategoryId)
   assertNoLegacyGroupIds(input)
-  const dishGroups = await prepareDishGroups(vendorId, null, input.modifierGroups ?? [])
+  const dishGroups = await prepareDishGroups(merchantId, null, input.modifierGroups ?? [])
   // Checked at the dish's CHEAPEST outlet price, not the catalogue price — an
   // outlet override below the base is where options could reach zero.
   assertGroupCannotZeroOutDish(lowestEffectivePriceMinor(basePriceMinor, outletIds, overrides), dishGroups.groups)
-  const { cuisineIds, dietaryTagIds } = await resolveSelectedFoodTags(vendor.countryId, {
+  const { cuisineIds, dietaryTagIds } = await resolveSelectedFoodTags(merchant.countryId, {
     cuisineIds   : input.cuisineIds,
     dietaryTagIds: input.dietaryTagIds,
   }, { maxCuisines: MAX_MEAL_CUISINES, maxDietaryTags: MAX_MEAL_DIETARY_TAGS })
@@ -753,7 +753,7 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
 
   // End of its section, never the top — see nextPosition.
   const last = await prisma.menuItem.findFirst({
-    where  : { vendorId, deletedAt: null, sectionId },
+    where  : { merchantId, deletedAt: null, sectionId },
     orderBy: { position: "desc" },
     select : { position: true },
   })
@@ -763,7 +763,7 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
   // never runs inside one. Everything cheap has already been validated, so a
   // request that was going to be refused anyway never processes an image.
   const { staged } = diffMealImages([], imagePlan)
-  const published = await publishStagedImages(vendorId, staged)
+  const published = await publishStagedImages(merchantId, staged)
 
   // The item and every outlet it is sold at are one transaction: a dish that
   // exists but is sold nowhere is invisible, and half-created is worse than
@@ -771,7 +771,7 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
   const created = await prisma.$transaction(async (tx) => {
     const item = await tx.menuItem.create({
       data: {
-        vendorId,
+        merchantId,
         sectionId,
         taxCategoryId,
         name,
@@ -783,7 +783,7 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
         flagReasons,
         reviewStatus   : flagReasons.length > 0 ? ProfileReviewStatus.FLAGGED : ProfileReviewStatus.AUTO_APPROVED,
         flaggedAt      : flagReasons.length > 0 ? new Date() : null,
-        vendorUpdatedAt: new Date(),
+        merchantUpdatedAt: new Date(),
       },
       select: { id: true },
     })
@@ -800,7 +800,7 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
     }
 
     if (dishGroups.groups.length > 0) {
-      await applyDishGroups(tx, vendorId, item.id, dishGroups)
+      await applyDishGroups(tx, merchantId, item.id, dishGroups)
       // A group whose words were flagged flags the dish too, so it lands in
       // the existing meal review queue rather than needing one of its own.
       await recomputeModifierFlagsForItems([item.id], tx)
@@ -826,23 +826,23 @@ export async function createMenuItem(vendorId: string, input: UpsertMenuItemInpu
   await clearStaged(published)
 
   serviceLog.info(
-    { vendorId, menuItemId: created.id, outlets: outletIds.length, flagged: flagReasons.length > 0 },
+    { merchantId, menuItemId: created.id, outlets: outletIds.length, flagged: flagReasons.length > 0 },
     "Menu item created",
   )
 
-  return getMenuItem(vendorId, created.id, offers)
+  return getMenuItem(merchantId, created.id, offers)
 }
 
 export async function updateMenuItem(
-  vendorId: string,
+  merchantId: string,
   itemId  : string,
   input   : UpsertMenuItemInput,
-  offers? : VendorOffers,
+  offers? : MerchantOffers,
 ) {
-  const vendor = await loadActiveVendor(vendorId)
+  const merchant = await loadActiveMerchant(merchantId)
 
   const existing = await prisma.menuItem.findFirst({
-    where : { id: itemId, vendorId, deletedAt: null },
+    where : { id: itemId, merchantId, deletedAt: null },
     select: {
       id: true, name: true, description: true, portionSize: true,
       reviewStatus: true, flagReasons: true, adminStatus: true, taxCategoryId: true,
@@ -863,36 +863,36 @@ export async function updateMenuItem(
   // staging key; anything else is refused.
   const imageDiff = diffMealImages(
     existing.images,
-    planMealImages(input.imageKeys, vendorId, existing.images.map((i) => i.originalKey)),
+    planMealImages(input.imageKeys, merchantId, existing.images.map((i) => i.originalKey)),
   )
 
-  await assertNameAvailable(vendorId, name, itemId)
+  await assertNameAvailable(merchantId, name, itemId)
 
   const ownedOutlets = await prisma.outlet.findMany({
-    where : { vendorId, deletedAt: null },
+    where : { merchantId, deletedAt: null },
     select: { id: true },
   })
   const outletIds = resolveSelectedOutlets(input.outletIds, ownedOutlets.map((o) => o.id))
   const overrides = normalizeOverrides(input.priceOverrides, outletIds)
 
-  const sectionId = await resolveSectionId(vendorId, input.sectionId)
+  const sectionId = await resolveSectionId(merchantId, input.sectionId)
   /*
    * ABSENT means "leave it alone", not "clear it".
    *
-   * The vendor form deliberately does not send this — a vendor does not
+   * The merchant form deliberately does not send this — a merchant does not
    * classify their own dish for tax — so treating an omitted field as null
-   * would let every vendor edit silently wipe a classification set elsewhere.
+   * would let every merchant edit silently wipe a classification set elsewhere.
    * An explicit null still clears it, which is what a caller that means to
    * clear it sends.
    */
   const taxCategoryId = input.taxCategoryId === undefined
     ? existing.taxCategoryId
-    : await resolveTaxCategoryId(vendor.countryId, input.taxCategoryId)
+    : await resolveTaxCategoryId(merchant.countryId, input.taxCategoryId)
   assertNoLegacyGroupIds(input)
   // Absent = leave this dish's groups alone, the same rule as taxCategoryId.
   const dishGroups = input.modifierGroups === undefined
     ? null
-    : await prepareDishGroups(vendorId, itemId, input.modifierGroups)
+    : await prepareDishGroups(merchantId, itemId, input.modifierGroups)
   // Checked at the dish's CHEAPEST outlet price, not the catalogue price — an
   // outlet override below the base is where options could reach zero. Run
   // even when the groups are not resubmitted: a price cut alone can do it.
@@ -900,7 +900,7 @@ export async function updateMenuItem(
     lowestEffectivePriceMinor(basePriceMinor, outletIds, overrides),
     dishGroups ? dishGroups.groups : await currentDishGroupsForPricing(itemId),
   )
-  const { cuisineIds, dietaryTagIds } = await resolveSelectedFoodTags(vendor.countryId, {
+  const { cuisineIds, dietaryTagIds } = await resolveSelectedFoodTags(merchant.countryId, {
     cuisineIds   : input.cuisineIds,
     dietaryTagIds: input.dietaryTagIds,
   }, { maxCuisines: MAX_MEAL_CUISINES, maxDietaryTags: MAX_MEAL_DIETARY_TAGS })
@@ -909,7 +909,7 @@ export async function updateMenuItem(
    * Re-screen only when a screened field actually changed, so an unrelated
    * edit (a price, a photo) never disturbs a status an admin already granted.
    * Any edit that DOES re-screen clears a prior rejection for a fresh look —
-   * the same convention updateOutlet and upsertVendorProfile follow.
+   * the same convention updateOutlet and upsertMerchantProfile follow.
    */
   const textChanged =
     name !== existing.name || description !== existing.description || portionSize !== existing.portionSize
@@ -932,7 +932,7 @@ export async function updateMenuItem(
   // New photos only — a kept photo is never reprocessed, a reorder is a
   // position change. Before the transaction, for the reason createMenuItem
   // gives.
-  const published = await publishStagedImages(vendorId, imageDiff.staged)
+  const published = await publishStagedImages(merchantId, imageDiff.staged)
 
   await prisma.$transaction(async (tx) => {
     await tx.menuItem.update({
@@ -948,7 +948,7 @@ export async function updateMenuItem(
               rejectionReason: null,
             }
           : {}),
-        vendorUpdatedAt: new Date(),
+        merchantUpdatedAt: new Date(),
       },
     })
 
@@ -970,7 +970,7 @@ export async function updateMenuItem(
     /*
      * Outlet rows are reconciled, never wiped and recreated: a Meal id is
      * referenced by MealPlanMeal, so deleting the row for an outlet that is
-     * still selected would take the vendor's meal plans with it.
+     * still selected would take the merchant's meal plans with it.
      */
     const current = await tx.meal.findMany({
       where : { menuItemId: itemId },
@@ -1004,7 +1004,7 @@ export async function updateMenuItem(
      * is a full-form save, so the submitted list IS the list. Only this dish's
      * groups can be touched (prepareDishGroups refuses any other id).
      */
-    if (dishGroups) await applyDishGroups(tx, vendorId, itemId, dishGroups)
+    if (dishGroups) await applyDishGroups(tx, merchantId, itemId, dishGroups)
     await recomputeModifierFlagsForItems([itemId], tx, { groupRescreened: dishGroups?.rescreened ?? false })
 
     await writeImageRows(tx, itemId, {
@@ -1018,22 +1018,22 @@ export async function updateMenuItem(
   })
 
   // After the transaction and best-effort: a storage hiccup must never roll
-  // back a save the vendor was already told succeeded. A removed photo's
+  // back a save the merchant was already told succeeded. A removed photo's
   // master and original go; the uploads this save consumed are cleared.
   await Promise.all([deleteImageObjects(imageDiff.removed), clearStaged(published)])
 
-  serviceLog.info({ vendorId, menuItemId: itemId, outlets: outletIds.length }, "Menu item updated")
-  return getMenuItem(vendorId, itemId, offers)
+  serviceLog.info({ merchantId, menuItemId: itemId, outlets: outletIds.length }, "Menu item updated")
+  return getMenuItem(merchantId, itemId, offers)
 }
 
 /**
- * Which tax treatment this dish takes, if the vendor named one.
+ * Which tax treatment this dish takes, if the merchant named one.
  *
  * Null is the normal answer and a real one: it means "whatever this country
  * taxes prepared food at", resolved at pricing time against the country's
- * standard rate. A vendor in a flat-rate market never sends this field.
+ * standard rate. A merchant in a flat-rate market never sends this field.
  *
- * A category the vendor's own country has not rated is REFUSED rather than
+ * A category the merchant's own country has not rated is REFUSED rather than
  * silently dropped. Dropping it would leave them looking at a dish they
  * believe is zero-rated while it is charged at the standard rate, which is
  * the kind of quiet mismatch that surfaces as a tax liability.
@@ -1061,12 +1061,12 @@ async function resolveTaxCategoryId(countryId: string, value: unknown): Promise<
   return rate.taxCategoryId
 }
 
-async function resolveSectionId(vendorId: string, value: unknown): Promise<string | null> {
+async function resolveSectionId(merchantId: string, value: unknown): Promise<string | null> {
   if (value === undefined || value === null || value === "") return null
   if (typeof value !== "string") throw new ApiError(400, "Invalid section", "INVALID_FIELD")
 
   const section = await prisma.menuSection.findFirst({
-    where : { id: value, vendorId, deletedAt: null },
+    where : { id: value, merchantId, deletedAt: null },
     select: { id: true },
   })
   if (!section) throw new ApiError(404, "That menu section doesn't exist", "SECTION_NOT_FOUND")
@@ -1076,13 +1076,13 @@ async function resolveSectionId(vendorId: string, value: unknown): Promise<strin
 // ─── Lifecycle: archive and delete ───────────────────────────────────────────
 
 /*
- * Two vendor verbs, both SOFT, both whole-dish:
+ * Two merchant verbs, both SOFT, both whole-dish:
  *
  *   archive  isArchived — "stopped selling everywhere", reversible. Off every
  *            customer surface (SELLABLE_MENU_ITEM_WHERE), still on the
- *            vendor's own menu to bring back.
- *   delete   deletedAt  — gone from the vendor's menu too. Terminal for the
- *            vendor; the row stays, and the live-rows-only name index frees
+ *            merchant's own menu to bring back.
+ *   delete   deletedAt  — gone from the merchant's menu too. Terminal for the
+ *            merchant; the row stays, and the live-rows-only name index frees
  *            the name for a new dish.
  *
  * Neither touches anything else, deliberately: outlet rows (and their prices
@@ -1091,13 +1091,13 @@ async function resolveSectionId(vendorId: string, value: unknown): Promise<strin
  * and what a plan does about a withdrawn dish is the meal-plan domain's call.
  *
  * Moderation is a separate axis and is left alone. A BANNED dish is refused
- * exactly as an edit of it is — the platform removed it, and the vendor's
+ * exactly as an edit of it is — the platform removed it, and the merchant's
  * lifecycle switches do not apply to it.
  */
 
-async function findOwnedLiveItem(vendorId: string, itemId: string) {
+async function findOwnedLiveItem(merchantId: string, itemId: string) {
   const item = await prisma.menuItem.findFirst({
-    where : { id: itemId, vendorId, deletedAt: null },
+    where : { id: itemId, merchantId, deletedAt: null },
     select: { id: true, adminStatus: true, isArchived: true },
   })
   if (!item) throw new ApiError(404, "Meal not found", "NOT_FOUND")
@@ -1109,30 +1109,30 @@ async function findOwnedLiveItem(vendorId: string, itemId: string) {
 
 /** Idempotent, like availability: setting the state it is already in is a
  *  success, not an error — a double-tap should not produce a scary toast. */
-export async function setMenuItemArchived(vendorId: string, itemId: string, isArchived: boolean) {
-  await loadActiveVendor(vendorId)
-  const item = await findOwnedLiveItem(vendorId, itemId)
+export async function setMenuItemArchived(merchantId: string, itemId: string, isArchived: boolean) {
+  await loadActiveMerchant(merchantId)
+  const item = await findOwnedLiveItem(merchantId, itemId)
 
   if (item.isArchived !== isArchived) {
     await prisma.menuItem.update({
       where: { id: itemId },
-      data : { isArchived, vendorUpdatedAt: new Date() },
+      data : { isArchived, merchantUpdatedAt: new Date() },
     })
-    serviceLog.info({ vendorId, menuItemId: itemId, isArchived }, isArchived ? "Menu item archived" : "Menu item unarchived")
+    serviceLog.info({ merchantId, menuItemId: itemId, isArchived }, isArchived ? "Menu item archived" : "Menu item unarchived")
   }
   return { id: itemId, isArchived }
 }
 
-export async function deleteMenuItem(vendorId: string, itemId: string) {
-  await loadActiveVendor(vendorId)
-  await findOwnedLiveItem(vendorId, itemId)
+export async function deleteMenuItem(merchantId: string, itemId: string) {
+  await loadActiveMerchant(merchantId)
+  await findOwnedLiveItem(merchantId, itemId)
 
   await prisma.menuItem.update({
     where: { id: itemId },
-    data : { deletedAt: new Date(), vendorUpdatedAt: new Date() },
+    data : { deletedAt: new Date(), merchantUpdatedAt: new Date() },
   })
 
-  serviceLog.info({ vendorId, menuItemId: itemId }, "Menu item deleted")
+  serviceLog.info({ merchantId, menuItemId: itemId }, "Menu item deleted")
   return { id: itemId, deleted: true }
 }
 
@@ -1144,20 +1144,20 @@ export async function deleteMenuItem(vendorId: string, itemId: string) {
  * part of the form: taking a dish off is a one-tap service action a kitchen
  * does mid-shift, not a menu edit.
  */
-export async function setMealAvailability(vendorId: string, mealId: string, isAvailable: boolean) {
-  await loadActiveVendor(vendorId)
+export async function setMealAvailability(merchantId: string, mealId: string, isAvailable: boolean) {
+  await loadActiveMerchant(merchantId)
 
   // A deleted dish's Meal rows are preserved, not gone, so the dish's own
   // deletedAt is checked too — a deleted dish has nothing left to 86.
   const meal = await prisma.meal.findFirst({
-    where : { id: mealId, deletedAt: null, menuItem: { vendorId, deletedAt: null } },
+    where : { id: mealId, deletedAt: null, menuItem: { merchantId, deletedAt: null } },
     select: { id: true },
   })
   if (!meal) throw new ApiError(404, "Meal not found", "NOT_FOUND")
 
   await prisma.meal.update({
     where: { id: mealId },
-    data : { isAvailable, vendorUpdatedAt: new Date() },
+    data : { isAvailable, merchantUpdatedAt: new Date() },
   })
   return { id: mealId, isAvailable }
 }

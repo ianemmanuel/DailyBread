@@ -53,8 +53,8 @@ describe("uniqueViolationFields", () => {
   })
 
   it("handles a multi-column constraint", () => {
-    expect(uniqueViolationFields(p2002({ target: ["vendorId", "name"] })))
-      .toEqual(["vendorId", "name"])
+    expect(uniqueViolationFields(p2002({ target: ["merchantId", "name"] })))
+      .toEqual(["merchantId", "name"])
   })
 
   it("returns nothing for a different Prisma error code", () => {

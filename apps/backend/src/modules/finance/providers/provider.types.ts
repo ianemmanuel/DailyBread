@@ -218,7 +218,7 @@ export interface ResolveBankAccountInput {
    *  USD). */
   currency: string
   /** ISO 3166-1 alpha-2 of the account's country. Provider-agnostic (it's
-   *  the vendor's own country); the Finance gateway fills it from the routed
+   *  the merchant's own country); the Finance gateway fills it from the routed
    *  provider account's country. Some providers key their account-validation
    *  request on country rather than currency (dLocal: `country` is a required
    *  field and each country has its own field/format requirements) — those
@@ -230,7 +230,7 @@ export interface BankAccountResolutionCapability {
   resolveBankAccount(ctx: ProviderCallContext, input: ResolveBankAccountInput): Promise<NormalizedBankAccount>
 }
 
-//* ─── Vendor 1E — bank discovery ─────────────────────────────────────────
+//* ─── Merchant 1E — bank discovery ─────────────────────────────────────────
 
 /** A provider's own bank entry, normalized. `code` is what the SAME
  *  provider's other capabilities (BankAccountResolutionCapability,

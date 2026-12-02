@@ -9,10 +9,10 @@ import { describeServiceability, type Serviceability } from "./customer.servicea
 /*
  * Where is this customer, and do we serve them?
  *
- * The vendor side of geo resolution (vendor.geography.service.ts) always starts
- * from a known cityId — a vendor picks their city from a list before dropping a
+ * The merchant side of geo resolution (merchant.geography.service.ts) always starts
+ * from a known cityId — a merchant picks their city from a list before dropping a
  * pin. A customer has only a latitude and longitude, so the first question here
- * is one the vendor code never has to ask: WHICH of the platform's cities, if
+ * is one the merchant code never has to ask: WHICH of the platform's cities, if
  * any, is this point inside?
  *
  * That is a point-in-polygon test against every operating city's boundary,
@@ -112,7 +112,7 @@ function toZoneInput(z: ZoneRow): OperatingZone {
 
 /** A stored boundary that is not a well-formed Polygon/MultiPolygon (including
  *  the legacy `{}` an older clearCityBoundary wrote) reads as unset — the same
- *  normalisation vendor.geography.service.ts applies. */
+ *  normalisation merchant.geography.service.ts applies. */
 function normalizeBoundary(value: unknown): CityBoundary | null {
   if (!value || typeof value !== "object") return null
   const type = (value as { type?: unknown }).type
@@ -137,7 +137,7 @@ function normalizeBox(value: unknown): OperatingCity["boundingBox"] {
  * ── The country gate belongs HERE, not only in the market list ─────────────
  *
  * `Country.status: ACTIVE` means "we operate here" and is set as soon as
- * vendors may onboard — months before a customer can buy anything.
+ * merchants may onboard — months before a customer can buy anything.
  * `readyForCustomerOperations` is the flag that says the market is open to
  * customers, and it has to be applied at the point where a LOCATION becomes a
  * city, not merely where the picker lists one. Without it a visitor who typed
@@ -260,7 +260,7 @@ export async function resolveCustomerLocation(
 /** Capability resolution for an outlet from its STORED zone, using the cached
  *  geometry rather than a per-outlet database round trip. The discovery feed
  *  resolves a page of outlets this way; resolveCapabilitiesForOutlet in the
- *  vendor module is the single-outlet equivalent. */
+ *  merchant module is the single-outlet equivalent. */
 export function resolveOutletArea(
   city  : OperatingCity,
   zoneId: string | null,
@@ -279,7 +279,7 @@ function withCity(
   return {
     ...serviceability,
     /* THE customer-facing zone label, and the reason Zone.publicName exists.
-     * `resolveCapabilities` lives in @repo/geo, which is shared with the vendor
+     * `resolveCapabilities` lives in @repo/geo, which is shared with the merchant
      * and admin sides and rightly returns the OPERATIONAL name — "Karen-
      * Langata-SouthC-Upperhill Area" is a real value in this database. This is
      * the boundary where the customer's copy is chosen, so the swap happens
@@ -305,7 +305,7 @@ function withCity(
  * Two filters, and both are load-bearing:
  *
  *   1. THE COUNTRY must be `readyForCustomerOperations`. `status: ACTIVE` means
- *      "we operate here" and is set as soon as vendors can onboard — months
+ *      "we operate here" and is set as soon as merchants can onboard — months
  *      before there is anything for a customer to buy. Offering such a country
  *      in a city picker advertises a market that cannot serve an order.
  *
@@ -363,7 +363,7 @@ export async function listOperatingMarkets(): Promise<Market[]> {
  * the standing rule for this ladder: a future non-linear rung must not have to
  * be found in a dozen `level >= X` comparisons.
  *
- * REGISTRATION_ONLY is therefore excluded. It means vendors may sign up and
+ * REGISTRATION_ONLY is therefore excluded. It means merchants may sign up and
  * nobody may sell — listing it would advertise coverage that does not exist.
  *
  * `operationalStatus` is deliberately NOT consulted. Level is structural and

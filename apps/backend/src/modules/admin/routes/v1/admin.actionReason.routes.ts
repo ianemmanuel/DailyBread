@@ -12,7 +12,7 @@ const actionReasonRouter: Router = Router()
 
 // Reading reasons to populate a reject/needs-revision UI reuses the
 // existing review permission — no new read permission, per approved decision.
-const READ  = requirePermission(AdminPermissions.VENDORS_APPLICATIONS_REVIEW)
+const READ  = requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW)
 const WRITE = requirePermission(AdminPermissions.SETTINGS_ACTION_REASONS_WRITE)
 
 actionReasonRouter.get("/", READ, handleListActionReasons)

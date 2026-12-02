@@ -15,9 +15,9 @@ import {
  * `customers:accounts:suspend`, `customers:accounts:reinstate`) and were
  * granted to customer_care — there was simply nothing behind them. Suspend and
  * reinstate are DIFFERENT permissions on purpose: taking access away and
- * giving it back are separate kinds of trust, exactly as they are for vendors.
+ * giving it back are separate kinds of trust, exactly as they are for merchants.
  *
- * No geographic scope gate. Customers are not country-scoped the way vendors
+ * No geographic scope gate. Customers are not country-scoped the way merchants
  * and cities are — `ConsumerAccount.countryId` is a home-market hint adopted
  * from a first address, never an authority, and a customer may hold addresses
  * in several countries at once. Gating on it would refuse a legitimate

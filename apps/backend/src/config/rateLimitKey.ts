@@ -11,16 +11,16 @@ import { ipKeyGenerator } from "express-rate-limit"
  * Next.js apps — a Server Component render or an `app/api/**` route handler —
  * never by the browser directly. So the TCP peer is the Next server, and
  * keying on `req.ip` charged every visitor of the storefront (and every
- * vendor, and every admin) to that one address.
+ * merchant, and every admin) to that one address.
  *
  * ─── The rule, in order ────────────────────────────────────────────────────
  *
  *   identity  — a VERIFIED Clerk user (`req.rateLimitPrincipal`, set by
  *               identifyCaller from a token whose signature, algorithm,
  *               expiry, issuer and azp all checked out). Keyed by instance
- *               + user id, so a customer and a vendor never share a budget
+ *               + user id, so a customer and a merchant never share a budget
  *               and one user is one budget however many addresses they use.
- *               This is how the vendor dashboard and the ERP are attributed:
+ *               This is how the merchant dashboard and the ERP are attributed:
  *               every call they make carries the user's token.
  *   client    — no identity, and one of our servers proves itself with the
  *               shared secret (`x-db-internal-key`, constant-time compared)

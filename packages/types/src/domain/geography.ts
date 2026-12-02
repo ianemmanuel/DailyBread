@@ -99,7 +99,7 @@ export interface UpdateDeliveryZoneRequest {
 
 
 //* ─── Operational Zone ────────────────────────────────────────────────────────
-//* The operational-policy container inside a city (Vendor → Outlet → Zone →
+//* The operational-policy container inside a city (Merchant → Outlet → Zone →
 //* City). `level` = capability ladder, `operationalStatus` = running vs paused,
 //* `status` = record lifecycle. See schema.prisma's Zone model and the
 //* geographic-operations review doc.
@@ -212,7 +212,7 @@ export interface MarketSignal {
   latitude          : number
   longitude         : number
   withinCityBoundary: boolean
-  vendorAccountId   : string | null
+  merchantAccountId   : string | null
   contactName       : string | null
   contactEmail      : string | null
   contactPhone      : string | null
@@ -226,7 +226,7 @@ export interface MarketSignal {
 
 //* One area's supply/demand tallies (OPEN signals only).
 export interface MarketSignalBucket {
-  vendorInterest  : number
+  merchantInterest  : number
   customerInterest: number
 }
 
@@ -269,20 +269,20 @@ export interface UpdateMarketSignalStatusRequest {
 
 
 
-//* ─── Vendor-facing coverage & placement ──────────────────────────────────────
-//* What a vendor is told about a candidate outlet location. Deliberately a
-//* narrower vocabulary than the admin-facing ZoneLevel ladder: the vendor is
+//* ─── Merchant-facing coverage & placement ──────────────────────────────────────
+//* What a merchant is told about a candidate outlet location. Deliberately a
+//* narrower vocabulary than the admin-facing ZoneLevel ladder: the merchant is
 //* told what they can DO somewhere, not which rung of the internal capability
-//* ladder the area sits on. Codes only — the vendor-friendly wording lives in
-//* apps/vendor-dashboard (placement-meta.ts), same convention as
-//* VendorGoLiveBlocker and lib/readiness.ts.
+//* ladder the area sits on. Codes only — the merchant-friendly wording lives in
+//* apps/merchant-dashboard (placement-meta.ts), same convention as
+//* MerchantGoLiveBlocker and lib/readiness.ts.
 
 export type OutletPlacementStatus =
   //* Everything, including meal-plan subscriptions.
   | "FULL_OPERATIONS"
   //* On-demand orders with platform couriers.
   | "PLATFORM_DELIVERY"
-  //* On-demand orders, but the vendor delivers them.
+  //* On-demand orders, but the merchant delivers them.
   | "SELF_DELIVERY"
   //* Registration works; no orders flow here yet. Also what an unmapped city
   //* reports, since nothing is configured to say otherwise.
@@ -300,7 +300,7 @@ export interface OutletPlacementCapabilities {
   orders     : boolean
   //* Platform couriers deliver those orders.
   weDeliver  : boolean
-  //* The vendor delivers those orders themselves.
+  //* The merchant delivers those orders themselves.
   selfDeliver: boolean
   //* Meal-plan subscriptions can be offered from here.
   mealPlans  : boolean
@@ -311,12 +311,12 @@ export interface OutletPlacement {
   //* Whether an outlet may be created at this point at all. False only for
   //* OUTSIDE_COVERAGE — every other status permits registration.
   canRegister : boolean
-  //* Shown to orient the vendor ("Westlands"). Null when unzoned or unmapped.
+  //* Shown to orient the merchant ("Westlands"). Null when unzoned or unmapped.
   zoneName    : string | null
   capabilities: OutletPlacementCapabilities
 }
 
-//* One coverage polygon as the vendor sees it — no level, no operational
+//* One coverage polygon as the merchant sees it — no level, no operational
 //* status, no admin metadata; just the shape and what it means for them.
 export interface CityCoverageZone {
   id        : string
@@ -332,7 +332,7 @@ export interface CityCoverage {
   //* Map fly-to hint. Null when the admin never set a centroid; the map then
   //* falls back to the boundary's bounds.
   centroid : GeoPoint | null
-  //* Null when no operational boundary has been drawn yet. The vendor may
+  //* Null when no operational boundary has been drawn yet. The merchant may
   //* still register anywhere in the city in that case (see OutletPlacement).
   boundary : ZoneBoundary | null
   zones    : CityCoverageZone[]
@@ -342,10 +342,10 @@ export interface CityCoverage {
 //* Admin-facing outlet coverage
 //* ---------------------------------------------------------------------------
 //* The ERP's read-only view of where one outlet sits. Deliberately a superset
-//* of what the vendor gets rather than a second vocabulary: `status` is the
-//* same shading the vendor's own map uses, so the two never disagree about what
+//* of what the merchant gets rather than a second vocabulary: `status` is the
+//* same shading the merchant's own map uses, so the two never disagree about what
 //* an area supports, while `level`/`operationalStatus` are the internal fields
-//* an admin legitimately needs and a vendor never sees.
+//* an admin legitimately needs and a merchant never sees.
 export interface AdminCoverageZone {
   id               : string
   name             : string

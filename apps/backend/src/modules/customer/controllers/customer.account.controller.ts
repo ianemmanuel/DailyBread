@@ -50,7 +50,7 @@ export const handleListAddresses: RequestHandler = async (req, res, next) => {
 }
 
 /** The fields a client may set on an address. Pulled out so create and update
- *  can never drift on which they accept — the same reason the vendor menu
+ *  can never drift on which they accept — the same reason the merchant menu
  *  controller shares one mapper. */
 /*
  * Field by field, never a spread (bug class #1). `countryId` is carried only so

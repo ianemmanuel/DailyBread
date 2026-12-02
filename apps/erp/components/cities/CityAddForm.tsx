@@ -89,7 +89,7 @@ export function CityAddForm({ countrySlug, countryName, countryTimezones }: Prop
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">Code</Label>
           <p className="rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            Generated automatically from the city and country name — not shown to vendors or customers.
+            Generated automatically from the city and country name — not shown to merchants or customers.
           </p>
         </div>
       </div>

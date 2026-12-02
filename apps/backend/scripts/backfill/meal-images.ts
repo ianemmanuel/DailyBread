@@ -7,7 +7,7 @@
  *
  * For every dish whose old column lists images and which has no image rows
  * yet: each listed key is ALREADY a permanent private original
- * (meal-images/<vendorId>/…), so it is kept as the row's originalKey exactly
+ * (meal-images/<merchantId>/…), so it is kept as the row's originalKey exactly
  * as it is; a sanitised public master is produced from it through the same
  * pipeline a fresh upload goes through; the rows are written in the original
  * order, position 0 being the old main image.
@@ -36,8 +36,8 @@ async function main() {
     return
   }
 
-  const dishes = await prisma.$queryRaw<Array<{ id: string; vendorId: string; name: string; imageKeys: string[] }>>`
-    SELECT id, "vendorId", name, "imageKeys" FROM "MenuItem" WHERE cardinality("imageKeys") > 0`
+  const dishes = await prisma.$queryRaw<Array<{ id: string; merchantId: string; name: string; imageKeys: string[] }>>`
+    SELECT id, "merchantId", name, "imageKeys" FROM "MenuItem" WHERE cardinality("imageKeys") > 0`
 
   let converted = 0
   let skipped = 0
@@ -56,7 +56,7 @@ async function main() {
         failedKey = key
         const processed = await processPublicBoundedImage({
           sourceKey   : key,
-          sourcePrefix: mealOriginalPrefix(dish.vendorId),
+          sourcePrefix: mealOriginalPrefix(dish.merchantId),
           publicPrefix: MEAL_PUBLIC_PREFIX,
           spec        : DISH_PHOTO_SPEC,
           maxBytes    : MAX_IMAGE_SIZE_BYTES,

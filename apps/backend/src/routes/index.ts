@@ -1,29 +1,29 @@
 import { Router } from 'express'
-import vendorRoutes from '../modules/vendor/routes'
+import merchantRoutes from '../modules/merchant/routes'
 import metaRoutes from '@/modules/meta/routes'
-import { vendorAuthChain } from '@/modules/vendor/middlewares'
+import { merchantAuthChain } from '@/modules/merchant/middlewares'
 import adminRoutes from '../modules/admin/routes'
 import { customerRouter } from '@/modules/customer'
 const router: Router = Router()
 
 
-// vendorAuthChain (verifyVendorToken + loadVendorContext) is the sole
-// vendor auth path — it already asserts app === "vendor" internally,
-// making requireApp("vendor") redundant here, and it resolves
-// req.vendor (incl. isDeleted/isActive/isBanned) so every vendor route
+// merchantAuthChain (verifyMerchantToken + loadMerchantContext) is the sole
+// merchant auth path — it already asserts app === "merchant" internally,
+// making requireApp("merchant") redundant here, and it resolves
+// req.merchant (incl. isDeleted/isActive/isBanned) so every merchant route
 // sees current DB state on every request, not just identity.
 router.use(
-  '/vendor',
-  ...vendorAuthChain,
-  vendorRoutes
+  '/merchant',
+  ...merchantAuthChain,
+  merchantRoutes
 )
-// /meta is vendor-app-scoped (onboarding country/vendor-type lookups)
-// and its controllers call getVendorUser(req), which now resolves off
-// req.vendor — so it needs the same chain as /vendor, not the old
+// /meta is merchant-app-scoped (onboarding country/merchant-type lookups)
+// and its controllers call getMerchantUser(req), which now resolves off
+// req.merchant — so it needs the same chain as /merchant, not the old
 // clerkAuthMiddleware+requireApp pair.
 router.use(
   '/meta',
-  ...vendorAuthChain,
+  ...merchantAuthChain,
   metaRoutes
 )
 router.use("/admin", adminRoutes)
@@ -42,7 +42,7 @@ router.get('/', (req, res) => {
     description: 'DinnerPlate Backend API',
     versions: ['v1'],
     modules: {
-      vendor: '/vendors',
+      merchant: '/merchants',
       admin: '/admin',
       customer: '/customers'
     },

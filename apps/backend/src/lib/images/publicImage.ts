@@ -74,7 +74,7 @@ export function assertKeyUnderPrefix(storageKey: unknown, prefix: string): strin
 /**
  * The private key an admin uploads their original to.
  *
- * `<prefix>/<uuid>.<ext>` — no admin id in the path. For vendor uploads the
+ * `<prefix>/<uuid>.<ext>` — no admin id in the path. For merchant uploads the
  * owner segment is what proves a key belongs to the caller; this is platform
  * content with no per-admin ownership, so the guard is the permission plus the
  * prefix check, not the path.
@@ -131,7 +131,7 @@ export interface ProcessedImage {
  *
  * Synchronous on purpose: there is no queue in this project, this takes a
  * second or two for one image, and an admin gets a finished record instead of
- * a pending state to poll. Add a queue when thousands of vendor photos need
+ * a pending state to poll. Add a queue when thousands of merchant photos need
  * one, not for a handful of admin uploads.
  */
 export async function processPublicSquareImage(input: {

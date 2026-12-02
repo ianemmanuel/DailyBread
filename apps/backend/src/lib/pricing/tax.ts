@@ -1,10 +1,10 @@
 /*
  * Consumption tax arithmetic. Pure — no I/O, no Prisma, no config lookup — so
  * every rounding decision is unit-testable on its own. Same convention as
- * lib/crypto, lib/text and the vendor module's pure rule files.
+ * lib/crypto, lib/text and the merchant module's pure rule files.
  *
  * This lives in lib/ rather than in a module because three callers need the
- * identical answer: the vendor form previewing a price, the admin moderation
+ * identical answer: the merchant form previewing a price, the admin moderation
  * view displaying one, and eventually the customer cart charging one. A second
  * implementation of this is a second set of rounding bugs.
  *
@@ -31,7 +31,7 @@ export const MAX_TAX_RATE_BPS = 10_000
 export interface TaxBreakdown {
   /** What the customer pays. */
   grossMinor: number
-  /** What the vendor earns before commission. */
+  /** What the merchant earns before commission. */
   netMinor: number
   /** What is owed to the tax authority. */
   taxMinor: number
@@ -73,7 +73,7 @@ export function splitInclusive(grossMinor: number, rateBps: number): TaxBreakdow
 }
 
 /**
- * Adds tax to a tax-EXCLUSIVE amount. The vendor's price is what they keep and
+ * Adds tax to a tax-EXCLUSIVE amount. The merchant's price is what they keep and
  * tax goes on top at checkout, which is the United States convention.
  */
 export function addExclusive(netMinor: number, rateBps: number): TaxBreakdown {
@@ -94,7 +94,7 @@ export function addExclusive(netMinor: number, rateBps: number): TaxBreakdown {
  * setting (CountryFinancialConfig), so the caller passes the market's answer
  * rather than every call site re-deciding which convention applies.
  *
- * `amountMinor` is always the price as the VENDOR typed it, which is why the
+ * `amountMinor` is always the price as the MERCHANT typed it, which is why the
  * flag is needed to know what that number already means.
  */
 export function computeTax(

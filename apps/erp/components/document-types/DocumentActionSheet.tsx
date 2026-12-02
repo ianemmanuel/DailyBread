@@ -28,7 +28,7 @@ interface Props {
 
 /**
  * One sheet, three independent actions — toggle mandatory/optional, toggle
- * vendor/outlet scope, deactivate with a required reason. Used on every
+ * merchant/outlet scope, deactivate with a required reason. Used on every
  * /countries/[slug]/documents/* subpage row.
  */
 export function DocumentActionSheet({ documentType, countryId, countrySlug }: Props) {
@@ -62,7 +62,7 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
 
   async function toggleScope() {
     setBusy("scope")
-    const nextScope = documentType.scope === "VENDOR" ? "OUTLET" : "VENDOR"
+    const nextScope = documentType.scope === "MERCHANT" ? "OUTLET" : "MERCHANT"
     try {
       const res = await fetch(`/api/document-types/${documentType.id}/scope?countryRef=${countryId}`, {
         method : "PATCH",
@@ -71,7 +71,7 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
       })
       const data = await res.json()
       if (res.ok) {
-        toast.success(`Scope changed to ${nextScope === "VENDOR" ? "vendor" : "outlet"}`)
+        toast.success(`Scope changed to ${nextScope === "MERCHANT" ? "merchant" : "outlet"}`)
         setOpen(false)
         router.refresh()
       } else {
@@ -124,7 +124,7 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
       <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{documentType.name}</SheetTitle>
-          <SheetDescription>Manage how this document behaves for vendors in this country.</SheetDescription>
+          <SheetDescription>Manage how this document behaves for merchants in this country.</SheetDescription>
         </SheetHeader>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
@@ -134,8 +134,8 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
             </p>
             <p className="text-xs text-muted-foreground">
               {documentType.isRequired
-                ? "Vendors must upload this document to complete onboarding."
-                : "Vendors may skip this document and still complete onboarding."}
+                ? "Merchants must upload this document to complete onboarding."
+                : "Merchants may skip this document and still complete onboarding."}
             </p>
             <Button type="button" variant="outline" size="sm" className="gap-1.5 rounded-full" disabled={busy !== null} onClick={toggleRequired}>
               {busy === "requirement" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -148,9 +148,9 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
               Currently scoped to {scopeLabel(documentType)}
             </p>
             <p className="text-xs text-muted-foreground">
-              {documentType.scope === "VENDOR" && "Required once per vendor account."}
+              {documentType.scope === "MERCHANT" && "Required once per merchant account."}
               {documentType.scope === "OUTLET" && "Required separately for each outlet, nationwide."}
-              {documentType.scope === "CITY" && "Required once per vendor per city, inherited by their outlets there."}
+              {documentType.scope === "CITY" && "Required once per merchant per city, inherited by their outlets there."}
             </p>
             {documentType.scope === "CITY" ? (
               <Button asChild type="button" variant="outline" size="sm" className="gap-1.5 rounded-full">
@@ -163,7 +163,7 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
               <Button type="button" variant="outline" size="sm" className="gap-1.5 rounded-full" disabled={busy !== null} onClick={toggleScope}>
                 {busy === "scope" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <ArrowLeftRight className="h-3.5 w-3.5" />
-                Switch to {documentType.scope === "VENDOR" ? "outlet" : "vendor"} scope
+                Switch to {documentType.scope === "MERCHANT" ? "outlet" : "merchant"} scope
               </Button>
             )}
           </div>
@@ -171,7 +171,7 @@ export function DocumentActionSheet({ documentType, countryId, countrySlug }: Pr
           <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
             <p className="text-sm font-medium text-foreground">Deactivate this document</p>
             <p className="text-xs text-muted-foreground">
-              Vendors will no longer be asked to upload it. A reason is required and kept on record.
+              Merchants will no longer be asked to upload it. A reason is required and kept on record.
             </p>
             <div className="space-y-1.5">
               <Label className="text-xs" htmlFor="deactivate-reason">Reason *</Label>

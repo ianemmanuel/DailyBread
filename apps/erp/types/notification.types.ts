@@ -1,5 +1,5 @@
 // Admin-facing in-app notification center — the AdminUser counterpart to
-// vendor-facing VendorNotification. Roadmap "compliance case workflow
+// merchant-facing MerchantNotification. Roadmap "compliance case workflow
 // refinement" (CLAUDE.md), extended in the 2026-08-28 appeal-workflow/
 // notification-center rework. `title`/`message` are always the source of
 // truth for what a notification says; `type` is used client-side only for

@@ -5,9 +5,9 @@ import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { R2Service } from "@/lib/r2"
 import { SYSTEM_USER_ID } from "@/constants/system"
-import { getOutletDocumentRequirements } from "@/modules/vendor/services/vendor.document.service"
-import { recomputeOutletClearance } from "@/modules/vendor/services/vendor.outletDocument.service"
-import { notifyVendorOutletCompliance } from "./admin.outlet.notification.service"
+import { getOutletDocumentRequirements } from "@/modules/merchant"
+import { recomputeOutletClearance } from "@/modules/merchant"
+import { notifyMerchantOutletCompliance } from "./admin.outlet.notification.service"
 
 const serviceLog = logger.child({ module: "admin-outlet-document-service" })
 
@@ -19,11 +19,11 @@ async function loadOutletInScope(outletId: string, scope: AdminScopeContext) {
     where : { id: outletId },
     select: {
       id: true, cityId: true, name: true, deletedAt: true,
-      vendor: { select: { id: true, countryId: true, vendorTypeId: true, legalBusinessName: true } },
+      merchant: { select: { id: true, countryId: true, merchantTypeId: true, legalBusinessName: true } },
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(outlet.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(outlet.merchant.countryId)) {
     throw new ApiError(403, "This outlet is outside your scope", "SCOPE_FORBIDDEN")
   }
   return outlet
@@ -36,14 +36,14 @@ async function loadDocInScope(documentId: string, scope: AdminScopeContext) {
       documentType: { select: { name: true, complianceSeverity: true } },
       outlet: {
         select: {
-          id: true, name: true, vendorId: true, cityId: true, adminStatus: true,
-          vendor: { select: { countryId: true, legalBusinessName: true, businessEmail: true } },
+          id: true, name: true, merchantId: true, cityId: true, adminStatus: true,
+          merchant: { select: { countryId: true, legalBusinessName: true, businessEmail: true } },
         },
       },
     },
   })
   if (!doc) throw new ApiError(404, "Document not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(doc.outlet.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(doc.outlet.merchant.countryId)) {
     throw new ApiError(403, "This document is outside your scope", "SCOPE_FORBIDDEN")
   }
   return doc
@@ -63,7 +63,7 @@ export async function getOutletDocumentsForAdmin(
 
   const [requirements, currentDocs] = await Promise.all([
     getOutletDocumentRequirements({
-      countryId: outlet.vendor.countryId, vendorTypeId: outlet.vendor.vendorTypeId, cityId: outlet.cityId,
+      countryId: outlet.merchant.countryId, merchantTypeId: outlet.merchant.merchantTypeId, cityId: outlet.cityId,
     }),
     prisma.outletDocument.findMany({ where: { outletId, supersededAt: null } }),
   ])
@@ -71,7 +71,7 @@ export async function getOutletDocumentsForAdmin(
   const now = new Date()
 
   return requirements.map((type) => {
-    const isRequired = type.vendorTypeConfigs[0]?.isRequired ?? type.isRequired
+    const isRequired = type.merchantTypeConfigs[0]?.isRequired ?? type.isRequired
     const doc = byType.get(type.id) ?? null
 
     let actionStatus: ActionStatus
@@ -144,9 +144,9 @@ export async function approveOutletDocument(documentId: string, actorId: string,
       changes    : { before: { adminStatus: "SUSPENDED_COMPLIANCE" }, after: { adminStatus: "ACTIVE" } },
       metadata   : { triggeredBy: "outlet_document.approved", documentId },
     })
-    void notifyVendorOutletCompliance("RESOLVED", {
-      outletId: doc.outletId, outletName: doc.outlet.name, vendorId: doc.outlet.vendorId,
-      vendorEmail: doc.outlet.vendor.businessEmail, countryId: doc.outlet.vendor.countryId,
+    void notifyMerchantOutletCompliance("RESOLVED", {
+      outletId: doc.outletId, outletName: doc.outlet.name, merchantId: doc.outlet.merchantId,
+      merchantEmail: doc.outlet.merchant.businessEmail, countryId: doc.outlet.merchant.countryId,
       cityId: doc.outlet.cityId, documentTypeName: doc.documentType.name,
       severity: doc.documentType.complianceSeverity,
     })
@@ -162,9 +162,9 @@ export async function approveOutletDocument(documentId: string, actorId: string,
     metadata   : { outletId: doc.outletId },
   })
 
-  await prisma.vendorNotification.create({
+  await prisma.merchantNotification.create({
     data: {
-      vendorId: doc.outlet.vendorId,
+      merchantId: doc.outlet.merchantId,
       type    : "OUTLET_DOCUMENT_APPROVED",
       title   : `Document approved for ${doc.outlet.name}`,
       message : `${doc.documentType.name} for your outlet "${doc.outlet.name}" has been approved.`,
@@ -208,9 +208,9 @@ export async function rejectOutletDocument(
     metadata   : { outletId: doc.outletId, reason: rejectionReason.trim() },
   })
 
-  await prisma.vendorNotification.create({
+  await prisma.merchantNotification.create({
     data: {
-      vendorId: doc.outlet.vendorId,
+      merchantId: doc.outlet.merchantId,
       type    : "OUTLET_DOCUMENT_REJECTED",
       title   : `Document needs changes — ${doc.outlet.name}`,
       message : `${doc.documentType.name} for your outlet "${doc.outlet.name}" was sent back: ${revisionNotes?.trim() || rejectionReason.trim()}`,

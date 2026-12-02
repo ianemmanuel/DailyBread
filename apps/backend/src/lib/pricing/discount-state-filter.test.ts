@@ -23,16 +23,16 @@ const BASE = {
   spentMinor     : 0,
   maxRedemptions : null as number | null,
   redemptionCount: 0,
-  vendorIsLive   : true,
+  merchantIsLive   : true,
 }
 
 /* Every interesting shape, including ones that satisfy several conditions at
  * once — those are exactly where a precedence mistake shows up. */
 const ROWS = [
   { label: "plain running",          row: BASE },
-  { label: "not live",               row: { ...BASE, vendorIsLive: false } },
+  { label: "not live",               row: { ...BASE, merchantIsLive: false } },
   { label: "not started",            row: { ...BASE, startsAt: day(5) } },
-  { label: "not started, not live",  row: { ...BASE, startsAt: day(5), vendorIsLive: false } },
+  { label: "not started, not live",  row: { ...BASE, startsAt: day(5), merchantIsLive: false } },
   { label: "ended",                  row: { ...BASE, endsAt: day(-1) } },
   { label: "ends exactly now",       row: { ...BASE, endsAt: NOW } },
   { label: "budget spent",           row: { ...BASE, budgetMinor: 100, spentMinor: 100 } },
@@ -43,14 +43,14 @@ const ROWS = [
   { label: "suspended",              row: { ...BASE, suspendedAt: NOW } },
   { label: "suspended AND paused",   row: { ...BASE, suspendedAt: NOW, isPaused: true } },
   { label: "suspended AND ended",    row: { ...BASE, suspendedAt: NOW, endsAt: day(-1) } },
-  { label: "exhausted AND not live", row: { ...BASE, budgetMinor: 1, spentMinor: 1, vendorIsLive: false } },
+  { label: "exhausted AND not live", row: { ...BASE, budgetMinor: 1, spentMinor: 1, merchantIsLive: false } },
   { label: "ended AND exhausted",    row: { ...BASE, endsAt: day(-1), budgetMinor: 1, spentMinor: 1 } },
 ]
 
 describe("matchesState agrees with deriveDiscountState", () => {
   for (const { label, row } of ROWS) {
     it(label, () => {
-      const truth = deriveDiscountState(row, NOW, row.vendorIsLive)
+      const truth = deriveDiscountState(row, NOW, row.merchantIsLive)
 
       for (const state of FILTERABLE_STATES) {
         expect(
@@ -71,7 +71,7 @@ describe("matchesState agrees with deriveDiscountState", () => {
   })
 
   it("covers every state the pure function can return", () => {
-    const reachable = new Set<DiscountState>(ROWS.map((r) => deriveDiscountState(r.row, NOW, r.row.vendorIsLive)))
+    const reachable = new Set<DiscountState>(ROWS.map((r) => deriveDiscountState(r.row, NOW, r.row.merchantIsLive)))
     for (const state of FILTERABLE_STATES) {
       expect(reachable.has(state), `no sample row produces ${state}`).toBe(true)
     }

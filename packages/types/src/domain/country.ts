@@ -15,15 +15,15 @@ export interface Country {
   cities : City[]
   status : GeoStatus
   region?: { id: string; name: string; code: string } | null
-  readyForVendorOnboarding   : boolean
-  vendorOnboardingReadyAt    : string | null
+  readyForMerchantOnboarding   : boolean
+  merchantOnboardingReadyAt    : string | null
   readyForCustomerOperations : boolean
   customerOperationsReadyAt  : string | null
   //* Whether outlets here need a physical premises inspection — see
   //* OutletInspectionPolicy. Default MEAL_PLAN_ONLY.
   outletInspectionPolicy?    : "NONE" | "MEAL_PLAN_ONLY" | "ALL"
   checklist? : {
-    vendorTypeCount: number; documentTypeCount: number
+    merchantTypeCount: number; documentTypeCount: number
     outboundPaymentMethodCount: number; inboundPaymentMethodCount: number
     cityCount: number
     //* Finance Phase 1B — a country cannot be activated unless it is
@@ -32,7 +32,7 @@ export interface Country {
     financialReadinessReasons: FinancialReadinessReason[]
     readyToActivate: boolean
   }
-  _count? : { cities: number; vendors: number }
+  _count? : { cities: number; merchants: number }
   createdByAdminId: string | null
   createdAt : string
   updatedAt : string
@@ -61,12 +61,12 @@ export interface CountrySummaryResult {
     name: string
     code: string
   } | null
-  readyForVendorOnboarding  : boolean
+  readyForMerchantOnboarding  : boolean
   readyForCustomerOperations: boolean
   _count: {
     cities:        number
-    vendors:       number
-    vendorTypes:   number
+    merchants:       number
+    merchantTypes:   number
     documentTypes: number
   }
 }
@@ -93,7 +93,7 @@ export interface CountryWithCities extends Country {
   cities: City[]
 }
 
-export interface CountryVendorSnapshot {
+export interface CountryMerchantSnapshot {
   applications: {
     total:       number
     draft:       number
@@ -108,13 +108,13 @@ export interface CountryVendorSnapshot {
     suspended: number
     banned:    number
   }
-  vendorTypes: Array<{
+  merchantTypes: Array<{
     name:  string
     count: number
   }>
 }
 
-//* Ranks active countries within scope by vendor applications submitted in
+//* Ranks active countries within scope by merchant applications submitted in
 //* a given quarter — powers the /countries insights leaderboard. Always
 //* returns every in-scope active country (ranked), so the frontend can
 //* either slice to a top-5 or show all when there are fewer than 5.

@@ -110,13 +110,13 @@ export interface EmailShellParams {
   preheader : string
   bodyHtml  : string
   footerNote?  : string
-  /** true → footer links to the vendor dashboard (if configured). */
-  vendorFooter?: boolean
+  /** true → footer links to the merchant dashboard (if configured). */
+  merchantFooter?: boolean
 }
 
 export function renderEmailShell(params: EmailShellParams): string {
   const accent = TONE_COLOR[params.tone]
-  const dashboardUrl = env.VENDOR_DASHBOARD_URL
+  const dashboardUrl = env.MERCHANT_DASHBOARD_URL
   const footerNote = params.footerNote ?? "DailyBread · Automated notification."
   return `<!doctype html>
 <html>
@@ -139,7 +139,7 @@ export function renderEmailShell(params: EmailShellParams): string {
                 Questions? Reach us at
                 <a href="mailto:${env.SUPPORT_EMAIL}" style="color:${C.brand};text-decoration:none;">${env.SUPPORT_EMAIL}</a>.
               </p>
-              ${params.vendorFooter && dashboardUrl ? `<p style="margin:0;font-size:12px;line-height:18px;color:${C.muted};">Manage everything from your <a href="${dashboardUrl}" style="color:${C.brand};text-decoration:none;">vendor dashboard</a>.</p>` : ""}
+              ${params.merchantFooter && dashboardUrl ? `<p style="margin:0;font-size:12px;line-height:18px;color:${C.muted};">Manage everything from your <a href="${dashboardUrl}" style="color:${C.brand};text-decoration:none;">merchant dashboard</a>.</p>` : ""}
               <p style="margin:12px 0 0 0;font-size:11px;line-height:16px;color:${C.faint};">${escapeHtml(footerNote)}</p>
             </td>
           </tr>

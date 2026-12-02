@@ -10,10 +10,10 @@ import {
   updateDocumentType,
   setDocumentTypeStatus,
   setDocumentTypeScope,
-  assignDocumentTypeToVendorType,
-  updateDocumentTypeVendorTypeRequirement,
-  removeDocumentTypeFromVendorType,
-  getRequirementsForCountryAndVendorType,
+  assignDocumentTypeToMerchantType,
+  updateDocumentTypeMerchantTypeRequirement,
+  removeDocumentTypeFromMerchantType,
+  getRequirementsForCountryAndMerchantType,
 } from "../services/admin.documentType.service"
 
 export const handleListDocumentTypesForCountry: RequestHandler = async (req, res, next) => {
@@ -64,8 +64,8 @@ export const handleCreateDocumentType: RequestHandler = async (req, res, next) =
 
     if (!name?.trim())      throw new ApiError(400, "name is required", "MISSING_FIELDS")
     if (!countryId?.trim()) throw new ApiError(400, "countryId is required", "MISSING_FIELDS")
-    if (scope !== "VENDOR" && scope !== "OUTLET" && scope !== "CITY") {
-      throw new ApiError(400, "scope must be 'VENDOR', 'OUTLET', or 'CITY'", "INVALID_SCOPE")
+    if (scope !== "MERCHANT" && scope !== "OUTLET" && scope !== "CITY") {
+      throw new ApiError(400, "scope must be 'MERCHANT', 'OUTLET', or 'CITY'", "INVALID_SCOPE")
     }
 
     const data = await createDocumentType(
@@ -124,10 +124,10 @@ export const handleSetDocumentTypeScope: RequestHandler = async (req, res, next)
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
     const { documentTypeId } = req.params as { documentTypeId: string }
-    const { scope: docScope } = req.body as { scope?: "VENDOR" | "OUTLET" }
+    const { scope: docScope } = req.body as { scope?: "MERCHANT" | "OUTLET" }
 
-    if (docScope !== "VENDOR" && docScope !== "OUTLET") {
-      throw new ApiError(400, "scope must be VENDOR or OUTLET", "MISSING_FIELDS")
+    if (docScope !== "MERCHANT" && docScope !== "OUTLET") {
+      throw new ApiError(400, "scope must be MERCHANT or OUTLET", "MISSING_FIELDS")
     }
 
     const data = await setDocumentTypeScope(documentTypeId, docScope, adminUser.id, adminScope)
@@ -135,22 +135,22 @@ export const handleSetDocumentTypeScope: RequestHandler = async (req, res, next)
   } catch (err) { next(err) }
 }
 
-//* ─── Vendor type requirements ───────────────────────────────────────────
+//* ─── Merchant type requirements ───────────────────────────────────────────
 
-export const handleAssignDocumentTypeToVendorType: RequestHandler = async (req, res, next) => {
+export const handleAssignDocumentTypeToMerchantType: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
     const { documentTypeId } = req.params as { documentTypeId: string }
-    const { vendorTypeId, isRequired } = req.body as { vendorTypeId?: string; isRequired?: boolean }
+    const { merchantTypeId, isRequired } = req.body as { merchantTypeId?: string; isRequired?: boolean }
 
-    if (!vendorTypeId?.trim()) throw new ApiError(400, "vendorTypeId is required", "MISSING_FIELDS")
+    if (!merchantTypeId?.trim()) throw new ApiError(400, "merchantTypeId is required", "MISSING_FIELDS")
 
-    const data = await assignDocumentTypeToVendorType(documentTypeId, vendorTypeId, isRequired, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Document type assigned to vendor type", 201)
+    const data = await assignDocumentTypeToMerchantType(documentTypeId, merchantTypeId, isRequired, adminUser.id, adminScope)
+    return sendSuccess(res, data, "Document type assigned to merchant type", 201)
   } catch (err) { next(err) }
 }
 
-export const handleUpdateDocumentTypeVendorTypeRequirement: RequestHandler = async (req, res, next) => {
+export const handleUpdateDocumentTypeMerchantTypeRequirement: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
     const { requirementId } = req.params as { requirementId: string }
@@ -158,30 +158,30 @@ export const handleUpdateDocumentTypeVendorTypeRequirement: RequestHandler = asy
 
     if (typeof isRequired !== "boolean") throw new ApiError(400, "isRequired must be a boolean", "MISSING_FIELDS")
 
-    const data = await updateDocumentTypeVendorTypeRequirement(requirementId, isRequired, adminUser.id, adminScope)
+    const data = await updateDocumentTypeMerchantTypeRequirement(requirementId, isRequired, adminUser.id, adminScope)
     return sendSuccess(res, data, "Requirement updated")
   } catch (err) { next(err) }
 }
 
-export const handleRemoveDocumentTypeFromVendorType: RequestHandler = async (req, res, next) => {
+export const handleRemoveDocumentTypeFromMerchantType: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
     const { requirementId } = req.params as { requirementId: string }
 
-    const data = await removeDocumentTypeFromVendorType(requirementId, adminUser.id, adminScope)
+    const data = await removeDocumentTypeFromMerchantType(requirementId, adminUser.id, adminScope)
     return sendSuccess(res, data, "Requirement removed")
   } catch (err) { next(err) }
 }
 
-export const handleGetRequirementsForCountryAndVendorType: RequestHandler = async (req, res, next) => {
+export const handleGetRequirementsForCountryAndMerchantType: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
-    const { countryId, vendorTypeId } = req.query as { countryId?: string; vendorTypeId?: string }
+    const { countryId, merchantTypeId } = req.query as { countryId?: string; merchantTypeId?: string }
 
     if (!countryId?.trim())    throw new ApiError(400, "countryId is required", "MISSING_FIELDS")
-    if (!vendorTypeId?.trim()) throw new ApiError(400, "vendorTypeId is required", "MISSING_FIELDS")
+    if (!merchantTypeId?.trim()) throw new ApiError(400, "merchantTypeId is required", "MISSING_FIELDS")
 
-    const data = await getRequirementsForCountryAndVendorType(countryId, vendorTypeId, adminScope)
+    const data = await getRequirementsForCountryAndMerchantType(countryId, merchantTypeId, adminScope)
     return sendSuccess(res, data, "Requirements fetched")
   } catch (err) { next(err) }
 }

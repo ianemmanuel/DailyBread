@@ -78,7 +78,7 @@ export function ProviderAccountActions({
           }
           icon={<ShieldCheck className="h-5 w-5" />}
           title="Route bank-account verification through this account?"
-          description="Automatic vendor payout-account verification and the bank directory vendors pick from will use this provider account. It must be enabled before it can process anything. Collection and payout routing are set per payment method, separately."
+          description="Automatic merchant payout-account verification and the bank directory merchants pick from will use this provider account. It must be enabled before it can process anything. Collection and payout routing are set per payment method, separately."
           confirmLabel="Use for bank verification"
           onConfirm={() =>
             post(`/api/finance/countries/${countrySlug}/financial-config/bank-verification-account`, {
@@ -98,7 +98,7 @@ export function ProviderAccountActions({
           icon={<ShieldCheck className="h-5 w-5" />}
           iconBadgeClass="icon-badge-warning"
           title="Clear the bank-verification route?"
-          description="The country will have no automatic bank-account verification — vendor payout accounts fall back to structural checks plus manual review. You can re-assign a provider account at any time."
+          description="The country will have no automatic bank-account verification — merchant payout accounts fall back to structural checks plus manual review. You can re-assign a provider account at any time."
           confirmLabel="Clear route"
           variant="destructive"
           onConfirm={() =>

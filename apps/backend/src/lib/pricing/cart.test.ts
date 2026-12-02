@@ -32,8 +32,8 @@ describe("priceCart", () => {
     expect(totals.totalMinor).toBe(130_000)
     // 16% inclusive: the tax is inside the price, not added to it.
     expect(totals.taxMinor).toBe(17_931)
-    expect(totals.vendorNetMinor).toBe(112_069)
-    expect(totals.vendorNetMinor + totals.taxMinor).toBe(totals.totalMinor)
+    expect(totals.merchantNetMinor).toBe(112_069)
+    expect(totals.merchantNetMinor + totals.taxMinor).toBe(totals.totalMinor)
   })
 
   it("includes option deltas in the line", () => {
@@ -66,14 +66,14 @@ describe("priceCart", () => {
 
   it("charges commission on the DISCOUNTED amount", () => {
     // The recorded product decision, following Uber Eats: the platform takes no
-    // cut of a discount the vendor funded.
+    // cut of a discount the merchant funded.
     const items = KE([item("pizza", 150_000)])
     const plain = priceCart([line("pizza")], items, noDiscount(1))
     const cut = priceCart([line("pizza")], items, [{ amountMinor: 30_000, discountId: "d1" }])
 
     expect(cut.commissionMinor!).toBeLessThan(plain.commissionMinor!)
     // 15% of the discounted net.
-    expect(cut.commissionMinor).toBe(Math.round((cut.vendorNetMinor * 1_500) / 10_000))
+    expect(cut.commissionMinor).toBe(Math.round((cut.merchantNetMinor * 1_500) / 10_000))
   })
 
   it("names the offer on a line it actually reduced, and nowhere else", () => {
@@ -89,7 +89,7 @@ describe("priceCart", () => {
   it("adds tax on top in an exclusive market", () => {
     const totals = priceCart([line("x")], { ...KE([item("x", 100_000)]), pricesIncludeTax: false }, noDiscount(1))
     expect(totals.totalMinor).toBe(116_000)
-    expect(totals.vendorNetMinor).toBe(100_000)
+    expect(totals.merchantNetMinor).toBe(100_000)
     expect(totals.taxMinor).toBe(16_000)
   })
 
@@ -101,8 +101,8 @@ describe("priceCart", () => {
     )
     expect(totals.taxConfigured).toBe(false)
     expect(totals.taxMinor).toBe(0)
-    // The vendor keeps the whole thing rather than an invented split.
-    expect(totals.vendorNetMinor).toBe(100_000)
+    // The merchant keeps the whole thing rather than an invented split.
+    expect(totals.merchantNetMinor).toBe(100_000)
     expect(totals.lines[0]!.tax).toBeNull()
   })
 
@@ -124,7 +124,7 @@ describe("priceCart", () => {
     expect(totals.taxMinor).toBe(totals.lines[0]!.tax!.taxMinor)
   })
 
-  it("leaves commission null when the vendor has no rate", () => {
+  it("leaves commission null when the merchant has no rate", () => {
     const totals = priceCart([line("x")], { ...KE([item("x", 100_000)]), commissionRateBps: null }, noDiscount(1))
     expect(totals.commissionMinor).toBeNull()
   })
@@ -165,8 +165,8 @@ describe("end to end: a realistic basket", () => {
     expect(totals.subtotalMinor).toBe(340_000)
     expect(totals.discountMinor).toBe(60_000)
     expect(totals.totalMinor).toBe(280_000)
-    expect(totals.vendorNetMinor + totals.taxMinor).toBe(totals.totalMinor)
-    expect(totals.commissionMinor).toBe(Math.round((totals.vendorNetMinor * 1_500) / 10_000))
+    expect(totals.merchantNetMinor + totals.taxMinor).toBe(totals.totalMinor)
+    expect(totals.commissionMinor).toBe(Math.round((totals.merchantNetMinor * 1_500) / 10_000))
     // The side was never touched.
     expect(totals.lines[1]!.discountMinor).toBe(0)
   })
@@ -187,6 +187,6 @@ describe("end to end: a realistic basket", () => {
 
     expect(totals.discountMinor).toBe(40_000)
     expect(totals.totalMinor).toBe(160_000)
-    expect(totals.vendorNetMinor + totals.taxMinor).toBe(totals.totalMinor)
+    expect(totals.merchantNetMinor + totals.taxMinor).toBe(totals.totalMinor)
   })
 })

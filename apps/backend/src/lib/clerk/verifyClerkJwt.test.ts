@@ -15,8 +15,8 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   privateKeyEncoding : { type: "pkcs8", format: "pem" },
 })
 
-const ISSUER = "https://vendor.clerk.test"
-const ORIGIN = "https://vendors.dailybread.test"
+const ISSUER = "https://merchant.clerk.test"
+const ORIGIN = "https://merchants.dailybread.test"
 const now = () => Math.floor(Date.now() / 1000)
 
 const sign = (claims: Record<string, unknown>, options: jwt.SignOptions = {}) =>

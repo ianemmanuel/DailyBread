@@ -12,8 +12,8 @@ export interface FoodTagRow {
   status     : TaxonomyStatus
   /** Countries with this entry switched on. */
   countryCount: number
-  /** Vendor profiles using it — what makes suspending one a real decision. */
-  vendorCount : number
+  /** Merchant profiles using it — what makes suspending one a real decision. */
+  merchantCount : number
   /** Only present when a single country is in view. */
   enabledInCountry?: boolean
 }
@@ -36,25 +36,25 @@ export const FOOD_TAG_META: Record<FoodTagKind, {
   title      : string
   singular   : string
   description: string
-  /** What the vendor sees it as, so admin copy matches vendor copy. */
-  vendorHint : string
+  /** What the merchant sees it as, so admin copy matches merchant copy. */
+  merchantHint : string
 }> = {
   "cuisines": {
     title      : "Cuisines",
     singular   : "cuisine",
-    description: "What kind of food a vendor serves. Customers browse and filter by these.",
-    vendorHint : "Vendors pick these on their public profile.",
+    description: "What kind of food a merchant serves. Customers browse and filter by these.",
+    merchantHint : "Merchants pick these on their public profile.",
   },
   "dietary-tags": {
     title      : "Dietary tags",
     singular   : "dietary tag",
-    description: "Which diets a vendor caters for. A claim they make, so keep the list unambiguous.",
-    vendorHint : "Vendors pick these on their public profile.",
+    description: "Which diets a merchant caters for. A claim they make, so keep the list unambiguous.",
+    merchantHint : "Merchants pick these on their public profile.",
   },
 }
 
 /** One catalog entry's adoption — see getFoodTagAdoption for why the share is
- *  measured against vendor profiles rather than against total selections. */
+ *  measured against merchant profiles rather than against total selections. */
 export interface FoodTagAdoptionItem {
   id     : string
   slug   : string

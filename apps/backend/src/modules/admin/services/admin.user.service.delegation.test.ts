@@ -250,7 +250,7 @@ vi.mock("@repo/db", () => ({
   GeoStatus       : { ACTIVE: "ACTIVE", INACTIVE: "INACTIVE" },
   AdminReviewAvailability: { AVAILABLE: "AVAILABLE", UNAVAILABLE: "UNAVAILABLE" },
   AdminScopeType  : { GLOBAL: "GLOBAL", COUNTRY: "COUNTRY", CITY: "CITY" },
-  VendorApplicationStatus: {},
+  MerchantApplicationStatus: {},
   SYSTEM_USER_ID  : "system",
 }))
 vi.mock("@/env", () => ({ env: { CLERK_ADMIN_INVITE_REDIRECT_URL: "https://erp.example.test/sign-up" } }))
@@ -279,16 +279,16 @@ const { default: userRouter } = await import("../routes/v1/admin.user.routes")
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
-const ROLE_NAMES = ["super_admin", "identity_admin", "operations_admin", "finance", "vendor_ops", "customer_care", "courier_ops", "system"]
+const ROLE_NAMES = ["super_admin", "identity_admin", "operations_admin", "finance", "merchant_ops", "customer_care", "courier_ops", "system"]
 const roleId = (name: string) => `role-${name}`
 const permId = (key: string) => `perm-${key}`
 const MANAGE  = "admin_users:permissions:manage"
 const RECOVER = "admin_users:permissions:recover"
 const ID_POOL = ROLE_POOLS.identity_admin!
-const VO_POOL = ROLE_POOLS.vendor_ops!
-/** A vendor_ops lead's keys: the whole pool, management included. */
+const VO_POOL = ROLE_POOLS.merchant_ops!
+/** A merchant_ops lead's keys: the whole pool, management included. */
 const VO_LEAD = VO_POOL
-/** An ordinary vendor_ops admin's keys: the pool without the management key. */
+/** An ordinary merchant_ops admin's keys: the pool without the management key. */
 const VO_PLAIN = VO_POOL.filter((k) => k !== MANAGE)
 
 const SCOPE = {
@@ -351,17 +351,17 @@ function setUpStaff(): void {
   addAdmin("idUG",    "identity_admin", SCOPE.UG, ID_POOL)
   // Legacy, now-invalid: an identity admin at CITY scope.
   addAdmin("idNBO",   "identity_admin", SCOPE.NBO, ID_POOL)
-  addAdmin("voG",     "vendor_ops",     SCOPE.GLOBAL, VO_LEAD)
-  addAdmin("voG2",    "vendor_ops",     SCOPE.GLOBAL, VO_LEAD)
-  addAdmin("voG3",    "vendor_ops",     SCOPE.GLOBAL)
-  addAdmin("voLeadKE","vendor_ops",     SCOPE.KE, VO_LEAD)
-  addAdmin("voLeadKE2","vendor_ops",    SCOPE.KE, VO_LEAD)
-  addAdmin("voKE",    "vendor_ops",     SCOPE.KE)
-  addAdmin("voPlainKE","vendor_ops",    SCOPE.KE, VO_PLAIN)
-  addAdmin("voNBO",   "vendor_ops",     SCOPE.NBO)
-  addAdmin("voLeadNBO","vendor_ops",    SCOPE.NBO, VO_LEAD)
-  addAdmin("voUG",    "vendor_ops",     SCOPE.UG)
-  addAdmin("voKLA",   "vendor_ops",     SCOPE.KLA)
+  addAdmin("voG",     "merchant_ops",     SCOPE.GLOBAL, VO_LEAD)
+  addAdmin("voG2",    "merchant_ops",     SCOPE.GLOBAL, VO_LEAD)
+  addAdmin("voG3",    "merchant_ops",     SCOPE.GLOBAL)
+  addAdmin("voLeadKE","merchant_ops",     SCOPE.KE, VO_LEAD)
+  addAdmin("voLeadKE2","merchant_ops",    SCOPE.KE, VO_LEAD)
+  addAdmin("voKE",    "merchant_ops",     SCOPE.KE)
+  addAdmin("voPlainKE","merchant_ops",    SCOPE.KE, VO_PLAIN)
+  addAdmin("voNBO",   "merchant_ops",     SCOPE.NBO)
+  addAdmin("voLeadNBO","merchant_ops",    SCOPE.NBO, VO_LEAD)
+  addAdmin("voUG",    "merchant_ops",     SCOPE.UG)
+  addAdmin("voKLA",   "merchant_ops",     SCOPE.KLA)
   addAdmin("finKE",   "finance",        SCOPE.KE)
   addAdmin("ccKE",    "customer_care",  SCOPE.KE, ROLE_POOLS.customer_care!)
 }
@@ -411,7 +411,7 @@ describe("role pools", () => {
 
   it("the management key is a ceiling entry only where superiors are designated", () => {
     const holders = Object.entries(ROLE_POOLS).filter(([, keys]) => keys.includes(MANAGE)).map(([role]) => role).sort()
-    expect(holders).toEqual(["finance", "identity_admin", "super_admin", "vendor_ops"])
+    expect(holders).toEqual(["finance", "identity_admin", "merchant_ops", "super_admin"])
   })
 })
 
@@ -422,7 +422,7 @@ describe("identity provisioning", () => {
     const cases: Array<[string, Row]> = [
       ["finance", { scopeType: "GLOBAL" }],
       ["operations_admin", { scopeType: "COUNTRY", countryId: "ug" }],
-      ["vendor_ops", { scopeType: "COUNTRY", countryId: "ke" }],
+      ["merchant_ops", { scopeType: "COUNTRY", countryId: "ke" }],
       ["customer_care", { scopeType: "CITY", cityId: "kla" }],
       ["courier_ops", { scopeType: "CITY", cityId: "nbo" }],
       ["identity_admin", { scopeType: "COUNTRY", countryId: "ug" }],
@@ -439,11 +439,11 @@ describe("identity provisioning", () => {
   })
 
   it("…a CITY scope's country is the city's own, and the audit row (written in the same transaction) records the real role, scope and empty grants", async () => {
-    const user = await create("idG", "vendor_ops", [{ scopeType: "CITY", cityId: "kla" }])
+    const user = await create("idG", "merchant_ops", [{ scopeType: "CITY", cityId: "kla" }])
     expect(scopeOf(user.id)).toEqual([{ scopeType: "CITY", countryId: "ug", cityId: "kla" }])
     expect(lastAudit().action).toBe("admin_user.created")
     expect(lastAudit().changes.after).toMatchObject({
-      roleName: "vendor_ops", scope: { scopeType: "CITY", countryId: "ug", cityId: "kla" }, permissions: [],
+      roleName: "merchant_ops", scope: { scopeType: "CITY", countryId: "ug", cityId: "kla" }, permissions: [],
     })
   })
 
@@ -457,9 +457,9 @@ describe("identity provisioning", () => {
   })
 
   it("…the scope is always explicit: an absent or empty one is refused, never inherited from the creator", async () => {
-    await refusedWithoutWrites(() => create("idKE", "vendor_ops", undefined), "SCOPE_REQUIRED")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", []), "SCOPE_REQUIRED")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", null), "SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => create("idKE", "merchant_ops", undefined), "SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", []), "SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", null), "SCOPE_REQUIRED")
   })
 
   it("…a COUNTRY identity admin creates a peer COUNTRY identity admin in its own country (no same-role hierarchy)", async () => {
@@ -469,23 +469,23 @@ describe("identity provisioning", () => {
   })
 
   it("3. a COUNTRY identity admin cannot provision GLOBAL or another country's admins", async () => {
-    await refusedWithoutWrites(() => create("idKE", "vendor_ops", [{ scopeType: "GLOBAL" }]), "SCOPE_FORBIDDEN")
-    await refusedWithoutWrites(() => create("idKE", "vendor_ops", [{ scopeType: "COUNTRY", countryId: "ug" }]), "SCOPE_FORBIDDEN")
-    await refusedWithoutWrites(() => create("idKE", "vendor_ops", [{ scopeType: "CITY", cityId: "kla" }]), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => create("idKE", "merchant_ops", [{ scopeType: "GLOBAL" }]), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => create("idKE", "merchant_ops", [{ scopeType: "COUNTRY", countryId: "ug" }]), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => create("idKE", "merchant_ops", [{ scopeType: "CITY", cityId: "kla" }]), "SCOPE_FORBIDDEN")
     await refusedWithoutWrites(() => create("idKE", "identity_admin", [{ scopeType: "GLOBAL" }]), "SCOPE_FORBIDDEN")
   })
 
   // Phase 2: an identity admin left at CITY scope holds a scope its role does not allow, so it has NO
   // effective permissions at all — refused before any scope rule is reached.
   it("4. a CITY-scoped identity administrator (an invalid assignment) cannot provision, re-role, re-scope or suspend", async () => {
-    await refusedWithoutWrites(() => create("idNBO", "vendor_ops", [{ scopeType: "CITY", cityId: "nbo" }]), "FORBIDDEN")
+    await refusedWithoutWrites(() => create("idNBO", "merchant_ops", [{ scopeType: "CITY", cityId: "nbo" }]), "FORBIDDEN")
     await refusedWithoutWrites(() => svc.updateAdminUserRole({ adminUserId: "voNBO", roleId: roleId("finance") }, "idNBO"), "FORBIDDEN")
     await refusedWithoutWrites(() => rescope("voNBO", { scopeType: "CITY", cityId: "msa" }, "idNBO"), "FORBIDDEN")
     await refusedWithoutWrites(() => svc.suspendAdminUser("voNBO", "reason", "idNBO"), "FORBIDDEN")
   })
 
   it("…a non-identity role cannot provision at all (no capability in its pool)", async () => {
-    await refusedWithoutWrites(() => create("voG", "vendor_ops", [{ scopeType: "COUNTRY", countryId: "ke" }]), "FORBIDDEN")
+    await refusedWithoutWrites(() => create("voG", "merchant_ops", [{ scopeType: "COUNTRY", countryId: "ke" }]), "FORBIDDEN")
   })
 
   it("5. role/scope pairs follow the provisioning policy, not the old per-role tiers", async () => {
@@ -502,19 +502,19 @@ describe("identity provisioning", () => {
 
 describe("identity administrators grant no operational permissions", () => {
   it("6a. creation carrying permissions is refused outright — for every actor", async () => {
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [SCOPE.KE], { permissionKeys: ["vendors:outlets:read"] }), "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
-    await refusedWithoutWrites(() => create("super", "vendor_ops", [SCOPE.KE], { permissionKeys: ["vendors:outlets:read"] }), "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [SCOPE.KE], { permissionKeys: ["merchants:outlets:read"] }), "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
+    await refusedWithoutWrites(() => create("super", "merchant_ops", [SCOPE.KE], { permissionKeys: ["merchants:outlets:read"] }), "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
     await refusedWithoutWrites(() => create("idG", "identity_admin", [SCOPE.KE], { permissionKeys: [MANAGE] }), "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
   })
 
   it("6b. a later permission update by an identity admin on an operational role is refused", async () => {
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:outlets:read"], "idG"), "ROLE_NOT_MANAGEABLE")
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "idKE"), "ROLE_NOT_MANAGEABLE")
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:outlets:read"], "idG"), "ROLE_NOT_MANAGEABLE")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "idKE"), "ROLE_NOT_MANAGEABLE")
   })
 
   it("6c. a stale out-of-pool grant on the identity admin is not authority either", async () => {
-    h.store.grants.push({ id: "stale", adminUserId: "idG", permissionId: permId("vendors:outlets:read"), grantedById: "seed" })
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:outlets:read"], "idG"), "ROLE_NOT_MANAGEABLE")
+    h.store.grants.push({ id: "stale", adminUserId: "idG", permissionId: permId("merchants:outlets:read"), grantedById: "seed" })
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:outlets:read"], "idG"), "ROLE_NOT_MANAGEABLE")
   })
 })
 
@@ -522,11 +522,11 @@ describe("identity administrators grant no operational permissions", () => {
 
 describe("designated superior administrators", () => {
   it("7a. super_admin grants pool keys it holds — through pool coverage, with the audit row in the same transaction", async () => {
-    await grant("voKE", ["vendors:outlets:read", "vendors:accounts:ban"], "super")
-    expect(grantsOf("voKE")).toEqual(["vendors:accounts:ban", "vendors:outlets:read"])
+    await grant("voKE", ["merchants:outlets:read", "merchants:accounts:ban"], "super")
+    expect(grantsOf("voKE")).toEqual(["merchants:accounts:ban", "merchants:outlets:read"])
     expect(lastAudit().action).toBe("admin_user.permissions_updated")
     expect(lastAudit().changes.before).toEqual({ permissions: [] })
-    expect([...lastAudit().changes.after.permissions].sort()).toEqual(["vendors:accounts:ban", "vendors:outlets:read"])
+    expect([...lastAudit().changes.after.permissions].sort()).toEqual(["merchants:accounts:ban", "merchants:outlets:read"])
   })
 
   it("7b. …never outside the target role's pool", async () => {
@@ -534,20 +534,20 @@ describe("designated superior administrators", () => {
   })
 
   it("7c. authority over another role comes from POOLS, not the role name", async () => {
-    // A super_admin whose role pool no longer covers vendor_ops manages no vendor_ops admin.
-    h.store.rolePerms = h.store.rolePerms.filter((rp) => !(rp.roleId === roleId("super_admin") && rp.permissionId === permId("vendors:outlets:inspect")))
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:outlets:read"], "super"), "ROLE_NOT_MANAGEABLE")
+    // A super_admin whose role pool no longer covers merchant_ops manages no merchant_ops admin.
+    h.store.rolePerms = h.store.rolePerms.filter((rp) => !(rp.roleId === roleId("super_admin") && rp.permissionId === permId("merchants:outlets:inspect")))
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:outlets:read"], "super"), "ROLE_NOT_MANAGEABLE")
   })
 
-  it("7d. a vendor_ops lead grants keys it holds; a key it does not hold is refused", async () => {
-    await grant("voNBO", ["vendors:outlets:read"], "voLeadKE")
-    expect(grantsOf("voNBO")).toEqual(["vendors:outlets:read"])
-    revoke("voLeadKE", "vendors:accounts:ban")
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read", "vendors:accounts:ban"], "voLeadKE"), "PERMISSION_NOT_HELD")
+  it("7d. a merchant_ops lead grants keys it holds; a key it does not hold is refused", async () => {
+    await grant("voNBO", ["merchants:outlets:read"], "voLeadKE")
+    expect(grantsOf("voNBO")).toEqual(["merchants:outlets:read"])
+    revoke("voLeadKE", "merchants:accounts:ban")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read", "merchants:accounts:ban"], "voLeadKE"), "PERMISSION_NOT_HELD")
   })
 
   it("7e. missing management capability — including a stale grant of it outside the role pool", async () => {
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voPlainKE"), "FORBIDDEN")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voPlainKE"), "FORBIDDEN")
     // customer_care has no management key in its pool: a grant row of it is not authority.
     h.store.grants.push({ id: "cc-stale", adminUserId: "ccKE", permissionId: permId(MANAGE), grantedById: "seed" })
     addAdmin("ccNBO", "customer_care", SCOPE.NBO)
@@ -562,29 +562,29 @@ describe("designated superior administrators", () => {
   })
 
   it("8. SAME-SCOPE management: a COUNTRY superior manages COUNTRY and CITY admins of its role in its own country", async () => {
-    await grant("voKE", ["vendors:outlets:read"], "voLeadKE")
-    await grant("voPlainKE", ["vendors:outlets:read"], "voLeadKE")
-    await grant("voNBO", ["vendors:outlets:moderate"], "voLeadKE")
-    expect(grantsOf("voKE")).toEqual(["vendors:outlets:read"])
-    expect(grantsOf("voPlainKE")).toEqual(["vendors:outlets:read"])
-    expect(grantsOf("voNBO")).toEqual(["vendors:outlets:moderate"])
+    await grant("voKE", ["merchants:outlets:read"], "voLeadKE")
+    await grant("voPlainKE", ["merchants:outlets:read"], "voLeadKE")
+    await grant("voNBO", ["merchants:outlets:moderate"], "voLeadKE")
+    expect(grantsOf("voKE")).toEqual(["merchants:outlets:read"])
+    expect(grantsOf("voPlainKE")).toEqual(["merchants:outlets:read"])
+    expect(grantsOf("voNBO")).toEqual(["merchants:outlets:moderate"])
     // Same for identity: a COUNTRY identity superior and a same-country identity admin who is not a superior.
     await grant("idKE3", ["admin_users:profiles:read"], "idKE")
     expect(grantsOf("idKE3")).toEqual(["admin_users:profiles:read"])
   })
 
   describe("same-level colleagues: permission OWNERSHIP decides, not rank", () => {
-    const withoutBan = VO_LEAD.filter((k) => k !== "vendors:accounts:ban")
+    const withoutBan = VO_LEAD.filter((k) => k !== "merchants:accounts:ban")
 
     it("a lead removes and re-adds a shared permission on a fellow lead; both versions move, audit in the transaction", async () => {
       const versions = () => [userOf("voLeadKE").updatedAt.getTime(), userOf("voLeadKE2").updatedAt.getTime()]
       const before = versions()
       await grant("voLeadKE2", withoutBan, "voLeadKE")
-      expect(grantsOf("voLeadKE2")).not.toContain("vendors:accounts:ban")
+      expect(grantsOf("voLeadKE2")).not.toContain("merchants:accounts:ban")
       expect(grantsOf("voLeadKE2")).toContain(MANAGE)
-      expect(lastAudit().metadata).toEqual({ added: [], removed: ["vendors:accounts:ban"], mode: "delegation" })
+      expect(lastAudit().metadata).toEqual({ added: [], removed: ["merchants:accounts:ban"], mode: "delegation" })
       await grant("voLeadKE2", VO_LEAD, "voLeadKE")
-      expect(grantsOf("voLeadKE2")).toContain("vendors:accounts:ban")
+      expect(grantsOf("voLeadKE2")).toContain("merchants:accounts:ban")
       const after = versions()
       expect(after[0]).toBeGreaterThan(before[0]!)
       expect(after[1]).toBeGreaterThan(before[1]!)
@@ -602,11 +602,11 @@ describe("designated superior administrators", () => {
     })
 
     it("nobody adds OR removes a permission they do not hold themselves", async () => {
-      revoke("voLeadKE", "vendors:accounts:ban")
+      revoke("voLeadKE", "merchants:accounts:ban")
       await refusedWithoutWrites(() => grant("voLeadKE2", withoutBan, "voLeadKE"), "PERMISSION_NOT_HELD")
-      await refusedWithoutWrites(() => grant("voKE", ["vendors:accounts:ban"], "voLeadKE"), "PERMISSION_NOT_HELD")
+      await refusedWithoutWrites(() => grant("voKE", ["merchants:accounts:ban"], "voLeadKE"), "PERMISSION_NOT_HELD")
       // below the actor too: ownership, not rank
-      addAdmin("banNBO", "vendor_ops", SCOPE.NBO, ["vendors:accounts:ban"])
+      addAdmin("banNBO", "merchant_ops", SCOPE.NBO, ["merchants:accounts:ban"])
       await refusedWithoutWrites(() => grant("banNBO", [], "voLeadKE"), "PERMISSION_NOT_HELD")
     })
 
@@ -619,9 +619,9 @@ describe("designated superior administrators", () => {
   })
 
   it("9. a COUNTRY lead cannot reach a GLOBAL admin, another country, or another role", async () => {
-    await refusedWithoutWrites(() => grant("voG3", ["vendors:outlets:read"], "voLeadKE"), "SCOPE_FORBIDDEN")
-    await refusedWithoutWrites(() => grant("voUG", ["vendors:outlets:read"], "voLeadKE"), "SCOPE_FORBIDDEN")
-    await refusedWithoutWrites(() => grant("voKLA", ["vendors:outlets:read"], "voLeadKE"), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => grant("voG3", ["merchants:outlets:read"], "voLeadKE"), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => grant("voUG", ["merchants:outlets:read"], "voLeadKE"), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => grant("voKLA", ["merchants:outlets:read"], "voLeadKE"), "SCOPE_FORBIDDEN")
     await refusedWithoutWrites(() => grant("finKE", [], "voLeadKE"), "ROLE_NOT_MANAGEABLE")
     await refusedWithoutWrites(() => grant("idG", [], "idKE"), "SCOPE_FORBIDDEN")
   })
@@ -634,21 +634,21 @@ describe("designated superior administrators", () => {
   })
 
   it("…and a CITY admin never assigns permissions, even holding the key", async () => {
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voLeadNBO"), "GRANTOR_SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voLeadNBO"), "GRANTOR_SCOPE_REQUIRED")
   })
 
   it("10. a GLOBAL superior manages GLOBAL, COUNTRY and CITY admins of its role — including a COUNTRY superior", async () => {
-    await grant("voG3", ["vendors:outlets:read"], "voG")
-    await grant("voLeadKE", [...VO_PLAIN.filter((k) => k !== "vendors:outlets:inspect"), MANAGE], "voG")
-    await grant("voKLA", ["vendors:outlets:read"], "voG")
-    expect(grantsOf("voG3")).toEqual(["vendors:outlets:read"])
-    expect(grantsOf("voLeadKE")).not.toContain("vendors:outlets:inspect")
-    expect(grantsOf("voKLA")).toEqual(["vendors:outlets:read"])
+    await grant("voG3", ["merchants:outlets:read"], "voG")
+    await grant("voLeadKE", [...VO_PLAIN.filter((k) => k !== "merchants:outlets:inspect"), MANAGE], "voG")
+    await grant("voKLA", ["merchants:outlets:read"], "voG")
+    expect(grantsOf("voG3")).toEqual(["merchants:outlets:read"])
+    expect(grantsOf("voLeadKE")).not.toContain("merchants:outlets:inspect")
+    expect(grantsOf("voKLA")).toEqual(["merchants:outlets:read"])
   })
 
   it("…grants are refused to a deactivated administrator", async () => {
     userOf("voKE").status = "deactivated"
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:outlets:read"], "voLeadKE"), "INVALID_STATUS")
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:outlets:read"], "voLeadKE"), "INVALID_STATUS")
   })
 })
 
@@ -663,9 +663,9 @@ describe("self-elevation", () => {
   })
 
   it("…nor through a second account they provision: it starts with nothing, and they cannot grant to it", async () => {
-    const puppet = await create("idKE", "vendor_ops", [SCOPE.KE])
+    const puppet = await create("idKE", "merchant_ops", [SCOPE.KE])
     expect(grantsOf(puppet.id)).toEqual([])
-    await refusedWithoutWrites(() => grant(puppet.id, ["vendors:accounts:commission_manage"], "idKE"), "ROLE_NOT_MANAGEABLE")
+    await refusedWithoutWrites(() => grant(puppet.id, ["merchants:accounts:commission_manage"], "idKE"), "ROLE_NOT_MANAGEABLE")
   })
 })
 
@@ -673,12 +673,12 @@ describe("self-elevation", () => {
 
 describe("role changes", () => {
   it("12a. a role change clears every grant, and the old role's keys cannot be put back", async () => {
-    await grant("voKE", ["vendors:outlets:read"], "super")
+    await grant("voKE", ["merchants:outlets:read"], "super")
     await svc.updateAdminUserRole({ adminUserId: "voKE", roleId: roleId("finance") }, "idG")
     expect(userOf("voKE").roleId).toBe(roleId("finance"))
     expect(grantsOf("voKE")).toEqual([])
-    expect(lastAudit()).toMatchObject({ action: "admin_user.role_updated", changes: { before: { permissions: ["vendors:outlets:read"] }, after: { permissions: [] } } })
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:outlets:read"], "super"), "PERMISSIONS_OUT_OF_POOL")
+    expect(lastAudit()).toMatchObject({ action: "admin_user.role_updated", changes: { before: { permissions: ["merchants:outlets:read"] }, after: { permissions: [] } } })
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:outlets:read"], "super"), "PERMISSIONS_OUT_OF_POOL")
     await refusedWithoutWrites(() => grant("voKE", ["finance:reports:read"], "idG"), "ROLE_NOT_MANAGEABLE")
   })
 
@@ -692,7 +692,7 @@ describe("role changes", () => {
     expect(await run(handleUpdateRole, { roleId: roleId("finance"), permissionKeys: ["finance:reports:read"] })).toBe("UNSUPPORTED_FIELD")
     expect(await run(handleUpdateRole, { roleId: roleId("finance"), scopes: [{ scopeType: "GLOBAL" }] })).toBe("UNSUPPORTED_FIELD")
     expect(await run(handleUpdateScopes, { scopes: [SCOPE.KE], roleId: roleId("finance") })).toBe("UNSUPPORTED_FIELD")
-    expect(await run(handleUpdateScopes, { scopes: [SCOPE.NBO], permissionKeys: ["vendors:outlets:read"] })).toBe("UNSUPPORTED_FIELD")
+    expect(await run(handleUpdateScopes, { scopes: [SCOPE.NBO], permissionKeys: ["merchants:outlets:read"] })).toBe("UNSUPPORTED_FIELD")
     expect(await run(handleUpdatePermissions, { permissionKeys: [], roleId: roleId("finance") })).toBe("UNSUPPORTED_FIELD")
     expect(await run(handleUpdatePermissions, { permissionKeys: [], scopes: [SCOPE.NBO] })).toBe("UNSUPPORTED_FIELD")
     expect(JSON.stringify(h.store)).toBe(before)
@@ -701,7 +701,7 @@ describe("role changes", () => {
   it("…a role the target's scope cannot hold is refused until the scope changes", async () => {
     await refusedWithoutWrites(() => svc.updateAdminUserRole({ adminUserId: "voNBO", roleId: roleId("identity_admin") }, "idG"), "SCOPE_ROLE_MISMATCH")
     await refusedWithoutWrites(() => svc.updateAdminUserRole({ adminUserId: "voKE", roleId: roleId("super_admin") }, "idG"), "INVALID_ROLE")
-    await refusedWithoutWrites(() => svc.updateAdminUserRole({ adminUserId: "voKE", roleId: roleId("vendor_ops") }, "idG"), "NO_CHANGE")
+    await refusedWithoutWrites(() => svc.updateAdminUserRole({ adminUserId: "voKE", roleId: roleId("merchant_ops") }, "idG"), "NO_CHANGE")
   })
 })
 
@@ -722,10 +722,10 @@ describe("scope changes reset individual grants", () => {
 
   for (const [label, from, to] of TRANSITIONS) {
     it(`${label}: role kept, scope replaced, every grant cleared, all recorded in one audit row`, async () => {
-      addAdmin("mover", "vendor_ops", from, ["vendors:outlets:read", "vendors:accounts:ban"])
+      addAdmin("mover", "merchant_ops", from, ["merchants:outlets:read", "merchants:accounts:ban"])
       const result = await rescope("mover", to, "idG")
       expect(result.permissionsCleaned).toBe(2)
-      expect(userOf("mover").roleId).toBe(roleId("vendor_ops"))
+      expect(userOf("mover").roleId).toBe(roleId("merchant_ops"))
       expect(userOf("mover").email).toBe("mover@example.test")
       expect(scopeOf("mover")).toHaveLength(1)
       expect(scopeOf("mover")[0]!.scopeType).toBe(to.scopeType)
@@ -734,7 +734,7 @@ describe("scope changes reset individual grants", () => {
         action : "admin_user.scopes_updated",
         entityId: "mover",
         changes: {
-          before: { scopes: [from], permissions: ["vendors:outlets:read", "vendors:accounts:ban"] },
+          before: { scopes: [from], permissions: ["merchants:outlets:read", "merchants:accounts:ban"] },
           after : { permissions: [] },
         },
       })
@@ -743,24 +743,24 @@ describe("scope changes reset individual grants", () => {
   }
 
   it("a COUNTRY identity admin's permitted move inside its country resets grants too", async () => {
-    addAdmin("mover", "vendor_ops", SCOPE.NBO, ["vendors:outlets:read"])
+    addAdmin("mover", "merchant_ops", SCOPE.NBO, ["merchants:outlets:read"])
     await rescope("mover", { scopeType: "CITY", cityId: "msa" }, "idKE")
     expect(grantsOf("mover")).toEqual([])
     expect(scopeOf("mover")).toEqual([{ scopeType: "CITY", countryId: "ke", cityId: "msa" }])
   })
 
   it("a failure inside the transaction leaves the original scope, grants and audit trail untouched", async () => {
-    addAdmin("mover", "vendor_ops", SCOPE.KE, ["vendors:outlets:read"])
+    addAdmin("mover", "merchant_ops", SCOPE.KE, ["merchants:outlets:read"])
     h.failAudit = true
     const before = JSON.stringify(h.store)
     await expect(rescope("mover", { scopeType: "CITY", cityId: "nbo" }, "idG")).rejects.toThrow("audit write failed")
     expect(JSON.stringify(h.store)).toBe(before)
     expect(scopeOf("mover")).toEqual([SCOPE.KE])
-    expect(grantsOf("mover")).toEqual(["vendors:outlets:read"])
+    expect(grantsOf("mover")).toEqual(["merchants:outlets:read"])
   })
 
   it("an unauthorized or invalid scope change clears nothing", async () => {
-    addAdmin("mover", "vendor_ops", SCOPE.UG, ["vendors:outlets:read"])
+    addAdmin("mover", "merchant_ops", SCOPE.UG, ["merchants:outlets:read"])
     await refusedWithoutWrites(() => rescope("mover", SCOPE.KE, "idKE"), "SCOPE_FORBIDDEN")
     await refusedWithoutWrites(() => rescope("voKE", { scopeType: "COUNTRY", countryId: "ug" }, "idKE"), "SCOPE_FORBIDDEN")
     await refusedWithoutWrites(() => rescope("voKE", { scopeType: "CITY", cityId: "ksm" }, "idKE"), "CITY_INACTIVE")
@@ -769,16 +769,16 @@ describe("scope changes reset individual grants", () => {
   })
 
   it("naming the scope the target already holds is refused rather than wiping its grants", async () => {
-    addAdmin("stayer", "vendor_ops", SCOPE.NBO, ["vendors:outlets:read"])
+    addAdmin("stayer", "merchant_ops", SCOPE.NBO, ["merchants:outlets:read"])
     await refusedWithoutWrites(() => rescope("stayer", { scopeType: "CITY", cityId: "nbo" }, "idG"), "NO_CHANGE")
   })
 
   it("old grants come back only through an authorized grant: identity admins cannot, the role's superior can", async () => {
-    addAdmin("mover", "vendor_ops", SCOPE.NBO, ["vendors:outlets:read"])
+    addAdmin("mover", "merchant_ops", SCOPE.NBO, ["merchants:outlets:read"])
     await rescope("mover", { scopeType: "CITY", cityId: "msa" }, "idKE")
-    await refusedWithoutWrites(() => grant("mover", ["vendors:outlets:read"], "idKE"), "ROLE_NOT_MANAGEABLE")
-    await grant("mover", ["vendors:outlets:read"], "voLeadKE")
-    expect(grantsOf("mover")).toEqual(["vendors:outlets:read"])
+    await refusedWithoutWrites(() => grant("mover", ["merchants:outlets:read"], "idKE"), "ROLE_NOT_MANAGEABLE")
+    await grant("mover", ["merchants:outlets:read"], "voLeadKE")
+    expect(grantsOf("mover")).toEqual(["merchants:outlets:read"])
   })
 })
 
@@ -787,28 +787,28 @@ describe("scope changes reset individual grants", () => {
 describe("concurrent changes", () => {
   it("a change that loses the target's version race is refused and rolled back", async () => {
     h.loseVersionRace = true
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:outlets:read"], "super"), "CONCURRENT_MODIFICATION")
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:outlets:read"], "super"), "CONCURRENT_MODIFICATION")
     await refusedWithoutWrites(() => svc.updateAdminUserRole({ adminUserId: "voKE", roleId: roleId("finance") }, "idG"), "CONCURRENT_MODIFICATION")
     await refusedWithoutWrites(() => rescope("voKE", { scopeType: "CITY", cityId: "nbo" }, "idG"), "CONCURRENT_MODIFICATION")
   })
 
   it("a grant is refused if the TARGET changed (role or scope) after it was authorized", async () => {
     h.loseVersionFor = "voNBO"
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voLeadKE"), "CONCURRENT_MODIFICATION")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voLeadKE"), "CONCURRENT_MODIFICATION")
   })
 
   it("a grant is refused if the ACTOR changed (their own authority revoked) after it was read", async () => {
     h.loseVersionFor = "voLeadKE"
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voLeadKE"), "CONCURRENT_MODIFICATION")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voLeadKE"), "CONCURRENT_MODIFICATION")
     h.loseVersionFor = "idG"
     await refusedWithoutWrites(() => rescope("voKE", { scopeType: "CITY", cityId: "nbo" }, "idG"), "CONCURRENT_MODIFICATION")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [SCOPE.KE]), "CONCURRENT_MODIFICATION")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [SCOPE.KE]), "CONCURRENT_MODIFICATION")
   })
 
   it("every successful assignment moves both versions, so a decision made before it can no longer commit", async () => {
     const actorBefore  = userOf("voLeadKE").updatedAt.getTime()
     const targetBefore = userOf("voNBO").updatedAt.getTime()
-    await grant("voNBO", ["vendors:outlets:read"], "voLeadKE")
+    await grant("voNBO", ["merchants:outlets:read"], "voLeadKE")
     expect(userOf("voLeadKE").updatedAt.getTime()).toBeGreaterThan(actorBefore)
     expect(userOf("voNBO").updatedAt.getTime()).toBeGreaterThan(targetBefore)
   })
@@ -820,27 +820,27 @@ describe("malformed input", () => {
   const put = (keys: unknown) => () => grant("voKE", keys, "super")
 
   it("13a. invalid, duplicate, unknown and inactive permission keys", async () => {
-    await refusedWithoutWrites(put("vendors:outlets:read"), "INVALID_PERMISSION_KEYS")
+    await refusedWithoutWrites(put("merchants:outlets:read"), "INVALID_PERMISSION_KEYS")
     await refusedWithoutWrites(put(undefined), "INVALID_PERMISSION_KEYS")
     await refusedWithoutWrites(put([42]), "INVALID_PERMISSION_KEYS")
     await refusedWithoutWrites(put(["not a key"]), "INVALID_PERMISSION_KEYS")
-    await refusedWithoutWrites(put(["vendors:outlets:read", "vendors:outlets:read"]), "DUPLICATE_PERMISSION_KEYS")
-    await refusedWithoutWrites(put(["vendors:nothing:here"]), "PERMISSIONS_OUT_OF_POOL")
-    h.store.permissions.find((p) => p.key === "vendors:outlets:read")!.isActive = false
-    await refusedWithoutWrites(put(["vendors:outlets:read"]), "PERMISSIONS_OUT_OF_POOL")
+    await refusedWithoutWrites(put(["merchants:outlets:read", "merchants:outlets:read"]), "DUPLICATE_PERMISSION_KEYS")
+    await refusedWithoutWrites(put(["merchants:nothing:here"]), "PERMISSIONS_OUT_OF_POOL")
+    h.store.permissions.find((p) => p.key === "merchants:outlets:read")!.isActive = false
+    await refusedWithoutWrites(put(["merchants:outlets:read"]), "PERMISSIONS_OUT_OF_POOL")
   })
 
   it("13b. invalid roles and scopes", async () => {
     await refusedWithoutWrites(() => svc.createAdminUser({ firstName: "A", lastName: "B", email: "x@example.test", roleId: "role-missing" }, "idG"), "ROLE_NOT_FOUND")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [SCOPE.KE, SCOPE.UG]), "SINGLE_SCOPE_REQUIRED")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [null]), "SINGLE_SCOPE_REQUIRED")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", "GLOBAL"), "SINGLE_SCOPE_REQUIRED")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [{ scopeType: "REGION" }]), "INVALID_SCOPE_SHAPE")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [{ scopeType: "COUNTRY", countryId: { in: ["ke"] } }]), "INVALID_SCOPE_SHAPE")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [{ scopeType: "COUNTRY", countryId: "zz" }]), "COUNTRY_NOT_FOUND")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [{ scopeType: "CITY", cityId: "zz" }]), "CITY_NOT_FOUND")
-    await refusedWithoutWrites(() => create("idKE", "vendor_ops", [{ scopeType: "CITY", cityId: "ksm" }]), "CITY_INACTIVE")
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [{ scopeType: "CITY", cityId: "kla", countryId: "ke" }]), "COUNTRY_MISMATCH")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [SCOPE.KE, SCOPE.UG]), "SINGLE_SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [null]), "SINGLE_SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", "GLOBAL"), "SINGLE_SCOPE_REQUIRED")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [{ scopeType: "REGION" }]), "INVALID_SCOPE_SHAPE")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [{ scopeType: "COUNTRY", countryId: { in: ["ke"] } }]), "INVALID_SCOPE_SHAPE")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [{ scopeType: "COUNTRY", countryId: "zz" }]), "COUNTRY_NOT_FOUND")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [{ scopeType: "CITY", cityId: "zz" }]), "CITY_NOT_FOUND")
+    await refusedWithoutWrites(() => create("idKE", "merchant_ops", [{ scopeType: "CITY", cityId: "ksm" }]), "CITY_INACTIVE")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [{ scopeType: "CITY", cityId: "kla", countryId: "ke" }]), "COUNTRY_MISMATCH")
   })
 
   it("13c. duplicate email and a nonexistent target", async () => {
@@ -850,9 +850,9 @@ describe("malformed input", () => {
 
   it("14. an inactive actor is refused", async () => {
     userOf("idG").status = "suspended"
-    await refusedWithoutWrites(() => create("idG", "vendor_ops", [SCOPE.KE]), "ACTOR_NOT_ACTIVE")
+    await refusedWithoutWrites(() => create("idG", "merchant_ops", [SCOPE.KE]), "ACTOR_NOT_ACTIVE")
     userOf("voLeadKE").status = "suspended"
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voLeadKE"), "ACTOR_NOT_ACTIVE")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voLeadKE"), "ACTOR_NOT_ACTIVE")
   })
 })
 
@@ -908,23 +908,23 @@ describe("recovery and bootstrap (admin_users:permissions:recover)", () => {
   })
 
   it("BOOTSTRAP: a COUNTRY identity admin creates a department's first lead and gives it the whole pool it does not hold", async () => {
-    const lead = await create("idKE", "vendor_ops", [SCOPE.KE])
+    const lead = await create("idKE", "merchant_ops", [SCOPE.KE])
     await recover(lead.id, VO_POOL, "idKE")
     expect(grantsOf(lead.id)).toEqual([...VO_POOL].sort())
     expect(lastAudit()).toMatchObject({ action: "admin_user.permissions_updated", entityId: lead.id, metadata: { mode: "recovery" } })
     // The identity admin holds none of the operational keys it just assigned …
-    expect(grantsOf("idKE").filter((k) => k.startsWith("vendors:meals:") || k.startsWith("vendors:outlets:"))).toEqual([])
+    expect(grantsOf("idKE").filter((k) => k.startsWith("merchants:meals:") || k.startsWith("merchants:outlets:"))).toEqual([])
     // … and once the lead is active it delegates by ordinary ownership.
     userOf(lead.id).status = "active"
-    await grant("voNBO", ["vendors:meals:read"], lead.id)
-    expect(grantsOf("voNBO")).toEqual(["vendors:meals:read"])
+    await grant("voNBO", ["merchants:meals:read"], lead.id)
+    expect(grantsOf("voNBO")).toEqual(["merchants:meals:read"])
   })
 
   it("…a GLOBAL identity admin does the same in any country, at any tier", async () => {
     await recover("voUG", VO_POOL, "idG")
-    await recover("voKLA", ["vendors:meals:read"], "idG")
+    await recover("voKLA", ["merchants:meals:read"], "idG")
     expect(grantsOf("voUG")).toEqual([...VO_POOL].sort())
-    expect(grantsOf("voKLA")).toEqual(["vendors:meals:read"])
+    expect(grantsOf("voKLA")).toEqual(["merchants:meals:read"])
   })
 
   it("RECOVERY: the only lead has gone — strip them, empower a colleague; the recovery key stays with the identity admin", async () => {
@@ -935,13 +935,13 @@ describe("recovery and bootstrap (admin_users:permissions:recover)", () => {
     expect(grantsOf("voPlainKE")).toContain(MANAGE)
     expect(grantsOf("idKE")).toContain(RECOVER)
     // a selected subset is just as valid
-    await recover("voKE", ["vendors:meals:read", "vendors:meals:moderate"], "idKE")
-    expect(grantsOf("voKE")).toEqual(["vendors:meals:moderate", "vendors:meals:read"])
+    await recover("voKE", ["merchants:meals:read", "merchants:meals:moderate"], "idKE")
+    expect(grantsOf("voKE")).toEqual(["merchants:meals:moderate", "merchants:meals:read"])
   })
 
   it("never outside the actor's scope, the target's pool, or for yourself", async () => {
-    await refusedWithoutWrites(() => recover("voUG", ["vendors:meals:read"], "idKE"), "SCOPE_FORBIDDEN")
-    await refusedWithoutWrites(() => recover("voG3", ["vendors:meals:read"], "idKE"), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => recover("voUG", ["merchants:meals:read"], "idKE"), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => recover("voG3", ["merchants:meals:read"], "idKE"), "SCOPE_FORBIDDEN")
     await refusedWithoutWrites(() => recover("voKE", ["customers:accounts:suspend"], "idKE"), "PERMISSIONS_OUT_OF_POOL")
     await refusedWithoutWrites(() => recover("idKE", ID_POOL, "idKE"), "SELF_ACTION_FORBIDDEN")
   })
@@ -954,16 +954,16 @@ describe("recovery and bootstrap (admin_users:permissions:recover)", () => {
 
   it("is independently gated: an identity admin without the recovery grant cannot recover, even with the management key", async () => {
     addAdmin("idKEmgr", "identity_admin", SCOPE.KE, ID_POOL.filter((k) => k !== RECOVER))
-    await refusedWithoutWrites(() => recover("voKE", ["vendors:meals:read"], "idKEmgr"), "FORBIDDEN")
+    await refusedWithoutWrites(() => recover("voKE", ["merchants:meals:read"], "idKEmgr"), "FORBIDDEN")
     // and ordinary delegation never crosses into another department
-    await refusedWithoutWrites(() => grant("voKE", ["vendors:meals:read"], "idKEmgr"), "ROLE_NOT_MANAGEABLE")
+    await refusedWithoutWrites(() => grant("voKE", ["merchants:meals:read"], "idKEmgr"), "ROLE_NOT_MANAGEABLE")
   })
 
   it("respects the target's status and the version locks like every other assignment", async () => {
     userOf("voKE").status = "deactivated"
-    await refusedWithoutWrites(() => recover("voKE", ["vendors:meals:read"], "idKE"), "INVALID_STATUS")
+    await refusedWithoutWrites(() => recover("voKE", ["merchants:meals:read"], "idKE"), "INVALID_STATUS")
     h.loseVersionFor = "voNBO"
-    await refusedWithoutWrites(() => recover("voNBO", ["vendors:meals:read"], "idKE"), "CONCURRENT_MODIFICATION")
+    await refusedWithoutWrites(() => recover("voNBO", ["merchants:meals:read"], "idKE"), "CONCURRENT_MODIFICATION")
   })
 
   it("a role or scope change still clears what recovery granted", async () => {
@@ -980,7 +980,7 @@ describe("inactive city scope", () => {
     addAdmin("idKEcity", "identity_admin", SCOPE.KE, ID_POOL)
     h.store.cities.find((c) => c.id === "nbo")!.status = "INACTIVE"
     // voLeadNBO's grants are untouched, but none is effective.
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voLeadNBO"), "FORBIDDEN")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voLeadNBO"), "FORBIDDEN")
     // It stays reachable as a TARGET, so it can be repaired (re-scoped into an active city).
     await rescope("voLeadNBO", { scopeType: "CITY", cityId: "msa" }, "idKEcity")
     expect(scopeOf("voLeadNBO")).toEqual([{ scopeType: "CITY", countryId: "ke", cityId: "msa" }])
@@ -991,7 +991,7 @@ describe("inactive city scope", () => {
 
 describe("lifecycle integrity", () => {
   it("a resend that races the activation webhook never sets an active account back to invited", async () => {
-    addAdmin("newbie", "vendor_ops", SCOPE.KE, [], "invited")
+    addAdmin("newbie", "merchant_ops", SCOPE.KE, [], "invited")
     vi.mocked(ClerkAdminStateService.createInvitation).mockImplementationOnce(async () => {
       userOf("newbie").status = "active" // the webhook lands while Clerk is answering
       return {} as never
@@ -1001,7 +1001,7 @@ describe("lifecycle integrity", () => {
   })
 
   it("an ordinary resend still moves pending → invited", async () => {
-    addAdmin("newbie", "vendor_ops", SCOPE.KE, [], "pending")
+    addAdmin("newbie", "merchant_ops", SCOPE.KE, [], "pending")
     await svc.sendAdminInvitation("newbie", "idKE")
     expect(userOf("newbie").status).toBe("invited")
     expect(userOf("newbie").invitationSentCount).toBe(1)
@@ -1020,16 +1020,16 @@ describe("lifecycle integrity", () => {
   it("suspension freezes grants and reinstatement restores them", async () => {
     await svc.suspendAdminUser("voLeadKE", "leave", "idKE")
     expect(grantsOf("voLeadKE")).toEqual([...VO_LEAD].sort())
-    await refusedWithoutWrites(() => grant("voNBO", ["vendors:outlets:read"], "voLeadKE"), "ACTOR_NOT_ACTIVE")
+    await refusedWithoutWrites(() => grant("voNBO", ["merchants:outlets:read"], "voLeadKE"), "ACTOR_NOT_ACTIVE")
     await svc.reinstateAdminUser("voLeadKE", "idKE")
-    await grant("voNBO", ["vendors:outlets:read"], "voLeadKE")
-    expect(grantsOf("voNBO")).toEqual(["vendors:outlets:read"])
+    await grant("voNBO", ["merchants:outlets:read"], "voLeadKE")
+    expect(grantsOf("voNBO")).toEqual(["merchants:outlets:read"])
   })
 
   it("REACTIVATION: deactivated → pending, no grants, no identity link, a new invitation required", async () => {
     await svc.deactivateAdminUser("voLeadKE", "left", "idKE")
     expect(grantsOf("voLeadKE")).toEqual([])
-    h.store.grants.push({ id: "late", adminUserId: "voLeadKE", permissionId: permId("vendors:meals:read"), grantedById: "seed" })
+    h.store.grants.push({ id: "late", adminUserId: "voLeadKE", permissionId: permId("merchants:meals:read"), grantedById: "seed" })
     await svc.reactivateAdminUser("voLeadKE", "idKE")
     expect(userOf("voLeadKE")).toMatchObject({ status: "pending", externalAuthId: null, deactivatedAt: null, invitationSentAt: null })
     expect(grantsOf("voLeadKE")).toEqual([])
@@ -1208,7 +1208,7 @@ describe("no administrator suspends or deactivates themselves", () => {
 
 describe("account attribution", () => {
   it("creation records the creator and NO invitation sender", async () => {
-    const user = await create("idKE", "vendor_ops", [SCOPE.KE])
+    const user = await create("idKE", "merchant_ops", [SCOPE.KE])
     expect(userOf(user.id)).toMatchObject({ createdById: "idKE" })
     expect(userOf(user.id).invitationSentById ?? null).toBeNull()
     const detail = await svc.getAdminUser(user.id, "idG")
@@ -1217,7 +1217,7 @@ describe("account attribution", () => {
   })
 
   it("the invitation sender is whoever sent it — not the creator — and a resend updates it", async () => {
-    const user = await create("idKE", "vendor_ops", [SCOPE.KE])
+    const user = await create("idKE", "merchant_ops", [SCOPE.KE])
     await svc.sendAdminInvitation(user.id, "idKE2")
     expect(userOf(user.id)).toMatchObject({ createdById: "idKE", invitationSentById: "idKE2", status: "invited" })
     await svc.sendAdminInvitation(user.id, "idG")
@@ -1228,7 +1228,7 @@ describe("account attribution", () => {
   })
 
   it("reactivation clears the invitation sender together with the invitation", async () => {
-    const user = await create("idKE", "vendor_ops", [SCOPE.KE])
+    const user = await create("idKE", "merchant_ops", [SCOPE.KE])
     await svc.sendAdminInvitation(user.id, "idKE2")
     userOf(user.id).status = "active"
     await svc.deactivateAdminUser(user.id, "left", "idKE")
@@ -1267,18 +1267,18 @@ describe("router boundary", () => {
     return { status: res.status, code: res.status >= 400 ? (await res.json() as { code: string }).code : "OK" }
   }
 
-  it("a vendor_ops lead reaches the shared delegation workflow — and nothing else, with no role-name guard involved", async () => {
+  it("a merchant_ops lead reaches the shared delegation workflow — and nothing else, with no role-name guard involved", async () => {
     expect(await call("GET", "/users/delegable", "voLeadKE")).toEqual({ status: 200, code: "OK" })
     expect(await call("GET", "/users/voNBO/permission-options", "voLeadKE")).toEqual({ status: 200, code: "OK" })
-    expect(await call("PUT", "/users/voNBO/permissions", "voLeadKE", { permissionKeys: ["vendors:outlets:read"] })).toEqual({ status: 200, code: "OK" })
-    expect(grantsOf("voNBO")).toEqual(["vendors:outlets:read"])
+    expect(await call("PUT", "/users/voNBO/permissions", "voLeadKE", { permissionKeys: ["merchants:outlets:read"] })).toEqual({ status: 200, code: "OK" })
+    expect(grantsOf("voNBO")).toEqual(["merchants:outlets:read"])
     const before = JSON.stringify(h.store)
     // No profiles:read, no provisioning or lifecycle keys, no recovery key: the key gates close them.
     expect(await call("GET", "/users/voNBO", "voLeadKE")).toEqual({ status: 403, code: "FORBIDDEN" })
     expect(await call("GET", "/users", "voLeadKE")).toEqual({ status: 403, code: "FORBIDDEN" })
     expect(await call("PATCH", "/users/voNBO/scopes", "voLeadKE", { scopes: [SCOPE.MSA] })).toEqual({ status: 403, code: "FORBIDDEN" })
     expect(await call("POST", "/users/voNBO/suspend", "voLeadKE", { reason: "x" })).toEqual({ status: 403, code: "FORBIDDEN" })
-    expect(await call("POST", "/users", "voLeadKE", { firstName: "A", lastName: "B", email: "c@example.test", roleId: roleId("vendor_ops") }))
+    expect(await call("POST", "/users", "voLeadKE", { firstName: "A", lastName: "B", email: "c@example.test", roleId: roleId("merchant_ops") }))
       .toEqual({ status: 403, code: "FORBIDDEN" })
     expect(await call("PUT", "/users/voNBO/permissions/recovery", "voLeadKE", { permissionKeys: VO_POOL })).toEqual({ status: 403, code: "FORBIDDEN" })
     // Another department's admin, in its own country, is invisible to it.
@@ -1289,9 +1289,9 @@ describe("router boundary", () => {
   it("an identity admin holding the recovery key bootstraps through the recovery route; the mode is the ROUTE's, never the body's", async () => {
     expect(await call("PUT", "/users/voKE/permissions/recovery", "idKE", { permissionKeys: VO_POOL })).toEqual({ status: 200, code: "OK" })
     expect(grantsOf("voKE")).toEqual([...VO_POOL].sort())
-    expect(await call("PUT", "/users/voNBO/permissions", "idKE", { permissionKeys: ["vendors:outlets:read"], mode: "recovery" }))
+    expect(await call("PUT", "/users/voNBO/permissions", "idKE", { permissionKeys: ["merchants:outlets:read"], mode: "recovery" }))
       .toEqual({ status: 400, code: "UNSUPPORTED_FIELD" })
-    expect(await call("PUT", "/users/voNBO/permissions", "idKE", { permissionKeys: ["vendors:outlets:read"] }))
+    expect(await call("PUT", "/users/voNBO/permissions", "idKE", { permissionKeys: ["merchants:outlets:read"] }))
       .toEqual({ status: 403, code: "ROLE_NOT_MANAGEABLE" })
   })
 
@@ -1305,16 +1305,16 @@ describe("router boundary", () => {
 
   it("without the management key the grant endpoint is closed at the route", async () => {
     const before = JSON.stringify(h.store)
-    expect(await call("PUT", "/users/voNBO/permissions", "voPlainKE", { permissionKeys: ["vendors:outlets:read"] })).toEqual({ status: 403, code: "FORBIDDEN" })
+    expect(await call("PUT", "/users/voNBO/permissions", "voPlainKE", { permissionKeys: ["merchants:outlets:read"] })).toEqual({ status: 403, code: "FORBIDDEN" })
     expect(JSON.stringify(h.store)).toBe(before)
   })
 
   it("a combined scope-and-permissions request is refused before anything is written", async () => {
-    addAdmin("mover", "vendor_ops", SCOPE.NBO, ["vendors:outlets:read"])
+    addAdmin("mover", "merchant_ops", SCOPE.NBO, ["merchants:outlets:read"])
     const before = JSON.stringify(h.store)
-    expect(await call("PATCH", "/users/mover/scopes", "idG", { scopes: [SCOPE.MSA], permissionKeys: ["vendors:outlets:read"] }))
+    expect(await call("PATCH", "/users/mover/scopes", "idG", { scopes: [SCOPE.MSA], permissionKeys: ["merchants:outlets:read"] }))
       .toEqual({ status: 400, code: "UNSUPPORTED_FIELD" })
-    expect(await call("PUT", "/users/mover/permissions", "super", { permissionKeys: ["vendors:outlets:read"], scopes: [SCOPE.MSA] }))
+    expect(await call("PUT", "/users/mover/permissions", "super", { permissionKeys: ["merchants:outlets:read"], scopes: [SCOPE.MSA] }))
       .toEqual({ status: 400, code: "UNSUPPORTED_FIELD" })
     expect(JSON.stringify(h.store)).toBe(before)
   })
@@ -1327,7 +1327,7 @@ describe("router boundary", () => {
   })
 
   it("expectedGrants reaches the service through the real controller (a stale editor is refused)", async () => {
-    addAdmin("stale", "vendor_ops", SCOPE.NBO, ["vendors:outlets:read"])
+    addAdmin("stale", "merchant_ops", SCOPE.NBO, ["merchants:outlets:read"])
     const before = JSON.stringify(h.store)
     expect(await call("PUT", "/users/stale/permissions", "voLeadKE", { permissionKeys: [], expectedGrants: [] }))
       .toEqual({ status: 409, code: "PERMISSIONS_CHANGED" })
@@ -1353,7 +1353,7 @@ const lanes = async (actor: string) => {
 
 describe("pending permission setup: lifecycle", () => {
   it("opens only after an invitation is actually sent — not at creation, not on a failed send or a lost race", async () => {
-    const user = await create("idKE", "vendor_ops", [SCOPE.KE])
+    const user = await create("idKE", "merchant_ops", [SCOPE.KE])
     expect(setupOf(user.id)).toBeUndefined()
 
     vi.mocked(ClerkAdminStateService.createInvitation).mockRejectedValueOnce(new Error("clerk down"))
@@ -1373,7 +1373,7 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("a resend never duplicates it or moves its opening time", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
+    await invited("hire", "merchant_ops", SCOPE.KE)
     const openedAt = setupOf("hire")!.openedAt
     await invite("hire")
     await invite("hire", "idKE")
@@ -1382,7 +1382,7 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("accepting the invitation does not complete it, and nothing is granted automatically", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
+    await invited("hire", "merchant_ops", SCOPE.KE)
     userOf("hire").status = "active" // the activation webhook
     expect(setupOf("hire")!.status).toBe("PENDING")
     expect(grantsOf("hire")).toEqual([])
@@ -1390,41 +1390,41 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("the first non-empty grant completes it and records who; an empty save leaves it pending", async () => {
-    await invited("hire", "vendor_ops", SCOPE.NBO)
+    await invited("hire", "merchant_ops", SCOPE.NBO)
     await grant("hire", [], "voLeadKE")
     expect(setupOf("hire")!.status).toBe("PENDING")
-    await grant("hire", ["vendors:outlets:read"], "voLeadKE")
+    await grant("hire", ["merchants:outlets:read"], "voLeadKE")
     expect(setupOf("hire")).toMatchObject({ status: "COMPLETED", resolvedById: "voLeadKE" })
     expect((await queue("voLeadKE")).total).toBe(0)
     expect((await queue("voLeadKE2")).total).toBe(0)
   })
 
   it("an account that already holds grants when invited gets no task", async () => {
-    addAdmin("ready", "vendor_ops", SCOPE.KE, [], "pending")
-    await grant("ready", ["vendors:outlets:read"], "voLeadKE")
+    addAdmin("ready", "merchant_ops", SCOPE.KE, [], "pending")
+    await grant("ready", ["merchants:outlets:read"], "voLeadKE")
     await invite("ready")
     expect(setupOf("ready")).toBeUndefined()
   })
 
   it("two delegates on one task: the first save wins; the second is told, and overwrites nothing", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
-    await svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: ["vendors:outlets:read"], expectedGrants: [] }, "voLeadKE")
+    await invited("hire", "merchant_ops", SCOPE.KE)
+    await svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: ["merchants:outlets:read"], expectedGrants: [] }, "voLeadKE")
     await refusedWithoutWrites(
-      () => svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: ["vendors:meals:read"], expectedGrants: [] }, "voLeadKE2"),
+      () => svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: ["merchants:meals:read"], expectedGrants: [] }, "voLeadKE2"),
       "PERMISSION_SETUP_COMPLETED",
     )
     // A retry of the winning request is refused the same way: nothing is applied twice.
     await refusedWithoutWrites(
-      () => svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: ["vendors:outlets:read"], expectedGrants: [] }, "voLeadKE"),
+      () => svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: ["merchants:outlets:read"], expectedGrants: [] }, "voLeadKE"),
       "PERMISSION_SETUP_COMPLETED",
     )
-    expect(grantsOf("hire")).toEqual(["vendors:outlets:read"])
+    expect(grantsOf("hire")).toEqual(["merchants:outlets:read"])
     expect(setupOf("hire")!.resolvedById).toBe("voLeadKE")
   })
 
   it("…the stale check runs after authorization, so it reveals nothing to someone who may not assign", async () => {
-    await invited("hire", "vendor_ops", SCOPE.UG)
-    await grant("hire", ["vendors:outlets:read"], "voG")
+    await invited("hire", "merchant_ops", SCOPE.UG)
+    await grant("hire", ["merchants:outlets:read"], "voG")
     await refusedWithoutWrites(
       () => svc.updateAdminUserPermissions({ adminUserId: "hire", permissionKeys: [], expectedGrants: [] }, "voLeadKE"),
       "SCOPE_FORBIDDEN",
@@ -1432,7 +1432,7 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("deactivation cancels it; reactivation starts a new cycle that the next invitation opens", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
+    await invited("hire", "merchant_ops", SCOPE.KE)
     await svc.deactivateAdminUser("hire", "left", "idKE")
     expect(setupOf("hire")).toMatchObject({ status: "CANCELLED", resolvedById: "idKE" })
     expect((await queue("voLeadKE")).total).toBe(0)
@@ -1443,8 +1443,8 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("a role change re-opens a completed setup, and the audience follows the new role", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
-    await grant("hire", ["vendors:outlets:read"], "voLeadKE")
+    await invited("hire", "merchant_ops", SCOPE.KE)
+    await grant("hire", ["merchants:outlets:read"], "voLeadKE")
     await svc.updateAdminUserRole({ adminUserId: "hire", roleId: roleId("finance") }, "idKE")
     expect(setupOf("hire")).toMatchObject({ status: "PENDING", resolvedById: null })
     expect((await queue("voLeadKE")).total).toBe(0)
@@ -1452,8 +1452,8 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("a scope change re-opens it and moves it to the new scope's audience", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
-    await grant("hire", ["vendors:outlets:read"], "voLeadKE")
+    await invited("hire", "merchant_ops", SCOPE.KE)
+    await grant("hire", ["merchants:outlets:read"], "voLeadKE")
     await rescope("hire", SCOPE.UG, "idG")
     expect(setupOf("hire")!.status).toBe("PENDING")
     expect((await queue("voLeadKE")).total).toBe(0)
@@ -1462,7 +1462,7 @@ describe("pending permission setup: lifecycle", () => {
   })
 
   it("a setup still pending when its role changes stays one task", async () => {
-    await invited("hire", "vendor_ops", SCOPE.KE)
+    await invited("hire", "merchant_ops", SCOPE.KE)
     await svc.updateAdminUserRole({ adminUserId: "hire", roleId: roleId("finance") }, "idKE")
     expect(h.store.setups.filter((t) => t.adminUserId === "hire")).toHaveLength(1)
     expect(setupOf("hire")!.status).toBe("PENDING")
@@ -1471,10 +1471,10 @@ describe("pending permission setup: lifecycle", () => {
 
 describe("pending permission setup: who sees it", () => {
   beforeEach(async () => {
-    await invited("tG",   "vendor_ops", SCOPE.GLOBAL)
-    await invited("tKE",  "vendor_ops", SCOPE.KE)
-    await invited("tNBO", "vendor_ops", SCOPE.NBO)
-    await invited("tUG",  "vendor_ops", SCOPE.UG)
+    await invited("tG",   "merchant_ops", SCOPE.GLOBAL)
+    await invited("tKE",  "merchant_ops", SCOPE.KE)
+    await invited("tNBO", "merchant_ops", SCOPE.NBO)
+    await invited("tUG",  "merchant_ops", SCOPE.UG)
     await invited("fKE",  "finance",    SCOPE.KE)
   })
 
@@ -1546,7 +1546,7 @@ describe("pending permission setup: who sees it", () => {
   it("the detail and permission-options reads carry the setup state", async () => {
     expect((await svc.getAdminUser("tKE", "idKE")).permissionSetup).toMatchObject({ status: "PENDING" })
     expect((await svc.getPermissionOptions("tKE", "voLeadKE")).setup).toMatchObject({ status: "PENDING" })
-    await grant("tKE", ["vendors:outlets:read"], "voLeadKE")
+    await grant("tKE", ["merchants:outlets:read"], "voLeadKE")
     expect((await svc.getPermissionOptions("tKE", "voLeadKE")).setup).toMatchObject({ status: "COMPLETED", resolvedBy: { id: "voLeadKE" } })
   })
 })
@@ -1614,7 +1614,7 @@ describe("editing a profile (the same authority as create)", () => {
 
 describe("changing role and scope together", () => {
   it("applies a move that depends on order when done in steps: a city colleague becomes a country identity admin", async () => {
-    addAdmin("mover", "vendor_ops", SCOPE.NBO, ["vendors:outlets:read"])
+    addAdmin("mover", "merchant_ops", SCOPE.NBO, ["merchants:outlets:read"])
     await expect(svc.updateAdminUserRole({ adminUserId: "mover", roleId: roleId("identity_admin") }, "idKE")).rejects.toMatchObject({ code: "SCOPE_ROLE_MISMATCH" })
     await reassign("mover", "identity_admin", SCOPE.KE, "idKE")
     expect(userOf("mover").roleId).toBe(roleId("identity_admin"))
@@ -1624,25 +1624,25 @@ describe("changing role and scope together", () => {
   })
 
   it("clears grants once and re-opens a completed setup", async () => {
-    await invited("hire2", "vendor_ops", SCOPE.KE)
-    await grant("hire2", ["vendors:outlets:read"], "voLeadKE")
-    await reassign("hire2", "vendor_ops", SCOPE.NBO, "idKE")
+    await invited("hire2", "merchant_ops", SCOPE.KE)
+    await grant("hire2", ["merchants:outlets:read"], "voLeadKE")
+    await reassign("hire2", "merchant_ops", SCOPE.NBO, "idKE")
     expect(grantsOf("hire2")).toEqual([])
     expect(setupOf("hire2")!.status).toBe("PENDING")
   })
 
   it("validates the PAIR, the actor's scope, and refuses no-ops, stale forms and deactivated accounts", async () => {
     await refusedWithoutWrites(() => reassign("voKE", "identity_admin", SCOPE.NBO, "idKE"), "INVALID_SCOPE_FOR_ROLE")
-    await refusedWithoutWrites(() => reassign("voKE", "vendor_ops", SCOPE.UG, "idKE"), "SCOPE_FORBIDDEN")
-    await refusedWithoutWrites(() => reassign("voKE", "vendor_ops", SCOPE.KE, "idKE"), "NO_CHANGE")
-    await refusedWithoutWrites(() => reassign("voKE", "vendor_ops", SCOPE.NBO, "idKE", { expectedUpdatedAt: new Date(0).toISOString() }), "ACCOUNT_CHANGED")
+    await refusedWithoutWrites(() => reassign("voKE", "merchant_ops", SCOPE.UG, "idKE"), "SCOPE_FORBIDDEN")
+    await refusedWithoutWrites(() => reassign("voKE", "merchant_ops", SCOPE.KE, "idKE"), "NO_CHANGE")
+    await refusedWithoutWrites(() => reassign("voKE", "merchant_ops", SCOPE.NBO, "idKE", { expectedUpdatedAt: new Date(0).toISOString() }), "ACCOUNT_CHANGED")
     await refusedWithoutWrites(() => reassign("voKE", "super_admin", SCOPE.GLOBAL, "idG"), "INVALID_ROLE")
     userOf("voKE").status = "deactivated"
-    await refusedWithoutWrites(() => reassign("voKE", "vendor_ops", SCOPE.NBO, "idKE"), "INVALID_STATUS")
+    await refusedWithoutWrites(() => reassign("voKE", "merchant_ops", SCOPE.NBO, "idKE"), "INVALID_STATUS")
   })
 
   it("is provisioning authority: a department lead cannot, a CITY actor cannot", async () => {
-    await refusedWithoutWrites(() => reassign("voNBO", "vendor_ops", SCOPE.MSA, "voLeadKE"), "FORBIDDEN")
-    await refusedWithoutWrites(() => reassign("voNBO", "vendor_ops", SCOPE.MSA, "idNBO"), "FORBIDDEN")
+    await refusedWithoutWrites(() => reassign("voNBO", "merchant_ops", SCOPE.MSA, "voLeadKE"), "FORBIDDEN")
+    await refusedWithoutWrites(() => reassign("voNBO", "merchant_ops", SCOPE.MSA, "idNBO"), "FORBIDDEN")
   })
 })

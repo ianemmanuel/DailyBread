@@ -18,8 +18,8 @@ const serviceLog = logger.child({ module: "admin-payout-review-service" })
 /*
  * Claim / escalate / reassign for payout-account review.
  *
- * Deliberately mirrors admin.vendor.appeal.service.ts function-for-function
- * (which itself mirrors admin.vendor.compliance-case.service.ts, the most
+ * Deliberately mirrors admin.merchant.appeal.service.ts function-for-function
+ * (which itself mirrors admin.merchant.compliance-case.service.ts, the most
  * refined version of this workflow) rather than the older, looser
  * applications pattern. Same rules, same error codes, same audit shape — an
  * admin who has used one of these queues already knows how this one behaves.
@@ -40,37 +40,37 @@ const serviceLog = logger.child({ module: "admin-payout-review-service" })
 
 const REVIEW_SELECT = {
   id: true,
-  vendorId: true,
+  merchantId: true,
   verificationStatus: true,
   assignedReviewerId: true,
   assignedAt: true,
   escalatedByAdminId: true,
   escalatedAt: true,
   claimedFromEscalation: true,
-  vendor: { select: { countryId: true, legalBusinessName: true } },
+  merchant: { select: { countryId: true, legalBusinessName: true } },
 } as const
 
 type ReviewRow = {
   id: string
-  vendorId: string
+  merchantId: string
   verificationStatus: string
   assignedReviewerId: string | null
   assignedAt: Date | null
   escalatedByAdminId: string | null
   escalatedAt: Date | null
   claimedFromEscalation: boolean
-  vendor: { countryId: string; legalBusinessName: string }
+  merchant: { countryId: string; legalBusinessName: string }
 }
 
 /** Loads the account, hiding anything outside the caller's country scope as a 404. */
 async function getAccountInScope(accountId: string, scope: AdminScopeContext): Promise<ReviewRow> {
-  const row = await prisma.vendorPayoutAccount.findUnique({
+  const row = await prisma.merchantPayoutAccount.findUnique({
     where : { id: accountId },
     select: REVIEW_SELECT,
   })
   // Out of scope must be indistinguishable from missing — never confirm the
   // id exists elsewhere.
-  if (!row || (!scope.isGlobal && !scope.countryIds.includes(row.vendor.countryId))) {
+  if (!row || (!scope.isGlobal && !scope.countryIds.includes(row.merchant.countryId))) {
     throw new ApiError(404, "Payout account not found", "NOT_FOUND")
   }
   return row as ReviewRow
@@ -101,7 +101,7 @@ export function assertPayoutReviewOwnership(
   if (!row.assignedReviewerId) {
     if (
       payoutReviewState(row) === "ESCALATED" &&
-      !actorPermissions.includes(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION)
+      !actorPermissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION)
     ) {
       throw new ApiError(
         403,
@@ -148,11 +148,11 @@ export async function claimPayoutAccountReview(
   if (row.assignedReviewerId) throw new ApiError(409, "Payout account is already claimed", "ALREADY_CLAIMED")
   assertPayoutReviewOwnership(row, actorId, actorPermissions)
 
-  // Escalation-pool claims stay with the vendor's own country team — a
+  // Escalation-pool claims stay with the merchant's own country team — a
   // globally-scoped admin cannot self-claim out of the pool. Same rule as
   // claimComplianceCase / claimAppeal.
   const state = payoutReviewState(row)
-  if (state === "ESCALATED" && (scope.isGlobal || !scope.countryIds.includes(row.vendor.countryId))) {
+  if (state === "ESCALATED" && (scope.isGlobal || !scope.countryIds.includes(row.merchant.countryId))) {
     throw new ApiError(
       403,
       "Escalated payout accounts can only be claimed by country-scoped admins for that country",
@@ -165,7 +165,7 @@ export async function claimPayoutAccountReview(
 
   // Conditional update — two admins pressing Claim at the same instant means
   // exactly one wins, decided by the database, not by read-then-write.
-  const result = await prisma.vendorPayoutAccount.updateMany({
+  const result = await prisma.merchantPayoutAccount.updateMany({
     where: { id: accountId, assignedReviewerId: null },
     data : { assignedReviewerId: actorId, assignedAt, claimedFromEscalation },
   })
@@ -176,11 +176,11 @@ export async function claimPayoutAccountReview(
   serviceLog.info({ accountId, actorId, claimedFromEscalation }, "Payout account review claimed")
   auditService.log({
     adminUserId: actorId,
-    action     : "vendor_payout_account.review_claimed",
-    entityType : "VendorPayoutAccount",
+    action     : "merchant_payout_account.review_claimed",
+    entityType : "MerchantPayoutAccount",
     entityId   : accountId,
     changes    : { after: { assignedReviewerId: actorId, claimedFromEscalation } },
-    metadata   : { vendorId: row.vendorId },
+    metadata   : { merchantId: row.merchantId },
   })
 
   return { id: accountId, assignedReviewerId: actorId, assignedAt }
@@ -194,7 +194,7 @@ export async function releasePayoutAccountReview(accountId: string, actorId: str
     throw new ApiError(403, "You do not hold this payout account", "NOT_ASSIGNED_REVIEWER")
   }
 
-  await prisma.vendorPayoutAccount.update({
+  await prisma.merchantPayoutAccount.update({
     where: { id: accountId },
     // claimedFromEscalation is cleared too: the next claimer's terminal
     // status must reflect how THEY got it, not how this admin did.
@@ -203,11 +203,11 @@ export async function releasePayoutAccountReview(accountId: string, actorId: str
 
   auditService.log({
     adminUserId: actorId,
-    action     : "vendor_payout_account.review_released",
-    entityType : "VendorPayoutAccount",
+    action     : "merchant_payout_account.review_released",
+    entityType : "MerchantPayoutAccount",
     entityId   : accountId,
     changes    : { before: { assignedReviewerId: actorId }, after: { assignedReviewerId: null } },
-    metadata   : { vendorId: row.vendorId },
+    metadata   : { merchantId: row.merchantId },
   })
   return { id: accountId, assignedReviewerId: null }
 }
@@ -220,7 +220,7 @@ async function assertEscalationReceiverExists(countryId: string): Promise<void> 
     where: {
       status            : AdminUserStatus.active,
       reviewAvailability: AdminReviewAvailability.AVAILABLE,
-      ...effectivelyHoldsWhere(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION),
+      ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION),
       scopes: { some: { scopeType: AdminScopeType.COUNTRY, countryId } },
     },
     select: { id: true },
@@ -234,11 +234,11 @@ async function assertEscalationReceiverExists(countryId: string): Promise<void> 
   }
 }
 
-export async function notifyPayoutEscalated(accountId: string, countryId: string, vendorName: string): Promise<void> {
+export async function notifyPayoutEscalated(accountId: string, countryId: string, merchantName: string): Promise<void> {
   const recipients = await prisma.adminUser.findMany({
     where : {
       status     : AdminUserStatus.active,
-      ...effectivelyHoldsWhere(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION),
+      ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION),
       scopes     : { some: { scopeType: AdminScopeType.COUNTRY, countryId } },
     },
     select: { id: true },
@@ -247,7 +247,7 @@ export async function notifyPayoutEscalated(accountId: string, countryId: string
     adminUserId: r.id,
     type       : "PAYOUT_ACCOUNT_ESCALATED",
     title      : "Payout account escalated",
-    message    : `${vendorName}'s payout account was escalated and is waiting in the open pool.`,
+    message    : `${merchantName}'s payout account was escalated and is waiting in the open pool.`,
     metadata   : { accountId },
   })))
 }
@@ -279,9 +279,9 @@ export async function escalatePayoutAccountReview(
   if (row.assignedReviewerId !== actorId) {
     throw new ApiError(403, "Claim this payout account before you can escalate it", "NOT_CLAIMED")
   }
-  await assertEscalationReceiverExists(row.vendor.countryId)
+  await assertEscalationReceiverExists(row.merchant.countryId)
 
-  const updated = await prisma.vendorPayoutAccount.update({
+  const updated = await prisma.merchantPayoutAccount.update({
     where: { id: accountId },
     data : {
       assignedReviewerId   : null,
@@ -297,14 +297,14 @@ export async function escalatePayoutAccountReview(
   serviceLog.info({ accountId, actorId }, "Payout account review escalated")
   auditService.log({
     adminUserId: actorId,
-    action     : "vendor_payout_account.review_escalated",
-    entityType : "VendorPayoutAccount",
+    action     : "merchant_payout_account.review_escalated",
+    entityType : "MerchantPayoutAccount",
     entityId   : accountId,
     changes    : { before: { assignedReviewerId: actorId }, after: { escalatedByAdminId: actorId, reason: reason.trim() } },
-    metadata   : { vendorId: row.vendorId },
+    metadata   : { merchantId: row.merchantId },
   })
 
-  await notifyPayoutEscalated(accountId, row.vendor.countryId, row.vendor.legalBusinessName)
+  await notifyPayoutEscalated(accountId, row.merchant.countryId, row.merchant.legalBusinessName)
   return updated
 }
 
@@ -343,8 +343,8 @@ export async function listEligiblePayoutReviewTargets(
   // an escalated item must not be quietly handed back to a peer.
   const inPool = payoutReviewState(row) === "ESCALATED"
   const requiredKey = inPool
-    ? AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION
-    : AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_MANAGE
+    ? AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION
+    : AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE
 
   const admins = await prisma.adminUser.findMany({
     where : {
@@ -352,7 +352,7 @@ export async function listEligiblePayoutReviewTargets(
       reviewAvailability: AdminReviewAvailability.AVAILABLE,
       id                : { not: actorId },
       ...effectivelyHoldsWhere(requiredKey),
-      scopes            : { some: { scopeType: AdminScopeType.COUNTRY, countryId: row.vendor.countryId } },
+      scopes            : { some: { scopeType: AdminScopeType.COUNTRY, countryId: row.merchant.countryId } },
     },
     select : { id: true, firstName: true, lastName: true, email: true },
     orderBy: [{ firstName: "asc" }],
@@ -384,14 +384,14 @@ export async function reassignPayoutAccountReview(
   const inPool = payoutReviewState(row) === "ESCALATED"
   await assertEligibleTarget(
     targetAdminId,
-    row.vendor.countryId,
+    row.merchant.countryId,
     inPool
-      ? AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION
-      : AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_MANAGE,
+      ? AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION
+      : AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE,
   )
 
   const previous = row.assignedReviewerId
-  const updated = await prisma.vendorPayoutAccount.update({
+  const updated = await prisma.merchantPayoutAccount.update({
     where: { id: accountId },
     data : {
       assignedReviewerId   : targetAdminId,
@@ -406,18 +406,18 @@ export async function reassignPayoutAccountReview(
   serviceLog.info({ accountId, actorId, targetAdminId }, "Payout account review reassigned")
   auditService.log({
     adminUserId: actorId,
-    action     : "vendor_payout_account.review_reassigned",
-    entityType : "VendorPayoutAccount",
+    action     : "merchant_payout_account.review_reassigned",
+    entityType : "MerchantPayoutAccount",
     entityId   : accountId,
     changes    : { before: { assignedReviewerId: previous }, after: { assignedReviewerId: targetAdminId } },
-    metadata   : { vendorId: row.vendorId, reason: reason?.trim() || null },
+    metadata   : { merchantId: row.merchantId, reason: reason?.trim() || null },
   })
 
   await createAdminNotification({
     adminUserId: targetAdminId,
     type       : "PAYOUT_ACCOUNT_ASSIGNED",
     title      : "Payout account assigned to you",
-    message    : `${row.vendor.legalBusinessName}'s payout account was assigned to you for review.`,
+    message    : `${row.merchant.legalBusinessName}'s payout account was assigned to you for review.`,
     metadata   : { accountId },
   })
 

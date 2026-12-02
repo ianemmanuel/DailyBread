@@ -28,7 +28,7 @@ interface Props {
 }
 
 const TYPE_LABEL: Record<MarketSignalType, string> = {
-  VENDOR_INTEREST  : "Vendor interest",
+  MERCHANT_INTEREST  : "Merchant interest",
   CUSTOMER_INTEREST: "Customer interest",
 }
 
@@ -127,7 +127,7 @@ export function CityLaunchSignalsPanel({ citySlug, centroid, initialSummary, can
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Stat icon={Store} label="Vendor interest" value={s.totals.vendorInterest} />
+            <Stat icon={Store} label="Merchant interest" value={s.totals.merchantInterest} />
             <Stat icon={Users} label="Customer interest" value={s.totals.customerInterest} />
             <Stat label="Actioned" value={s.totals.actioned} muted />
             <Stat label="Dismissed" value={s.totals.dismissed} muted />
@@ -138,7 +138,7 @@ export function CityLaunchSignalsPanel({ citySlug, centroid, initialSummary, can
               <thead className="bg-muted/40 text-muted-foreground">
                 <tr>
                   <th className="px-2.5 py-1.5 text-left font-medium">Area</th>
-                  <th className="px-2.5 py-1.5 text-right font-medium">Vendors</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Merchants</th>
                   <th className="px-2.5 py-1.5 text-right font-medium">Customers</th>
                 </tr>
               </thead>
@@ -152,7 +152,7 @@ export function CityLaunchSignalsPanel({ citySlug, centroid, initialSummary, can
                         <span className="text-muted-foreground">· {ZONE_LEVEL_META[z.level].short}</span>
                       </span>
                     </td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{z.vendorInterest || "—"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{z.merchantInterest || "—"}</td>
                     <td className="px-2.5 py-1.5 text-right tabular-nums">{z.customerInterest || "—"}</td>
                   </tr>
                 ))}
@@ -223,7 +223,7 @@ export function CityLaunchSignalsPanel({ citySlug, centroid, initialSummary, can
             <div className="icon-badge icon-badge-primary h-11 w-11"><TrendingUp className="h-5 w-5" /></div>
             <AlertDialogTitle>Log a market signal</AlertDialogTitle>
             <AlertDialogDescription>
-              Record interest from a vendor or a customer at a location. It&apos;s placed in the
+              Record interest from a merchant or a customer at a location. It&apos;s placed in the
               zone it falls in (or the unzoned/outside bucket).
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -234,7 +234,7 @@ export function CityLaunchSignalsPanel({ citySlug, centroid, initialSummary, can
                 <SelectTrigger className="rounded-xl text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CUSTOMER_INTEREST">Customer interest</SelectItem>
-                  <SelectItem value="VENDOR_INTEREST">Vendor interest</SelectItem>
+                  <SelectItem value="MERCHANT_INTEREST">Merchant interest</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -287,11 +287,11 @@ function Stat({ icon: Icon, label, value, muted }: { icon?: typeof Store; label:
   )
 }
 
-function SplitRow({ label, b }: { label: string; b: { vendorInterest: number; customerInterest: number } }) {
+function SplitRow({ label, b }: { label: string; b: { merchantInterest: number; customerInterest: number } }) {
   return (
     <tr className="border-t border-border bg-muted/20">
       <td className="px-2.5 py-1.5 italic text-muted-foreground">{label}</td>
-      <td className="px-2.5 py-1.5 text-right tabular-nums">{b.vendorInterest || "—"}</td>
+      <td className="px-2.5 py-1.5 text-right tabular-nums">{b.merchantInterest || "—"}</td>
       <td className="px-2.5 py-1.5 text-right tabular-nums">{b.customerInterest || "—"}</td>
     </tr>
   )

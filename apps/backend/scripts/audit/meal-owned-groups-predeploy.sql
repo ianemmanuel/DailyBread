@@ -15,7 +15,7 @@
 --
 -- ── What the migration does (verified by
 --    scripts/audit/verify-meal-owned-groups-migration.ts, 15 checks, rolled back)
---   1. drops the (vendorId, name) unique on ModifierGroup;
+--   1. drops the (merchantId, name) unique on ModifierGroup;
 --   2. for every group linked to MORE than one dish, the earliest-created dish
 --      keeps the original and every other dish gets a copy: same name,
 --      description, minSelect/maxSelect, AND the same moderation columns
@@ -28,7 +28,7 @@
 --   Dish rows are not touched, so no dish's review status changes.
 --
 -- ── What is NOT carried to a copy
---   AuditLog rows and VendorNotifications for the group stay on the ORIGINAL
+--   AuditLog rows and MerchantNotifications for the group stay on the ORIGINAL
 --   id (an append-only log is not duplicated — that would fabricate events).
 --   Q3 lists every copied group whose history therefore lives on another id.
 --   Groups linked to NO dish ("orphans") are left as they are; after deploy
@@ -41,7 +41,7 @@
 --     old backend  + migrated DB   attaching a group already on another dish
 --                                  violates the new unique → the save fails
 --     new backend  + unmigrated DB a second "Size" on another dish violates
---                                  the old (vendorId, name) unique → 500
+--                                  the old (merchantId, name) unique → 500
 --     old dashboard + new backend  every meal save sends modifierGroupIds →
 --                                  400 UNSUPPORTED_FIELD (loud, not silent);
 --                                  the old group sheet's writes → 410
@@ -51,11 +51,11 @@
 --     0. Run this audit; save the output. Take a backup of the three tables
 --        (pg_dump -Fc -t '"ModifierGroup"' -t '"ModifierOption"'
 --         -t '"MenuItemModifierGroup"') or rely on a point-in-time snapshot.
---     1. Announce a short menu-editing pause (vendor menu writes only; the
+--     1. Announce a short menu-editing pause (merchant menu writes only; the
 --        storefront and ordering are unaffected).
 --     2. `prisma migrate deploy` (release phase), then start the new backend
 --        immediately — no traffic between the two if the platform allows.
---     3. Deploy the vendor dashboard right after the backend is healthy.
+--     3. Deploy the merchant dashboard right after the backend is healthy.
 --     4. Post-checks: re-run this file — Q0 shows the migration applied and
 --        Q2 is empty; run meal-blocked-option-groups.sql and compare with its
 --        pre-deploy output (it must not GROW); spot-check one copied dish in
@@ -70,7 +70,7 @@
 --        DROP INDEX "MenuItemModifierGroup_groupId_key";
 --        CREATE INDEX "MenuItemModifierGroup_groupId_idx" ON "MenuItemModifierGroup"("groupId");
 --      and a schema.prisma that keeps @@index([groupId]) and does NOT re-add
---      @@unique([vendorId, name]) — copies share their original's name, so
+--      @@unique([merchantId, name]) — copies share their original's name, so
 --      re-adding it would fail, and the previous code enforces names in the
 --      application (assertNameAvailable) anyway. The copies stay: each dish
 --      keeps its own group, which the old code reads as a library with
@@ -90,7 +90,7 @@ SELECT
   EXISTS (SELECT 1 FROM "_prisma_migrations"
           WHERE migration_name = '20261003090000_meal_owned_option_groups' AND finished_at IS NOT NULL) AS migration_applied,
   EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'MenuItemModifierGroup_groupId_key')                AS group_unique_present,
-  EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'ModifierGroup_vendorId_name_key')                  AS vendor_name_unique_present;
+  EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'ModifierGroup_merchantId_name_key')                  AS merchant_name_unique_present;
 
 -- Q1 — the size of the change.
 SELECT
@@ -111,7 +111,7 @@ SELECT
 -- other row is a dish that will get a copy. SAVE THIS OUTPUT.
 SELECT
   l."groupId"                                   AS group_id,
-  g."vendorId"                                  AS vendor_id,
+  g."merchantId"                                  AS merchant_id,
   g.name                                        AS group_name,
   g."reviewStatus"                              AS group_review_status,
   l."menuItemId"                                AS dish_id,
@@ -123,23 +123,23 @@ FROM "MenuItemModifierGroup" l
 JOIN "ModifierGroup" g ON g.id = l."groupId"
 JOIN "MenuItem"      mi ON mi.id = l."menuItemId"
 WHERE l."groupId" IN (SELECT "groupId" FROM "MenuItemModifierGroup" GROUP BY "groupId" HAVING count(*) > 1)
-ORDER BY g."vendorId", l."groupId", keeps_original DESC, mi."createdAt";
+ORDER BY g."merchantId", l."groupId", keeps_original DESC, mi."createdAt";
 
 -- Q3 — shared groups whose moderation HISTORY stays on the original id. Every
 -- copy inherits the verdict columns; these are the ones where an admin will
 -- see the verdict on a copy without the audit trail that produced it, and —
 -- for FLAGGED / MANUALLY_REJECTED — where each copy needs its own review.
 SELECT
-  g.id, g."vendorId", g.name, g."reviewStatus", g."rejectionReason",
+  g.id, g."merchantId", g.name, g."reviewStatus", g."rejectionReason",
   (SELECT count(*) - 1 FROM "MenuItemModifierGroup" l WHERE l."groupId" = g.id)        AS copies,
   (SELECT count(*) FROM "AuditLog" a WHERE a."entityType" = 'ModifierGroup' AND a."entityId" = g.id) AS audit_rows_on_original
 FROM "ModifierGroup" g
 WHERE g.id IN (SELECT "groupId" FROM "MenuItemModifierGroup" GROUP BY "groupId" HAVING count(*) > 1)
   AND (g."reviewStatus" <> 'AUTO_APPROVED'
        OR EXISTS (SELECT 1 FROM "AuditLog" a WHERE a."entityType" = 'ModifierGroup' AND a."entityId" = g.id))
-ORDER BY g."reviewStatus", g."vendorId";
+ORDER BY g."reviewStatus", g."merchantId";
 
--- Q4 — dishes a vendor will not be able to SAVE until they fix their options.
+-- Q4 — dishes a merchant will not be able to SAVE until they fix their options.
 -- After deploy the zero-out rule is checked on every meal save, even one that
 -- does not resend its groups. A shared-group edit used to skip that check for
 -- the OTHER dishes, so some may already be over the line. Transcribes
@@ -167,12 +167,12 @@ cheapest AS (
   WHERE mi."deletedAt" IS NULL
   GROUP BY mi.id
 )
-SELECT mi.id AS dish_id, mi."vendorId", mi.name, c.lowest_price, w.worst_delta, c.lowest_price + w.worst_delta AS worst_case_total
+SELECT mi.id AS dish_id, mi."merchantId", mi.name, c.lowest_price, w.worst_delta, c.lowest_price + w.worst_delta AS worst_case_total
 FROM worst w
 JOIN cheapest   c  ON c.id = w."menuItemId"
 JOIN "MenuItem" mi ON mi.id = w."menuItemId"
 WHERE c.lowest_price + w.worst_delta <= 0
-ORDER BY mi."vendorId", mi.name;
+ORDER BY mi."merchantId", mi.name;
 
 -- Q5 — links that read oddly after deploy: to a soft-deleted group, or from a
 -- soft-deleted dish (its group then lists with no meal, as an orphan does).

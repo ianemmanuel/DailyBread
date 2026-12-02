@@ -48,7 +48,7 @@ import {
  *
  * Phase 1A: Currency reference + PaymentProvider catalog.
  * Phase 1B: per-country CountryFinancialConfig + CountryProviderAccount.
- * Vendor payout account admin / payments / payouts are later phases.
+ * Merchant payout account admin / payments / payouts are later phases.
  *
  * RBAC (no new mechanism — the existing pool + requirePermission + scope
  * model): READ = finance:configuration:read; every mutation =

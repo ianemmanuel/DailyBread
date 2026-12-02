@@ -65,7 +65,7 @@ export async function seedCountryFinancialConfig(): Promise<{ created: boolean; 
     // Heal a provider account whose enabledCapabilities predate a capability
     // the provider catalog has since gained (e.g. BANK_LIST) — mirrors the
     // heal-on-activate in activateProviderAccount, so a plain `db:seed` is
-    // enough to unblock the ERP Supported-banks control + Vendor 1E without
+    // enough to unblock the ERP Supported-banks control + Merchant 1E without
     // forcing an activate/re-activate cycle first. Only ever ADDS caps, and
     // now covers an already-ACTIVE account too (activation can't re-run on
     // it). Integration caps (BANK_LIST/WEBHOOKS) also bypass this list at

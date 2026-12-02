@@ -32,8 +32,8 @@ interface Props {
 
 /*
  * The Finance-side review action for one payout account. Verify / reject
- * route through the same backend service the vendor-detail-page action uses
- * (VENDORS_PAYOUT_ACCOUNTS_MANAGE), so there's one audit trail. Verify is
+ * route through the same backend service the merchant-detail-page action uses
+ * (MERCHANTS_PAYOUT_ACCOUNTS_MANAGE), so there's one audit trail. Verify is
  * hidden entirely when the provider definitively rejected the account (§12).
  */
 export function PayoutAccountReviewActions({
@@ -118,7 +118,7 @@ export function PayoutAccountReviewActions({
             <div className="icon-badge icon-badge-danger h-11 w-11"><ShieldX className="h-5 w-5" /></div>
             <AlertDialogTitle>Reject payout account</AlertDialogTitle>
             <AlertDialogDescription>
-              {identifier} will be marked as failed verification. The vendor is notified and will need to correct and re-add it.
+              {identifier} will be marked as failed verification. The merchant is notified and will need to correct and re-add it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-1.5">

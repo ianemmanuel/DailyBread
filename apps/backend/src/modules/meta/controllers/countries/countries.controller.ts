@@ -1,14 +1,14 @@
 import { Request, Response, NextFunction } from "express"
-import { prisma, GeoStatus, VendorTypeStatus } from "@repo/db"
+import { prisma, GeoStatus, MerchantTypeStatus } from "@repo/db"
 import { sendSuccess } from "@/helpers/api-response/response"
-import { getVendorUser } from "@/helpers/auth/vendorAuth"
+import { getMerchantUser } from "@/helpers/auth/merchantAuth"
 
 /**
  * GET /api/v1/meta/onboarding/countries
  *
  * Returns only countries:
  * - ACTIVE
- * - That have at least one ACTIVE vendor type
+ * - That have at least one ACTIVE merchant type
  */
 export const getOnboardingCountries = async (
   req: Request,
@@ -17,16 +17,16 @@ export const getOnboardingCountries = async (
 ) => {
   try {
 
-    await getVendorUser(req)
+    await getMerchantUser(req)
 
     const countries = await prisma.country.findMany({
       where: {
         status: GeoStatus.ACTIVE,
-        vendorTypes: {
+        merchantTypes: {
           some: {
             status: GeoStatus.ACTIVE,
-            vendorType: {
-              status: VendorTypeStatus.ACTIVE,
+            merchantType: {
+              status: MerchantTypeStatus.ACTIVE,
               deletedAt: null,
             },
           },

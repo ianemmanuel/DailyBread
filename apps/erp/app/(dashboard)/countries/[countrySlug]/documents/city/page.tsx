@@ -53,7 +53,7 @@ export default async function CityScopedDocumentsPage({ params, searchParams }: 
         </div>
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">City-Scoped Documents</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Required once per vendor per city in {country.name} — inherited by that vendor's outlets there.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Required once per merchant per city in {country.name} — inherited by that merchant's outlets there.</p>
         </div>
       </div>
 

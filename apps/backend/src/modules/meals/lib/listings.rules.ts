@@ -19,7 +19,7 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
  * Scope follows the listing's OUTLET → city → country:
  *
  *   GLOBAL  — every listing
- *   COUNTRY — listings at outlets whose vendor is in one of their countries
+ *   COUNTRY — listings at outlets whose merchant is in one of their countries
  *   CITY    — listings at outlets in one of their cities
  *
  * The tier, not countryIds, decides between the last two: buildScopeContext
@@ -27,8 +27,8 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
  * otherwise read every Kenyan listing. An admin holding COUNTRY scope reads
  * country-wide (tier "COUNTRY"), the same answer every other module gives.
  *
- * A vendor's country is fixed at approval and its outlets are in it, so the
- * vendor's countryId IS the outlet's country — read rather than re-derived
+ * A merchant's country is fixed at approval and its outlets are in it, so the
+ * merchant's countryId IS the outlet's country — read rather than re-derived
  * from the city.
  */
 export function listingScopeWhere(scope: AdminScopeContext): Prisma.MealWhereInput {
@@ -44,7 +44,7 @@ export function listingScopeWhere(scope: AdminScopeContext): Prisma.MealWhereInp
 export function outletScopeWhere(scope: AdminScopeContext): Prisma.OutletWhereInput | null {
   if (scope.isGlobal) return null
   if (scope.tier === "CITY") return { cityId: { in: scope.cityIds } }
-  return { vendor: { countryId: { in: scope.countryIds } } }
+  return { merchant: { countryId: { in: scope.countryIds } } }
 }
 
 /** The same rule for one row already read — the detail page and every action
@@ -65,21 +65,21 @@ export function listingInScope(
  * "why is this not on the marketplace?". It is NOT the decision: the service
  * answers `onMarketplace` by running SELLABLE_MEAL_WHERE itself, and the
  * listings smoke checks the two agree (blockers empty ⇔ sellable). The OUTLET
- * half (vendor live, outlet cleared, zone trading) is shown as the outlet's
+ * half (merchant live, outlet cleared, zone trading) is shown as the outlet's
  * own facts, because it is fixed on the outlet, not here.
  *
- * Vendor availability (isAvailable) is deliberately absent: an 86'd dish is
+ * Merchant availability (isAvailable) is deliberately absent: an 86'd dish is
  * still SHOWN to customers, greyed out, and cannot be ordered — it never hides
  * a listing.
  */
 export type ListingBlocker =
-  | "LISTING_REMOVED"      // the vendor stopped offering it at this outlet
+  | "LISTING_REMOVED"      // the merchant stopped offering it at this outlet
   | "DISH_DELETED"
-  | "DISH_ARCHIVED"        // the vendor withdrew the dish everywhere
+  | "DISH_ARCHIVED"        // the merchant withdrew the dish everywhere
   | "DISH_SUSPENDED"       // platform action on the dish, every outlet
   | "DISH_BANNED"
   | "DISH_UNDER_REVIEW"    // content flagged, waiting on an admin
-  | "DISH_SENT_BACK"       // content sent back, waiting on the vendor
+  | "DISH_SENT_BACK"       // content sent back, waiting on the merchant
   | "OPTIONS_UNRESOLVED"   // an option group is flagged or sent back
   | "LISTING_SUSPENDED"    // platform action on THIS outlet's listing
   | "LISTING_HIDDEN"       // ERP marketplace visibility, this listing
@@ -118,13 +118,13 @@ export function listingBlockers(row: ListingBlockerInput): ListingBlocker[] {
 // ─── Marketplace controls on one listing ─────────────────────────────────────
 
 /*
- * Two ORTHOGONAL controls, each with its own column, neither touching vendor
- * content or the vendor's own isAvailable switch:
+ * Two ORTHOGONAL controls, each with its own column, neither touching merchant
+ * content or the merchant's own isAvailable switch:
  *
  *   hide / unhide        adminHiddenAt — a quiet, reversible delisting; the
- *                        vendor is not notified. Not a sanction.
+ *                        merchant is not notified. Not a sanction.
  *   suspend / reinstate  adminStatus ACTIVE ⇄ SUSPENDED — enforcement; the
- *                        vendor is told.
+ *                        merchant is told.
  *
  * Hide and suspend each need a CONTROLLED reason (Phase 2.1); that is checked
  * by the shared reason rule (admin/lib/reasons), not here — this decides only
@@ -135,7 +135,7 @@ export function listingBlockers(row: ListingBlockerInput): ListingBlocker[] {
  * dish-wide (the dish page) until the review lifecycle designs them here.
  *
  * Imposing an action on a REMOVED listing is refused (there is nothing on the
- * marketplace to act on), but lifting one is always allowed: the vendor
+ * marketplace to act on), but lifting one is always allowed: the merchant
  * re-adding the outlet revives the same row WITH its controls, so an admin
  * must be able to clear them either way.
  */
@@ -161,7 +161,7 @@ export function listingControlPatch(
   now   : Date,
 ): ListingControlPatch {
   if ((action === "hide" || action === "suspend") && state.removed) {
-    throw new ApiError(409, "The vendor no longer offers this meal here, so there is nothing to take down", "LISTING_REMOVED")
+    throw new ApiError(409, "The merchant no longer offers this meal here, so there is nothing to take down", "LISTING_REMOVED")
   }
   switch (action) {
     case "hide":

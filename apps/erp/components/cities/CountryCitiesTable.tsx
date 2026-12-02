@@ -54,7 +54,7 @@ export function CountryCitiesTable({ result, page, search, sort, dir, basePath }
       <EmptyState
         icon={Building2}
         title="No cities yet"
-        description="Add the first city to start onboarding vendors here."
+        description="Add the first city to start onboarding merchants here."
       />
     )
   }

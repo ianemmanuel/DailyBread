@@ -21,7 +21,7 @@ interface Props {
 }
 
 /*
- * "Supported banks" — the banks a vendor in this country can pick as an
+ * "Supported banks" — the banks a merchant in this country can pick as an
  * OUTBOUND bank-payout destination. The list comes from the country's
  * bank-verification provider account's own bank directory (Finance's
  * BANK_LIST capability), NOT from anything we store — so it also doubles as
@@ -55,7 +55,7 @@ export function SupportedBanksCard({ accounts, providers, bankVerificationAccoun
       <div className="icon-badge icon-badge-primary h-8 w-8"><Landmark className="h-4 w-4" /></div>
       <div>
         <h2 className="text-sm font-semibold text-foreground">Supported banks</h2>
-        <p className="text-[11px] text-muted-foreground">Banks a vendor can be paid out to in this country (outbound bank payouts)</p>
+        <p className="text-[11px] text-muted-foreground">Banks a merchant can be paid out to in this country (outbound bank payouts)</p>
       </div>
     </div>
   )
@@ -66,7 +66,7 @@ export function SupportedBanksCard({ accounts, providers, bankVerificationAccoun
         <Header />
         <p className="text-xs text-muted-foreground">
           The list is fetched live from the country&apos;s bank-verification provider when you configure one — it&apos;s the exact
-          set of banks your vendors will choose from when adding a bank payout account. No provider account with a
+          set of banks your merchants will choose from when adding a bank payout account. No provider account with a
           bank directory is configured for this country yet.
         </p>
       </div>

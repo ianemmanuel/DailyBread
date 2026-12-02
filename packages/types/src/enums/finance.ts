@@ -2,7 +2,7 @@
  * Finance Phase 1A enums — hand-mirrored from the Prisma schema
  * (packages/database/prisma/schema.prisma). Kept in sync by hand, same
  * convention this repo already uses for e.g. PayoutVerificationStatus in
- * domain/vendor.ts — the Prisma-generated enum is server-only, this is the
+ * domain/merchant.ts — the Prisma-generated enum is server-only, this is the
  * shared contract frontend + backend agree on.
  */
 
@@ -57,13 +57,13 @@ export enum PaymentEnvironment {
 }
 
 /*
- * How a country verifies vendor bank payout accounts —
+ * How a country verifies merchant bank payout accounts —
  * CountryFinancialConfig.bankVerificationMode.
  *   PROVIDER — an automated verifier is expected; a usable
  *     bankVerificationProviderAccount is required and readiness fails
  *     without one (e.g. Nigeria via dLocal).
  *   MANUAL   — no payment provider can resolve a bank account in this
- *     market (e.g. Kenya/KES). The vendor uploads a proof document and an
+ *     market (e.g. Kenya/KES). The merchant uploads a proof document and an
  *     admin verifies by hand. A legitimate operating mode, not a gap.
  * The two paths are deliberately separate — no fallback between them.
  */
@@ -142,12 +142,12 @@ export const FINANCIAL_READINESS_REASON_LABELS: Record<FinancialReadinessReason,
   COLLECTIONS_DISABLED: "customer collections disabled",
   NO_COLLECTION_CAPABILITY: "no collection capability enabled",
   NO_VALID_INBOUND_PAYMENT_METHOD: "no usable customer payment method",
-  PAYOUTS_DISABLED: "vendor payouts disabled",
+  PAYOUTS_DISABLED: "merchant payouts disabled",
   NO_PAYOUT_CAPABILITY: "no payout capability enabled",
-  NO_VALID_OUTBOUND_PAYOUT_METHOD: "no usable vendor payout method",
+  NO_VALID_OUTBOUND_PAYOUT_METHOD: "no usable merchant payout method",
   NO_BANK_VERIFICATION_CAPABILITY: "bank-account verification not available",
   PROVIDER_ADAPTER_UNAVAILABLE: "no integration is available for the configured provider",
   PROVIDER_CREDENTIALS_UNRESOLVED: "payment-provider credentials are not configured",
   NO_INBOUND_METHOD_WIRED_TO_PROVIDER: "no customer payment method is wired to the provider account",
-  NO_OUTBOUND_METHOD_WIRED_TO_PROVIDER: "no vendor payout method is wired to the provider account",
+  NO_OUTBOUND_METHOD_WIRED_TO_PROVIDER: "no merchant payout method is wired to the provider account",
 }

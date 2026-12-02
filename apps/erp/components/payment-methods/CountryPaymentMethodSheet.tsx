@@ -107,8 +107,8 @@ export function CountryPaymentMethodSheet({ countryId, methods, existing }: Prop
           <SheetTitle>{isEdit ? "Edit payment method" : "Add a payment method"}</SheetTitle>
           <SheetDescription>
             {isEdit
-              ? "Method and direction can't be changed — they're the identity of this row and vendors' payout accounts reference it. To change direction, deactivate this and add the other direction separately."
-              : "Enables one method for this country in one direction — inbound (customers pay with it) or outbound (vendors are paid out with it)."}
+              ? "Method and direction can't be changed — they're the identity of this row and merchants' payout accounts reference it. To change direction, deactivate this and add the other direction separately."
+              : "Enables one method for this country in one direction — inbound (customers pay with it) or outbound (merchants are paid out with it)."}
           </SheetDescription>
         </SheetHeader>
 
@@ -139,14 +139,14 @@ export function CountryPaymentMethodSheet({ countryId, methods, existing }: Prop
               <p className="flex items-center gap-1.5 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-sm text-foreground">
                 {existing!.direction === "INBOUND"
                   ? <><ArrowDownToLine className="h-3.5 w-3.5 text-muted-foreground" />Inbound — customer payments</>
-                  : <><ArrowUpFromLine className="h-3.5 w-3.5 text-muted-foreground" />Outbound — vendor payouts</>}
+                  : <><ArrowUpFromLine className="h-3.5 w-3.5 text-muted-foreground" />Outbound — merchant payouts</>}
               </p>
             ) : (
               <Select value={direction} onValueChange={(v) => setDirection(v as PaymentDirection)} disabled={!selectedMethod}>
                 <SelectTrigger className="w-full rounded-xl text-sm"><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent className="rounded-xl">
                   {availableDirections.includes("INBOUND") && <SelectItem value="INBOUND">Inbound — customer payments</SelectItem>}
-                  {availableDirections.includes("OUTBOUND") && <SelectItem value="OUTBOUND">Outbound — vendor payouts</SelectItem>}
+                  {availableDirections.includes("OUTBOUND") && <SelectItem value="OUTBOUND">Outbound — merchant payouts</SelectItem>}
                 </SelectContent>
               </Select>
             )}
@@ -160,7 +160,7 @@ export function CountryPaymentMethodSheet({ countryId, methods, existing }: Prop
               onChange={(e) => setDisplayOrder(e.target.value)}
               className="rounded-xl text-sm"
             />
-            <p className="text-xs text-muted-foreground">Lower numbers show first to customers / vendors.</p>
+            <p className="text-xs text-muted-foreground">Lower numbers show first to customers / merchants.</p>
           </div>
 
           <div className="rounded-xl border border-border/60 bg-muted/20 p-3 text-xs text-muted-foreground">

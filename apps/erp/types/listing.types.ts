@@ -1,9 +1,9 @@
-import type { ProfileReviewStatus } from "./vendor.types"
+import type { ProfileReviewStatus } from "./merchant.types"
 import type { MealAdminStatus, MealCurrency, AdminModifierOption } from "./meal.types"
 
 /*
  * A LISTING — one dish at one outlet (the backend's Meal row). The outlet is
- * what sells it, so the outlet leads and the vendor is its byline. Every
+ * what sells it, so the outlet leads and the merchant is its byline. Every
  * field is the server's answer; nothing here is re-derived in the browser.
  */
 
@@ -26,13 +26,13 @@ export interface AdminListingRow {
     mainImageUrl: string | null
   }
   outlet : { id: string; name: string; deletedAt: string | null; cityId: string; cityName: string | null }
-  vendor : { id: string; legalBusinessName: string; displayName: string | null }
+  merchant : { id: string; legalBusinessName: string; displayName: string | null }
   country: { id: string; name: string }
   listPriceMinor  : number
   /** "outlet" = this outlet's own price; "dish" = the catalogue price. */
   priceSource     : "outlet" | "dish"
   currency        : MealCurrency
-  /** The VENDOR's switch — off today, back tomorrow. Never set by the ERP. */
+  /** The MERCHANT's switch — off today, back tomorrow. Never set by the ERP. */
   isAvailable     : boolean
   /** The PLATFORM's verdict on this listing only. */
   adminStatus     : MealAdminStatus
@@ -42,7 +42,7 @@ export interface AdminListingRow {
   adminHiddenAt   : string | null
   removedAt       : string | null
   blockers        : ListingBlocker[]
-  vendorUpdatedAt : string | null
+  merchantUpdatedAt : string | null
   createdAt       : string
   updatedAt       : string
 }
@@ -66,7 +66,7 @@ export interface AdminListingDetail extends Omit<AdminListingRow, "dish" | "outl
   controlHistory: {
     id: string; action: string; adminName: string | null; createdAt: string
     reason: {
-      code: string | null; label: string | null; vendorMessage: string | null
+      code: string | null; label: string | null; merchantMessage: string | null
       isOther: boolean; internalNote: string | null; legacyText: string | null
     }
   }[]
@@ -96,7 +96,7 @@ export interface AdminListingDetail extends Omit<AdminListingRow, "dish" | "outl
     adminBannedAt   : string | null
     createdAt       : string
     updatedAt       : string
-    vendorUpdatedAt : string | null
+    merchantUpdatedAt : string | null
     section         : { id: string; name: string } | null
     taxCategory     : { id: string; name: string } | null
     cuisines        : { id: string; name: string }[]

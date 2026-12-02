@@ -10,7 +10,7 @@ const serviceLog = logger.child({ module: "admin-payment-method-service" })
 /*
  * Roadmap "Payment gateway infrastructure" (CLAUDE.md, 2026-08-26) — the
  * global PaymentMethod catalog + per-country CountryPaymentMethod config
- * that governs both customer payment collection (INBOUND) and vendor
+ * that governs both customer payment collection (INBOUND) and merchant
  * payout (OUTBOUND) rails. Both models already existed, fully designed,
  * in the schema — this is the first admin management surface for either.
  *
@@ -258,7 +258,7 @@ export interface ConfigureCountryPaymentMethodInput {
 }
 
 /*
- * Create-or-reactivate — same convention as assignVendorTypeToCountry: the
+ * Create-or-reactivate — same convention as assignMerchantTypeToCountry: the
  * @@unique([countryId, paymentMethodId, direction]) constraint means a
  * prior DEPRECATED/INACTIVE row for this exact combination is reactivated
  * in place rather than duplicated.
@@ -332,7 +332,7 @@ export async function configureCountryPaymentMethod(input: ConfigureCountryPayme
 /**
  * Edit the mutable business config of an already-configured method — only
  * the display order. Method + direction are immutable (they're the unique
- * key and vendors' payout accounts reference a specific (method, direction)
+ * key and merchants' payout accounts reference a specific (method, direction)
  * row); to change direction, deactivate this row and configure the other
  * direction separately. Status has its own toggle; provider wiring lives on
  * the Finance page.

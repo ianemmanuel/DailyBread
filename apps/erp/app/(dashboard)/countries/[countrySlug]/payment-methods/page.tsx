@@ -74,7 +74,7 @@ export default async function CountryPaymentMethodsPage({ params }: Props) {
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Payment Methods</h1>
             <p className="text-sm text-muted-foreground">
-              Which methods {country.name} offers — inbound (customers pay with it) and outbound (vendors are paid
+              Which methods {country.name} offers — inbound (customers pay with it) and outbound (merchants are paid
               out with it). The provider that runs each is wired on the{" "}
               <Link href={`/countries/${country.slug}/finance`} className="text-primary hover:underline">Finance</Link> page.
             </p>
@@ -98,7 +98,7 @@ export default async function CountryPaymentMethodsPage({ params }: Props) {
         />
         <PaymentMethodDirectionCard
           direction="OUTBOUND"
-          title="Outbound — Vendor Payouts"
+          title="Outbound — Merchant Payouts"
           caption="Money leaving DailyBread"
           icon={ArrowUpFromLine}
           configs={outbound}
@@ -106,7 +106,7 @@ export default async function CountryPaymentMethodsPage({ params }: Props) {
           countryId={country.id}
           countrySlug={country.slug}
           canManage={canManage}
-          emptyDescription="No vendor payout method yet — vendor onboarding can't be marked ready for this country until one exists."
+          emptyDescription="No merchant payout method yet — merchant onboarding can't be marked ready for this country until one exists."
         />
       </div>
     </div>

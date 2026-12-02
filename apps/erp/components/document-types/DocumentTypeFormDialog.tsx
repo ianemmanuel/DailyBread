@@ -61,7 +61,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
     defaultValues: {
       name             : "",
       description      : "",
-      scope            : "VENDOR",
+      scope            : "MERCHANT",
       cityId           : "",
       isRequired       : true,
       requiresExpiry   : true,
@@ -111,7 +111,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
     defaultValues: {
       name             : documentType?.name ?? "",
       description      : documentType?.description ?? "",
-      scope            : documentType?.scope ?? "VENDOR",
+      scope            : documentType?.scope ?? "MERCHANT",
       cityId           : documentType?.cityId ?? "",
       isRequired       : documentType?.isRequired ?? true,
       requiresExpiry   : documentType?.requiresExpiry ?? true,
@@ -186,7 +186,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
           <DialogDescription>
             {isEdit
               ? "Country can't be changed after creation."
-              : "Defines a document vendors or outlets must upload during onboarding. A code is generated automatically from the name."}
+              : "Defines a document merchants or outlets must upload during onboarding. A code is generated automatically from the name."}
           </DialogDescription>
         </DialogHeader>
 
@@ -256,7 +256,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
                       value={scopeField.state.value}
                       disabled={hasDocuments}
                       onValueChange={(v) => {
-                        scopeField.handleChange(v as "VENDOR" | "OUTLET" | "CITY")
+                        scopeField.handleChange(v as "MERCHANT" | "OUTLET" | "CITY")
                         if (v !== "CITY") updateForm.setFieldValue("cityId", "")
                       }}
                     >
@@ -264,9 +264,9 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl" style={{ backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" }}>
-                        <SelectItem value="VENDOR" className="rounded-lg">Vendor — required once per vendor account</SelectItem>
+                        <SelectItem value="MERCHANT" className="rounded-lg">Merchant — required once per merchant account</SelectItem>
                         <SelectItem value="OUTLET" className="rounded-lg">Outlet — required once per outlet, nationwide</SelectItem>
-                        <SelectItem value="CITY" className="rounded-lg">City — once per vendor per city, inherited by their outlets there</SelectItem>
+                        <SelectItem value="CITY" className="rounded-lg">City — once per merchant per city, inherited by their outlets there</SelectItem>
                       </SelectContent>
                     </Select>
                     {hasDocuments && (
@@ -309,7 +309,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
                     <Select
                       value={scopeField.state.value}
                       onValueChange={(v) => {
-                        scopeField.handleChange(v as "VENDOR" | "OUTLET" | "CITY")
+                        scopeField.handleChange(v as "MERCHANT" | "OUTLET" | "CITY")
                         if (v !== "CITY") createForm.setFieldValue("cityId", "")
                       }}
                     >
@@ -317,9 +317,9 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl" style={{ backgroundColor: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)" }}>
-                        <SelectItem value="VENDOR" className="rounded-lg">Vendor — required once per vendor account</SelectItem>
+                        <SelectItem value="MERCHANT" className="rounded-lg">Merchant — required once per merchant account</SelectItem>
                         <SelectItem value="OUTLET" className="rounded-lg">Outlet — required once per outlet, nationwide</SelectItem>
-                        <SelectItem value="CITY" className="rounded-lg">City — once per vendor per city, inherited by their outlets there</SelectItem>
+                        <SelectItem value="CITY" className="rounded-lg">City — once per merchant per city, inherited by their outlets there</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -496,7 +496,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
             <updateForm.Field name="instructions">
               {(field) => (
                 <div className="space-y-1.5">
-                  <Label className="text-xs" htmlFor="doc-type-instructions">Instructions shown to vendor (optional)</Label>
+                  <Label className="text-xs" htmlFor="doc-type-instructions">Instructions shown to merchant (optional)</Label>
                   <Textarea
                     id="doc-type-instructions"
                     placeholder="e.g. Upload a clear photo of the original document"
@@ -511,7 +511,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
             <createForm.Field name="instructions">
               {(field) => (
                 <div className="space-y-1.5">
-                  <Label className="text-xs" htmlFor="doc-type-instructions">Instructions shown to vendor (optional)</Label>
+                  <Label className="text-xs" htmlFor="doc-type-instructions">Instructions shown to merchant (optional)</Label>
                   <Textarea
                     id="doc-type-instructions"
                     placeholder="e.g. Upload a clear photo of the original document"
@@ -615,7 +615,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
                       className="rounded-xl text-sm"
                     />
                     <p className="text-xs text-muted-foreground">
-                      Leave blank to require it immediately. Set a future date to give already-approved vendors a transition window before it counts as a missing-document compliance issue.
+                      Leave blank to require it immediately. Set a future date to give already-approved merchants a transition window before it counts as a missing-document compliance issue.
                     </p>
                   </div>
                 )}
@@ -633,7 +633,7 @@ export function DocumentTypeFormDialog({ countryId, documentType }: Props) {
                       className="rounded-xl text-sm"
                     />
                     <p className="text-xs text-muted-foreground">
-                      Leave blank to require it immediately. Set a future date to give already-approved vendors a transition window before it counts as a missing-document compliance issue.
+                      Leave blank to require it immediately. Set a future date to give already-approved merchants a transition window before it counts as a missing-document compliance issue.
                     </p>
                   </div>
                 )}

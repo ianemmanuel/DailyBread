@@ -17,7 +17,7 @@ export async function listActionReasons(filters: { appliesTo?: string; countryId
       ...(filters.appliesTo ? { appliesTo: { has: filters.appliesTo } } : {}),
       // countryId filter intentionally includes BOTH the country-specific
       // row (if any) and every global row — this is a listing endpoint,
-      // not the single-reason resolver (see admin.vendor.service.ts's
+      // not the single-reason resolver (see admin.merchant.service.ts's
       // resolveActionReason for the actual "pick one" resolution logic).
       ...(filters.countryId ? { OR: [{ countryId: filters.countryId }, { countryId: null }] } : {}),
       ...(filters.activeOnly ? { isActive: true } : {}),

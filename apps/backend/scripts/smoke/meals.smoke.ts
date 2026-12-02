@@ -4,11 +4,11 @@
  * This is the safety net for extracting meals into their own module. It pins
  * CURRENT behaviour end to end so a move that changes any of it fails here:
  *
- *   1. vendor authoring   — the REAL /vendor/v1/menu router (state gate →
+ *   1. merchant authoring   — the REAL /merchant/v1/menu router (state gate →
  *                           controller mapper → service → Prisma)
  *   2. availability       — PATCH /menu/meals/:mealId/availability, which has
  *                           no dashboard UI yet
- *   3. admin moderation   — the REAL admin vendor router (permission gate →
+ *   3. admin moderation   — the REAL admin merchant router (permission gate →
  *                           controller → service → audit)
  *   4. customer visibility — every rule in customer.visibility.ts, flipped one
  *                           at a time, through the real storefront, city browse
@@ -19,15 +19,15 @@
  * The real application routers are driven over real HTTP on an ephemeral
  * port, mounted at the same /api prefix as bootstrap/app.ts, with only the
  * upstream IDENTITY middleware replaced (it needs a Clerk token): every gate
- * beneath it — requireVendorState at both levels, requirePermission — and
+ * beneath it — requireMerchantState at both levels, requirePermission — and
  * every mount point is the real one. Section 0 walks the full URL inventory.
  *
  * `known(...)` lines pin behaviour the Meals recon flagged as WRONG. They pass
  * while the behaviour is unchanged and FAIL when it changes, so a Phase 4 fix
  * has to update the line on purpose rather than drifting past it.
  *
- * Builds its own throwaway countries, city, zones, vendors and outlets (no
- * borrowed vendor — several checks suspend and unpublish the vendor), cleans
+ * Builds its own throwaway countries, city, zones, merchants and outlets (no
+ * borrowed merchant — several checks suspend and unpublish the merchant), cleans
  * up after itself and sweeps strays from an aborted earlier run first.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.smoke.ts
@@ -42,7 +42,7 @@ import type { AdminScopeContext } from "@repo/types/backend"
 /* The APPLICATION-level routers, not the menu routers themselves: this smoke
  * must keep passing unchanged while the routes beneath these mounts move
  * between modules, and it is the mounts that make the public URLs. */
-import vendorRoutes from "@/modules/vendor/routes"
+import merchantRoutes from "@/modules/merchant/routes"
 import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { drainAuditQueue } from "@/services/audit"
@@ -91,22 +91,22 @@ function known(label: string, condition: boolean, detail?: unknown) {
 
 type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
-let vendorCtx: { userId: string; state: string } | null = null
+let merchantCtx: { userId: string; state: string } | null = null
 let adminCtx : { adminUser: { id: string }; adminPermissions: string[]; adminScope: AdminScopeContext } | null = null
 
 const app = express()
 app.use(express.json())
-/* Stands in for vendorAuthChain (verifyVendorToken + loadVendorContext), which
- * routes/index.ts runs before vendorRoutes — everything BELOW this is real. */
-app.use("/api/vendor", (req, _res, next) => {
-  if (vendorCtx) {
-    (req as unknown as Json).vendor = {
-      user: { id: vendorCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
-      application: null, account: null, state: vendorCtx.state,
+/* Stands in for merchantAuthChain (verifyMerchantToken + loadMerchantContext), which
+ * routes/index.ts runs before merchantRoutes — everything BELOW this is real. */
+app.use("/api/merchant", (req, _res, next) => {
+  if (merchantCtx) {
+    (req as unknown as Json).merchant = {
+      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
+      application: null, account: null, state: merchantCtx.state,
     }
   }
   next()
-}, vendorRoutes)
+}, merchantRoutes)
 /* Stands in for adminAuthChain, which admin/routes/index.ts runs before
  * mounting this same v1 router — every mount and permission gate below it is
  * real. */
@@ -132,7 +132,7 @@ async function call(
   return { status: res.status, json, text, contentType: res.headers.get("content-type") ?? "" }
 }
 
-function asVendor(userId: string, state = "ACTIVE") { vendorCtx = { userId, state } }
+function asMerchant(userId: string, state = "ACTIVE") { merchantCtx = { userId, state } }
 function asAdmin(adminId: string, permissions: string[], scope: AdminScopeContext) {
   adminCtx = { adminUser: { id: adminId }, adminPermissions: permissions, adminScope: scope }
 }
@@ -145,12 +145,12 @@ const stagedKeys = new Set<string>()
 
 async function sweep() {
   await prisma.adminActionReason.deleteMany({ where: { code: { startsWith: MARKER } } })
-  const vendors = await prisma.vendorAccount.findMany({
+  const merchants = await prisma.merchantAccount.findMany({
     where : { businessEmail: { startsWith: MARKER } },
     select: { id: true, applicationId: true },
   })
-  const vendorIds = vendors.map((v) => v.id)
-  const items = await prisma.menuItem.findMany({ where: { vendorId: { in: vendorIds } }, select: { id: true } })
+  const merchantIds = merchants.map((v) => v.id)
+  const items = await prisma.menuItem.findMany({ where: { merchantId: { in: merchantIds } }, select: { id: true } })
   /* Real R2 objects, not just rows: every saved photo's public master and
    * private original, and any staged upload left over. */
   const images = await prisma.menuItemImage.findMany({
@@ -165,38 +165,38 @@ async function sweep() {
     ...[...stagedKeys].map((k) => R2Service.deleteObject(k).catch(() => undefined)),
   ])
   await prisma.auditLog.deleteMany({ where: { entityType: "MenuItem", entityId: { in: items.map((i) => i.id) } } })
-  // Vendor cascades: profile, outlets → meals/meal plans, menu, discounts, notifications.
-  await prisma.vendorAccount.deleteMany({ where: { id: { in: vendorIds } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  // Merchant cascades: profile, outlets → meals/meal plans, menu, discounts, notifications.
+  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
-async function makeVendor(tag: string, countryId: string, vendorTypeId: string) {
+async function makeMerchant(tag: string, countryId: string, merchantTypeId: string) {
   const email = `${MARKER}-${tag}@example.test`
-  const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-  const application = await prisma.vendorApplication.create({
-    data: { userId: user.id, countryId, vendorTypeId, businessEmail: email },
+  const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
+  const application = await prisma.merchantApplication.create({
+    data: { userId: user.id, countryId, merchantTypeId, businessEmail: email },
   })
-  const account = await prisma.vendorAccount.create({
+  const account = await prisma.merchantAccount.create({
     data: {
-      userId: user.id, vendorTypeId, countryId, applicationId: application.id,
+      userId: user.id, merchantTypeId, countryId, applicationId: application.id,
       legalBusinessName: `${MARKER} ${tag}`, businessEmail: email,
       businessPhone: `+999${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road",
       status: "ACTIVE",
-      vendorProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(vendorId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
   return prisma.outlet.create({
     data: {
-      vendorId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: WEST.latitude, longitude: WEST.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -233,7 +233,7 @@ async function photo(width: number, height: number, opts: { exif?: boolean; form
 }
 
 /**
- * Uploads bytes exactly as the vendor dashboard does: the real presign route,
+ * Uploads bytes exactly as the merchant dashboard does: the real presign route,
  * then a PUT straight to R2. `declaredSize` is what the browser CLAIMS — the
  * point of several checks below is that the server does not believe it.
  */
@@ -243,10 +243,10 @@ async function stageUpload(
   contentType = "image/jpeg",
   declaredSize = bytes.byteLength,
 ): Promise<string> {
-  const saved = vendorCtx
-  vendorCtx = { userId, state: "ACTIVE" }
-  const presign = await call("POST", "/api/vendor/v1/menu/images/presign", { contentType, fileSize: declaredSize })
-  vendorCtx = saved
+  const saved = merchantCtx
+  merchantCtx = { userId, state: "ACTIVE" }
+  const presign = await call("POST", "/api/merchant/v1/menu/images/presign", { contentType, fileSize: declaredSize })
+  merchantCtx = saved
   if (presign.status !== 200) throw new Error(`presign failed: ${JSON.stringify(presign.json)}`)
   const { storageKey, uploadUrl } = presign.json.data as { storageKey: string; uploadUrl: string }
   const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": contentType }, body: new Uint8Array(bytes) })
@@ -264,17 +264,17 @@ async function main() {
   // consequential actions need one). Swept with the rest.
   await prisma.adminActionReason.create({ data: {
     code: SMOKE_REASON, label: "Smoke reason",
-    description: "Smoke-test reason explaining this action to the vendor.",
+    description: "Smoke-test reason explaining this action to the merchant.",
     appliesTo: [...MEAL_REASON_ACTIONS],
   } })
 
-  const vendorType = await prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
+  const merchantType = await prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
   const admin      = await prisma.adminUser.findFirst({ select: { id: true } })
   const hotFood    = await prisma.taxCategory.findFirst({ where: { code: "HOT_PREPARED_FOOD" }, select: { id: true } })
   const grocery    = await prisma.taxCategory.findFirst({ where: { code: "PACKAGED_GROCERY" }, select: { id: true } })
   const ugx        = await prisma.currency.findUnique({ where: { code: "UGX" } })
-  if (!vendorType || !admin || !hotFood || !grocery || !ugx || !publicMediaStorage.isConfigured()) {
-    console.error("  SKIPPED — needs an active vendor type, an admin user, the HOT_PREPARED_FOOD / PACKAGED_GROCERY tax categories, the UGX currency and a configured public media bucket")
+  if (!merchantType || !admin || !hotFood || !grocery || !ugx || !publicMediaStorage.isConfigured()) {
+    console.error("  SKIPPED — needs an active merchant type, an admin user, the HOT_PREPARED_FOOD / PACKAGED_GROCERY tax categories, the UGX currency and a configured public media bucket")
     return
   }
 
@@ -314,11 +314,11 @@ async function main() {
     data: { cityId: cityA.id, name: "ZZ-MEALS-EAST", publicName: "ZZ East", boundaries: square(-149.5, -149), level: "REGISTRATION_ONLY", status: "ACTIVE" },
   })
 
-  const vendorA = await makeVendor("a", countryA.id, vendorType.id)
-  const vendorB = await makeVendor("b", countryB.id, vendorType.id)
-  const o1 = await makeOutlet(vendorA.id, cityA.id, trading.id, "Outlet One")
-  const o2 = await makeOutlet(vendorA.id, cityA.id, trading.id, "Outlet Two")
-  const oB = await makeOutlet(vendorB.id, cityB.id, null, "Outlet B")
+  const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
+  const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
+  const o1 = await makeOutlet(merchantA.id, cityA.id, trading.id, "Outlet One")
+  const o2 = await makeOutlet(merchantA.id, cityA.id, trading.id, "Outlet Two")
+  const oB = await makeOutlet(merchantB.id, cityB.id, null, "Outlet B")
 
   clearOperatingCityCache()
   clearCurrencyCache()
@@ -342,22 +342,22 @@ async function main() {
   })
 
   try {
-    plateStaged = await stageUpload(vendorA.userId, await photo(1200, 900))
-    stagedB     = await stageUpload(vendorB.userId, await photo(1200, 900))
+    plateStaged = await stageUpload(merchantA.userId, await photo(1200, 900))
+    stagedB     = await stageUpload(merchantB.userId, await photo(1200, 900))
     plateImages = [plateStaged]
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 0. the public URL contract, through the real mounts\n")
 
     /*
-     * Every meal URL the vendor dashboard and the ERP call today. Each must be
+     * Every meal URL the merchant dashboard and the ERP call today. Each must be
      * ROUTED — answered by one of our handlers in the API's JSON envelope —
      * rather than falling through to Express's own "Cannot GET" 404. Bodies
      * are empty and ids unknown, so nothing here writes anything.
      */
     {
       const NOPE = "00000000-0000-4000-8000-000000000000"
-      const VENDOR_URLS: Array<[string, string]> = [
+      const MERCHANT_URLS: Array<[string, string]> = [
         ["GET",    "/context"],
         ["GET",    "/sections"],
         ["POST",   "/sections"],
@@ -381,13 +381,13 @@ async function main() {
         ["PATCH",  `/modifier-options/${NOPE}/availability`],
         ["PATCH",  `/meals/${NOPE}/availability`],
       ]
-      asVendor(vendorA.userId)
+      asMerchant(merchantA.userId)
       const unrouted: string[] = []
-      for (const [method, path] of VENDOR_URLS) {
-        const r = await call(method, `/api/vendor/v1/menu${path}`, method === "GET" ? undefined : {})
+      for (const [method, path] of MERCHANT_URLS) {
+        const r = await call(method, `/api/merchant/v1/menu${path}`, method === "GET" ? undefined : {})
         if (r.json.status !== "success" && r.json.status !== "error") unrouted.push(`${method} ${path} → ${r.status}`)
       }
-      check(`all ${VENDOR_URLS.length} vendor menu URLs are routed at /api/vendor/v1/menu`, unrouted.length === 0, unrouted)
+      check(`all ${MERCHANT_URLS.length} merchant menu URLs are routed at /api/merchant/v1/menu`, unrouted.length === 0, unrouted)
 
       const ADMIN_URLS: Array<[string, string]> = [
         ["GET",  "/meals"],
@@ -398,36 +398,36 @@ async function main() {
         ["POST", `/meals/modifier-groups/${NOPE}/approve`],
         ["POST", `/meals/modifier-groups/${NOPE}/send-back`],
       ]
-      asAdmin(admin.id, [AdminPermissions.VENDORS_MEALS_READ, AdminPermissions.VENDORS_MEALS_MODERATE, AdminPermissions.VENDORS_MEALS_ENFORCE],
+      asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ, AdminPermissions.MERCHANTS_MEALS_MODERATE, AdminPermissions.MERCHANTS_MEALS_ENFORCE],
         { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
       const adminUnrouted: string[] = []
       for (const [method, path] of ADMIN_URLS) {
-        const r = await call(method, `/api/admin/v1/vendors${path}`, method === "GET" ? undefined : {})
+        const r = await call(method, `/api/admin/v1/merchants${path}`, method === "GET" ? undefined : {})
         if (r.json.status !== "success" && r.json.status !== "error") adminUnrouted.push(`${method} ${path} → ${r.status}`)
       }
-      const csv = await call("GET", "/api/admin/v1/vendors/meals/export")
-      check(`all ${ADMIN_URLS.length + 1} admin meal URLs are routed at /api/admin/v1/vendors`,
+      const csv = await call("GET", "/api/admin/v1/merchants/meals/export")
+      check(`all ${ADMIN_URLS.length + 1} admin meal URLs are routed at /api/admin/v1/merchants`,
         adminUnrouted.length === 0 && csv.status === 200 && csv.contentType.startsWith("text/csv"),
         { adminUnrouted, csv: [csv.status, csv.contentType] })
 
-      /* …and the gates in front of them are the same ones: a vendor not in
-       * ACTIVE is stopped by the vendor module, and a BANNED one earlier. */
-      asVendor(vendorA.userId, "BANNED")
-      const banned = await call("GET", "/api/vendor/v1/menu/items")
-      check("a BANNED vendor is stopped at the vendor v1 gate", banned.status === 403 && banned.json.code === "INVALID_VENDOR_STATE", banned.json)
-      vendorCtx = null
-      const anon = await call("GET", "/api/vendor/v1/menu/items")
-      check("no vendor context at all is a 401", anon.status === 401, anon.json)
-      asVendor(vendorA.userId)
+      /* …and the gates in front of them are the same ones: a merchant not in
+       * ACTIVE is stopped by the merchant module, and a BANNED one earlier. */
+      asMerchant(merchantA.userId, "BANNED")
+      const banned = await call("GET", "/api/merchant/v1/menu/items")
+      check("a BANNED merchant is stopped at the merchant v1 gate", banned.status === 403 && banned.json.code === "INVALID_MERCHANT_STATE", banned.json)
+      merchantCtx = null
+      const anon = await call("GET", "/api/merchant/v1/menu/items")
+      check("no merchant context at all is a 401", anon.status === 401, anon.json)
+      asMerchant(merchantA.userId)
     }
 
     // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 1. vendor authoring\n")
+    console.log("\n  ── 1. merchant authoring\n")
 
-    asVendor(vendorA.userId)
-    const created = await call("POST", "/api/vendor/v1/menu/items", body({
+    asMerchant(merchantA.userId)
+    const created = await call("POST", "/api/merchant/v1/menu/items", body({
       // Principle 7 — none of these may be client-settable.
-      adminStatus: "BANNED", isArchived: true, reviewStatus: "FLAGGED", vendorId: vendorB.id,
+      adminStatus: "BANNED", isArchived: true, reviewStatus: "FLAGGED", merchantId: merchantB.id,
     }))
     check("create returns 201", created.status === 201, created.json)
     const plate = created.json.data as Json
@@ -437,8 +437,8 @@ async function main() {
 
     check("…one Meal row per selected outlet", plate.outlets.length === 2, plate.outlets)
     check("…the override lands on its outlet only", mealO2?.priceMinorOverride === 12000 && mealO1?.priceMinorOverride === null)
-    check("…owned by the CALLER, not a vendorId in the body",
-      (await prisma.menuItem.findUnique({ where: { id: plateId } }))?.vendorId === vendorA.id)
+    check("…owned by the CALLER, not a merchantId in the body",
+      (await prisma.menuItem.findUnique({ where: { id: plateId } }))?.merchantId === merchantA.id)
     check("…moderation/lifecycle fields in the body are ignored",
       plate.adminStatus === "ACTIVE" && plate.isArchived === false && plate.reviewStatus === "AUTO_APPROVED", plate)
     check("…the staged photo is attached as the main image, under its permanent key",
@@ -451,7 +451,7 @@ async function main() {
 
     /*
      * The response SHAPE is the dashboard's contract. `discounts` is composed
-     * at the vendor boundary (offers stay in the vendor module until Phase 6),
+     * at the merchant boundary (offers stay in the merchant module until Phase 6),
      * so this is what proves the composition still lands on every response.
      */
     const keys = (o: unknown) => Object.keys((o ?? {}) as object).sort().join(",")
@@ -465,12 +465,12 @@ async function main() {
     check("…outlet rows keep theirs", keys(plate.outlets[0]) === "adminStatus,isAvailable,mealId,outletId,outletName,priceMinorOverride,pricing", keys(plate.outlets[0]))
     check("…discounts is an array on create", Array.isArray(plate.discounts))
     {
-      const one  = await call("GET", `/api/vendor/v1/menu/items/${plateId}`)
-      const list = await call("GET", "/api/vendor/v1/menu/items?pageSize=5")
+      const one  = await call("GET", `/api/merchant/v1/menu/items/${plateId}`)
+      const list = await call("GET", "/api/merchant/v1/menu/items?pageSize=5")
       check("GET one keeps the key set", keys(one.json.data) === ITEM_KEYS, keys(one.json.data))
       check("GET list keeps its page envelope", keys(list.json.data) === "items,page,pageSize,total,totalPages", keys(list.json.data))
       check("…and each list item the item key set", keys(list.json.data?.items?.[0]) === ITEM_KEYS, keys(list.json.data?.items?.[0]))
-      const ctx = await call("GET", "/api/vendor/v1/menu/context")
+      const ctx = await call("GET", "/api/merchant/v1/menu/context")
       check("GET context keeps its key set",
         keys(ctx.json.data) === "cuisines,currency,dietaryTags,maxCuisines,maxDietaryTags,maxImages,outlets,sections,tax", keys(ctx.json.data))
     }
@@ -479,7 +479,7 @@ async function main() {
     const reject = async (label: string, over: Json, status: number, code: string) => {
       // No photos unless the case is about photos: each rejection must be the
       // one the case names, not an image refusal that happens to come first.
-      const r = await call("POST", "/api/vendor/v1/menu/items", body({ name: `${MARKER} Invalid`, imageKeys: undefined, ...over }))
+      const r = await call("POST", "/api/merchant/v1/menu/items", body({ name: `${MARKER} Invalid`, imageKeys: undefined, ...over }))
       check(label, r.status === status && r.json.code === code, { status: r.status, code: r.json.code })
     }
     await reject("a decimal price is refused",          { basePriceMinor: 99.5 },  400, "INVALID_PRICE")
@@ -489,24 +489,24 @@ async function main() {
     await reject("a blank name is refused",             { name: "  " },            400, "MISSING_FIELDS")
     await reject("no outlet selected is refused",       { outletIds: [] },         400, "NO_OUTLET_SELECTED")
     await reject("omitted outlets with 2 outlets is refused", { outletIds: undefined }, 400, "MISSING_FIELDS")
-    await reject("another vendor's outlet 404s",        { outletIds: [oB.id] },    404, "OUTLET_NOT_FOUND")
-    await reject("another vendor's staged upload is refused", { imageKeys: [stagedB] }, 403, "FORBIDDEN")
-    await reject("…and so is another dish's saved photo, even this vendor's own", { imageKeys: plateImages }, 403, "FORBIDDEN")
+    await reject("another merchant's outlet 404s",        { outletIds: [oB.id] },    404, "OUTLET_NOT_FOUND")
+    await reject("another merchant's staged upload is refused", { imageKeys: [stagedB] }, 403, "FORBIDDEN")
+    await reject("…and so is another dish's saved photo, even this merchant's own", { imageKeys: plateImages }, 403, "FORBIDDEN")
     await reject("a tax category the country has not rated is refused",
       { taxCategoryId: grocery.id }, 404, "TAX_CATEGORY_NOT_AVAILABLE")
     {
-      const dup = await call("POST", "/api/vendor/v1/menu/items", body({ name: `${MARKER} PLATE`, imageKeys: undefined }))
+      const dup = await call("POST", "/api/merchant/v1/menu/items", body({ name: `${MARKER} PLATE`, imageKeys: undefined }))
       check("a duplicate name (any case) is refused", dup.status === 409 && dup.json.code === "DUPLICATE_MEAL_NAME", dup.json)
     }
     {
-      asVendor(vendorA.userId, "SUSPENDED")
-      const r = await call("GET", "/api/vendor/v1/menu/items")
-      check("the ACTIVE state gate is enforced by the router", r.status === 403 && r.json.code === "INVALID_VENDOR_STATE", r.json)
-      asVendor(vendorA.userId)
+      asMerchant(merchantA.userId, "SUSPENDED")
+      const r = await call("GET", "/api/merchant/v1/menu/items")
+      check("the ACTIVE state gate is enforced by the router", r.status === 403 && r.json.code === "INVALID_MERCHANT_STATE", r.json)
+      asMerchant(merchantA.userId)
     }
 
     // ── update + outlet reconciliation ──
-    const upd1 = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body({
+    const upd1 = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body({
       outletIds: [o2.id], priceOverrides: { [o2.id]: 15000 }, taxCategoryId: undefined,
     }))
     check("update returns 200", upd1.status === 200, upd1.json)
@@ -517,50 +517,50 @@ async function main() {
     check("…the unselected outlet's Meal is SOFT-deleted, not removed", droppedRow !== null && droppedRow.deletedAt !== null)
 
     {
-      const r = await call("PATCH", `/api/vendor/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: false })
+      const r = await call("PATCH", `/api/merchant/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: false })
       check("availability on a soft-deleted Meal 404s", r.status === 404 && r.json.code === "NOT_FOUND", r.json)
     }
 
-    const upd2 = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body({ taxCategoryId: null }))
+    const upd2 = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body({ taxCategoryId: null }))
     const reAdded = (upd2.json.data?.outlets as Json[] | undefined)?.find((o) => o.outletId === o1.id)
     check("re-selecting the outlet RESTORES the same Meal id", reAdded?.mealId === mealO1!.mealId, reAdded)
     check("…an explicit null taxCategoryId clears it", upd2.json.data?.taxCategoryId === null)
-    await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body()) // back to the base fixture: o1 + o2 @ 12000, hot food
+    await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body()) // back to the base fixture: o1 + o2 @ 12000, hot food
 
     // ── tenant isolation ──
-    asVendor(vendorB.userId)
-    const bCreate = await call("POST", "/api/vendor/v1/menu/items", {
+    asMerchant(merchantB.userId)
+    const bCreate = await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} B Dish`, basePriceMinor: 500, outletIds: [oB.id],
     })
-    check("vendor B can create in its own menu (single outlet, outletIds optional)", bCreate.status === 201, bCreate.json)
+    check("merchant B can create in its own menu (single outlet, outletIds optional)", bCreate.status === 201, bCreate.json)
     const bDishId = bCreate.json.data?.id as string
 
     {
-      const r = await call("GET", `/api/vendor/v1/menu/items/${plateId}`)
-      check("vendor B cannot READ vendor A's dish (404, not 403)", r.status === 404, r.json)
-      const u = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body())
-      check("vendor B cannot UPDATE vendor A's dish", u.status === 404, u.json)
-      const a = await call("PATCH", `/api/vendor/v1/menu/meals/${mealO2!.mealId}/availability`, { isAvailable: false })
-      check("vendor B cannot toggle vendor A's Meal", a.status === 404, a.json)
-      const l = await call("GET", "/api/vendor/v1/menu/items?pageSize=100")
+      const r = await call("GET", `/api/merchant/v1/menu/items/${plateId}`)
+      check("merchant B cannot READ merchant A's dish (404, not 403)", r.status === 404, r.json)
+      const u = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body())
+      check("merchant B cannot UPDATE merchant A's dish", u.status === 404, u.json)
+      const a = await call("PATCH", `/api/merchant/v1/menu/meals/${mealO2!.mealId}/availability`, { isAvailable: false })
+      check("merchant B cannot toggle merchant A's Meal", a.status === 404, a.json)
+      const l = await call("GET", "/api/merchant/v1/menu/items?pageSize=100")
       const ids = (l.json.data?.items as Json[] ?? []).map((i) => i.id)
-      check("vendor B's list holds only its own dishes", ids.includes(bDishId) && !ids.includes(plateId), ids)
-      const lo = await call("GET", `/api/vendor/v1/menu/items?outletId=${o1.id}`)
+      check("merchant B's list holds only its own dishes", ids.includes(bDishId) && !ids.includes(plateId), ids)
+      const lo = await call("GET", `/api/merchant/v1/menu/items?outletId=${o1.id}`)
       check("…and filtering by A's outlet returns nothing", lo.json.data?.total === 0, lo.json.data?.total)
-      const d = await call("DELETE", "/api/vendor/v1/menu/images", { storageKey: plateImages[0] })
-      check("vendor B cannot discard vendor A's image", d.status === 403 && d.json.code === "FORBIDDEN", d.json)
+      const d = await call("DELETE", "/api/merchant/v1/menu/images", { storageKey: plateImages[0] })
+      check("merchant B cannot discard merchant A's image", d.status === 403 && d.json.code === "FORBIDDEN", d.json)
     }
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     {
-      const d = await call("DELETE", "/api/vendor/v1/menu/images", { storageKey: plateImages[0] })
+      const d = await call("DELETE", "/api/merchant/v1/menu/images", { storageKey: plateImages[0] })
       check("an image a saved dish still uses cannot be discarded", d.status === 409 && d.json.code === "IMAGE_IN_USE", d.json)
     }
 
     // ── option groups — each dish owns its own ──
     console.log("\n  ── 1b. option groups (owned by one dish)\n")
     {
-      const G = "/api/vendor/v1/menu/modifier-groups"
-      const I = "/api/vendor/v1/menu/items"
+      const G = "/api/merchant/v1/menu/modifier-groups"
+      const I = "/api/merchant/v1/menu/items"
       const size = (over: Json = {}): Json => ({
         name: "Size", description: "Pick one", minSelect: 1, maxSelect: 1,
         options: [{ name: "Small", priceDeltaMinor: 0 }, { name: "Large", priceDeltaMinor: 500 }],
@@ -570,7 +570,7 @@ async function main() {
 
       // Created THROUGH the dish's own save — the only way a group is written.
       const saved = await call("PUT", `${I}/${plateId}`, body({
-        modifierGroups: [size({ reviewStatus: "MANUALLY_APPROVED", flagReasons: [], vendorId: vendorB.id })],
+        modifierGroups: [size({ reviewStatus: "MANUALLY_APPROVED", flagReasons: [], merchantId: merchantB.id })],
       }))
       const group = groupsOf(saved)[0]!
       check("a dish save creates its group", saved.status === 200 && group?.name === "Size", saved.json)
@@ -579,7 +579,7 @@ async function main() {
       check("…required is derived from minSelect", group.required === true)
       check("…options keep their authored order", (group.options as Json[]).map((o) => o.name).join(",") === "Small,Large")
       check("…moderation fields in the body are ignored", group.reviewStatus === "AUTO_APPROVED")
-      check("…owned by the caller", (await prisma.modifierGroup.findUnique({ where: { id: group.id } }))?.vendorId === vendorA.id)
+      check("…owned by the caller", (await prisma.modifierGroup.findUnique({ where: { id: group.id } }))?.merchantId === merchantA.id)
       check("…the customer storefront shows it",
         menuOf(await storefrontOrNull(o1.id)).find((i) => i.id === plateId)?.modifierGroups[0]?.id === group.id)
 
@@ -702,23 +702,23 @@ async function main() {
       check("…and replacing the copy's groups soft-deleted the old one",
         (await prisma.modifierGroup.findUnique({ where: { id: copyGroup.id } }))?.deletedAt != null)
 
-      const offSmall = await call("PATCH", `/api/vendor/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: false })
+      const offSmall = await call("PATCH", `/api/merchant/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: false })
       check("an option can be 86'd", offSmall.status === 200 && offSmall.json.data?.isAvailable === false, offSmall.json)
-      const offLarge = await call("PATCH", `/api/vendor/v1/menu/modifier-options/${plateLarge.id}/availability`, { isAvailable: false })
+      const offLarge = await call("PATCH", `/api/merchant/v1/menu/modifier-options/${plateLarge.id}/availability`, { isAvailable: false })
       check("…but not the last one a required group has", offLarge.status === 409 && offLarge.json.code === "REQUIRED_GROUP_UNSATISFIABLE", offLarge.json)
-      const nonBool = await call("PATCH", `/api/vendor/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: 1 })
+      const nonBool = await call("PATCH", `/api/merchant/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: 1 })
       check("…and a non-boolean is refused", nonBool.status === 400 && nonBool.json.code === "MISSING_FIELDS", nonBool.json)
-      await call("PATCH", `/api/vendor/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: true })
+      await call("PATCH", `/api/merchant/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: true })
 
-      asVendor(vendorB.userId)
-      check("vendor B cannot read A's group", (await call("GET", `${G}/${plateGroup.id}`)).status === 404)
-      check("…or 86 one of its options", (await call("PATCH", `/api/vendor/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: false })).status === 404)
+      asMerchant(merchantB.userId)
+      check("merchant B cannot read A's group", (await call("GET", `${G}/${plateGroup.id}`)).status === 404)
+      check("…or 86 one of its options", (await call("PATCH", `/api/merchant/v1/menu/modifier-options/${plateSmall.id}/availability`, { isAvailable: false })).status === 404)
       const steal = await call("PUT", `${I}/${bDishId}`, {
         name: `${MARKER} B Dish`, basePriceMinor: 500, outletIds: [oB.id], modifierGroups: [size({ id: plateGroup.id })],
       })
       check("…or put it on its own dish", steal.status === 404 && steal.json.code === "GROUP_NOT_FOUND", steal.json)
       check("…and B's group list does not include it", !((await call("GET", G)).json.data as Json[]).some((g) => g.id === plateGroup.id))
-      asVendor(vendorA.userId)
+      asMerchant(merchantA.userId)
 
       const cleared = await call("PUT", `${I}/${plateId}`, body({ modifierGroups: [] }))
       check("an empty list removes the dish's groups", cleared.status === 200 && groupsOf(cleared).length === 0, groupsOf(cleared))
@@ -728,7 +728,7 @@ async function main() {
 
     // ── portion size is customer-visible text, so it is screened ──
     {
-      const P = `/api/vendor/v1/menu/items/${plateId}`
+      const P = `/api/merchant/v1/menu/items/${plateId}`
       const flagged = (await call("PUT", P, body({ portionSize: "Shit portion" }))).json.data as Json
       check("an inappropriate portion size flags the dish for review (INAPPROPRIATE_PORTION)",
         flagged?.reviewStatus === "FLAGGED" && (flagged.flagReasons as string[]).includes("INAPPROPRIATE_PORTION"), flagged?.flagReasons)
@@ -741,12 +741,12 @@ async function main() {
     // ── images ──
     console.log("\n  ── 1c. image presign / discard\n")
     {
-      const P = "/api/vendor/v1/menu/images/presign"
+      const P = "/api/merchant/v1/menu/images/presign"
       const ok = await call("POST", P, { contentType: "image/jpeg", fileSize: 1000 })
       const key = ok.json.data?.storageKey as string | undefined
-      check("presign returns a vendor-scoped STAGING key and an upload URL",
+      check("presign returns a merchant-scoped STAGING key and an upload URL",
         ok.status === 200 && keys(ok.json.data) === "storageKey,uploadUrl"
-          && !!key && key.startsWith(`meal-uploads/${vendorA.id}/`) && key.endsWith(".jpg")
+          && !!key && key.startsWith(`meal-uploads/${merchantA.id}/`) && key.endsWith(".jpg")
           && typeof ok.json.data.uploadUrl === "string" && ok.json.data.uploadUrl.startsWith("https://"), ok.json)
       const pdf = await call("POST", P, { contentType: "application/pdf", fileSize: 1000 })
       check("…a non-image type is refused", pdf.status === 400 && pdf.json.code === "UNSUPPORTED_MEDIA_TYPE", pdf.json)
@@ -754,7 +754,7 @@ async function main() {
       check("…an oversized file is refused", big.status === 400 && big.json.code === "FILE_TOO_LARGE", big.json)
       const none = await call("POST", P, {})
       check("…a missing type is refused", none.status === 400 && none.json.code === "MISSING_FIELDS", none.json)
-      const shown = (await call("GET", `/api/vendor/v1/menu/items/${plateId}`)).json.data as Json
+      const shown = (await call("GET", `/api/merchant/v1/menu/items/${plateId}`)).json.data as Json
       check("a saved dish's image comes back as its PUBLIC master, keyed by its original",
         shown.images?.[0]?.storageKey === plateImages[0]
           && shown.images[0].url === publicMediaStorage.publicUrl((await prisma.menuItemImage.findUnique({ where: { originalKey: plateImages[0]! } }))!.imageKey)
@@ -763,8 +763,8 @@ async function main() {
         keys(shown.images[0]) === "blurDataUrl,height,storageKey,url,width"
           && shown.images[0].width === 1200 && shown.images[0].height === 900
           && String(shown.images[0].blurDataUrl).startsWith("data:image/webp;base64,"), shown.images[0])
-      const staged = await stageUpload(vendorA.userId, await photo(800, 800))
-      const discard = await call("DELETE", "/api/vendor/v1/menu/images", { storageKey: staged })
+      const staged = await stageUpload(merchantA.userId, await photo(800, 800))
+      const discard = await call("DELETE", "/api/merchant/v1/menu/images", { storageKey: staged })
       check("an unsaved (staged) upload of one's own can be discarded",
         discard.status === 200 && discard.json.data?.discarded === true && !(await R2Service.objectExists(staged)), discard.json)
     }
@@ -772,15 +772,15 @@ async function main() {
     // ── the real R2 image pipeline ──
     console.log("\n  ── 1d. image pipeline: staging → validate → process → publish\n")
     {
-      const I = "/api/vendor/v1/menu/items"
+      const I = "/api/merchant/v1/menu/items"
       const rowsOf = (menuItemId: string) =>
         prisma.menuItemImage.findMany({ where: { menuItemId }, orderBy: { position: "asc" } })
       const anon = (url: string) => fetch(url)
       const gone = async (row: { imageKey: string; originalKey: string }) =>
         (await anon(publicMediaStorage.publicUrl(row.imageKey))).status !== 200 && !(await R2Service.objectExists(row.originalKey))
 
-      const big   = await stageUpload(vendorA.userId, await photo(2400, 1800, { exif: true }))
-      const small = await stageUpload(vendorA.userId, await photo(800, 700, { format: "png" }), "image/png")
+      const big   = await stageUpload(merchantA.userId, await photo(2400, 1800, { exif: true }))
+      const small = await stageUpload(merchantA.userId, await photo(800, 700, { format: "png" }), "image/png")
       const photoBody = (imageKeys: string[]): Json => ({
         name: `${MARKER} Photo`, basePriceMinor: 3000, outletIds: [o1.id], imageKeys,
       })
@@ -840,7 +840,7 @@ async function main() {
       check("the database refuses two images at one position", dupPosition === "P2002", dupPosition)
 
       // ── replacement: new keys, old objects gone ──
-      const fresh = await stageUpload(vendorA.userId, await photo(1000, 1000))
+      const fresh = await stageUpload(merchantA.userId, await photo(1000, 1000))
       const replaced = await call("PUT", `${I}/${dishId}`, photoBody([k1, fresh]))
       const now3 = await rowsOf(dishId)
       const newRow = now3.find((r) => r.originalKey === fresh.replace("meal-uploads/", "meal-images/"))
@@ -851,27 +851,27 @@ async function main() {
       check("…and its public master and private original are deleted", await gone(rows[0]!))
 
       // ── limits and bad input ──
-      const seven = Array.from({ length: 7 }, (_, i) => `meal-uploads/${vendorA.id}/${MARKER}-${i}.jpg`)
+      const seven = Array.from({ length: 7 }, (_, i) => `meal-uploads/${merchantA.id}/${MARKER}-${i}.jpg`)
       const tooMany = await call("PUT", `${I}/${dishId}`, photoBody(seven))
       check("more than 6 photos is refused", tooMany.status === 400 && tooMany.json.code === "TOO_MANY_IMAGES", tooMany.json)
       const dup = await call("PUT", `${I}/${dishId}`, photoBody([k1, k1]))
       check("the same photo twice is refused", dup.status === 400 && dup.json.code === "DUPLICATE_IMAGE", dup.json)
 
-      const notImage = await stageUpload(vendorA.userId, Buffer.from("<html><script>alert(1)</script></html>"), "image/jpeg")
+      const notImage = await stageUpload(merchantA.userId, Buffer.from("<html><script>alert(1)</script></html>"), "image/jpeg")
       const bad = await call("PUT", `${I}/${dishId}`, photoBody([k1, notImage]))
       check("bytes that only CLAIM to be a JPEG are refused on save",
         bad.status === 400 && bad.json.code === "UNSUPPORTED_MEDIA_TYPE", bad.json)
       check("…the rejected upload is cleaned up and the dish is untouched",
         !(await R2Service.objectExists(notImage)) && JSON.stringify(await rowsOf(dishId)) === JSON.stringify(now3))
 
-      const tiny = await stageUpload(vendorA.userId, await photo(500, 400))
+      const tiny = await stageUpload(merchantA.userId, await photo(500, 400))
       const tooSmall = await call("PUT", `${I}/${dishId}`, photoBody([k1, tiny]))
       check("a photo under 600px on its short edge is refused", tooSmall.status === 400 && tooSmall.json.code === "IMAGE_TOO_SMALL", tooSmall.json)
 
       /* A decompression bomb in miniature: ~42 megapixels of flat colour
        * compresses to a few hundred KB — well under the byte limit — and would
        * decode to over 120 MB of raw pixels. The pixel ceiling is what stops it. */
-      const huge = await stageUpload(vendorA.userId, await photo(7000, 6000, { format: "png" }), "image/png")
+      const huge = await stageUpload(merchantA.userId, await photo(7000, 6000, { format: "png" }), "image/png")
       const tooManyPixels = await call("PUT", `${I}/${dishId}`, photoBody([k1, huge]))
       check("an image over 40 megapixels is refused, however few bytes it is",
         tooManyPixels.status === 400 && tooManyPixels.json.code === "IMAGE_TOO_LARGE", tooManyPixels.json)
@@ -879,7 +879,7 @@ async function main() {
       /* The ACTUAL stored size is what counts: the browser declared 1 KB and
        * uploaded 6 MB. The presigned PUT does not hold it to the claim, so the
        * server's HEAD has to. */
-      const lying = await stageUpload(vendorA.userId, Buffer.alloc(6 * 1024 * 1024, 7), "image/jpeg", 1024)
+      const lying = await stageUpload(merchantA.userId, Buffer.alloc(6 * 1024 * 1024, 7), "image/jpeg", 1024)
       const oversize = await call("PUT", `${I}/${dishId}`, photoBody([k1, lying]))
       check("an upload larger than declared is refused by its REAL size",
         oversize.status === 400 && oversize.json.code === "FILE_TOO_LARGE", oversize.json)
@@ -887,13 +887,13 @@ async function main() {
 
       // ── ownership ──
       const foreign = await call("PUT", `${I}/${dishId}`, photoBody([k1, stagedB]))
-      check("vendor A cannot attach vendor B's staged upload", foreign.status === 403 && foreign.json.code === "FORBIDDEN", foreign.json)
-      asVendor(vendorB.userId)
+      check("merchant A cannot attach merchant B's staged upload", foreign.status === 403 && foreign.json.code === "FORBIDDEN", foreign.json)
+      asMerchant(merchantB.userId)
       const steal = await call("PUT", `${I}/${bDishId}`, { name: `${MARKER} B Dish`, basePriceMinor: 500, outletIds: [oB.id], imageKeys: [k1] })
-      check("vendor B cannot attach vendor A's saved photo to its own dish", steal.status === 403 && steal.json.code === "FORBIDDEN", steal.json)
-      const bDiscard = await call("DELETE", "/api/vendor/v1/menu/images", { storageKey: k1 })
+      check("merchant B cannot attach merchant A's saved photo to its own dish", steal.status === 403 && steal.json.code === "FORBIDDEN", steal.json)
+      const bDiscard = await call("DELETE", "/api/merchant/v1/menu/images", { storageKey: k1 })
       check("…or discard it", bDiscard.status === 403 && bDiscard.json.code === "FORBIDDEN", bDiscard.json)
-      asVendor(vendorA.userId)
+      asMerchant(merchantA.userId)
 
       // ── lifecycle keeps images ──
       const beforeLifecycle = JSON.stringify(await rowsOf(dishId))
@@ -908,7 +908,7 @@ async function main() {
       check("soft-deleting keeps every image row and object",
         JSON.stringify(afterDelete) === beforeLifecycle && (await R2Service.objectExists(k1))
           && (await anon(publicMediaStorage.publicUrl(afterDelete[0]!.imageKey))).status === 200)
-      const deletedDiscard = await call("DELETE", "/api/vendor/v1/menu/images", { storageKey: k1 })
+      const deletedDiscard = await call("DELETE", "/api/merchant/v1/menu/images", { storageKey: k1 })
       check("a deleted dish's photo still cannot be discarded as a loose upload",
         deletedDiscard.status === 409 && deletedDiscard.json.code === "IMAGE_IN_USE", deletedDiscard.json)
     }
@@ -917,10 +917,10 @@ async function main() {
     console.log("\n  ── 2. availability\n")
 
     {
-      const bad = await call("PATCH", `/api/vendor/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: "no" })
+      const bad = await call("PATCH", `/api/merchant/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: "no" })
       check("a non-boolean is refused", bad.status === 400 && bad.json.code === "MISSING_FIELDS", bad.json)
 
-      const off = await call("PATCH", `/api/vendor/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: false })
+      const off = await call("PATCH", `/api/merchant/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: false })
       check("the owner can 86 a dish at one outlet", off.status === 200 && off.json.data?.isAvailable === false, off.json)
       const rows = await prisma.meal.findMany({ where: { menuItemId: plateId }, select: { outletId: true, isAvailable: true } })
       check("…only at that outlet",
@@ -934,15 +934,15 @@ async function main() {
       const cart = await priceCustomerCart({ outletId: o1.id, lines: [{ menuItemId: plateId, quantity: 1, selectedOptionIds: [] }] })
       check("…and the cart refuses it", cart.problems.some((p) => p.code === "ITEM_UNAVAILABLE") && !cart.canCheckout, cart.problems)
 
-      await call("PATCH", `/api/vendor/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: true })
+      await call("PATCH", `/api/merchant/v1/menu/meals/${mealO1!.mealId}/availability`, { isAvailable: true })
     }
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 3. admin moderation\n")
 
-    const READ = AdminPermissions.VENDORS_MEALS_READ
-    const MOD  = AdminPermissions.VENDORS_MEALS_MODERATE
-  const ENF  = AdminPermissions.VENDORS_MEALS_ENFORCE  // the split: sanctions need enforce
+    const READ = AdminPermissions.MERCHANTS_MEALS_READ
+    const MOD  = AdminPermissions.MERCHANTS_MEALS_MODERATE
+  const ENF  = AdminPermissions.MERCHANTS_MEALS_ENFORCE  // the split: sanctions need enforce
     const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" }
     const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" }
 
@@ -950,27 +950,27 @@ async function main() {
 
     asAdmin(admin.id, [], SCOPE_A)
     {
-      const r = await call("GET", `/api/admin/v1/vendors/meals/${plateId}`)
+      const r = await call("GET", `/api/admin/v1/merchants/meals/${plateId}`)
       check("no meals permission → 403 at the route", r.status === 403 && r.json.code === "FORBIDDEN", r.json)
     }
     asAdmin(admin.id, [READ], SCOPE_A)
     {
-      const r = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/approve`)
+      const r = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/approve`)
       check("read-only cannot moderate → 403", r.status === 403, r.json)
-      const g = await call("GET", `/api/admin/v1/vendors/meals/${plateId}`)
+      const g = await call("GET", `/api/admin/v1/merchants/meals/${plateId}`)
       check("read permission in scope can read", g.status === 200 && g.json.data?.id === plateId, g.json)
     }
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_B)
     {
-      const g = await call("GET", `/api/admin/v1/vendors/meals/${plateId}`)
+      const g = await call("GET", `/api/admin/v1/merchants/meals/${plateId}`)
       check("out-of-scope READ is a 404, never a 403", g.status === 404 && g.json.code === "NOT_FOUND", g.json)
-      const a = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/approve`)
+      const a = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/approve`)
       check("out-of-scope APPROVE is a 404", a.status === 404, a.json)
-      const s = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/status`, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "x" })
+      const s = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/status`, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "x" })
       check("out-of-scope SUSPEND is a 404", s.status === 404, s.json)
-      const l = await call("GET", `/api/admin/v1/vendors/meals?vendor=${vendorA.id}`)
-      check("a vendor filter cannot widen scope — zero rows", l.status === 200 && l.json.data?.total === 0, l.json.data?.total)
-      const own = await call("GET", "/api/admin/v1/vendors/meals?pageSize=100")
+      const l = await call("GET", `/api/admin/v1/merchants/meals?merchant=${merchantA.id}`)
+      check("a merchant filter cannot widen scope — zero rows", l.status === 200 && l.json.data?.total === 0, l.json.data?.total)
+      const own = await call("GET", "/api/admin/v1/merchants/meals?pageSize=100")
       const ownIds = (own.json.data?.items as Json[] ?? []).map((i) => i.id)
       check("…while its own country's dish is listed", ownIds.includes(bDishId) && !ownIds.includes(plateId))
     }
@@ -980,39 +980,39 @@ async function main() {
 
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     {
-      const a = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/approve`)
+      const a = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/approve`)
       check("approve in scope → MANUALLY_APPROVED", a.status === 200 && a.json.data?.reviewStatus === "MANUALLY_APPROVED", a.json)
       check("…and the customer sees it again", menuOf(await storefrontOrNull(o1.id)).some((i) => i.id === plateId))
-      const note = await prisma.vendorNotification.findFirst({ where: { vendorId: vendorA.id, type: "MEAL_APPROVED" } })
-      check("…the vendor is notified", note !== null)
+      const note = await prisma.merchantNotification.findFirst({ where: { merchantId: merchantA.id, type: "MEAL_APPROVED" } })
+      check("…the merchant is notified", note !== null)
 
-      const sbNo = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/send-back`, {})
+      const sbNo = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/send-back`, {})
       check("send-back without a reason is refused", sbNo.status === 400 && sbNo.json.code === "REASON_REQUIRED", sbNo.json)
-      const sb = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/send-back`, { reasonCode: SMOKE_REASON })
-      check("send-back → MANUALLY_REJECTED with the reason", sb.json.data?.reviewStatus === "MANUALLY_REJECTED" && sb.json.data?.rejectionReason === "Smoke-test reason explaining this action to the vendor.", sb.json)
+      const sb = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/send-back`, { reasonCode: SMOKE_REASON })
+      check("send-back → MANUALLY_REJECTED with the reason", sb.json.data?.reviewStatus === "MANUALLY_REJECTED" && sb.json.data?.rejectionReason === "Smoke-test reason explaining this action to the merchant.", sb.json)
       check("…hidden from customers", !menuOf(await storefrontOrNull(o1.id)).some((i) => i.id === plateId))
 
-      /* Principle 9: the vendor's next TEXT edit re-screens and re-queues it
+      /* Principle 9: the merchant's next TEXT edit re-screens and re-queues it
        * with no admin action. */
-      asVendor(vendorA.userId)
-      const edit = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body({ description: "A better plate" }))
-      check("a vendor text edit clears the send-back (principle 9)",
+      asMerchant(merchantA.userId)
+      const edit = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body({ description: "A better plate" }))
+      check("a merchant text edit clears the send-back (principle 9)",
         edit.json.data?.reviewStatus === "AUTO_APPROVED" && edit.json.data?.rejectionReason === null, edit.json.data?.reviewStatus)
 
-      const sNo = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/status`, { status: "SUSPENDED" })
+      const sNo = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/status`, { status: "SUSPENDED" })
       check("suspend without a reason is refused", sNo.status === 400 && sNo.json.code === "REASON_REQUIRED", sNo.json)
-      const sBad = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/status`, { status: "DELETED", reasonCode: SMOKE_REASON, internalNote: "x" })
+      const sBad = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/status`, { status: "DELETED", reasonCode: SMOKE_REASON, internalNote: "x" })
       check("an unknown status is refused", sBad.status === 400 && sBad.json.code === "INVALID_STATUS", sBad.json)
-      const s = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/status`, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "Health complaint" })
+      const s = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/status`, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "Health complaint" })
       check("suspend in scope → SUSPENDED", s.json.data?.adminStatus === "SUSPENDED", s.json)
       check("…hidden from customers", !menuOf(await storefrontOrNull(o1.id)).some((i) => i.id === plateId))
 
-      const ban = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/status`, { status: "BANNED", reasonCode: SMOKE_REASON, internalNote: "Repeated" })
+      const ban = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/status`, { status: "BANNED", reasonCode: SMOKE_REASON, internalNote: "Repeated" })
       check("ban → BANNED, suspension marker cleared", ban.json.data?.adminStatus === "BANNED" && ban.json.data?.adminSuspendedAt === null, ban.json.data)
-      const vEdit = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body())
-      check("…the vendor can no longer edit a banned dish", vEdit.status === 403 && vEdit.json.code === "MEAL_BANNED", vEdit.json)
+      const vEdit = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body())
+      check("…the merchant can no longer edit a banned dish", vEdit.status === 403 && vEdit.json.code === "MEAL_BANNED", vEdit.json)
 
-      const back = await call("POST", `/api/admin/v1/vendors/meals/${plateId}/status`, { status: "ACTIVE" })
+      const back = await call("POST", `/api/admin/v1/merchants/meals/${plateId}/status`, { status: "ACTIVE" })
       check("unban → ACTIVE (no reason needed)", back.json.data?.adminStatus === "ACTIVE", back.json)
 
       /*
@@ -1042,10 +1042,10 @@ async function main() {
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 4. customer visibility\n")
 
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     // A second dish at o1 only, so dish-level rules can be flipped while the
     // outlet itself stays visible.
-    const probe = (await call("POST", "/api/vendor/v1/menu/items", {
+    const probe = (await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Probe`, basePriceMinor: 4000, outletIds: [o1.id],
     })).json.data as Json
     const probeMealId = (probe.outlets as Json[])[0]!.mealId as string
@@ -1070,21 +1070,27 @@ async function main() {
       } finally { await restore(); clearOperatingCityCache() }
     }
 
-    const v  = (data: Json) => () => prisma.vendorAccount.update({ where: { id: vendorA.id }, data })
-    const vp = (data: Json) => () => prisma.vendorProfile.update({ where: { vendorAccountId: vendorA.id }, data })
+    const v  = (data: Json) => () => prisma.merchantAccount.update({ where: { id: merchantA.id }, data })
+    const vp = (data: Json) => () => prisma.merchantProfile.update({ where: { merchantAccountId: merchantA.id }, data })
     const ol = (data: Json) => () => prisma.outlet.update({ where: { id: o1.id }, data })
 
-    await outletHiddenWhen("inactive vendor (SUSPENDED)", v({ status: "SUSPENDED" }), v({ status: "ACTIVE" }))
-    await outletHiddenWhen("deleted vendor", v({ deletedAt: new Date() }), v({ deletedAt: null }))
-    await outletHiddenWhen("unpublished vendor", vp({ isPublished: false }), vp({ isPublished: true }))
-    await outletHiddenWhen("vendor profile not approved", vp({ reviewStatus: "FLAGGED" }), vp({ reviewStatus: "AUTO_APPROVED" }))
+    await outletHiddenWhen("inactive merchant (SUSPENDED)", v({ status: "SUSPENDED" }), v({ status: "ACTIVE" }))
+    await outletHiddenWhen("deleted merchant", v({ deletedAt: new Date() }), v({ deletedAt: null }))
+    await outletHiddenWhen("unpublished merchant", vp({ isPublished: false }), vp({ isPublished: true }))
+    await outletHiddenWhen("merchant profile not approved", vp({ reviewStatus: "FLAGGED" }), vp({ reviewStatus: "AUTO_APPROVED" }))
     await outletHiddenWhen("inactive outlet (SUSPENDED)", ol({ adminStatus: "SUSPENDED" }), ol({ adminStatus: "ACTIVE" }))
     await outletHiddenWhen("outlet suspended for compliance", ol({ adminStatus: "SUSPENDED_COMPLIANCE" }), ol({ adminStatus: "ACTIVE" }))
-    await outletHiddenWhen("disabled outlet", ol({ vendorDisabledAt: new Date() }), ol({ vendorDisabledAt: null }))
+    await outletHiddenWhen("disabled outlet", ol({ merchantDisabledAt: new Date() }), ol({ merchantDisabledAt: null }))
     await outletHiddenWhen("deleted outlet", ol({ deletedAt: new Date() }), ol({ deletedAt: null }))
     await outletHiddenWhen("uncleared outlet", ol({ clearanceStatus: "PENDING_DOCUMENTS" }), ol({ clearanceStatus: "CLEARED" }))
     await outletHiddenWhen("outlet review not approved", ol({ reviewStatus: "FLAGGED" }), ol({ reviewStatus: "AUTO_APPROVED" }))
-    await outletHiddenWhen("temporarily closed outlet", ol({ isTemporarilyClosed: true }), ol({ isTemporarilyClosed: false }))
+    await outletHiddenWhen("temporarily closed outlet", ol({ temporarilyClosedUntil: new Date(Date.now() + 3_600_000) }), ol({ temporarilyClosedUntil: null }))
+    // The closure ends by the clock alone: a reopen time in the past needs no job to lift it.
+    await ol({ temporarilyClosedUntil: new Date(Date.now() - 60_000) })(); clearOperatingCityCache()
+    try {
+      const sf = await storefrontOrNull(o1.id)
+      check("a temporary closure whose time has passed → sellable again, nothing had to run", sf !== null && (await cityIds()).includes(o1.id), { storefront: sf !== null })
+    } finally { await ol({ temporarilyClosedUntil: null })(); clearOperatingCityCache() }
     await outletHiddenWhen("outlet in a non-selling zone", ol({ zoneId: dormant.id }), ol({ zoneId: trading.id }))
     await outletHiddenWhen("country not open to customers",
       () => prisma.country.update({ where: { id: countryA.id }, data: { readyForCustomerOperations: false } }),
@@ -1117,18 +1123,18 @@ async function main() {
 
     {
       // The outlet's LAST sellable dish going away removes the outlet too —
-      // SELLABLE_OUTLET_WHERE requires `meals: { some: … }`.
+      // sellableOutletWhere requires `meals: { some: … }`.
       await prisma.meal.updateMany({ where: { outletId: o1.id }, data: { adminStatus: "SUSPENDED" } })
       check("an outlet with nothing sellable is not listed at all", (await storefrontOrNull(o1.id)) === null && !(await cityIds()).includes(o1.id))
       await prisma.meal.updateMany({ where: { outletId: o1.id }, data: { adminStatus: "ACTIVE" } })
     }
 
     // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 4b. vendor lifecycle: archive, delete, per-outlet availability\n")
+    console.log("\n  ── 4b. merchant lifecycle: archive, delete, per-outlet availability\n")
     {
-      asVendor(vendorA.userId)
-      const I = "/api/vendor/v1/menu/items"
-      const o3 = await makeOutlet(vendorA.id, cityA.id, trading.id, "Outlet Three")
+      asMerchant(merchantA.userId)
+      const I = "/api/merchant/v1/menu/items"
+      const o3 = await makeOutlet(merchantA.id, cityA.id, trading.id, "Outlet Three")
       clearOperatingCityCache()
 
       /* A dish carrying every relationship a lifecycle action could damage:
@@ -1139,7 +1145,7 @@ async function main() {
       let lcGroups: Json[] = [{ name: "Sauce", minSelect: 0, maxSelect: 1, options: [{ name: "Chilli", priceDeltaMinor: 0 }] }]
       // Created with a staged photo; every later full-form save sends it back
       // by its saved original's key.
-      let lcImages = [await stageUpload(vendorA.userId, await photo(900, 900))]
+      let lcImages = [await stageUpload(merchantA.userId, await photo(900, 900))]
       const lcBody = (over: Json = {}): Json => ({
         name: `${MARKER} Lifecycle`, basePriceMinor: 7000, imageKeys: lcImages,
         outletIds: [o1.id, o2.id, o3.id], priceOverrides: { [o2.id]: 9000 }, modifierGroups: lcGroups,
@@ -1189,14 +1195,14 @@ async function main() {
       check("…off every customer menu", !(await onMenu(o1.id)) && !(await onMenu(o2.id)) && !(await onMenu(o3.id)))
       check("…and the cart refuses it", await cartProblem())
       const vRead = await call("GET", `${I}/${lc.id}`)
-      check("…still on the vendor's own menu, marked archived", vRead.status === 200 && vRead.json.data?.isArchived === true)
-      check("…and in the vendor's list", ((await call("GET", `${I}?pageSize=100`)).json.data?.items as Json[]).some((i) => i.id === lc.id))
+      check("…still on the merchant's own menu, marked archived", vRead.status === 200 && vRead.json.data?.isArchived === true)
+      check("…and in the merchant's list", ((await call("GET", `${I}?pageSize=100`)).json.data?.items as Json[]).some((i) => i.id === lc.id))
       check("…moderation untouched", vRead.json.data?.reviewStatus === "AUTO_APPROVED" && vRead.json.data?.adminStatus === "ACTIVE")
       check("…and every relationship intact: outlets, prices, availability, modifiers, image, meal plan", (await relations()) === before)
 
-      asVendor(vendorB.userId)
-      check("another vendor cannot archive it (404)", (await call("PATCH", `${I}/${lc.id}/archive`, { isArchived: false })).status === 404)
-      asVendor(vendorA.userId)
+      asMerchant(merchantB.userId)
+      check("another merchant cannot archive it (404)", (await call("PATCH", `${I}/${lc.id}/archive`, { isArchived: false })).status === 404)
+      asMerchant(merchantA.userId)
 
       const un = await call("PATCH", `${I}/${lc.id}/archive`, { isArchived: false })
       check("unarchive succeeds", un.status === 200 && un.json.data?.isArchived === false, un.json)
@@ -1206,7 +1212,7 @@ async function main() {
 
       // ── per-outlet availability: A / B / C ──
       const setAvail = (outletId: string, isAvailable: boolean) =>
-        call("PATCH", `/api/vendor/v1/menu/meals/${mealOf(outletId)}/availability`, { isAvailable })
+        call("PATCH", `/api/merchant/v1/menu/meals/${mealOf(outletId)}/availability`, { isAvailable })
       await setAvail(o2.id, false)
       const rows = await prisma.meal.findMany({ where: { menuItemId: lc.id }, select: { outletId: true, isAvailable: true } })
       const avail = (id: string) => rows.find((r) => r.outletId === id)?.isAvailable
@@ -1229,16 +1235,16 @@ async function main() {
       const afterAvail = await relations()
 
       // ── soft delete ──
-      asVendor(vendorB.userId)
-      check("another vendor cannot delete it (404)", (await call("DELETE", `${I}/${lc.id}`)).status === 404)
-      asVendor(vendorA.userId)
+      asMerchant(merchantB.userId)
+      check("another merchant cannot delete it (404)", (await call("DELETE", `${I}/${lc.id}`)).status === 404)
+      asMerchant(merchantA.userId)
       const del = await call("DELETE", `${I}/${lc.id}`)
       check("delete succeeds", del.status === 200 && keys(del.json.data) === "deleted,id" && del.json.data.deleted === true, del.json)
       const row = await prisma.menuItem.findUnique({ where: { id: lc.id } })
       check("…the row is still there, soft-deleted", row !== null && row.deletedAt !== null)
       check("…with every relationship intact: Meals, prices, availability, modifiers, image, meal plan",
         (await relations()) === afterAvail, { before: afterAvail, after: await relations() })
-      check("…gone from the vendor's reads", (await call("GET", `${I}/${lc.id}`)).status === 404
+      check("…gone from the merchant's reads", (await call("GET", `${I}/${lc.id}`)).status === 404
         && !((await call("GET", `${I}?pageSize=100`)).json.data?.items as Json[]).some((i) => i.id === lc.id))
       check("…and from every customer menu", !(await onMenu(o1.id)) && !(await onMenu(o2.id)) && !(await onMenu(o3.id)))
       check("…a deleted dish cannot be edited, archived, deleted again or 86'd",
@@ -1275,7 +1281,7 @@ async function main() {
     /* D1: 10% on every dish, but ONLY at outlet two. */
     const d1 = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} D1`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1000,
+        merchantId: merchantA.id, name: `${MARKER} D1`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1000,
         appliesToAllItems: true, appliesToAllOutlets: false, startsAt: past,
         outlets: { create: { outletId: o2.id } },
       },
@@ -1304,28 +1310,28 @@ async function main() {
     check("…and the cart response carries no commission", !("commissionMinor" in (cart2 as object)))
 
     // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 5b. pricing parity: vendor preview = storefront = cart\n")
+    console.log("\n  ── 5b. pricing parity: merchant preview = storefront = cart\n")
     /*
      * One dish, one outlet, one moment must price identically in all three
-     * places. Each case reads the REAL vendor route, the REAL storefront
+     * places. Each case reads the REAL merchant route, the REAL storefront
      * service and the REAL cart service, and asserts the same four facts from
      * each: the price, the struck-through list price, the applying offer and
      * the label the customer is shown.
      */
-    asVendor(vendorA.userId)
-    const vPlate = (await call("GET", `/api/vendor/v1/menu/items/${plateId}`)).json.data as Json
-    check("the vendor sees the same base price and override", vPlate.basePriceMinor === 10000
+    asMerchant(merchantA.userId)
+    const vPlate = (await call("GET", `/api/merchant/v1/menu/items/${plateId}`)).json.data as Json
+    check("the merchant sees the same base price and override", vPlate.basePriceMinor === 10000
       && (vPlate.outlets as Json[]).find((o) => o.outletId === o2.id)?.priceMinorOverride === 12000)
-    check("the vendor tax breakdown agrees with the customer's for the base price", vPlate.tax?.taxMinor === 1379, vPlate.tax)
+    check("the merchant tax breakdown agrees with the customer's for the base price", vPlate.tax?.taxMinor === 1379, vPlate.tax)
 
     const views = async (dishId: string, outletId: string) => {
-      const v = (await call("GET", `/api/vendor/v1/menu/items/${dishId}`)).json.data as Json
+      const v = (await call("GET", `/api/merchant/v1/menu/items/${dishId}`)).json.data as Json
       const vp = (v.outlets as Json[]).find((o) => o.outletId === outletId)?.pricing as Json | undefined
       const st = menuOf(await storefrontOrNull(outletId)).find((i) => i.id === dishId)
       const cart = await priceCustomerCart({ outletId, lines: [{ menuItemId: dishId, quantity: 1, selectedOptionIds: [] }] })
       const line = cart.lines[0]
       return {
-        vendor: vp ? { price: vp.priceMinor, was: vp.wasPriceMinor ?? null, offer: vp.offer?.id ?? null, label: vp.offer?.label ?? null } : null,
+        merchant: vp ? { price: vp.priceMinor, was: vp.wasPriceMinor ?? null, offer: vp.offer?.id ?? null, label: vp.offer?.label ?? null } : null,
         store : st ? { price: st.priceMinor, was: st.wasPriceMinor, offer: st.offer?.id ?? null, label: st.offer?.label ?? null } : null,
         cart  : line ? {
           price: line.totalMinor,
@@ -1343,8 +1349,8 @@ async function main() {
     ) => {
       const r = await views(dishId, outletId)
       const expected = JSON.stringify(want)
-      const got = [r.vendor, r.store, r.cart].map((x) => JSON.stringify(x))
-      check(label, got.every((x) => x === expected), { want: expected, vendor: got[0], store: got[1], cart: got[2] })
+      const got = [r.merchant, r.store, r.cart].map((x) => JSON.stringify(x))
+      check(label, got.every((x) => x === expected), { want: expected, merchant: got[0], store: got[1], cart: got[2] })
       return r
     }
 
@@ -1362,15 +1368,15 @@ async function main() {
     check("D · the dish's offer list says D1 applies (at its targeted outlet) without claiming a single price",
       d1Row?.appliesNow === true && d1Row.state === "RUNNING" && !("discountedPriceMinor" in d1Row) && !("savingMinor" in d1Row), d1Row)
 
-    // I — every surface shows the GENERATED label, never the vendor's internal name.
-    check("I · the customer label is generated, never the vendor's internal offer name",
-      atO2.cart?.label === "10% off" && atO2.store?.label === "10% off" && atO2.vendor?.label === "10% off"
+    // I — every surface shows the GENERATED label, never the merchant's internal name.
+    check("I · the customer label is generated, never the merchant's internal offer name",
+      atO2.cart?.label === "10% off" && atO2.store?.label === "10% off" && atO2.merchant?.label === "10% off"
         && d1Row?.label === "10% off" && d1Row?.name === `${MARKER} D1`, { cart: atO2.cart?.label, row: d1Row })
 
     // J — a zero-decimal currency end to end.
     check("J · UGX (0 digits) end to end — the cart's currency, and every price a whole number",
       atO2.cartCurrency.code === "UGX" && atO2.cartCurrency.minorUnitDigits === 0
-        && [atO2.vendor, atO2.store, atO2.cart].every((x) => Number.isInteger(x?.price)), atO2.cartCurrency)
+        && [atO2.merchant, atO2.store, atO2.cart].every((x) => Number.isInteger(x?.price)), atO2.cartCurrency)
 
     // E — a happy hour open NOW on the outlet's clock (UTC+14), and a second one
     // whose hours are "now" on the SERVER clock but shut where the outlet is.
@@ -1379,7 +1385,7 @@ async function main() {
     const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`
     const d2 = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} D2`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 2000,
+        merchantId: merchantA.id, name: `${MARKER} D2`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 2000,
         appliesToAllItems: false, appliesToAllOutlets: true, startsAt: past,
         startTime: hh(localHour), endTime: hh(localHour + 1),
         items: { create: { menuItemId: probe.id } },
@@ -1387,7 +1393,7 @@ async function main() {
     })
     const d2x = serverHour !== localHour ? await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} D2x`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 3000,
+        merchantId: merchantA.id, name: `${MARKER} D2x`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 3000,
         appliesToAllItems: false, appliesToAllOutlets: true, startsAt: past,
         startTime: hh(serverHour), endTime: hh(serverHour + 1),
         items: { create: { menuItemId: probe.id } },
@@ -1396,16 +1402,16 @@ async function main() {
     const happy = await agree("E · a happy hour on the OUTLET's clock applies in all three (4000 → 3200)", probe.id, o1.id,
       { price: 3200, was: 4000, offer: d2.id, label: "20% off" })
     if (d2x) {
-      check("E · …and one open only on the SERVER clock applies nowhere — not even in the vendor's list",
+      check("E · …and one open only on the SERVER clock applies nowhere — not even in the merchant's list",
         happy.discounts.find((d) => d.id === d2x.id)?.appliesNow === false, happy.discounts)
-      const list = (await call("GET", "/api/vendor/v1/discounts")).json.data as Json[]
-      check("E · the vendor's offer list agrees: D2 applying, D2x not",
+      const list = (await call("GET", "/api/merchant/v1/discounts")).json.data as Json[]
+      check("E · the merchant's offer list agrees: D2 applying, D2x not",
         list.find((d) => d.id === d2.id)?.appliesNow === true && list.find((d) => d.id === d2x.id)?.appliesNow === false,
         list.map((d) => [d.name, d.appliesNow]))
       asAdmin(admin.id, [AdminPermissions.FINANCE_DISCOUNTS_READ],
         { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
-      const adminList = (await call("GET", `/api/admin/v1/vendors/discounts?vendor=${vendorA.id}&pageSize=50`)).json.data?.discounts as Json[]
-      const adminOne = (await call("GET", `/api/admin/v1/vendors/discounts/${d2x.id}`)).json.data as Json
+      const adminList = (await call("GET", `/api/admin/v1/merchants/discounts?merchant=${merchantA.id}&pageSize=50`)).json.data?.discounts as Json[]
+      const adminOne = (await call("GET", `/api/admin/v1/merchants/discounts/${d2x.id}`)).json.data as Json
       check("E · the admin's \"applies now\" agrees, on the outlet's clock",
         adminList?.find((d) => d.id === d2.id)?.appliesNow === true
           && adminList?.find((d) => d.id === d2x.id)?.appliesNow === false && adminOne?.appliesNow === false,
@@ -1418,7 +1424,7 @@ async function main() {
     // wins on saving, and takes only the 50% the platform allows.
     const d3 = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} D3`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 6000,
+        merchantId: merchantA.id, name: `${MARKER} D3`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 6000,
         appliesToAllItems: false, appliesToAllOutlets: true, startsAt: past,
         items: { create: { menuItemId: probe.id } },
       },
@@ -1430,7 +1436,7 @@ async function main() {
     // G — at the override outlet, a larger offer beats D1.
     const d4 = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} D4`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 2500,
+        merchantId: merchantA.id, name: `${MARKER} D4`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 2500,
         appliesToAllItems: true, appliesToAllOutlets: true, startsAt: past,
       },
     })
@@ -1441,13 +1447,13 @@ async function main() {
     // H — equal savings. Created in the "wrong" order on purpose: row order must not decide.
     const hLater = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} H-later`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
+        merchantId: merchantA.id, name: `${MARKER} H-later`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
         appliesToAllItems: true, appliesToAllOutlets: true, startsAt: new Date(now.getTime() - 86_400_000),
       },
     })
     const hEarlier = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} H-earlier`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
+        merchantId: merchantA.id, name: `${MARKER} H-earlier`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
         appliesToAllItems: true, appliesToAllOutlets: true, startsAt: new Date(now.getTime() - 2 * 86_400_000),
       },
     })
@@ -1458,13 +1464,13 @@ async function main() {
     const sameStart = new Date(now.getTime() - 3 * 86_400_000)
     const hA = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} H-a`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
+        merchantId: merchantA.id, name: `${MARKER} H-a`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
         appliesToAllItems: true, appliesToAllOutlets: true, startsAt: sameStart,
       },
     })
     const hB = await prisma.discount.create({
       data: {
-        vendorId: vendorA.id, name: `${MARKER} H-b`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
+        merchantId: merchantA.id, name: `${MARKER} H-b`, type: "PERCENTAGE_OFF_ITEMS", percentBps: 1500,
         appliesToAllItems: true, appliesToAllOutlets: true, startsAt: sameStart,
       },
     })
@@ -1473,27 +1479,27 @@ async function main() {
       { price: 8500, was: 10000, offer: lowerId, label: "15% off" })
     await prisma.discount.deleteMany({ where: { id: { in: [hA.id, hB.id] } } })
 
-    // J — the vendor's own form is told the same scale.
-    const ctxA = (await call("GET", "/api/vendor/v1/menu/context")).json.data as Json
-    check("J · the vendor's form is told UGX with 0 digits", ctxA.currency?.code === "UGX" && ctxA.currency?.minorUnitDigits === 0, ctxA.currency)
+    // J — the merchant's own form is told the same scale.
+    const ctxA = (await call("GET", "/api/merchant/v1/menu/context")).json.data as Json
+    check("J · the merchant's form is told UGX with 0 digits", ctxA.currency?.code === "UGX" && ctxA.currency?.minorUnitDigits === 0, ctxA.currency)
 
     // Offer dates are meant on the outlets' shared clock.
-    const discountCtx = (await call("GET", "/api/vendor/v1/discounts/context")).json.data as Json
-    check("the offer form is told the timezone the vendor's outlets share", discountCtx?.timeZone === TZ, discountCtx?.timeZone)
+    const discountCtx = (await call("GET", "/api/merchant/v1/discounts/context")).json.data as Json
+    check("the offer form is told the timezone the merchant's outlets share", discountCtx?.timeZone === TZ, discountCtx?.timeZone)
 
     // ── modifier zero-price check holds at the CHEAPEST outlet price ──
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     const cutGroup = { name: "Half", minSelect: 0, maxSelect: 1, options: [{ name: "Half portion", priceDeltaMinor: -5000 }] }
-    const cheapAtO2 = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body({
+    const cheapAtO2 = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body({
       priceOverrides: { [o2.id]: 3000 }, modifierGroups: [cutGroup],
     }))
     check("a group harmless on the 10000 base is refused when an outlet sells the dish at 3000",
       cheapAtO2.status === 400 && cheapAtO2.json.code === "OPTIONS_ZERO_OUT_DISH", cheapAtO2.json)
-    const fineEverywhere = await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body({
+    const fineEverywhere = await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body({
       priceOverrides: { [o2.id]: 12000 }, modifierGroups: [cutGroup],
     }))
     check("…and accepted when every outlet's price can carry it", fineEverywhere.status === 200, fineEverywhere.json)
-    await call("PUT", `/api/vendor/v1/menu/items/${plateId}`, body({ modifierGroups: [] }))
+    await call("PUT", `/api/merchant/v1/menu/items/${plateId}`, body({ modifierGroups: [] }))
 
     // ── currency with no Currency link ──
     await prisma.country.update({ where: { id: countryB.id }, data: { currencyCode: null, currency: "ZZX" } })
@@ -1505,12 +1511,12 @@ async function main() {
     catch (err) { resolverRefused = (err as { code?: string }).code ?? "" }
     check("an unresolvable currency fails loudly — no assumed scale (finance resolver)",
       resolverRefused === "CURRENCY_NOT_CONFIGURED", resolverRefused)
-    asVendor(vendorB.userId)
-    const bCtx = await call("GET", "/api/vendor/v1/menu/context")
-    check("…the vendor meal form refuses rather than guess",
+    asMerchant(merchantB.userId)
+    const bCtx = await call("GET", "/api/merchant/v1/menu/context")
+    check("…the merchant meal form refuses rather than guess",
       bCtx.status === 500 && bCtx.json.code === "CURRENCY_NOT_CONFIGURED", { status: bCtx.status, code: bCtx.json.code })
-    asAdmin(admin.id, [AdminPermissions.VENDORS_MEALS_READ], { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" })
-    const bAdmin = await call("GET", "/api/admin/v1/vendors/meals")
+    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ], { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" })
+    const bAdmin = await call("GET", "/api/admin/v1/merchants/meals")
     check("…and so does the admin meal queue",
       bAdmin.status === 500 && bAdmin.json.code === "CURRENCY_NOT_CONFIGURED", { status: bAdmin.status, code: bAdmin.json.code })
     await prisma.country.update({ where: { id: countryB.id }, data: { currencyCode: null, currency: "KES" } })
@@ -1523,27 +1529,27 @@ async function main() {
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 6. integrity facts the deletion decision rests on\n")
 
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     {
-      const s1 = await call("POST", "/api/vendor/v1/menu/sections", { name: `${MARKER} Mains` })
-      await call("DELETE", `/api/vendor/v1/menu/sections/${s1.json.data?.id}`)
-      const s2 = await call("POST", "/api/vendor/v1/menu/sections", { name: `${MARKER} Mains` })
+      const s1 = await call("POST", "/api/merchant/v1/menu/sections", { name: `${MARKER} Mains` })
+      await call("DELETE", `/api/merchant/v1/menu/sections/${s1.json.data?.id}`)
+      const s2 = await call("POST", "/api/merchant/v1/menu/sections", { name: `${MARKER} Mains` })
       check("a deleted section no longer occupies its name (partial unique index)",
         s2.status === 201, { status: s2.status, code: s2.json.code })
-      const s3 = await call("POST", "/api/vendor/v1/menu/sections", { name: `${MARKER} Mains` })
+      const s3 = await call("POST", "/api/merchant/v1/menu/sections", { name: `${MARKER} Mains` })
       check("…while a LIVE duplicate is still refused", s3.status === 409 && s3.json.code === "DUPLICATE_SECTION", s3.json)
       /* Below the service: the index itself must still refuse two live rows. */
       let dbRefused = false
-      try { await prisma.menuSection.create({ data: { vendorId: vendorA.id, name: `${MARKER} Mains` } }) }
+      try { await prisma.menuSection.create({ data: { merchantId: merchantA.id, name: `${MARKER} Mains` } }) }
       catch (err) { dbRefused = (err as { code?: string }).code === "P2002" }
       check("…and so does the database, beneath the service check", dbRefused)
     }
     {
       await prisma.menuItem.update({ where: { id: probe.id }, data: { deletedAt: new Date() } })
-      const again = await call("POST", "/api/vendor/v1/menu/items", { name: `${MARKER} Probe`, basePriceMinor: 4000, outletIds: [o1.id] })
+      const again = await call("POST", "/api/merchant/v1/menu/items", { name: `${MARKER} Probe`, basePriceMinor: 4000, outletIds: [o1.id] })
       check("a soft-deleted dish no longer occupies its name", again.status === 201, { status: again.status, code: again.json.code })
       let dbRefused = false
-      try { await prisma.menuItem.create({ data: { vendorId: vendorA.id, name: `${MARKER} Probe`, basePriceMinor: 1 } }) }
+      try { await prisma.menuItem.create({ data: { merchantId: merchantA.id, name: `${MARKER} Probe`, basePriceMinor: 1 } }) }
       catch (err) { dbRefused = (err as { code?: string }).code === "P2002" }
       check("…while the database still refuses a second LIVE dish of that name", dbRefused)
       /* Two rows now share the name — one deleted, one live. Restoring the old
@@ -1562,7 +1568,7 @@ async function main() {
       known("a HARD delete of a dish cascades its Meals and silently empties meal plans", mealGone && linkGone, { mealGone, linkGone })
     }
   } finally {
-    vendorCtx = null
+    merchantCtx = null
     adminCtx = null
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await drainAuditQueue()

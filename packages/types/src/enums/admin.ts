@@ -4,151 +4,151 @@
   * This makes every key self-describing without needing context.
 */
 export const AdminPermissions = {
-  //* Vendors — accounts
-  VENDORS_ACCOUNTS_READ      : "vendors:accounts:read",
-  VENDORS_ACCOUNTS_CREATE    : "vendors:accounts:create",
-  VENDORS_ACCOUNTS_SUSPEND   : "vendors:accounts:suspend",
-  VENDORS_ACCOUNTS_REINSTATE : "vendors:accounts:reinstate",
-  VENDORS_ACCOUNTS_BAN       : "vendors:accounts:ban",
-  VENDORS_ACCOUNTS_EXPORT    : "vendors:accounts:export",
+  //* Merchants — accounts
+  MERCHANTS_ACCOUNTS_READ      : "merchants:accounts:read",
+  MERCHANTS_ACCOUNTS_CREATE    : "merchants:accounts:create",
+  MERCHANTS_ACCOUNTS_SUSPEND   : "merchants:accounts:suspend",
+  MERCHANTS_ACCOUNTS_REINSTATE : "merchants:accounts:reinstate",
+  MERCHANTS_ACCOUNTS_BAN       : "merchants:accounts:ban",
+  MERCHANTS_ACCOUNTS_EXPORT    : "merchants:accounts:export",
   /*
-    * Waive/un-waive a compliance issue and notify a vendor about one —
+    * Waive/un-waive a compliance issue and notify a merchant about one —
     * distinct from ACCOUNTS_SUSPEND itself because granting a waiver is
     * its own auditable judgment call, not implied by general suspend access.
     * (Kept under the "accounts" submodule for historical reasons — it
     * predates the "compliance" submodule below by one turn; the newer
     * compliance:* keys are the more correct home going forward.)
   */
-  VENDORS_ACCOUNTS_COMPLIANCE_MANAGE: "vendors:accounts:compliance_manage",
+  MERCHANTS_ACCOUNTS_COMPLIANCE_MANAGE: "merchants:accounts:compliance_manage",
 
-  //* Vendors — compliance case workflow
-  VENDORS_COMPLIANCE_READ              : "vendors:compliance:read",
-  VENDORS_COMPLIANCE_CLAIM             : "vendors:compliance:claim",
-  VENDORS_COMPLIANCE_ESCALATE          : "vendors:compliance:escalate",
+  //* Merchants — compliance case workflow
+  MERCHANTS_COMPLIANCE_READ              : "merchants:compliance:read",
+  MERCHANTS_COMPLIANCE_CLAIM             : "merchants:compliance:claim",
+  MERCHANTS_COMPLIANCE_ESCALATE          : "merchants:compliance:escalate",
   /*
     * Supervisory hand-off — reassigns a case directly (no claim step for
-    * the target, same convention as VENDORS_APPLICATIONS_REASSIGN). Does
+    * the target, same convention as MERCHANTS_APPLICATIONS_REASSIGN). Does
     * NOT require being the current owner — mirrors reassignApplication,
     * which is deliberately an override permission, not an ownership action.
   */
-  VENDORS_COMPLIANCE_REASSIGN          : "vendors:compliance:reassign",
+  MERCHANTS_COMPLIANCE_REASSIGN          : "merchants:compliance:reassign",
   // Distinct from ESCALATE, same relationship as APPLICATIONS_RECEIVE_ESCALATION
   // has to APPLICATIONS_ESCALATE — granted individually to whoever
   // compliance escalations should route to. Additionally, claiming from
   // the escalation pool requires the claimant be country-scoped to the
-  // vendor's own country — a global-scoped holder of this permission still
+  // merchant's own country — a global-scoped holder of this permission still
   // cannot claim (see claimEscalatedComplianceCase) — compliance
   // follow-up deliberately stays with the local country team, unlike the
   // applications escalation pool.
-  VENDORS_COMPLIANCE_RECEIVE_ESCALATION: "vendors:compliance:receive_escalation",
+  MERCHANTS_COMPLIANCE_RECEIVE_ESCALATION: "merchants:compliance:receive_escalation",
 
   // Individually granted, same pattern as RECEIVE_ESCALATION — who gets an
   // in-app AdminNotification when a case sits OPEN (unclaimed) for
   // COMPLIANCE_CASE_STALE_NOTIFY_HOURS. Deliberately narrower than "every
-  // vendor_ops admin": only country-scoped holders of this specific
+  // merchant_ops admin": only country-scoped holders of this specific
   // permission, for their own country's cases (see compliance-case-sync.job.ts).
-  VENDORS_COMPLIANCE_RECEIVE_STALE_ALERT: "vendors:compliance:receive_stale_alert",
+  MERCHANTS_COMPLIANCE_RECEIVE_STALE_ALERT: "merchants:compliance:receive_stale_alert",
 
-  // Manually verify/reject a vendor's payout (bank/mobile-money/wallet)
+  // Manually verify/reject a merchant's payout (bank/mobile-money/wallet)
   // account — see Roadmap Phase 1 in CLAUDE.md. addPayoutAccount always
   // creates a PENDING account; nothing else in the system ever moves it
-  // to VERIFIED, so without this a vendor can never actually get paid.
-  VENDORS_PAYOUT_ACCOUNTS_MANAGE: "vendors:payout_accounts:manage",
+  // to VERIFIED, so without this a merchant can never actually get paid.
+  MERCHANTS_PAYOUT_ACCOUNTS_MANAGE: "merchants:payout_accounts:manage",
   //* Payout-account review workflow — same claim/escalate/reassign shape as
-  //* VENDORS_APPEALS_*. A payout decision moves real money, so it gets the
+  //* MERCHANTS_APPEALS_*. A payout decision moves real money, so it gets the
   //* same ordering guarantees an application review has.
-  VENDORS_PAYOUT_ACCOUNTS_CLAIM   : "vendors:payout_accounts:claim",
-  VENDORS_PAYOUT_ACCOUNTS_ESCALATE: "vendors:payout_accounts:escalate",
-  VENDORS_PAYOUT_ACCOUNTS_REASSIGN: "vendors:payout_accounts:reassign",
-  VENDORS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION: "vendors:payout_accounts:receive_escalation",
+  MERCHANTS_PAYOUT_ACCOUNTS_CLAIM   : "merchants:payout_accounts:claim",
+  MERCHANTS_PAYOUT_ACCOUNTS_ESCALATE: "merchants:payout_accounts:escalate",
+  MERCHANTS_PAYOUT_ACCOUNTS_REASSIGN: "merchants:payout_accounts:reassign",
+  MERCHANTS_PAYOUT_ACCOUNTS_RECEIVE_ESCALATION: "merchants:payout_accounts:receive_escalation",
 
-  // Change a vendor's commission rate — always writes a
-  // VendorCommissionRateHistory row alongside the live value (Roadmap
+  // Change a merchant's commission rate — always writes a
+  // MerchantCommissionRateHistory row alongside the live value (Roadmap
   // Phase 2, CLAUDE.md).
-  VENDORS_ACCOUNTS_COMMISSION_MANAGE: "vendors:accounts:commission_manage",
+  MERCHANTS_ACCOUNTS_COMMISSION_MANAGE: "merchants:accounts:commission_manage",
 
-  // ── Vendors — appeals ─────────────────────────────────────────────────────
+  // ── Merchants — appeals ─────────────────────────────────────────────────────
   // Formal appeal/dispute log against a rejected application, a
   // suspension, or a ban (Roadmap VM-P1-04, CLAUDE.md) — admin-side only,
-  // logged on behalf of a vendor who raised it through another channel.
+  // logged on behalf of a merchant who raised it through another channel.
   // Brought to claim/escalate/reassign parity with compliance/applications
-  // in a 2026-08-28 rework (see VendorAppeal in schema.prisma) — READ/
+  // in a 2026-08-28 rework (see MerchantAppeal in schema.prisma) — READ/
   // MANAGE alone is no longer the whole picture; MANAGE now specifically
   // gates logging a new appeal and resolving one you already hold the
   // claim on (resolveAppeal enforces ownership, same as compliance's
   // assertClaimedByActor).
-  VENDORS_APPEALS_READ  : "vendors:appeals:read",
-  VENDORS_APPEALS_MANAGE: "vendors:appeals:manage",
-  VENDORS_APPEALS_CLAIM : "vendors:appeals:claim",
-  VENDORS_APPEALS_ESCALATE: "vendors:appeals:escalate",
+  MERCHANTS_APPEALS_READ  : "merchants:appeals:read",
+  MERCHANTS_APPEALS_MANAGE: "merchants:appeals:manage",
+  MERCHANTS_APPEALS_CLAIM : "merchants:appeals:claim",
+  MERCHANTS_APPEALS_ESCALATE: "merchants:appeals:escalate",
   // Supervisory hand-off — reassigns an appeal directly (no claim step for
-  // the target), same convention as VENDORS_COMPLIANCE_REASSIGN. Does NOT
+  // the target), same convention as MERCHANTS_COMPLIANCE_REASSIGN. Does NOT
   // require being the current owner.
-  VENDORS_APPEALS_REASSIGN: "vendors:appeals:reassign",
+  MERCHANTS_APPEALS_REASSIGN: "merchants:appeals:reassign",
   // Distinct from ESCALATE — granted individually to whoever appeal
   // escalations should route to. Claiming from the escalation pool
   // additionally requires the claimant be country-scoped to the appeal's
-  // own country, same rule as VENDORS_COMPLIANCE_RECEIVE_ESCALATION.
-  VENDORS_APPEALS_RECEIVE_ESCALATION: "vendors:appeals:receive_escalation",
+  // own country, same rule as MERCHANTS_COMPLIANCE_RECEIVE_ESCALATION.
+  MERCHANTS_APPEALS_RECEIVE_ESCALATION: "merchants:appeals:receive_escalation",
   // Individually granted, same pattern as compliance's RECEIVE_STALE_ALERT
   // — who gets an in-app AdminNotification when an appeal sits OPEN
   // (unclaimed) past APPEAL_STALE_NOTIFY_HOURS.
-  VENDORS_APPEALS_RECEIVE_STALE_ALERT: "vendors:appeals:receive_stale_alert",
+  MERCHANTS_APPEALS_RECEIVE_STALE_ALERT: "merchants:appeals:receive_stale_alert",
 
-  // ── Vendors — applications ───────────────────────────────────────────────
-  VENDORS_APPLICATIONS_READ     : "vendors:applications:read",
-  VENDORS_APPLICATIONS_REVIEW   : "vendors:applications:review",
-  VENDORS_APPLICATIONS_APPROVE  : "vendors:applications:approve",
-  VENDORS_APPLICATIONS_REJECT   : "vendors:applications:reject",
-  VENDORS_APPLICATIONS_CLAIM    : "vendors:applications:claim",
-  VENDORS_APPLICATIONS_REASSIGN : "vendors:applications:reassign",
-  VENDORS_APPLICATIONS_ESCALATE : "vendors:applications:escalate",
-  // Distinct from ESCALATE (which anyone in vendor_ops can do) — this is
+  // ── Merchants — applications ───────────────────────────────────────────────
+  MERCHANTS_APPLICATIONS_READ     : "merchants:applications:read",
+  MERCHANTS_APPLICATIONS_REVIEW   : "merchants:applications:review",
+  MERCHANTS_APPLICATIONS_APPROVE  : "merchants:applications:approve",
+  MERCHANTS_APPLICATIONS_REJECT   : "merchants:applications:reject",
+  MERCHANTS_APPLICATIONS_CLAIM    : "merchants:applications:claim",
+  MERCHANTS_APPLICATIONS_REASSIGN : "merchants:applications:reassign",
+  MERCHANTS_APPLICATIONS_ESCALATE : "merchants:applications:escalate",
+  // Distinct from ESCALATE (which anyone in merchant_ops can do) — this is
   // granted individually to the senior reviewers escalations get routed
   // to, so an application in the open escalation pool can only be picked
   // up by someone actually meant to handle escalations, and the admin
   // who escalated it can never claim/reassign it back to themselves.
-  VENDORS_APPLICATIONS_RECEIVE_ESCALATION: "vendors:applications:receive_escalation",
+  MERCHANTS_APPLICATIONS_RECEIVE_ESCALATION: "merchants:applications:receive_escalation",
 
-  // ── Vendors — reviewers ───────────────────────────────────────────────────
-  VENDORS_REVIEWERS_MANAGE_AVAILABILITY: "vendors:reviewers:manage_availability",
+  // ── Merchants — reviewers ───────────────────────────────────────────────────
+  MERCHANTS_REVIEWERS_MANAGE_AVAILABILITY: "merchants:reviewers:manage_availability",
 
-  // ── Vendors — documents ──────────────────────────────────────────────────
-  VENDORS_DOCUMENTS_VIEW      : "vendors:documents:view",
+  // ── Merchants — documents ──────────────────────────────────────────────────
+  MERCHANTS_DOCUMENTS_VIEW      : "merchants:documents:view",
 
-  // ── Vendors — public profiles ────────────────────────────────────────────
-  // Profanity/impersonation moderation queue for VendorProfile — mirrors
-  // VENDORS_APPEALS_*'s simplicity (no claim/escalate machinery, direct
+  // ── Merchants — public profiles ────────────────────────────────────────────
+  // Profanity/impersonation moderation queue for MerchantProfile — mirrors
+  // MERCHANTS_APPEALS_*'s simplicity (no claim/escalate machinery, direct
   // approve/reject) since profile-moderation volume doesn't justify it
   // either. See ProfileReviewStatus in schema.prisma.
-  VENDORS_PROFILES_READ    : "vendors:profiles:read",
-  VENDORS_PROFILES_MODERATE: "vendors:profiles:moderate",
+  MERCHANTS_PROFILES_READ    : "merchants:profiles:read",
+  MERCHANTS_PROFILES_MODERATE: "merchants:profiles:moderate",
 
-  // ── Vendors — outlets ─────────────────────────────────────────────────────
-  // Admin-side moderation of a vendor's outlets (locations) — review a
-  // vendor-flagged outlet (approve/reject-with-reason), and suspend/
-  // reinstate/ban/unban one independently of the vendor account itself.
+  // ── Merchants — outlets ─────────────────────────────────────────────────────
+  // Admin-side moderation of a merchant's outlets (locations) — review a
+  // merchant-flagged outlet (approve/reject-with-reason), and suspend/
+  // reinstate/ban/unban one independently of the merchant account itself.
   // Deliberately one MODERATE permission covering all of that (not split
-  // like VENDORS_ACCOUNTS_SUSPEND/REINSTATE/BAN) — a single outlet action
+  // like MERCHANTS_ACCOUNTS_SUSPEND/REINSTATE/BAN) — a single outlet action
   // is lower-stakes than a whole-account action, same simplicity tier as
-  // VENDORS_APPEALS_MANAGE/VENDORS_PROFILES_MODERATE.
-  //* Vendor-authored menu content. Separate from outlets because a dish is
-  //* vendor-owned catalog, not a location — see MenuItem vs Meal.
-  VENDORS_MEALS_READ      : "vendors:meals:read",
+  // MERCHANTS_APPEALS_MANAGE/MERCHANTS_PROFILES_MODERATE.
+  //* Merchant-authored menu content. Separate from outlets because a dish is
+  //* merchant-owned catalog, not a location — see MenuItem vs Meal.
+  MERCHANTS_MEALS_READ      : "merchants:meals:read",
   //* REVIEW vs ENFORCEMENT (RBAC Meals): moderate is the content verdict —
   //* approve / send back a dish or option group, hide / unhide a listing,
   //* escalate and resolve. enforce is the marketplace sanction — suspend,
   //* reinstate, ban and unban a dish, and suspend / reinstate a listing — so a
   //* reviewer can be trusted with verdicts without the power to ban.
-  VENDORS_MEALS_MODERATE  : "vendors:meals:moderate",
-  VENDORS_MEALS_ENFORCE   : "vendors:meals:enforce",
-  VENDORS_OUTLETS_READ    : "vendors:outlets:read",
-  VENDORS_OUTLETS_MODERATE: "vendors:outlets:moderate",
+  MERCHANTS_MEALS_MODERATE  : "merchants:meals:moderate",
+  MERCHANTS_MEALS_ENFORCE   : "merchants:meals:enforce",
+  MERCHANTS_OUTLETS_READ    : "merchants:outlets:read",
+  MERCHANTS_OUTLETS_MODERATE: "merchants:outlets:moderate",
   // Schedule and conduct physical premises inspections of an outlet (the
   // meal-plan-eligibility gate — see OutletInspection). Separate from
   // MODERATE: an inspection is a field/ops-team task, not a moderation call,
   // and a country may want a dedicated inspector role that can't suspend.
-  VENDORS_OUTLETS_INSPECT : "vendors:outlets:inspect",
+  MERCHANTS_OUTLETS_INSPECT : "merchants:outlets:inspect",
 
   // ── Finance ──────────────────────────────────────────────────────────────
   FINANCE_TRANSACTIONS_READ    : "finance:transactions:read",
@@ -162,10 +162,10 @@ export const AdminPermissions = {
   FINANCE_REPORTS_EXPORT       : "finance:reports:export",
   // Global payment-gateway catalog (PaymentMethod) + per-country config
   // (CountryPaymentMethod — INBOUND for customer payments, OUTBOUND for
-  // vendor payouts). Deliberately global-scope-only, unlike most finance
+  // merchant payouts). Deliberately global-scope-only, unlike most finance
   // keys above (which are naturally country-scoped operational work) —
   // this is platform-wide financial infrastructure, same governance tier
-  // as VendorType (see admin.paymentMethod.service.ts's assertGlobalScope).
+  // as MerchantType (see admin.paymentMethod.service.ts's assertGlobalScope).
   FINANCE_PAYMENT_METHODS_READ  : "finance:payment_methods:read",
   FINANCE_PAYMENT_METHODS_MANAGE: "finance:payment_methods:manage",
   // Finance Phase 1A — platform financial configuration foundation:
@@ -174,7 +174,7 @@ export const AdminPermissions = {
   // capabilities). READ is scope-filtered; MANAGE additionally requires
   // GLOBAL scope (assertGlobalFinanceScope) — this is platform-wide
   // financial infrastructure, same governance tier as
-  // FINANCE_PAYMENT_METHODS_* and VendorType. Later phases
+  // FINANCE_PAYMENT_METHODS_* and MerchantType. Later phases
   // (CountryFinancialConfig, CountryProviderAccount) reuse this same pair.
   FINANCE_CONFIGURATION_READ  : "finance:configuration:read",
   FINANCE_CONFIGURATION_MANAGE: "finance:configuration:manage",
@@ -193,9 +193,9 @@ export const AdminPermissions = {
 
   // ── Marketing ─────────────────────────────────────────────────────────────
   // Storefront hero promotions, scoped CITY -> COUNTRY -> GLOBAL. Its own
-  // namespace rather than borrowing a vendor or finance key: this is
+  // namespace rather than borrowing a merchant or finance key: this is
   // customer-facing merchandising, and the people who write it are not
-  // necessarily the people who approve vendors or set tax rates.
+  // necessarily the people who approve merchants or set tax rates.
   //
   // Scope is enforced per call in the service, not by the permission:
   //   - a GLOBAL promotion requires GLOBAL admin scope;
@@ -243,9 +243,9 @@ export const AdminPermissions = {
   SETTINGS_GEOGRAPHY_WRITE   : "settings:geography:write",
   SETTINGS_DOCUMENTS_READ    : "settings:documents:read",
   SETTINGS_DOCUMENTS_WRITE   : "settings:documents:write",
-  SETTINGS_VENDOR_TYPES_READ : "settings:vendor_types:read",
-  SETTINGS_VENDOR_TYPES_WRITE: "settings:vendor_types:write",
-  //* Cuisines + dietary tags — the food taxonomy a vendor picks from. ONE
+  SETTINGS_MERCHANT_TYPES_READ : "settings:merchant_types:read",
+  SETTINGS_MERCHANT_TYPES_WRITE: "settings:merchant_types:write",
+  //* Cuisines + dietary tags — the food taxonomy a merchant picks from. ONE
   //* pair covers both catalogs: they are created, suspended and enabled per
   //* country by the same admin in the same screen, so splitting them would be
   //* two permissions that are always granted together.
@@ -254,9 +254,9 @@ export const AdminPermissions = {
   //* the route) is what separates them: creating or editing a catalog entry
   //* requires GLOBAL scope (assertGlobalScope), while switching an entry on or
   //* off for a country requires only that the country is in the actor's scope
-  //* (assertCountryInScope). That is what lets a country-scoped vendor_ops
+  //* (assertCountryInScope). That is what lets a country-scoped merchant_ops
   //* admin curate their own market without being able to invent new global
-  //* vocabulary — exactly the split VendorType already implements.
+  //* vocabulary — exactly the split MerchantType already implements.
   SETTINGS_FOOD_TAGS_READ    : "settings:food_tags:read",
   SETTINGS_FOOD_TAGS_WRITE   : "settings:food_tags:write",
   SETTINGS_ACTION_REASONS_WRITE: "settings:action_reasons:write",
@@ -275,7 +275,7 @@ export const AdminPermissions = {
   // Receive an in-app notification (and, for non-global admins, an email)
   // when a zone in your scope is suspended/retired/reactivated or has its
   // capability level changed. Dedicated receive-alert permission, same
-  // pattern as VENDORS_COMPLIANCE_RECEIVE_STALE_ALERT.
+  // pattern as MERCHANTS_COMPLIANCE_RECEIVE_STALE_ALERT.
   SETTINGS_ZONES_RECEIVE_ALERT : "settings:zones:receive_alert",
 } as const
 
@@ -288,7 +288,7 @@ export const AdminRoleNames = {
   IDENTITY_ADMIN   : "identity_admin",
   OPERATIONS_ADMIN : "operations_admin",
   FINANCE          : "finance",
-  VENDOR_OPS       : "vendor_ops",
+  MERCHANT_OPS       : "merchant_ops",
   CUSTOMER_CARE    : "customer_care",
   COURIER_OPS      : "courier_ops",
 } as const

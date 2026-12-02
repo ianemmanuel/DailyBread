@@ -14,7 +14,7 @@ import type { SquareCropSpec } from "@/lib/images/transform"
 /*
  * Hero-promotion rules. Pure — no I/O, no Prisma, no sharp — so scoping,
  * key shapes and the ownership check are unit-testable on their own. Same
- * convention as vendor.profileMedia.ts and vendor.placement.ts.
+ * convention as merchant.profileMedia.ts and merchant.placement.ts.
  */
 
 /*
@@ -45,7 +45,7 @@ export const HERO_PUBLIC_PREFIX = "marketing/hero"
  *
  * `marketing/hero-originals/<uuid>.<ext>`
  *
- * No admin id in the path, unlike the vendor prefixes. There, the owner
+ * No admin id in the path, unlike the merchant prefixes. There, the owner
  * segment is what proves a key belongs to the caller before a delete. A hero
  * promotion is platform content with no per-admin ownership — the guard is
  * the permission plus the prefix check below, not the path.
@@ -123,13 +123,13 @@ export function assertHeroPublicKey(storageKey: unknown): string {
  * ── EVERY HERO PROMOTION PROMOTES THE PLATFORM ────────────────────────────
  *
  * At all three scopes. A promotion is DailyBread speaking — a seasonal message,
- * a new-market announcement, an anniversary — never a vendor, a meal or a meal
+ * a new-market announcement, an anniversary — never a merchant, a meal or a meal
  * plan. The scope says WHERE it is seen and nothing else; there is no second
  * axis and no notion of a subject.
  *
- * Vendor-funded featured placement is explicitly NOT part of this (explicit
+ * Merchant-funded featured placement is explicitly NOT part of this (explicit
  * direction): it needs its own system — inventory, pricing, billing, fair
- * rotation between vendors who all paid — and nothing here is shaped for it.
+ * rotation between merchants who all paid — and nothing here is shaped for it.
  * Deliberately unmodelled rather than half-modelled, so there is no dormant
  * column or branch to mislead the next person reading this.
  */

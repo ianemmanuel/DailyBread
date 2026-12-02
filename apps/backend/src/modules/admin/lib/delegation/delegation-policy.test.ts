@@ -91,7 +91,7 @@ describe("assertCanProvision", () => {
 
 describe("assertAssignableRoleAndScope — the provisioning policy, not role-name tiers", () => {
   it("accepts every assignable non-identity role at every tier", () => {
-    for (const role of ["finance", "vendor_ops", "customer_care", "courier_ops", "operations_admin"]) {
+    for (const role of ["finance", "merchant_ops", "customer_care", "courier_ops", "operations_admin"]) {
       for (const s of [GLOBAL, KE, NBO]) expect(code(() => assertAssignableRoleAndScope(role, s))).toBe("NO_ERROR")
     }
   })
@@ -123,13 +123,13 @@ describe("assertCanManageTarget — scope, not hierarchy", () => {
   const idKE = actor("identity_admin", KE, [])
 
   it("refuses yourself and any super_admin", () => {
-    expect(code(() => assertCanManageTarget(idG, target("vendor_ops", KE, "actor")))).toBe("SELF_ACTION_FORBIDDEN")
+    expect(code(() => assertCanManageTarget(idG, target("merchant_ops", KE, "actor")))).toBe("SELF_ACTION_FORBIDDEN")
     expect(code(() => assertCanManageTarget(idG, target("super_admin", GLOBAL)))).toBe("SUPER_ADMIN_PROTECTED")
   })
   it("any role inside the actor's scope, inclusive", () => {
-    expect(code(() => assertCanManageTarget(idKE, target("vendor_ops", KE)))).toBe("NO_ERROR")
-    expect(code(() => assertCanManageTarget(idKE, target("vendor_ops", NBO)))).toBe("NO_ERROR")
-    expect(code(() => assertCanManageTarget(idKE, target("vendor_ops", UG)))).toBe("SCOPE_FORBIDDEN")
+    expect(code(() => assertCanManageTarget(idKE, target("merchant_ops", KE)))).toBe("NO_ERROR")
+    expect(code(() => assertCanManageTarget(idKE, target("merchant_ops", NBO)))).toBe("NO_ERROR")
+    expect(code(() => assertCanManageTarget(idKE, target("merchant_ops", UG)))).toBe("SCOPE_FORBIDDEN")
     expect(code(() => assertCanManageTarget(idKE, target("finance", GLOBAL)))).toBe("SCOPE_FORBIDDEN")
   })
   it("the SAME role at the SAME tier is not refused for being a peer — only scope decides", () => {
@@ -141,11 +141,11 @@ describe("assertCanManageTarget — scope, not hierarchy", () => {
     expect(code(() => assertCanManageTarget(idKE, target("identity_admin", UG)))).toBe("SCOPE_FORBIDDEN")
   })
   it("a CITY admin manages nobody", () => {
-    expect(code(() => assertCanManageTarget(actor("vendor_ops", NBO, []), target("vendor_ops", NBO)))).toBe("PROVISIONER_SCOPE_REQUIRED")
+    expect(code(() => assertCanManageTarget(actor("merchant_ops", NBO, []), target("merchant_ops", NBO)))).toBe("PROVISIONER_SCOPE_REQUIRED")
   })
   it("a target with no valid scope is reachable only from GLOBAL", () => {
-    expect(code(() => assertCanManageTarget(idG, target("vendor_ops", null)))).toBe("NO_ERROR")
-    expect(code(() => assertCanManageTarget(idKE, target("vendor_ops", null)))).toBe("SCOPE_FORBIDDEN")
+    expect(code(() => assertCanManageTarget(idG, target("merchant_ops", null)))).toBe("NO_ERROR")
+    expect(code(() => assertCanManageTarget(idKE, target("merchant_ops", null)))).toBe("SCOPE_FORBIDDEN")
   })
 })
 
@@ -162,62 +162,62 @@ describe("assertProvisioningScope — never broader than the creator", () => {
 
 describe("ordinary delegation — permission ownership", () => {
   const MANAGE = AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE
-  const VO_POOL = new Set(["vendors:outlets:read", "vendors:outlets:moderate", "vendors:accounts:ban", MANAGE])
+  const VO_POOL = new Set(["merchants:outlets:read", "merchants:outlets:moderate", "merchants:accounts:ban", MANAGE])
   const delegate = (a: ActorAuthority, t: TargetSubject, requestedKeys: string[], currentKeys: string[] = [], targetPool = VO_POOL) =>
     code(() => assertCanDelegatePermissions({ actor: a, target: t, targetPool, requestedKeys, currentKeys }))
 
-  const voLead = actor("vendor_ops", KE, [MANAGE, "vendors:outlets:read", "vendors:outlets:moderate"], "actor", [...VO_POOL])
+  const voLead = actor("merchant_ops", KE, [MANAGE, "merchants:outlets:read", "merchants:outlets:moderate"], "actor", [...VO_POOL])
 
   it("grants keys the actor holds, inside the pool, to its own role in its scope", () => {
-    expect(delegate(voLead, target("vendor_ops", NBO), ["vendors:outlets:read"])).toBe("NO_ERROR")
+    expect(delegate(voLead, target("merchant_ops", NBO), ["merchants:outlets:read"])).toBe("NO_ERROR")
   })
   it("same role, same tier is NOT refused for being a peer — including the management key, which the actor holds", () => {
-    expect(delegate(voLead, target("vendor_ops", KE), ["vendors:outlets:read"])).toBe("NO_ERROR")
-    expect(delegate(voLead, target("vendor_ops", KE), [MANAGE])).toBe("NO_ERROR")
-    expect(delegate(voLead, target("vendor_ops", KE, "target", [MANAGE]), [], [MANAGE])).toBe("NO_ERROR")
-    const voG = actor("vendor_ops", GLOBAL, [MANAGE, "vendors:outlets:read"], "actor", [...VO_POOL])
-    expect(delegate(voG, target("vendor_ops", GLOBAL), [MANAGE, "vendors:outlets:read"])).toBe("NO_ERROR")
+    expect(delegate(voLead, target("merchant_ops", KE), ["merchants:outlets:read"])).toBe("NO_ERROR")
+    expect(delegate(voLead, target("merchant_ops", KE), [MANAGE])).toBe("NO_ERROR")
+    expect(delegate(voLead, target("merchant_ops", KE, "target", [MANAGE]), [], [MANAGE])).toBe("NO_ERROR")
+    const voG = actor("merchant_ops", GLOBAL, [MANAGE, "merchants:outlets:read"], "actor", [...VO_POOL])
+    expect(delegate(voG, target("merchant_ops", GLOBAL), [MANAGE, "merchants:outlets:read"])).toBe("NO_ERROR")
   })
   it("a key the actor does not hold can be neither added nor removed — at any tier", () => {
-    expect(delegate(voLead, target("vendor_ops", NBO), ["vendors:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
-    expect(delegate(voLead, target("vendor_ops", NBO), [], ["vendors:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
-    expect(delegate(voLead, target("vendor_ops", KE), [], ["vendors:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
+    expect(delegate(voLead, target("merchant_ops", NBO), ["merchants:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
+    expect(delegate(voLead, target("merchant_ops", NBO), [], ["merchants:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
+    expect(delegate(voLead, target("merchant_ops", KE), [], ["merchants:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
   })
   it("a stale grant outside the target pool is dropped freely and can never be kept", () => {
-    expect(delegate(voLead, target("vendor_ops", NBO), ["vendors:outlets:read"], ["customers:accounts:suspend"])).toBe("NO_ERROR")
-    expect(delegate(voLead, target("vendor_ops", NBO), ["vendors:outlets:read", "customers:accounts:suspend"], ["customers:accounts:suspend"]))
+    expect(delegate(voLead, target("merchant_ops", NBO), ["merchants:outlets:read"], ["customers:accounts:suspend"])).toBe("NO_ERROR")
+    expect(delegate(voLead, target("merchant_ops", NBO), ["merchants:outlets:read", "customers:accounts:suspend"], ["customers:accounts:suspend"]))
       .toBe("PERMISSIONS_OUT_OF_POOL")
   })
   it("a CITY admin never assigns, even holding the key", () => {
-    const voCity = actor("vendor_ops", NBO, [MANAGE, "vendors:outlets:read"], "actor", [...VO_POOL])
-    expect(delegate(voCity, target("vendor_ops", NBO), ["vendors:outlets:read"])).toBe("GRANTOR_SCOPE_REQUIRED")
+    const voCity = actor("merchant_ops", NBO, [MANAGE, "merchants:outlets:read"], "actor", [...VO_POOL])
+    expect(delegate(voCity, target("merchant_ops", NBO), ["merchants:outlets:read"])).toBe("GRANTOR_SCOPE_REQUIRED")
   })
   it("refuses a key outside the target role's pool, even if the actor holds it", () => {
-    const narrowPool = new Set(["vendors:outlets:read"])
-    expect(delegate(voLead, target("vendor_ops", NBO), [MANAGE], [], narrowPool)).toBe("PERMISSIONS_OUT_OF_POOL")
+    const narrowPool = new Set(["merchants:outlets:read"])
+    expect(delegate(voLead, target("merchant_ops", NBO), [MANAGE], [], narrowPool)).toBe("PERMISSIONS_OUT_OF_POOL")
   })
   it("refuses without the management capability", () => {
-    const noManage = actor("vendor_ops", KE, ["vendors:outlets:read"], "actor", [...VO_POOL])
-    expect(delegate(noManage, target("vendor_ops", NBO), ["vendors:outlets:read"])).toBe("FORBIDDEN")
+    const noManage = actor("merchant_ops", KE, ["merchants:outlets:read"], "actor", [...VO_POOL])
+    expect(delegate(noManage, target("merchant_ops", NBO), ["merchants:outlets:read"])).toBe("FORBIDDEN")
   })
   it("refuses a different role — ordinary delegation never crosses a department", () => {
-    const idG = actor("identity_admin", GLOBAL, [MANAGE, "vendors:outlets:read"])
-    expect(delegate(idG, target("vendor_ops", KE), ["vendors:outlets:read"])).toBe("ROLE_NOT_MANAGEABLE")
+    const idG = actor("identity_admin", GLOBAL, [MANAGE, "merchants:outlets:read"])
+    expect(delegate(idG, target("merchant_ops", KE), ["merchants:outlets:read"])).toBe("ROLE_NOT_MANAGEABLE")
   })
   it("refuses a broader target, another country, and yourself", () => {
-    expect(delegate(voLead, target("vendor_ops", GLOBAL), ["vendors:outlets:read"])).toBe("SCOPE_FORBIDDEN")
-    expect(delegate(voLead, target("vendor_ops", UG), ["vendors:outlets:read"])).toBe("SCOPE_FORBIDDEN")
-    expect(delegate(voLead, target("vendor_ops", KLA), ["vendors:outlets:read"])).toBe("SCOPE_FORBIDDEN")
-    expect(delegate(voLead, target("vendor_ops", NBO, "actor"), ["vendors:outlets:read"])).toBe("SELF_ACTION_FORBIDDEN")
+    expect(delegate(voLead, target("merchant_ops", GLOBAL), ["merchants:outlets:read"])).toBe("SCOPE_FORBIDDEN")
+    expect(delegate(voLead, target("merchant_ops", UG), ["merchants:outlets:read"])).toBe("SCOPE_FORBIDDEN")
+    expect(delegate(voLead, target("merchant_ops", KLA), ["merchants:outlets:read"])).toBe("SCOPE_FORBIDDEN")
+    expect(delegate(voLead, target("merchant_ops", NBO, "actor"), ["merchants:outlets:read"])).toBe("SELF_ACTION_FORBIDDEN")
   })
   it("cross-role authority is POOL COVERAGE, not a role name", () => {
-    const sup = actor("super_admin", GLOBAL, [MANAGE, "vendors:outlets:read"], "actor", [...VO_POOL, "anything:else:here"])
-    expect(delegate(sup, target("vendor_ops", GLOBAL), ["vendors:outlets:read"])).toBe("NO_ERROR")
-    expect(delegate(sup, target("vendor_ops", GLOBAL), ["vendors:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
-    const named = actor("super_admin", GLOBAL, [MANAGE, "vendors:outlets:read"], "actor", [MANAGE, "vendors:outlets:read"])
-    expect(delegate(named, target("vendor_ops", GLOBAL), ["vendors:outlets:read"])).toBe("ROLE_NOT_MANAGEABLE")
-    const coverer = actor("operations_admin", GLOBAL, [MANAGE, "vendors:outlets:read"], "actor", [...VO_POOL])
-    expect(delegate(coverer, target("vendor_ops", KE), ["vendors:outlets:read"])).toBe("NO_ERROR")
+    const sup = actor("super_admin", GLOBAL, [MANAGE, "merchants:outlets:read"], "actor", [...VO_POOL, "anything:else:here"])
+    expect(delegate(sup, target("merchant_ops", GLOBAL), ["merchants:outlets:read"])).toBe("NO_ERROR")
+    expect(delegate(sup, target("merchant_ops", GLOBAL), ["merchants:accounts:ban"])).toBe("PERMISSION_NOT_HELD")
+    const named = actor("super_admin", GLOBAL, [MANAGE, "merchants:outlets:read"], "actor", [MANAGE, "merchants:outlets:read"])
+    expect(delegate(named, target("merchant_ops", GLOBAL), ["merchants:outlets:read"])).toBe("ROLE_NOT_MANAGEABLE")
+    const coverer = actor("operations_admin", GLOBAL, [MANAGE, "merchants:outlets:read"], "actor", [...VO_POOL])
+    expect(delegate(coverer, target("merchant_ops", KE), ["merchants:outlets:read"])).toBe("NO_ERROR")
   })
   it("a super_admin TARGET is protected whatever the actor's authority", () => {
     const sup = actor("super_admin", GLOBAL, [MANAGE], "actor", [MANAGE])
@@ -233,7 +233,7 @@ describe("ordinary delegation — permission ownership", () => {
 describe("recovery / bootstrap — the exception to ownership", () => {
   const MANAGE  = AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE
   const RECOVER = AdminPermissions.ADMIN_USERS_PERMISSIONS_RECOVER
-  const VO_POOL = new Set(["vendors:outlets:read", "vendors:outlets:moderate", "vendors:accounts:ban", MANAGE])
+  const VO_POOL = new Set(["merchants:outlets:read", "merchants:outlets:moderate", "merchants:accounts:ban", MANAGE])
   const ID_POOL = new Set(["admin_users:profiles:read", MANAGE, RECOVER])
   const recover = (a: ActorAuthority, t: TargetSubject, requestedKeys: string[], currentKeys: string[] = [], targetPool = VO_POOL) =>
     code(() => assertCanAssignPermissions({ actor: a, target: t, targetPool, requestedKeys, currentKeys, mode: "recovery" }))
@@ -242,22 +242,22 @@ describe("recovery / bootstrap — the exception to ownership", () => {
   const idG  = actor("identity_admin", GLOBAL, [RECOVER], "actor", [...ID_POOL])
 
   it("bootstraps a department's first lead with its WHOLE pool, holding none of those keys", () => {
-    expect(recover(idKE, target("vendor_ops", KE), [...VO_POOL])).toBe("NO_ERROR")
-    expect(recover(idKE, target("vendor_ops", NBO), [...VO_POOL])).toBe("NO_ERROR")
-    expect(recover(idG, target("vendor_ops", UG), [...VO_POOL])).toBe("NO_ERROR")
+    expect(recover(idKE, target("merchant_ops", KE), [...VO_POOL])).toBe("NO_ERROR")
+    expect(recover(idKE, target("merchant_ops", NBO), [...VO_POOL])).toBe("NO_ERROR")
+    expect(recover(idG, target("merchant_ops", UG), [...VO_POOL])).toBe("NO_ERROR")
   })
   it("strips, replaces or restores — any pool key, held or not, including the management key", () => {
-    expect(recover(idKE, target("vendor_ops", KE, "target", [MANAGE]), [], [...VO_POOL])).toBe("NO_ERROR")
-    expect(recover(idKE, target("vendor_ops", KE), ["vendors:outlets:read"], ["vendors:accounts:ban"])).toBe("NO_ERROR")
-    expect(recover(idKE, target("vendor_ops", KE), [MANAGE])).toBe("NO_ERROR")
+    expect(recover(idKE, target("merchant_ops", KE, "target", [MANAGE]), [], [...VO_POOL])).toBe("NO_ERROR")
+    expect(recover(idKE, target("merchant_ops", KE), ["merchants:outlets:read"], ["merchants:accounts:ban"])).toBe("NO_ERROR")
+    expect(recover(idKE, target("merchant_ops", KE), [MANAGE])).toBe("NO_ERROR")
   })
   it("never outside the target role's pool", () => {
-    expect(recover(idKE, target("vendor_ops", KE), ["customers:accounts:suspend"])).toBe("PERMISSIONS_OUT_OF_POOL")
+    expect(recover(idKE, target("merchant_ops", KE), ["customers:accounts:suspend"])).toBe("PERMISSIONS_OUT_OF_POOL")
   })
   it("never outside the actor's scope", () => {
-    expect(recover(idKE, target("vendor_ops", UG), ["vendors:outlets:read"])).toBe("SCOPE_FORBIDDEN")
-    expect(recover(idKE, target("vendor_ops", KLA), ["vendors:outlets:read"])).toBe("SCOPE_FORBIDDEN")
-    expect(recover(idKE, target("vendor_ops", GLOBAL), ["vendors:outlets:read"])).toBe("SCOPE_FORBIDDEN")
+    expect(recover(idKE, target("merchant_ops", UG), ["merchants:outlets:read"])).toBe("SCOPE_FORBIDDEN")
+    expect(recover(idKE, target("merchant_ops", KLA), ["merchants:outlets:read"])).toBe("SCOPE_FORBIDDEN")
+    expect(recover(idKE, target("merchant_ops", GLOBAL), ["merchants:outlets:read"])).toBe("SCOPE_FORBIDDEN")
   })
   it("never yourself, never a super_admin, never a role that can itself hold the recovery key", () => {
     expect(recover(idKE, target("identity_admin", KE, "actor"), [], [], ID_POOL)).toBe("SELF_ACTION_FORBIDDEN")
@@ -265,20 +265,20 @@ describe("recovery / bootstrap — the exception to ownership", () => {
     // a fellow identity admin: its pool holds RECOVER, so recovery cannot mint another recoverer
     expect(recover(idG, target("identity_admin", KE), [RECOVER], [], ID_POOL)).toBe("RECOVERY_ROLE_PROTECTED")
     // decided by the POOL: an operational role whose pool held the key would be protected too
-    expect(recover(idG, target("vendor_ops", KE), [], [], new Set([...VO_POOL, RECOVER]))).toBe("RECOVERY_ROLE_PROTECTED")
+    expect(recover(idG, target("merchant_ops", KE), [], [], new Set([...VO_POOL, RECOVER]))).toBe("RECOVERY_ROLE_PROTECTED")
   })
   it("is independently gated: the management key alone is not recovery, and recovery alone is not delegation", () => {
     const manageOnly = actor("identity_admin", KE, [MANAGE], "actor", [...ID_POOL])
-    expect(recover(manageOnly, target("vendor_ops", KE), ["vendors:outlets:read"])).toBe("FORBIDDEN")
-    expect(code(() => assertCanDelegatePermissions({ actor: idKE, target: target("vendor_ops", KE), targetPool: VO_POOL, requestedKeys: ["vendors:outlets:read"], currentKeys: [] })))
+    expect(recover(manageOnly, target("merchant_ops", KE), ["merchants:outlets:read"])).toBe("FORBIDDEN")
+    expect(code(() => assertCanDelegatePermissions({ actor: idKE, target: target("merchant_ops", KE), targetPool: VO_POOL, requestedKeys: ["merchants:outlets:read"], currentKeys: [] })))
       .toBe("FORBIDDEN")
   })
   it("a CITY or scope-less actor never recovers", () => {
-    expect(recover(actor("identity_admin", NBO, [RECOVER]), target("vendor_ops", NBO), [])).toBe("GRANTOR_SCOPE_REQUIRED")
-    expect(recover(actor("identity_admin", null, [RECOVER]), target("vendor_ops", NBO), [])).toBe("GRANTOR_SCOPE_REQUIRED")
+    expect(recover(actor("identity_admin", NBO, [RECOVER]), target("merchant_ops", NBO), [])).toBe("GRANTOR_SCOPE_REQUIRED")
+    expect(recover(actor("identity_admin", null, [RECOVER]), target("merchant_ops", NBO), [])).toBe("GRANTOR_SCOPE_REQUIRED")
   })
   it("still requires a valid role/scope pair on the target", () => {
-    expect(recover(idG, target("vendor_ops", null), ["vendors:outlets:read"])).toBe("TARGET_SCOPE_INVALID")
+    expect(recover(idG, target("merchant_ops", null), ["merchants:outlets:read"])).toBe("TARGET_SCOPE_INVALID")
     expect(recover(idKE, target(null, KE), [])).toBe("NO_ROLE")
   })
 })
@@ -286,15 +286,15 @@ describe("recovery / bootstrap — the exception to ownership", () => {
 describe("assignmentOptions — what the ERP may offer is exactly what the write accepts", () => {
   const MANAGE  = AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE
   const RECOVER = AdminPermissions.ADMIN_USERS_PERMISSIONS_RECOVER
-  const VO_POOL = new Set(["vendors:outlets:read", "vendors:outlets:moderate", "vendors:accounts:ban", MANAGE])
+  const VO_POOL = new Set(["merchants:outlets:read", "merchants:outlets:moderate", "merchants:accounts:ban", MANAGE])
   const actors: ActorAuthority[] = [
-    actor("vendor_ops", KE, [MANAGE, "vendors:outlets:read"], "a1", [...VO_POOL]),
-    actor("vendor_ops", NBO, [MANAGE, "vendors:outlets:read"], "a2", [...VO_POOL]),
+    actor("merchant_ops", KE, [MANAGE, "merchants:outlets:read"], "a1", [...VO_POOL]),
+    actor("merchant_ops", NBO, [MANAGE, "merchants:outlets:read"], "a2", [...VO_POOL]),
     actor("identity_admin", KE, [RECOVER, MANAGE], "a3", ["admin_users:profiles:read", MANAGE, RECOVER]),
     actor("identity_admin", GLOBAL, [RECOVER], "a4", ["admin_users:profiles:read", MANAGE, RECOVER]),
-    actor("super_admin", GLOBAL, [MANAGE, RECOVER, "vendors:outlets:read"], "a5", [...VO_POOL, RECOVER, "x:y:z"]),
+    actor("super_admin", GLOBAL, [MANAGE, RECOVER, "merchants:outlets:read"], "a5", [...VO_POOL, RECOVER, "x:y:z"]),
   ]
-  const targets: TargetSubject[] = [target("vendor_ops", KE), target("vendor_ops", NBO), target("vendor_ops", UG), target("vendor_ops", GLOBAL), target("super_admin", GLOBAL)]
+  const targets: TargetSubject[] = [target("merchant_ops", KE), target("merchant_ops", NBO), target("merchant_ops", UG), target("merchant_ops", GLOBAL), target("super_admin", GLOBAL)]
 
   it("agrees key-by-key with assertCanAssignPermissions, for both modes", () => {
     for (const a of actors) for (const t of targets) for (const mode of ["delegation", "recovery"] as const) {
@@ -308,22 +308,22 @@ describe("assignmentOptions — what the ERP may offer is exactly what the write
     }
   })
   it("names the refusal the write would give", () => {
-    expect(assignmentOptions(actors[0]!, target("vendor_ops", UG), VO_POOL, "delegation")).toMatchObject({ allowed: false, code: "SCOPE_FORBIDDEN", movable: [] })
-    expect(assignmentOptions(actors[3]!, target("vendor_ops", KE), VO_POOL, "recovery")).toMatchObject({ allowed: true, movable: [...VO_POOL].sort() })
+    expect(assignmentOptions(actors[0]!, target("merchant_ops", UG), VO_POOL, "delegation")).toMatchObject({ allowed: false, code: "SCOPE_FORBIDDEN", movable: [] })
+    expect(assignmentOptions(actors[3]!, target("merchant_ops", KE), VO_POOL, "recovery")).toMatchObject({ allowed: true, movable: [...VO_POOL].sort() })
   })
 })
 
 describe("parsePermissionKeys", () => {
   it("accepts absent and well-formed distinct keys", () => {
     expect(parsePermissionKeys(undefined)).toEqual([])
-    expect(parsePermissionKeys(["vendors:outlets:read"])).toEqual(["vendors:outlets:read"])
+    expect(parsePermissionKeys(["merchants:outlets:read"])).toEqual(["merchants:outlets:read"])
   })
   it("refuses malformed input", () => {
-    for (const bad of ["vendors:outlets:read", [42], ["not a key"], ["a:b"], [null], {}, [""]]) {
+    for (const bad of ["merchants:outlets:read", [42], ["not a key"], ["a:b"], [null], {}, [""]]) {
       expect(code(() => parsePermissionKeys(bad))).toBe("INVALID_PERMISSION_KEYS")
     }
   })
   it("refuses duplicates", () => {
-    expect(code(() => parsePermissionKeys(["vendors:outlets:read", "vendors:outlets:read"]))).toBe("DUPLICATE_PERMISSION_KEYS")
+    expect(code(() => parsePermissionKeys(["merchants:outlets:read", "merchants:outlets:read"]))).toBe("DUPLICATE_PERMISSION_KEYS")
   })
 })

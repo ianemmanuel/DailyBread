@@ -88,8 +88,8 @@ export function StoreHero({ store }: { store: Storefront }) {
         <div className="mt-4 space-y-3 pb-6">
           <div className="space-y-1">
             <h1 className="heading-xl break-words text-foreground">{identity.name}</h1>
-            {identity.vendor && (
-              <p className="text-base font-medium text-muted-foreground">by {identity.vendor}</p>
+            {identity.merchant && (
+              <p className="text-base font-medium text-muted-foreground">by {identity.merchant}</p>
             )}
             {store.tagline && (
               <p className="text-sm text-muted-foreground">{store.tagline}</p>

@@ -12,7 +12,7 @@ export type AdminDiscountState =
 
 export type AdminDiscountType = "PERCENTAGE_OFF_ITEMS" | "AMOUNT_OFF_ORDER"
 
-export interface AdminDiscountVendor {
+export interface AdminDiscountMerchant {
   id          : string
   businessName: string
   countryName : string | null
@@ -24,7 +24,7 @@ export interface AdminDiscountRow {
   id              : string
   name            : string
   type            : AdminDiscountType
-  fundingSource   : "VENDOR" | "PLATFORM" | "SPLIT"
+  fundingSource   : "MERCHANT" | "PLATFORM" | "SPLIT"
   percentBps      : number | null
   amountMinor     : number | null
   minSubtotalMinor: number | null
@@ -48,7 +48,7 @@ export interface AdminDiscountRow {
   appliesNow      : boolean
   capsEnforced    : boolean
   createdAt       : string
-  vendor          : AdminDiscountVendor
+  merchant          : AdminDiscountMerchant
 }
 
 export interface AdminDiscountDetail extends AdminDiscountRow {
@@ -74,7 +74,7 @@ export const DISCOUNT_STATE_LABEL: Record<AdminDiscountState, string> = {
   RUNNING         : "Running",
   SCHEDULED       : "Scheduled",
   AWAITING_GO_LIVE: "Waiting on go-live",
-  PAUSED          : "Paused by vendor",
+  PAUSED          : "Paused by merchant",
   SUSPENDED       : "Stopped by us",
   EXPIRED         : "Finished",
   EXHAUSTED       : "Budget used up",

@@ -179,7 +179,7 @@ export function CountryFinancialConfigManager({
             isBusy={isBusy}
           />
 
-          {/* Supported banks — the bank-payout destinations vendors pick from;
+          {/* Supported banks — the bank-payout destinations merchants pick from;
               fetched on demand from the bank-verification provider account */}
           <SupportedBanksCard
             accounts={providerAccounts}
@@ -199,13 +199,13 @@ export function CountryFinancialConfigManager({
           />
 
           {/*
-            How this country verifies vendor bank payout accounts. Separate
+            How this country verifies merchant bank payout accounts. Separate
             from the routing binding above: that says WHO verifies, this says
             whether an automated verifier is expected at all.
 
             MANUAL exists because some markets have no payment provider that
             can resolve a bank account (Kenya/KES — confirmed against dLocal,
-            Flutterwave, Paystack and Fincra). There, the vendor uploads a
+            Flutterwave, Paystack and Fincra). There, the merchant uploads a
             proof document and an admin verifies it by hand, exactly as
             marketplaces operating in those markets do. Readiness treats it
             as a legitimate operating mode, not a gap.
@@ -216,8 +216,8 @@ export function CountryFinancialConfigManager({
           <div className="admin-card space-y-3">
             <h2 className="text-sm font-semibold text-foreground">Bank-account verification</h2>
             <p className="text-xs text-muted-foreground">
-              How vendors&apos; bank payout accounts are verified in this country. Switch to manual only where no
-              payment provider can resolve a bank account — vendors then upload proof of ownership for an admin to
+              How merchants&apos; bank payout accounts are verified in this country. Switch to manual only where no
+              payment provider can resolve a bank account — merchants then upload proof of ownership for an admin to
               review. Automatic requires a bank-verification provider account to be bound above.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -245,7 +245,7 @@ export function CountryFinancialConfigManager({
             {config.bankVerificationMode === "MANUAL" && (
               <p className="text-xs text-muted-foreground">
                 Configure a <span className="font-medium">payout-account</span> scoped document type for this country
-                so vendors know what to upload — otherwise accounts still go to manual review, just without a document.
+                so merchants know what to upload — otherwise accounts still go to manual review, just without a document.
               </p>
             )}
           </div>
@@ -266,7 +266,7 @@ export function CountryFinancialConfigManager({
             />
             <SwitchRow
               label="Payouts enabled"
-              hint="Vendor payouts"
+              hint="Merchant payouts"
               checked={config.payoutsEnabled}
               disabled={!canManageDraft || configStatus === "DISABLED" || isBusy("switches")}
               onChange={(v) => call(`${base}/switches`, "PATCH", { payoutsEnabled: v }, "switches")}
@@ -378,7 +378,7 @@ function PaymentMethodWiringSection({
       <h2 className="text-sm font-semibold text-foreground">Payment provider assignment</h2>
       <p className="text-xs text-muted-foreground">
         Which provider account <strong>executes</strong> each payment method this country offers — money <strong>in</strong>{" "}
-        from customers (inbound) and money <strong>out</strong> to vendors (outbound). The methods themselves are turned
+        from customers (inbound) and money <strong>out</strong> to merchants (outbound). The methods themselves are turned
         on/off on the country&apos;s Payment Methods page; this is where each is bound to the credentialed account that
         moves the money. A method only counts toward readiness once it&apos;s assigned to an account that enables the
         matching capability.

@@ -2,7 +2,7 @@ import { env } from "@/env"
 import { renderEmailShell, composeBody, formatDate, type EmailTone } from "./_shell"
 
 /*
- * Outlet premises-inspection emails — vendor-facing. One builder, four kinds:
+ * Outlet premises-inspection emails — merchant-facing. One builder, four kinds:
  *   SCHEDULED — a visit has been booked (carries the date)
  *   PASSED    — the outlet passed; meal-plan eligibility unlocked
  *   FAILED    — the outlet failed; carries the specific reasons
@@ -76,10 +76,10 @@ export function buildOutletInspectionEmail(p: OutletInspectionParams): { subject
         heading,
         paragraphs,
         facts,
-        cta: { label: "Open your dashboard", url: env.VENDOR_DASHBOARD_URL },
+        cta: { label: "Open your dashboard", url: env.MERCHANT_DASHBOARD_URL },
       }),
       footerNote: "DailyBread · Outlet inspection notice.",
-      vendorFooter: true,
+      merchantFooter: true,
     }),
     text: `${heading}\n\n${paragraphs.join("\n\n")}\n\nQuestions? Contact ${env.SUPPORT_EMAIL}.`,
   }

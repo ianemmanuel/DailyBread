@@ -127,7 +127,7 @@ export async function listCustomerCuisines(input: {
  * a 404 to a customer (principle 6).
  *
  * Only countries READY FOR CUSTOMERS are listed: a country still onboarding
- * vendors is not a place anyone can order from, and naming it would advertise
+ * merchants is not a place anyone can order from, and naming it would advertise
  * a market that does not exist yet.
  */
 export async function getCustomerCuisine(slug: string): Promise<CustomerCuisineDetail | null> {

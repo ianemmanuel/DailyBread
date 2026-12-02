@@ -17,7 +17,7 @@ import { formatRateBps, type CountryTaxSettings } from "@/types/tax.types"
  * The arithmetic mirrors lib/pricing/tax.ts exactly, including deriving the
  * other side by subtraction so the parts always sum to the whole. It is a
  * preview only — the backend stays authoritative for anything real, and every
- * price shown to a vendor is computed there, not here.
+ * price shown to a merchant is computed there, not here.
  */
 
 const BPS_DENOMINATOR = 10_000
@@ -74,7 +74,7 @@ export function TaxPreviewCard({
         <>
           <div className="flex flex-col gap-2">
             <Label htmlFor="tax-preview-amount" className="text-xs text-muted-foreground">
-              {settings.pricesIncludeTax ? "A vendor types" : "A vendor types (what they keep)"}
+              {settings.pricesIncludeTax ? "A merchant types" : "A merchant types (what they keep)"}
             </Label>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">{currencyCode}</span>
@@ -91,16 +91,16 @@ export function TaxPreviewCard({
           <dl className="flex flex-col gap-2 border-t pt-4 text-sm">
             <Row term="Customer pays" value={`${currencyCode} ${money(gross)}`} strong />
             <Row term={`${label} at ${formatRateBps(rateBps)}`} value={`${currencyCode} ${money(tax)}`} />
-            <Row term="Vendor earns, before commission" value={`${currencyCode} ${money(net)}`} />
+            <Row term="Merchant earns, before commission" value={`${currencyCode} ${money(net)}`} />
           </dl>
 
           <p className="mt-auto text-xs leading-relaxed text-muted-foreground">
             {settings.pricesIncludeTax
               ? `The typed price is what the customer pays, and ${label} comes out of it.`
               : `${label} is added on top of the typed price at checkout.`}{" "}
-            {settings.taxRemittedBy === "VENDOR"
-              ? "The vendor remits it."
-              : "DailyBread collects and remits it, paying the vendor net."}
+            {settings.taxRemittedBy === "MERCHANT"
+              ? "The merchant remits it."
+              : "DailyBread collects and remits it, paying the merchant net."}
           </p>
         </>
       )}

@@ -6,11 +6,11 @@ import pino from "pino"
  *
  * Usage:
  *   import { logger } from "@/lib/logger"
- *   logger.info({ vendorId }, "Vendor application approved")
+ *   logger.info({ merchantId }, "Merchant application approved")
  *   logger.error({ err }, "Unexpected failure in payout service")
  *
  * Child loggers (recommended for services — adds module context to every line):
- *   const log = logger.child({ module: "vendor-service" })
+ *   const log = logger.child({ module: "merchant-service" })
  *   log.info({ applicationId }, "Application approved")
  *
  */

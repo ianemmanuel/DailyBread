@@ -65,7 +65,7 @@ const REJECTED_UPLOAD_CODES = new Set([
 export interface ImageProfile {
   publicPrefix  : string
   spec          : BoundedImageSpec
-  originalKeyFor: (stagedKey: string, vendorId: string) => string
+  originalKeyFor: (stagedKey: string, merchantId: string) => string
 }
 
 export const MEAL_PHOTO_PROFILE: ImageProfile = {
@@ -81,7 +81,7 @@ export const MENU_LOGO_PROFILE: ImageProfile = {
 }
 
 async function publishOne(
-  vendorId : string,
+  merchantId : string,
   stagedKey: string,
   position : number,
   profile  : ImageProfile,
@@ -90,7 +90,7 @@ async function publishOne(
   try {
     processed = await processPublicBoundedImage({
       sourceKey   : stagedKey,
-      sourcePrefix: mealUploadPrefix(vendorId),
+      sourcePrefix: mealUploadPrefix(merchantId),
       publicPrefix: profile.publicPrefix,
       spec        : profile.spec,
       maxBytes    : MAX_IMAGE_SIZE_BYTES,
@@ -103,9 +103,9 @@ async function publishOne(
   }
 
   // The original is kept (privately) so a future master size or crop can be
-  // produced without asking the vendor again. A server-side copy: the bytes
+  // produced without asking the merchant again. A server-side copy: the bytes
   // never leave R2.
-  const originalKey = profile.originalKeyFor(stagedKey, vendorId)
+  const originalKey = profile.originalKeyFor(stagedKey, merchantId)
   try {
     await R2Service.copyObject(stagedKey, originalKey)
   } catch (err) {
@@ -119,14 +119,14 @@ async function publishOne(
 /** Step 1. All or nothing: if any image fails, every image this call already
  *  published is removed before the error is rethrown. */
 export async function publishStagedImages(
-  vendorId: string,
+  merchantId: string,
   staged  : ReadonlyArray<{ stagedKey: string; position: number }>,
   profile : ImageProfile = MEAL_PHOTO_PROFILE,
 ): Promise<PublishedImage[]> {
   const published: PublishedImage[] = []
   for (let i = 0; i < staged.length; i += PROCESS_CONCURRENCY) {
     const batch = staged.slice(i, i + PROCESS_CONCURRENCY)
-    const results = await Promise.allSettled(batch.map((s) => publishOne(vendorId, s.stagedKey, s.position, profile)))
+    const results = await Promise.allSettled(batch.map((s) => publishOne(merchantId, s.stagedKey, s.position, profile)))
     for (const r of results) if (r.status === "fulfilled") published.push(r.value)
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected")
     if (failed) {

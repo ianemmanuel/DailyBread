@@ -8,7 +8,7 @@ import { forwardingHeaders } from "./forwarding"
  *
  * ─── How this differs from the dashboards ────────────────────────────────────
  *
- * The vendor and admin apps' backendFetch THROWS when there is no Clerk token,
+ * The merchant and admin apps' backendFetch THROWS when there is no Clerk token,
  * because every route in those apps requires an identity. This app is the
  * opposite: browsing, storefronts and cart pricing are all public, so the token
  * is attached only when one happens to exist and its absence is never an error.
@@ -48,7 +48,7 @@ export class BackendApiError extends Error {
 
 export interface FetchOptions extends RequestInit {
   /** Opt into ISR. Travels with `tags` in one `next` object — passing both
-   *  separately is how the vendor app once silently dropped its tags. */
+   *  separately is how the merchant app once silently dropped its tags. */
   revalidate?: number
   tags?      : string[]
   /** Skip the Clerk lookup entirely. For a genuinely shared, identical-for-
