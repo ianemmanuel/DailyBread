@@ -5,7 +5,7 @@ import {
   handleGetKPIs,
   handleGetCountryKPIs,
   handleGetCityKPIs,
-  handleGetVendorKPIs,
+  handleGetMerchantKPIs,
   handleGetOutletKPIs,
   handleGetCustomerKPIs,
 } from "../../controllers/admin.kpi.controller"
@@ -18,7 +18,7 @@ const READ = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_READ)
 kpiRouter.get("/", READ, handleGetKPIs)
 kpiRouter.get("/countries", READ, handleGetCountryKPIs)
 kpiRouter.get("/cities", READ, handleGetCityKPIs)
-kpiRouter.get("/vendors", READ, handleGetVendorKPIs)
+kpiRouter.get("/merchants", READ, handleGetMerchantKPIs)
 kpiRouter.get("/outlets", READ, handleGetOutletKPIs)
 kpiRouter.get("/customers", READ, handleGetCustomerKPIs)
 

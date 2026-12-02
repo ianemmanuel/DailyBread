@@ -3,11 +3,11 @@ import { ApiError } from "@/errors/ApiError"
 
 /*
  * Admin-facing in-app notification center — the AdminUser counterpart to
- * VendorNotification. Every admin only ever sees their own rows (scoped
+ * MerchantNotification. Every admin only ever sees their own rows (scoped
  * by adminUserId = the caller, not by country/permission — a notification
  * that was already created for someone is theirs to read regardless of
- * their current scope/permissions, same as how VendorNotification works
- * for vendors).
+ * their current scope/permissions, same as how MerchantNotification works
+ * for merchants).
  */
 
 export interface CreateAdminNotificationInput {

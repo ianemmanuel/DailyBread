@@ -45,7 +45,7 @@ const TYPE_OPTIONS: { value: PaymentMethodType; label: string }[] = [
  * provider) happens on /countries/[slug]/payment-methods, not here — this
  * Sheet only manages what the method IS, not whether/how any country
  * uses it. Code is immutable after creation (it's the stable identifier
- * VendorPayoutAccount-adjacent code elsewhere may reference).
+ * MerchantPayoutAccount-adjacent code elsewhere may reference).
  */
 export function PaymentMethodFormSheet({ paymentMethod }: Props) {
   const router = useRouter()
@@ -157,7 +157,7 @@ export function PaymentMethodFormSheet({ paymentMethod }: Props) {
               </label>
               <label className="flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={direction.includes("OUTBOUND")} onCheckedChange={() => toggleDirection("OUTBOUND")} />
-                Outbound — vendors can be paid out with this
+                Outbound — merchants can be paid out with this
               </label>
             </div>
           </div>

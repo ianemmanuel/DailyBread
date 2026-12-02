@@ -1,5 +1,5 @@
 // STATIC — replace once Orders/Payments ships. Same deterministic-hash
-// convention as lib/mock/country-revenue.ts and vendor-revenue.ts.
+// convention as lib/mock/country-revenue.ts and merchant-revenue.ts.
 
 function hashId(id: string): number {
   let h = 0

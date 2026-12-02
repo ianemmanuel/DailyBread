@@ -14,7 +14,7 @@
  * Every seeded country starts status: INACTIVE. Existing in the database
  * is not the same as DailyBread operating there — an authorized admin
  * activates a country via the existing admin.country.service activation
- * flow before it becomes vendor-visible.
+ * flow before it becomes merchant-visible.
  *
  * This file is dual-purpose:
  *   - Run directly:      `tsx src/seed/geography/index.ts`

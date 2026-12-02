@@ -14,7 +14,7 @@ function ctx(req: unknown) {
   return { actorId: adminUser.id, scope: adminScope }
 }
 
-//* GET /admin/v1/vendors/discounts
+//* GET /admin/v1/merchants/discounts
 export const handleListDiscounts: RequestHandler = async (req, res, next) => {
   try {
     const { scope } = ctx(req)
@@ -22,7 +22,7 @@ export const handleListDiscounts: RequestHandler = async (req, res, next) => {
       search   : req.query.search as string | undefined,
       state    : req.query.state as string | undefined,
       countryId: req.query.countryId as string | undefined,
-      vendorId : req.query.vendor as string | undefined,
+      merchantId : req.query.merchant as string | undefined,
       page     : req.query.page ? Number(req.query.page) : undefined,
       pageSize : req.query.pageSize ? Number(req.query.pageSize) : undefined,
     })
@@ -30,7 +30,7 @@ export const handleListDiscounts: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/discounts/:discountId
+//* GET /admin/v1/merchants/discounts/:discountId
 export const handleGetDiscount: RequestHandler = async (req, res, next) => {
   try {
     const { scope } = ctx(req)
@@ -39,7 +39,7 @@ export const handleGetDiscount: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/discounts/:discountId/detail — targets, caps and the
+//* GET /admin/v1/merchants/discounts/:discountId/detail — targets, caps and the
 //* description, which the list deliberately leaves out.
 export const handleGetDiscountDetail: RequestHandler = async (req, res, next) => {
   try {
@@ -49,7 +49,7 @@ export const handleGetDiscountDetail: RequestHandler = async (req, res, next) =>
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/discounts/:discountId/suspend
+//* POST /admin/v1/merchants/discounts/:discountId/suspend
 export const handleSuspendDiscount: RequestHandler = async (req, res, next) => {
   try {
     const { actorId, scope } = ctx(req)
@@ -58,7 +58,7 @@ export const handleSuspendDiscount: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* DELETE /admin/v1/vendors/discounts/:discountId/suspend — lifts the stop.
+//* DELETE /admin/v1/merchants/discounts/:discountId/suspend — lifts the stop.
 export const handleLiftSuspension: RequestHandler = async (req, res, next) => {
   try {
     const { actorId, scope } = ctx(req)

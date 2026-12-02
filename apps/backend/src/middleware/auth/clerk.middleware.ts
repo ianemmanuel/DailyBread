@@ -13,7 +13,7 @@ declare global {
     interface Request {
       auth?: {
         clerkUserId: string
-        app: "customer" | "vendor" | "courier" | "admin"
+        app: "customer" | "merchant" | "courier" | "admin"
         issuer: string
       }
     }

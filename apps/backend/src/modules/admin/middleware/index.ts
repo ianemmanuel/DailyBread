@@ -27,7 +27,7 @@ export { requirePermission, requireAnyPermission, type PermissionGate } from "./
  *   import { requirePermission } from "../middleware"
  *   import { AdminPermissions } from "@repo/types"
  *
- *   router.post("/approve", requirePermission(AdminPermissions.VENDORS_APPROVE), handler)
+ *   router.post("/approve", requirePermission(AdminPermissions.MERCHANTS_APPROVE), handler)
  *
  * DESIGN DECISION — intentional, not an oversight:
  * The JWT carries identity only (clerkUserId, app, issuer) — never

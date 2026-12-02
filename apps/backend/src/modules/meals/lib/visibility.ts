@@ -5,7 +5,7 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
  * Which dishes a customer may see — the meals half of marketplace visibility.
  *
  * Owned here because every condition is a fact about a MenuItem or a Meal and
- * its lifecycle. The OUTLET half (vendor live, outlet cleared, zone may trade)
+ * its lifecycle. The OUTLET half (merchant live, outlet cleared, zone may trade)
  * is composed by whoever reads for customers, and embeds SELLABLE_MEAL_WHERE
  * rather than restating it. One definition, so a dish a customer can add to a
  * basket is always a dish the storefront shows.
@@ -44,8 +44,8 @@ export const SELLABLE_MENU_ITEM_WHERE = {
  *
  * Two ERP controls live on this row, and both gate visibility here: the
  * listing's own adminStatus (a suspension at this outlet) and adminHiddenAt (a
- * quiet delisting). Neither is the vendor's isAvailable, which stays a
- * presentation flag (see above) — the vendor's switch and the platform's
+ * quiet delisting). Neither is the merchant's isAvailable, which stays a
+ * presentation flag (see above) — the merchant's switch and the platform's
  * verdict are separate columns so neither can overwrite the other.
  */
 export const SELLABLE_MEAL_WHERE = {

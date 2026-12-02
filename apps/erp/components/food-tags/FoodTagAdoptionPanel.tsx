@@ -5,10 +5,10 @@ import { EmptyState } from "@/components/shared/EmptyState"
 import { FOOD_TAG_META, type FoodTagKind, type FoodTagAdoptionResult } from "@/types/food-tag.types"
 
 /**
- * What vendors actually picked from one food-tag catalog.
+ * What merchants actually picked from one food-tag catalog.
  *
- * The share bar is deliberately measured against **vendor profiles**, not
- * against total selections: a vendor picks several cuisines, so shares here sum
+ * The share bar is deliberately measured against **merchant profiles**, not
+ * against total selections: a merchant picks several cuisines, so shares here sum
  * well past 100% and a pie or a percentage-of-total would be a lie. The header
  * says what the denominator is for exactly that reason.
  *
@@ -55,7 +55,7 @@ export function FoodTagAdoptionPanel({
       <PanelHeader icon={Icon} title={meta.title} subtitle={scopeLabel} href={catalogHref} />
 
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <Metric label="Vendor profiles" value={data.profileTotal} />
+        <Metric label="Merchant profiles" value={data.profileTotal} />
         <Metric label="Picked at least once" value={adopted} />
         <Metric label="Offered, never picked" value={data.unadoptedCount} tone={data.unadoptedCount > 0 ? "warning" : undefined} />
         {data.offeredCount != null && <Metric label="Offered here" value={data.offeredCount} />}
@@ -64,8 +64,8 @@ export function FoodTagAdoptionPanel({
       {data.profileTotal === 0 ? (
         <EmptyState
           icon={Icon}
-          title="No vendor profiles yet"
-          description={`Adoption is measured across vendor profiles. Nothing has been published in ${scopeLabel.toLowerCase()} yet, so there is nothing to rank.`}
+          title="No merchant profiles yet"
+          description={`Adoption is measured across merchant profiles. Nothing has been published in ${scopeLabel.toLowerCase()} yet, so there is nothing to rank.`}
         />
       ) : (
         <>
@@ -77,7 +77,7 @@ export function FoodTagAdoptionPanel({
                   <TableHead className="w-40 text-xs uppercase tracking-wide">
                     Share of profiles
                   </TableHead>
-                  <TableHead className="w-20 text-right text-xs uppercase tracking-wide">Vendors</TableHead>
+                  <TableHead className="w-20 text-right text-xs uppercase tracking-wide">Merchants</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

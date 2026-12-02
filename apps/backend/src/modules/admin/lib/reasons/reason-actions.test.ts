@@ -12,8 +12,8 @@ function code(fn: () => unknown): string {
   try { fn(); return "NO_ERROR" } catch (e) { return (e as { code?: string }).code ?? String(e) }
 }
 
-const MOD = AdminPermissions.VENDORS_MEALS_MODERATE
-const ENF = AdminPermissions.VENDORS_MEALS_ENFORCE
+const MOD = AdminPermissions.MERCHANTS_MEALS_MODERATE
+const ENF = AdminPermissions.MERCHANTS_MEALS_ENFORCE
 
 describe("REASON_ACTION_PERMISSIONS", () => {
   it("covers every meal reason action, and only real permission keys", () => {
@@ -35,8 +35,8 @@ describe("REASON_ACTION_PERMISSIONS", () => {
     expect([...KNOWN_REASON_ACTIONS].sort()).toEqual([
       "admin_user.deactivated", "admin_user.suspended", "customer.refund", "customer.suspended",
       "meal.hidden", "meal.suspended", "menu_item.banned", "menu_item.sent_back", "menu_item.suspended",
-      "modifier_group.sent_back", "outlet.suspended", "vendor_account.banned", "vendor_account.suspended",
-      "vendor_application.needs_revision", "vendor_application.rejected",
+      "merchant_account.banned", "merchant_account.suspended", "merchant_application.needs_revision",
+      "merchant_application.rejected", "modifier_group.sent_back", "outlet.suspended",
     ])
   })
 })

@@ -5,7 +5,7 @@ import type { CustomerCurrency } from "@repo/types/customer-app"
  *
  * Every figure that crosses the wire is an INTEGER in minor units, and this is
  * the only place in the app that turns one into a decimal — the same rule the
- * vendor dashboard's lib/menu/money.ts follows.
+ * merchant dashboard's lib/menu/money.ts follows.
  *
  * The scale comes from the currency the backend sent and is NEVER assumed to be
  * 2: KES and USD are 2, UGX and JPY are 0, KWD is 3. Dividing by 100 anywhere

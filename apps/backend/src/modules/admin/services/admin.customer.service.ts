@@ -13,7 +13,7 @@ import { auditService } from "@/services/audit"
  *
  * `ConsumerStatus.SUSPENDED` was ENFORCED (loadCustomerContext 403s on it) and
  * never SET: there was no path, from any direction, that could suspend a
- * customer. Vendors and admins both had one. A status nothing can write is a
+ * customer. Merchants and admins both had one. A status nothing can write is a
  * rule nobody can apply.
  *
  * ── Two directions, one source of truth ────────────────────────────────────
@@ -96,7 +96,7 @@ export async function suspendCustomer(
 ) {
   const trimmed = reason?.trim()
   /* A suspension with no stated reason cannot be explained to the customer or
-   * reviewed by the next admin — the vendor path requires one for the same
+   * reviewed by the next admin — the merchant path requires one for the same
    * reason. */
   if (!trimmed) {
     throw new ApiError(HttpStatus.BAD_REQUEST, "A reason is required to suspend a customer", "REASON_REQUIRED")
@@ -143,7 +143,7 @@ export async function reinstateCustomer(customerId: string, actorId: string) {
 
   await prisma.consumerAccount.update({
     where: { id: customerId },
-    /* The reason is cleared, matching the City/VendorAccount convention: it
+    /* The reason is cleared, matching the City/MerchantAccount convention: it
      * describes the CURRENT suspension, and the audit log is what keeps the
      * history. */
     data : { status: ConsumerStatus.ACTIVE, suspendedAt: null, suspensionReason: null },

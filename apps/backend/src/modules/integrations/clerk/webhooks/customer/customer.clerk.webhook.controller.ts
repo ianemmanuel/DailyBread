@@ -7,7 +7,7 @@ const hookLog = logger.child({ module: "webhook:customer" })
 /*
  * POST /webhooks/clerk/customer
  *
- * 400 on any failure, matching the vendor and admin handlers: Svix treats a
+ * 400 on any failure, matching the merchant and admin handlers: Svix treats a
  * non-2xx as a failure and retries with backoff, which is exactly what should
  * happen for a transient database error. A verification failure will keep
  * failing, which is also correct — that request is not from Clerk.

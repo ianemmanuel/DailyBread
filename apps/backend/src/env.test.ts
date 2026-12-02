@@ -48,7 +48,7 @@ describe("canonicalIssuer", () => {
 
 describe("isBareOrigin (CLERK_AUTHORIZED_PARTIES entries)", () => {
   it("accepts exactly what a browser sends as Origin — and so what Clerk puts in azp", () => {
-    for (const ok of ["https://dailybread.app", "https://vendors.dailybread.app", "http://localhost:3003"]) {
+    for (const ok of ["https://dailybread.app", "https://merchants.dailybread.app", "http://localhost:3003"]) {
       expect(isBareOrigin(ok)).toBe(true)
     }
   })

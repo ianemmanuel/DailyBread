@@ -8,8 +8,8 @@ import {
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
-import { MealModerationActions } from "@/components/vendors/MealModerationActions"
-import { ModifierGroupModerationActions } from "@/components/vendors/ModifierGroupModerationActions"
+import { MealModerationActions } from "@/components/merchants/MealModerationActions"
+import { ModifierGroupModerationActions } from "@/components/merchants/ModifierGroupModerationActions"
 import { formatMealPrice, type AdminMealDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Dish" }
@@ -43,16 +43,16 @@ export default async function AdminMealDetailPage({ params }: Props) {
   const session = await getAdminSession()
 
   // /overview, not a section this admin may also lack (every signed-in admin reaches it).
-  if (!session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)) redirect("/overview")
-  const hasModerate = session.permissions.includes(AdminPermissions.VENDORS_MEALS_MODERATE)
-  const hasEnforce  = session.permissions.includes(AdminPermissions.VENDORS_MEALS_ENFORCE)
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
+  const hasModerate = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_MODERATE)
+  const hasEnforce  = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_ENFORCE)
 
   let meal: AdminMealDetail
   try {
     // Uncached: this page is where a moderation decision is made, and it must
     // show the state the decision applies to (the actions send it back as
     // expectedStatus). Images are stable public derivatives either way.
-    meal =await adminFetch<AdminMealDetail>(`/admin/v1/vendors/meals/${itemId}`, { cache: "no-store" })
+    meal =await adminFetch<AdminMealDetail>(`/admin/v1/merchants/meals/${itemId}`, { cache: "no-store" })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
@@ -73,12 +73,12 @@ export default async function AdminMealDetailPage({ params }: Props) {
         <p className="mt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Dish</p>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">{meal.name}</h1>
-          {meal.isArchived && <span className="badge-neutral">Archived by the vendor</span>}
+          {meal.isArchived && <span className="badge-neutral">Archived by the merchant</span>}
         </div>
         <p className="text-sm text-muted-foreground">
           By{" "}
-          <Link href={`/vendors/accounts/${meal.vendorId}`} className="text-primary hover:underline">
-            {meal.vendor.legalBusinessName}
+          <Link href={`/merchants/accounts/${meal.merchantId}`} className="text-primary hover:underline">
+            {meal.merchant.legalBusinessName}
           </Link>
           {` · sold at ${meal.outletCount} ${meal.outletCount === 1 ? "outlet" : "outlets"}`}
           {meal.section && ` · ${meal.section.name}`}
@@ -87,7 +87,7 @@ export default async function AdminMealDetailPage({ params }: Props) {
         </p>
         {meal.isArchived && (
           <p className="mt-1 text-xs text-muted-foreground">
-            The vendor has withdrawn this dish everywhere, so no customer sees it whatever the verdict below.
+            The merchant has withdrawn this dish everywhere, so no customer sees it whatever the verdict below.
           </p>
         )}
       </div>
@@ -185,7 +185,7 @@ export default async function AdminMealDetailPage({ params }: Props) {
                       {g.reviewStatus === "MANUALLY_REJECTED" && (
                         <span className="badge-danger inline-flex items-center gap-1">
                           <Undo2 className="h-3 w-3" />
-                          sent back · waiting on the vendor
+                          sent back · waiting on the merchant
                         </span>
                       )}
                       {g.reviewStatus === "MANUALLY_APPROVED" && <span className="badge-success">approved</span>}
@@ -220,10 +220,10 @@ export default async function AdminMealDetailPage({ params }: Props) {
                     </div>
                     {g.rejectionReason && g.reviewStatus === "MANUALLY_REJECTED" && (
                       <p className="mt-2 whitespace-pre-line text-xs text-foreground">
-                        <span className="font-medium">Vendor was told:</span> {g.rejectionReason}
+                        <span className="font-medium">Merchant was told:</span> {g.rejectionReason}
                       </p>
                     )}
-                    {canModerate && <ModifierGroupModerationActions group={g} countryId={meal.vendor.countryId} />}
+                    {canModerate && <ModifierGroupModerationActions group={g} countryId={meal.merchant.countryId} />}
                   </li>
                 ))}
               </ul>
@@ -358,7 +358,7 @@ export default async function AdminMealDetailPage({ params }: Props) {
             <div className="rounded-2xl border border-destructive/30 bg-destructive-bg px-5 py-4">
               <div className="flex items-center gap-2">
                 <Undo2 className="h-4 w-4 shrink-0 text-destructive" />
-                <p className="text-sm font-semibold text-destructive">What the vendor was told</p>
+                <p className="text-sm font-semibold text-destructive">What the merchant was told</p>
               </div>
               <p className="mt-1 whitespace-pre-line text-sm text-foreground">{meal.rejectionReason}</p>
             </div>
@@ -371,7 +371,7 @@ export default async function AdminMealDetailPage({ params }: Props) {
                 <p className="text-sm font-semibold text-warning">Suspended</p>
               </div>
               <p className="mt-0.5 text-sm text-foreground">
-                Off the marketplace at every location. The vendor can still edit it.
+                Off the marketplace at every location. The merchant can still edit it.
               </p>
             </div>
           )}
@@ -383,24 +383,24 @@ export default async function AdminMealDetailPage({ params }: Props) {
                 <p className="text-sm font-semibold text-destructive">Banned</p>
               </div>
               <p className="mt-0.5 text-sm text-foreground">
-                Removed permanently, and the vendor cannot edit it.
+                Removed permanently, and the merchant cannot edit it.
               </p>
             </div>
           )}
 
           <div className="admin-card space-y-2">
-            <h2 className="text-sm font-semibold text-foreground">Vendor</h2>
-            <p className="text-sm text-foreground">{meal.vendor.legalBusinessName}</p>
+            <h2 className="text-sm font-semibold text-foreground">Merchant</h2>
+            <p className="text-sm text-foreground">{meal.merchant.legalBusinessName}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <Link
-                href={`/vendors/accounts/${meal.vendorId}`}
+                href={`/merchants/accounts/${meal.merchantId}`}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
               >
-                Open the vendor account
+                Open the merchant account
                 <ExternalLink className="h-3 w-3" />
               </Link>
               <Link
-                href={`/meals/dishes?vendor=${meal.vendorId}&vendorName=${encodeURIComponent(meal.vendor.legalBusinessName)}&status=all`}
+                href={`/meals/dishes?merchant=${meal.merchantId}&merchantName=${encodeURIComponent(meal.merchant.legalBusinessName)}&status=all`}
                 className="text-xs font-medium text-primary hover:underline"
               >
                 All their meals →

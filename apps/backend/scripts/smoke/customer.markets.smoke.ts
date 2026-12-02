@@ -161,7 +161,7 @@ async function main() {
     // ── 3b. Areas of operation ───────────────────────────────────────────
     /*
      * Which zones become a publicly named "area". The rule is the capability
-     * flag, not the level — REGISTRATION_ONLY means vendors may sign up and
+     * flag, not the level — REGISTRATION_ONLY means merchants may sign up and
      * nobody may sell, so naming it would advertise coverage that does not
      * exist. Every other rung can be listed to a customer.
      */

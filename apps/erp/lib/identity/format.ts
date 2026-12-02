@@ -23,7 +23,7 @@ export function detailHref(userId: string): string {
   return `/identity/${userId}`
 }
 
-/** "vendors:meals:moderate" → "Meals · Moderate": the readable name of a permission key. */
+/** "merchants:meals:moderate" → "Meals · Moderate": the readable name of a permission key. */
 export function permissionTitle(key: string): string {
   return key.split(":").slice(1)
     .map((part) => part.replace(/_/g, " "))

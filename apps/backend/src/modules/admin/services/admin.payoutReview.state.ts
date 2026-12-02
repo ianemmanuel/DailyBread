@@ -1,10 +1,10 @@
 /*
  * The payout-account REVIEW workflow state — pure, so the rules are
  * exhaustively unit-testable without a database (same convention as
- * vendor.payoutRisk.ts and vendor.payoutProof.ts's decideProofRequirement).
+ * merchant.payoutRisk.ts and merchant.payoutProof.ts's decideProofRequirement).
  *
- * Deliberately DERIVED rather than stored. VendorAppeal and
- * VendorComplianceCase each carry their own status enum because they have no
+ * Deliberately DERIVED rather than stored. MerchantAppeal and
+ * MerchantComplianceCase each carry their own status enum because they have no
  * other notion of "done"; a payout account already has one —
  * verificationStatus. Adding a second enum would give "is this resolved?"
  * two sources of truth that could disagree, which is exactly the kind of

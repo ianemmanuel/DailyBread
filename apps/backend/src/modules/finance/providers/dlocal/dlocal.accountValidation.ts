@@ -27,7 +27,7 @@ interface DlocalCountryRule {
   accountType: string
   /** Build the country-specific request body from our normalized input.
    *  Returns null if a field this country requires is absent — the caller
-   *  turns that into an INVALID_REQUEST (fieldValidation) so the vendor can
+   *  turns that into an INVALID_REQUEST (fieldValidation) so the merchant can
    *  fix it, never a network call. */
   build(input: ResolveBankAccountInput): Record<string, string> | null
 }

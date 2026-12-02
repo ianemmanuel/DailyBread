@@ -2,7 +2,7 @@
  * The rules behind the discovery feed.
  *
  * Pure — no I/O, no Prisma, unit-tested — the same convention as
- * vendor.placement.ts and lib/pricing/*. Everything here is arithmetic and
+ * merchant.placement.ts and lib/pricing/*. Everything here is arithmetic and
  * ordering over rows the service has already fetched, so the ranking is
  * testable without a database and the query is testable without ranking.
  */
@@ -28,7 +28,7 @@ export { localClock, parseHhMm }
 /*
  * Delivery reach lives in lib/delivery/radius.ts, NOT here.
  *
- * The vendor module validates what a merchant types into the outlet form and
+ * The merchant module validates what a merchant types into the outlet form and
  * this module decides who sees the outlet; the two modules must not import each
  * other, so the numbers live in lib/ and both import them. Two copies would let
  * a merchant set a radius the feed then ignored.
@@ -47,7 +47,7 @@ export {
  *
  * This is an ESTIMATE derived from two real numbers — the straight-line
  * distance and the outlet's own declared prep time — not invented data, which
- * is the line this codebase draws elsewhere (no mock revenue on a vendor's own
+ * is the line this codebase draws elsewhere (no mock revenue on a merchant's own
  * business). Every marketplace shows a range like this, and a customer with no
  * time estimate at all cannot choose between two restaurants.
  *
@@ -163,7 +163,7 @@ export interface TradingDay {
  *     the previous day's row.
  *
  * An outlet with NO hours rows at all reports open. That is deliberate: hours
- * are optional and most outlets have not set them (the vendor dashboard treats
+ * are optional and most outlets have not set them (the merchant dashboard treats
  * "no hours set" as an explicit, distinct state), and hiding every such outlet
  * from discovery would empty the feed over a field nobody filled in. A real
  * closed day is an explicit isClosed row.

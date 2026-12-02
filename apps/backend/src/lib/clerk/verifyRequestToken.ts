@@ -6,7 +6,7 @@ import { verifyClerkJwt, type VerifiedClerkToken } from "./verifyClerkJwt"
  *
  * The rate limiter keys on a VERIFIED identity, so `identifyCaller` verifies
  * the bearer token before any module runs — and the module's own auth chain
- * (verifyVendorToken, verifyAdminToken, verifyCustomerToken…) then asks the
+ * (verifyMerchantToken, verifyAdminToken, verifyCustomerToken…) then asks the
  * same question about the same token. This memoises the answer on the request
  * object, keyed by the token itself, so the second ask is free and both see
  * the identical outcome (success, or the identical error to classify and log).

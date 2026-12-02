@@ -2,7 +2,7 @@
  * Structural validation for payout-account identifiers — pure, offline,
  * no network. These catch a typo'd IBAN or a 6-digit "phone number" before
  * an account is ever created; they do NOT prove the account exists or
- * belongs to the vendor (that's a provider/API job, deferred).
+ * belongs to the merchant (that's a provider/API job, deferred).
  */
 
 /** ISO 13616 IBAN check: length by country + mod-97 == 1. */

@@ -43,10 +43,10 @@ export function buildComplianceNoticeEmail(p: ComplianceNoticeParams): { subject
       bodyHtml: composeBody({
         heading,
         paragraphs: [body],
-        cta: { label: "Go to Documents", url: env.VENDOR_DASHBOARD_URL },
+        cta: { label: "Go to Documents", url: env.MERCHANT_DASHBOARD_URL },
       }),
       footerNote: "DailyBread · Automated compliance notice.",
-      vendorFooter: true,
+      merchantFooter: true,
     }),
     text: `${heading}\n\n${stripTags(body)}\n\nQuestions? Contact ${env.SUPPORT_EMAIL}.`,
   }

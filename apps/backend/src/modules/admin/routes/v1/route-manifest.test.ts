@@ -67,7 +67,7 @@ const SELF_SCOPED: Record<string, string> = {
   "GET /notifications/unread-count"      : "the caller's own unread count",
   "PATCH /notifications/read-all"        : "marks the caller's own notifications",
   "PATCH /notifications/:id/read"        : "the caller's own notification — someone else's is a 404",
-  "PATCH /vendor-reviewers/me/availability": "the caller's own review availability",
+  "PATCH /merchant-reviewers/me/availability": "the caller's own review availability",
 }
 
 const manifest = buildManifest()
@@ -118,36 +118,36 @@ describe("admin route manifest", () => {
   })
 
   it("Meals: read, review, enforcement and reason authoring are separate gates (RBAC Meals C5)", () => {
-    const R = AdminPermissions.VENDORS_MEALS_READ
-    const M = AdminPermissions.VENDORS_MEALS_MODERATE
-    const E = AdminPermissions.VENDORS_MEALS_ENFORCE
-    const meals = Object.fromEntries(manifest.filter((e) => e.route.includes(" /vendors/meals")).map((e) => [e.route, e.gates]))
+    const R = AdminPermissions.MERCHANTS_MEALS_READ
+    const M = AdminPermissions.MERCHANTS_MEALS_MODERATE
+    const E = AdminPermissions.MERCHANTS_MEALS_ENFORCE
+    const meals = Object.fromEntries(manifest.filter((e) => e.route.includes(" /merchants/meals")).map((e) => [e.route, e.gates]))
     expect(meals).toEqual({
-      "GET /vendors/meals"                                        : [R],
-      "GET /vendors/meals/export"                                 : [R],
-      "GET /vendors/meals/menus"                                  : [R],
-      "GET /vendors/meals/menus/:menuId"                          : [R],
-      "GET /vendors/meals/overview"                               : [R],
-      "GET /vendors/meals/reasons/library"                        : [R],
-      "GET /vendors/meals/reasons/library/:id"                    : [R],
+      "GET /merchants/meals"                                        : [R],
+      "GET /merchants/meals/export"                                 : [R],
+      "GET /merchants/meals/menus"                                  : [R],
+      "GET /merchants/meals/menus/:menuId"                          : [R],
+      "GET /merchants/meals/overview"                               : [R],
+      "GET /merchants/meals/reasons/library"                        : [R],
+      "GET /merchants/meals/reasons/library/:id"                    : [R],
       // either key; the service then requires the key governing the requested action
-      "GET /vendors/meals/reasons"                                : [[E, M].sort().join("|")],
-      "GET /vendors/meals/escalations"                            : [R],
-      "POST /vendors/meals/escalations/:id/resolve"               : [M],
-      "GET /vendors/meals/listings"                               : [R],
-      "GET /vendors/meals/listings/:mealId"                       : [R],
-      "GET /vendors/meals/listings/:mealId/escalation-recipients" : [M],
-      "POST /vendors/meals/listings/:mealId/escalate"             : [M],
-      "POST /vendors/meals/listings/:mealId/hide"                 : [M],
-      "POST /vendors/meals/listings/:mealId/unhide"               : [M],
-      "POST /vendors/meals/listings/:mealId/suspend"              : [E],
-      "POST /vendors/meals/listings/:mealId/reinstate"            : [E],
-      "GET /vendors/meals/:itemId"                                : [R],
-      "POST /vendors/meals/:itemId/approve"                       : [M],
-      "POST /vendors/meals/:itemId/send-back"                     : [M],
-      "POST /vendors/meals/:itemId/status"                        : [E],
-      "POST /vendors/meals/modifier-groups/:groupId/approve"      : [M],
-      "POST /vendors/meals/modifier-groups/:groupId/send-back"    : [M],
+      "GET /merchants/meals/reasons"                                : [[E, M].sort().join("|")],
+      "GET /merchants/meals/escalations"                            : [R],
+      "POST /merchants/meals/escalations/:id/resolve"               : [M],
+      "GET /merchants/meals/listings"                               : [R],
+      "GET /merchants/meals/listings/:mealId"                       : [R],
+      "GET /merchants/meals/listings/:mealId/escalation-recipients" : [M],
+      "POST /merchants/meals/listings/:mealId/escalate"             : [M],
+      "POST /merchants/meals/listings/:mealId/hide"                 : [M],
+      "POST /merchants/meals/listings/:mealId/unhide"               : [M],
+      "POST /merchants/meals/listings/:mealId/suspend"              : [E],
+      "POST /merchants/meals/listings/:mealId/reinstate"            : [E],
+      "GET /merchants/meals/:itemId"                                : [R],
+      "POST /merchants/meals/:itemId/approve"                       : [M],
+      "POST /merchants/meals/:itemId/send-back"                     : [M],
+      "POST /merchants/meals/:itemId/status"                        : [E],
+      "POST /merchants/meals/modifier-groups/:groupId/approve"      : [M],
+      "POST /merchants/meals/modifier-groups/:groupId/send-back"    : [M],
     })
     // Reason AUTHORING is the shared action-reason endpoint: write, then the
     // per-action domain check in the service (lib/reasons/reason-actions.ts).

@@ -5,7 +5,7 @@ export type { VerifiedClerkToken } from "./verifyClerkJwt"
 export { getClerkProjects } from "./clerkProjects"
 export type { ClerkAppType } from "./clerkProjects"
 
-export { ClerkVendorStateService, ClerkAdminStateService, ClerkCustomerStateService } from "./clerkMetadata"
+export { ClerkMerchantStateService, ClerkAdminStateService, ClerkCustomerStateService } from "./clerkMetadata"
 
 export { extractBearerToken } from "./extractBearerToken"
 export { describeJwtFailure } from "./describeJwtFailure"

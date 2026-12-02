@@ -6,9 +6,9 @@ import { sendEmail } from "@/lib/email/mailer"
 import { createAdminNotification } from "./admin.notification.service"
 import {
   type ZoneChangeDescriptor,
-  zoneChangeVendorSummary,
+  zoneChangeMerchantSummary,
   zoneChangeAdminSummary,
-  buildZoneVendorEmail,
+  buildZoneMerchantEmail,
   buildZoneAdminEmail,
 } from "@/lib/email/templates/zone-notice"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
@@ -19,7 +19,7 @@ const log = logger.child({ module: "zone-notification-service" })
 
 /*
  * Fan-out for "an operational zone changed":
- *   • every vendor with a live outlet in the zone  → VendorNotification row
+ *   • every merchant with a live outlet in the zone  → MerchantNotification row
  *                                                    + best-effort email
  *   • every admin holding SETTINGS_ZONES_RECEIVE_ALERT scoped to the zone's
  *     city or country (globals excluded)           → AdminNotification row
@@ -38,7 +38,7 @@ const log = logger.child({ module: "zone-notification-service" })
  * zone); everyone else lets it self-resolve the affected outlets.
  */
 export interface ZoneNotificationSnapshot {
-  vendorIds  : string[]
+  merchantIds  : string[]
   outletCount: number
 }
 
@@ -61,23 +61,23 @@ export async function notifyZoneChange(
     })
     if (!city) return
 
-    let vendorIds: string[]
+    let merchantIds: string[]
     let outletCount: number
     if (snapshot) {
-      vendorIds = snapshot.vendorIds
+      merchantIds = snapshot.merchantIds
       outletCount = snapshot.outletCount
     } else {
       const outlets = await prisma.outlet.findMany({
         where : { zoneId: zone.id, deletedAt: null },
-        select: { vendorId: true },
+        select: { merchantId: true },
       })
-      vendorIds = [...new Set(outlets.map((o) => o.vendorId))]
+      merchantIds = [...new Set(outlets.map((o) => o.merchantId))]
       outletCount = outlets.length
     }
 
-    const vendors = vendorIds.length
-      ? await prisma.vendorAccount.findMany({
-          where : { id: { in: vendorIds }, deletedAt: null },
+    const merchants = merchantIds.length
+      ? await prisma.merchantAccount.findMany({
+          where : { id: { in: merchantIds }, deletedAt: null },
           select: { id: true, businessEmail: true },
         })
       : []
@@ -86,21 +86,21 @@ export async function notifyZoneChange(
     const notifType = change.kind === "LEVEL" ? "ZONE_CAPABILITY_CHANGED" : "ZONE_STATUS_CHANGED"
     const metadata = { zoneId: zone.id, cityId: city.id, citySlug: city.slug, changeKind: change.kind }
 
-    // ── Vendors ────────────────────────────────────────────────────────────
-    const vendorSummary = zoneChangeVendorSummary(change, ctx)
-    const vendorEmail = buildZoneVendorEmail(change, ctx)
-    const vendorResults = await Promise.allSettled(
-      vendors.flatMap((v) => [
-        prisma.vendorNotification.create({
+    // ── Merchants ────────────────────────────────────────────────────────────
+    const merchantSummary = zoneChangeMerchantSummary(change, ctx)
+    const merchantEmail = buildZoneMerchantEmail(change, ctx)
+    const merchantResults = await Promise.allSettled(
+      merchants.flatMap((v) => [
+        prisma.merchantNotification.create({
           data: {
-            vendorId: v.id,
+            merchantId: v.id,
             type    : notifType,
-            title   : vendorSummary.headline,
-            message : vendorSummary.body,
+            title   : merchantSummary.headline,
+            message : merchantSummary.body,
             metadata,
           },
         }),
-        sendEmail({ to: v.businessEmail, ...vendorEmail }),
+        sendEmail({ to: v.businessEmail, ...merchantEmail }),
       ]),
     )
 
@@ -122,7 +122,7 @@ export async function notifyZoneChange(
       select: { id: true, email: true },
     })
 
-    const adminCtx = { ...ctx, vendorCount: vendors.length, outletCount }
+    const adminCtx = { ...ctx, merchantCount: merchants.length, outletCount }
     const adminSummary = zoneChangeAdminSummary(change, adminCtx)
     const adminEmail = buildZoneAdminEmail(change, adminCtx, city.slug)
     const adminResults = await Promise.allSettled(
@@ -138,7 +138,7 @@ export async function notifyZoneChange(
       ]),
     )
 
-    const vendorFailures = vendorResults.filter((r) => r.status === "rejected").length
+    const merchantFailures = merchantResults.filter((r) => r.status === "rejected").length
     const adminFailures = adminResults.filter((r) => r.status === "rejected").length
 
     auditService.log({
@@ -149,19 +149,19 @@ export async function notifyZoneChange(
       changes    : { after: { changeKind: change.kind } },
       metadata   : {
         cityId        : city.id,
-        vendorsNotified: vendors.length,
+        merchantsNotified: merchants.length,
         outletCount,
         adminsNotified : adminRecipients.length,
-        vendorFailures,
+        merchantFailures,
         adminFailures,
       },
     })
 
-    if (vendorFailures || adminFailures) {
-      log.warn({ zoneId, vendorFailures, adminFailures }, "Some zone-change notifications failed to persist")
+    if (merchantFailures || adminFailures) {
+      log.warn({ zoneId, merchantFailures, adminFailures }, "Some zone-change notifications failed to persist")
     } else {
       log.info(
-        { zoneId, vendorsNotified: vendors.length, adminsNotified: adminRecipients.length, changeKind: change.kind },
+        { zoneId, merchantsNotified: merchants.length, adminsNotified: adminRecipients.length, changeKind: change.kind },
         "Zone-change notifications sent",
       )
     }

@@ -220,7 +220,7 @@
   }
 
   /* ---- Compact stat card — a lighter-weight variant for summary/hub
-     surfaces (e.g. the Vendors landing page) where several groups of
+     surfaces (e.g. the Merchants landing page) where several groups of
      cards share the page with other sections and the full .stat-card
      hero size would overwhelm it. Same visual language, smaller. ---- */
   .stat-card-compact {

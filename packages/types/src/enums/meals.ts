@@ -39,9 +39,9 @@ export const MEAL_REASON_ACTION_LABEL: Record<MealReasonAction, string> = {
 /**
  * The reserved code for "none of the predefined reasons fit". Never a stored
  * reason row: it is an exception path with its own rules (country or global
- * admins only, vendor explanation mandatory), enforced by the backend.
+ * admins only, merchant explanation mandatory), enforced by the backend.
  */
 export const OTHER_REASON_CODE = "OTHER"
 
-/** The least an "Other" vendor explanation must say. */
+/** The least an "Other" merchant explanation must say. */
 export const OTHER_MIN_LENGTH = 20

@@ -6,10 +6,10 @@ import type { Storefront } from "@repo/types/customer-app"
  * The menu.
  *
  * A Server Component that renders the whole menu in one pass — sections in the
- * order the vendor arranged them, dishes in the order they placed them inside
+ * order the merchant arranged them, dishes in the order they placed them inside
  * each. That ordering is authored, never alphabetical, which is the whole
  * reason MenuSection.position and MenuItem.position exist; rendering it any
- * other way would quietly discard a decision the vendor made.
+ * other way would quietly discard a decision the merchant made.
  *
  * No tabs and no lazy loading of sections. A menu is read by scrolling, the
  * whole thing is one request, and anchor links are free — so the rail scrolls

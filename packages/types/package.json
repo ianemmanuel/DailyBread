@@ -23,10 +23,10 @@
       "import": "./src/backend/index.ts",
       "require": "./src/backend/index.ts"
     },
-    "./vendor-app": {
-      "types": "./src/frontend/vendor.ts",
-      "import": "./src/frontend/vendor.ts",
-      "require": "./src/frontend/vendor.ts"
+    "./merchant-app": {
+      "types": "./src/frontend/merchant.ts",
+      "import": "./src/frontend/merchant.ts",
+      "require": "./src/frontend/merchant.ts"
     },
     "./customer-app": {
       "types": "./src/frontend/customer.ts",

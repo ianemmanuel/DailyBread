@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Action Reason" }
 const LISTING_ACTIONS: MealReasonAction[] = [MealReasonActions.LISTING_HIDE, MealReasonActions.LISTING_SUSPEND]
 
 /**
- * One Action Reason: what admins pick, what the vendor reads, which actions
+ * One Action Reason: what admins pick, what the merchant reads, which actions
  * it can justify, and how it relates to its platform reason or country
  * versions. Editing is the same sheet the list uses; the system identifier is
  * shown last, read-only.
@@ -23,11 +23,11 @@ const LISTING_ACTIONS: MealReasonAction[] = [MealReasonActions.LISTING_HIDE, Mea
 export default async function ActionReasonDetailPage({ params }: { params: Promise<{ reasonId: string }> }) {
   const { reasonId } = await params
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)) redirect("/overview")
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
 
   let reason: MealReasonDetail
   try {
-    reason = await adminFetch<MealReasonDetail>(`/admin/v1/vendors/meals/reasons/library/${reasonId}`, { cache: "no-store" })
+    reason = await adminFetch<MealReasonDetail>(`/admin/v1/merchants/meals/reasons/library/${reasonId}`, { cache: "no-store" })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
@@ -70,11 +70,11 @@ export default async function ActionReasonDetailPage({ params }: { params: Promi
           <section className="admin-card space-y-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <MessageSquareQuote className="h-4 w-4 text-muted-foreground" />
-              What the vendor reads
+              What the merchant reads
             </h2>
-            {reason.vendorMessage ? (
+            {reason.merchantMessage ? (
               <blockquote className="rounded-xl border-l-2 border-primary/50 bg-muted/30 px-4 py-3 text-sm leading-relaxed text-foreground">
-                {reason.vendorMessage}
+                {reason.merchantMessage}
               </blockquote>
             ) : (
               <p className="text-sm text-destructive">No explanation is set, so this reason cannot be used until one is added.</p>
@@ -129,8 +129,8 @@ export default async function ActionReasonDetailPage({ params }: { params: Promi
                   <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
                     {reason.platform.label} <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                   </span>
-                  {reason.platform.vendorMessage && (
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{reason.platform.vendorMessage}</span>
+                  {reason.platform.merchantMessage && (
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{reason.platform.merchantMessage}</span>
                   )}
                 </Link>
               </div>

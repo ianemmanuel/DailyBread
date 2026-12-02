@@ -104,8 +104,8 @@ async function presentLibraryRows(rows: ReasonRowDb[], scope: AdminScopeContext,
     const platform = related.find((x) => x.code === r.code && x.countryId === null)
     const versions = related.filter((x) => x.code === r.code && x.countryId !== null)
     return {
-      id: r.id, code: r.code, label: r.label, vendorMessage: r.description, isActive: r.isActive,
-      // Only the meal actions — a reason may also serve vendor or customer
+      id: r.id, code: r.code, label: r.label, merchantMessage: r.description, isActive: r.isActive,
+      // Only the meal actions — a reason may also serve merchant or customer
       // actions, which this area neither shows nor edits (kept on save).
       appliesTo  : r.appliesTo.filter(isMealAction),
       otherUses  : r.appliesTo.filter((a) => !isMealAction(a)),
@@ -177,7 +177,7 @@ export async function getMealReasonDetail(id: string, scope: AdminScopeContext, 
     ...present!,
     createdAt: row.createdAt,
     /** The platform reason this country version replaces, to compare wording. */
-    platform : platform ? { id: platform.id, label: platform.label, vendorMessage: platform.description } : null,
+    platform : platform ? { id: platform.id, label: platform.label, merchantMessage: platform.description } : null,
     canCreateCountry: ctx.authorableActions.length > 0 ? ctx.ownCountry : null,
     authorableActions: ctx.authorableActions,
   }

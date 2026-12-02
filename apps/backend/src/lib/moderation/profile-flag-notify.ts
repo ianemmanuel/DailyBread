@@ -9,13 +9,13 @@ import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
 const log = logger.child({ module: "profile-flag-notify" })
 
 /*
- * Immediate fan-out when a vendor profile is auto-flagged (create or edit):
+ * Immediate fan-out when a merchant profile is auto-flagged (create or edit):
  * an in-app AdminNotification + best-effort email to every active admin
- * holding VENDORS_PROFILES_MODERATE scoped to the vendor's country (globals
+ * holding MERCHANTS_PROFILES_MODERATE scoped to the merchant's country (globals
  * excluded — same convention as compliance/zone/outlet alerts). Separate
- * from the 24h PROFILE_STALE_FLAGGED sweep in vendor-ops-notifications.job.ts.
+ * from the 24h PROFILE_STALE_FLAGGED sweep in merchant-ops-notifications.job.ts.
  *
- * Lives in lib/ (not the admin module) so the vendor profile service can
+ * Lives in lib/ (not the admin module) so the merchant profile service can
  * fire it without importing admin code. Fully best-effort — never throws;
  * the flag itself + its audit-log row are the durable record.
  */
@@ -36,8 +36,8 @@ function describe(flags: ModerationFlag[]): string[] {
 }
 
 export async function notifyAdminsProfileFlagged(params: {
-  vendorId    : string
-  vendorName  : string
+  merchantId    : string
+  merchantName  : string
   countryId   : string
   displayName : string
   flags       : ModerationFlag[]
@@ -46,7 +46,7 @@ export async function notifyAdminsProfileFlagged(params: {
   try {
     const recipients = await prisma.adminUser.findMany({
       where: {
-        ...effectivelyHoldsWhere(AdminPermissions.VENDORS_PROFILES_MODERATE),
+        ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_PROFILES_MODERATE),
         scopes     : { some: { scopeType: AdminScopeType.COUNTRY, countryId: params.countryId } },
       },
       select: { id: true, email: true },
@@ -54,10 +54,10 @@ export async function notifyAdminsProfileFlagged(params: {
     if (recipients.length === 0) return
 
     const reasons = describe(params.flags)
-    const title = `Profile flagged — ${params.vendorName}`
-    const message = `${params.vendorName}'s public profile was ${params.context === "created" ? "created" : "edited"} and auto-flagged: ${reasons.join("; ")}.`
+    const title = `Profile flagged — ${params.merchantName}`
+    const message = `${params.merchantName}'s public profile was ${params.context === "created" ? "created" : "edited"} and auto-flagged: ${reasons.join("; ")}.`
     const email = buildProfileFlagEmail({
-      vendorName: params.vendorName, displayName: params.displayName, reasons, context: params.context,
+      merchantName: params.merchantName, displayName: params.displayName, reasons, context: params.context,
     })
 
     await Promise.allSettled(
@@ -68,13 +68,13 @@ export async function notifyAdminsProfileFlagged(params: {
             type       : "PROFILE_FLAGGED",
             title,
             message,
-            metadata   : { vendorId: params.vendorId },
+            metadata   : { merchantId: params.merchantId },
           },
         }),
         sendEmail({ to: r.email, ...email }),
       ]),
     )
   } catch (err) {
-    log.error({ err, vendorId: params.vendorId }, "notifyAdminsProfileFlagged failed")
+    log.error({ err, merchantId: params.merchantId }, "notifyAdminsProfileFlagged failed")
   }
 }

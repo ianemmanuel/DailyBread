@@ -17,7 +17,7 @@ const cleared    = { blocked: false, groupRescreened: false }
 const reEditedBad = { blocked: true,  groupRescreened: true }
 
 describe("groupBlocksDish", () => {
-  it("blocks while a group waits on an admin or on the vendor", () => {
+  it("blocks while a group waits on an admin or on the merchant", () => {
     expect(groupBlocksDish(R.FLAGGED)).toBe(true)
     expect(groupBlocksDish(R.MANUALLY_REJECTED)).toBe(true)
   })
@@ -68,7 +68,7 @@ describe("nextDishReview — a send-back returns to the queue when the group is 
     const next = nextDishReview({ reviewStatus: R.MANUALLY_REJECTED, flagReasons: [MOD], rejectionReason: "Fix the options." }, cleared)
     expect(next?.reviewStatus).toBe(R.FLAGGED)
   })
-  it("re-queues when the vendor re-edits the group, even if it is flagged again", () => {
+  it("re-queues when the merchant re-edits the group, even if it is flagged again", () => {
     expect(nextDishReview({ reviewStatus: R.MANUALLY_REJECTED, flagReasons: [MOD], rejectionReason: "Fix the options." }, reEditedBad))
       .toEqual({ reviewStatus: R.FLAGGED, flagReasons: [MOD], newlyFlagged: true })
   })
@@ -80,7 +80,7 @@ describe("nextDishReview — a send-back returns to the queue when the group is 
     expect(nextDishReview({ reviewStatus: R.MANUALLY_REJECTED, flagReasons: [], rejectionReason: "Fix the options." }, blocked))
       .toEqual({ reviewStatus: R.MANUALLY_REJECTED, flagReasons: [MOD], newlyFlagged: false })
   })
-  it("a merely re-attached blocking group is not a vendor fix", () => {
+  it("a merely re-attached blocking group is not a merchant fix", () => {
     expect(nextDishReview({ reviewStatus: R.MANUALLY_REJECTED, flagReasons: [MOD], rejectionReason: "Fix the options." }, blocked)).toBeNull()
   })
 })
@@ -177,7 +177,7 @@ describe("dish scope — reading follows where the dish is sold; acting needs co
     expect(dishInReadScope(NAIROBI, soldIn("mba"))).toBe(false)
     expect(dishInReadScope(NAIROBI, soldIn())).toBe(false)
   })
-  it("a country admin reads every dish of their country's vendors; others none", () => {
+  it("a country admin reads every dish of their country's merchants; others none", () => {
     expect(dishInReadScope(KENYA, soldIn("mba"))).toBe(true)
     expect(dishInReadScope(KENYA, soldIn())).toBe(true)
     expect(dishInReadScope(KENYA, { countryId: "ug", outletCityIds: ["kla"] })).toBe(false)
@@ -185,9 +185,9 @@ describe("dish scope — reading follows where the dish is sold; acting needs co
   })
   it("the SQL clause narrows a city admin through the dish's outlets", () => {
     expect(dishReadScopeWhere(GLOBAL)).toEqual({})
-    expect(dishReadScopeWhere(KENYA)).toEqual({ vendor: { countryId: { in: ["ke"] } } })
+    expect(dishReadScopeWhere(KENYA)).toEqual({ merchant: { countryId: { in: ["ke"] } } })
     expect(dishReadScopeWhere(NAIROBI)).toEqual({
-      vendor     : { countryId: { in: ["ke"] } },
+      merchant     : { countryId: { in: ["ke"] } },
       outletMeals: { some: { outlet: { cityId: { in: ["nbo"] } } } },
     })
   })

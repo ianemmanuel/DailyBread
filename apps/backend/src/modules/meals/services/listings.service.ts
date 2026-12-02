@@ -1,4 +1,4 @@
-import { prisma, MealStatus, VendorNotificationType, type Prisma } from "@repo/db"
+import { prisma, MealStatus, MerchantNotificationType, type Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
@@ -20,6 +20,7 @@ import {
   listingScopeWhere, listingInScope, listingBlockers, listingControlPatch,
   type ListingControlAction,
 } from "../lib/listings.rules"
+import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
 
 const serviceLog = logger.child({ module: "admin-meal-listing-service" })
 
@@ -27,10 +28,10 @@ const serviceLog = logger.child({ module: "admin-meal-listing-service" })
  * The ERP's READ of listings — one dish at one outlet (a Meal row).
  *
  * The dish moderation queue (moderation.service.ts) is organised by the
- * vendor's catalogue, because content is written once per dish. This is
+ * merchant's catalogue, because content is written once per dish. This is
  * organised by WHERE IT IS SOLD, because that is what a customer sees and what
  * an operator is asked about: "the wings at Boateng Langata". Nothing here
- * writes vendor content; the vendor owns the dish, the platform only governs
+ * writes merchant content; the merchant owns the dish, the platform only governs
  * whether a listing stays on the marketplace.
  *
  * Scope follows the outlet (listingScopeWhere): a city admin sees their city's
@@ -38,21 +39,21 @@ const serviceLog = logger.child({ module: "admin-meal-listing-service" })
  * missing one (principle 6).
  */
 
-export type ListingVendorState = "available" | "unavailable" | "archived" | "removed" | "all"
+export type ListingMerchantState = "available" | "unavailable" | "archived" | "removed" | "all"
 /** The platform's controls on the listing: none, hidden, suspended. */
 export type ListingControlFilter = "none" | "hidden" | "suspended"
 
 export interface ListingFilters {
   search?     : string
   countrySlug?: string
-  vendorId?   : string
+  merchantId?   : string
   outletId?   : string
   /** Absent = current listings (not removed). "all" includes removed ones. */
-  vendorState?: ListingVendorState
+  merchantState?: ListingMerchantState
   control?    : ListingControlFilter
 }
 
-/** A listing is REMOVED when the vendor took it off the outlet, deleted the
+/** A listing is REMOVED when the merchant took it off the outlet, deleted the
  *  dish, or the outlet itself is gone. Everything else is current. */
 const NOT_REMOVED: Prisma.MealWhereInput = {
   deletedAt: null,
@@ -63,7 +64,7 @@ const REMOVED: Prisma.MealWhereInput = {
   OR: [{ deletedAt: { not: null } }, { menuItem: { deletedAt: { not: null } } }, { outlet: { deletedAt: { not: null } } }],
 }
 
-function vendorStateWhere(state: ListingVendorState | undefined): Prisma.MealWhereInput[] {
+function merchantStateWhere(state: ListingMerchantState | undefined): Prisma.MealWhereInput[] {
   switch (state) {
     case "all"        : return []
     case "removed"    : return [REMOVED]
@@ -83,15 +84,15 @@ async function buildListingsWhere(params: ListingFilters, scope: AdminScopeConte
   const countryId = params.countrySlug ? await resolveCountryIdInScope(params.countrySlug, scope) : undefined
   const and: Prisma.MealWhereInput[] = [
     listingScopeWhere(scope),
-    { outlet: { vendor: { deletedAt: null } } },
-    ...vendorStateWhere(params.vendorState),
+    { outlet: { merchant: { deletedAt: null } } },
+    ...merchantStateWhere(params.merchantState),
   ]
-  if (countryId)       and.push({ outlet: { vendor: { countryId } } })
+  if (countryId)       and.push({ outlet: { merchant: { countryId } } })
   if (params.control === "none")      and.push({ adminStatus: MealStatus.ACTIVE, adminHiddenAt: null })
   if (params.control === "hidden")    and.push({ adminHiddenAt: { not: null } })
   if (params.control === "suspended") and.push({ adminStatus: MealStatus.SUSPENDED })
   // Drill-downs, layered on top of scope — never instead of it.
-  if (params.vendorId) and.push({ outlet: { vendorId: params.vendorId } })
+  if (params.merchantId) and.push({ outlet: { merchantId: params.merchantId } })
   if (params.outletId) and.push({ outletId: params.outletId })
   if (params.search) {
     const contains = { contains: params.search, mode: "insensitive" as const }
@@ -99,8 +100,8 @@ async function buildListingsWhere(params: ListingFilters, scope: AdminScopeConte
       OR: [
         { menuItem: { name: contains } },
         { outlet  : { name: contains } },
-        { outlet  : { vendor: { legalBusinessName: contains } } },
-        { outlet  : { vendor: { vendorProfile: { displayName: contains } } } },
+        { outlet  : { merchant: { legalBusinessName: contains } } },
+        { outlet  : { merchant: { merchantProfile: { displayName: contains } } } },
       ],
     })
   }
@@ -111,7 +112,7 @@ const LISTING_SELECT = {
   id: true, outletId: true, menuItemId: true,
   priceMinorOverride: true, isAvailable: true,
   adminStatus: true, adminSuspendedAt: true, adminHiddenAt: true,
-  deletedAt: true, vendorUpdatedAt: true, createdAt: true, updatedAt: true,
+  deletedAt: true, merchantUpdatedAt: true, createdAt: true, updatedAt: true,
   menuItem: {
     select: {
       id: true, name: true, basePriceMinor: true, isArchived: true, deletedAt: true,
@@ -127,11 +128,11 @@ const LISTING_SELECT = {
   outlet: {
     select: {
       id: true, name: true, cityId: true, deletedAt: true,
-      vendor: {
+      merchant: {
         select: {
           id: true, legalBusinessName: true, countryId: true, deletedAt: true,
           country      : { select: { id: true, name: true } },
-          vendorProfile: { select: { displayName: true } },
+          merchantProfile: { select: { displayName: true } },
         },
       },
     },
@@ -153,7 +154,7 @@ function presentListing(
   cityName: Map<string, string>,
   currency: Awaited<ReturnType<typeof getCurrencyForCountry>>,
 ) {
-  const vendor = row.outlet.vendor
+  const merchant = row.outlet.merchant
   const dishRemovedAt = row.menuItem.deletedAt ?? null
   return {
     id        : row.id,
@@ -174,12 +175,12 @@ function presentListing(
       cityId   : row.outlet.cityId,
       cityName : cityName.get(row.outlet.cityId) ?? null,
     },
-    vendor: {
-      id               : vendor.id,
-      legalBusinessName: vendor.legalBusinessName,
-      displayName      : vendor.vendorProfile?.displayName ?? null,
+    merchant: {
+      id               : merchant.id,
+      legalBusinessName: merchant.legalBusinessName,
+      displayName      : merchant.merchantProfile?.displayName ?? null,
     },
-    country: vendor.country,
+    country: merchant.country,
     /** What this outlet lists the dish at — its own price, else the dish's. */
     listPriceMinor: effectiveListPriceMinor(row.menuItem.basePriceMinor, row.priceMinorOverride),
     priceSource   : row.priceMinorOverride != null ? ("outlet" as const) : ("dish" as const),
@@ -203,7 +204,7 @@ function presentListing(
         hasBlockingGroup: row.menuItem.modifierGroups.length > 0,
       },
     }),
-    vendorUpdatedAt: row.vendorUpdatedAt,
+    merchantUpdatedAt: row.merchantUpdatedAt,
     createdAt      : row.createdAt,
     updatedAt      : row.updatedAt,
   }
@@ -241,11 +242,11 @@ export async function listListingsForAdmin(
 
   const [names, currencies] = await Promise.all([
     cityNames(rows.map((r) => r.outlet.cityId)),
-    getCurrenciesForCountries(rows.map((r) => r.outlet.vendor.countryId)),
+    getCurrenciesForCountries(rows.map((r) => r.outlet.merchant.countryId)),
   ])
 
   return {
-    items     : rows.map((r) => presentListing(r, names, currencies.get(r.outlet.vendor.countryId)!)),
+    items     : rows.map((r) => presentListing(r, names, currencies.get(r.outlet.merchant.countryId)!)),
     counts    : { current, unavailable, hidden, suspended },
     total,
     page,
@@ -258,11 +259,11 @@ export async function listListingsForAdmin(
  *  an audit entry or an old link must resolve to what it was about. */
 export async function loadListingInScope(mealId: string, scope: AdminScopeContext): Promise<ListingRow> {
   const row = await prisma.meal.findUnique({ where: { id: mealId }, select: LISTING_SELECT })
-  // A deleted vendor's listings are outside every admin view, as in the list.
+  // A deleted merchant's listings are outside every admin view, as in the list.
   if (
     !row ||
-    row.outlet.vendor.deletedAt ||
-    !listingInScope(scope, { countryId: row.outlet.vendor.countryId, cityId: row.outlet.cityId })
+    row.outlet.merchant.deletedAt ||
+    !listingInScope(scope, { countryId: row.outlet.merchant.countryId, cityId: row.outlet.cityId })
   ) {
     throw new ApiError(404, "Listing not found", "NOT_FOUND")
   }
@@ -286,7 +287,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
         adminBannedAt   : true,
         createdAt       : true,
         updatedAt       : true,
-        vendorUpdatedAt : true,
+        merchantUpdatedAt : true,
         images         : IMAGE_SELECT,
         section        : { select: { id: true, name: true } },
         taxCategory    : { select: { id: true, name: true } },
@@ -318,7 +319,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       select: {
         addressLine1: true, neighborhood: true,
         adminStatus: true, reviewStatus: true, clearanceStatus: true,
-        isTemporarilyClosed: true,
+        temporarilyClosedUntil: true,
         zone: { select: { publicName: true } },
       },
     }),
@@ -326,7 +327,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
     // customer read embeds — never re-derived. `blockers` only explains it.
     prisma.meal.count({ where: { id: mealId, ...SELLABLE_MEAL_WHERE } }),
     cityNames([row.outlet.cityId]),
-    getCurrencyForCountry(row.outlet.vendor.countryId),
+    getCurrencyForCountry(row.outlet.merchant.countryId),
     // The listing's control history, from the one audit trail — the reasons
     // live there and nowhere else.
     prisma.auditLog.findMany({
@@ -417,7 +418,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       adminBannedAt   : detail.adminBannedAt,
       createdAt       : detail.createdAt,
       updatedAt       : detail.updatedAt,
-      vendorUpdatedAt : detail.vendorUpdatedAt,
+      merchantUpdatedAt : detail.merchantUpdatedAt,
       section         : detail.section,
       taxCategory     : detail.taxCategory,
       cuisines        : detail.cuisines.map((c) => c.cuisine),
@@ -446,7 +447,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       adminStatus        : outlet.adminStatus,
       reviewStatus       : outlet.reviewStatus,
       clearanceStatus    : outlet.clearanceStatus,
-      isTemporarilyClosed: outlet.isTemporarilyClosed,
+      isTemporarilyClosed: isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()),
     },
   }
 }
@@ -462,21 +463,21 @@ const CONTROL_AUDIT: Record<ListingControlAction, string> = {
 }
 
 /*
- * What the vendor is told. Suspension is enforcement, so it is announced;
+ * What the merchant is told. Suspension is enforcement, so it is announced;
  * hiding is a quiet operational delisting and is not. The admin's REASON is
  * audit-only and never in the notice — the same rule dish and outlet
  * suspensions follow.
  */
 const CONTROL_NOTICE: Partial<Record<ListingControlAction, {
-  type: VendorNotificationType; title: (dish: string, outlet: string) => string; message: string
+  type: MerchantNotificationType; title: (dish: string, outlet: string) => string; message: string
 }>> = {
   suspend: {
-    type   : VendorNotificationType.MEAL_SUSPENDED,
+    type   : MerchantNotificationType.MEAL_SUSPENDED,
     title  : (dish, outlet) => `${dish} has been paused at ${outlet} by DailyBread`,
     message: "It's off the marketplace at this location until we lift this. Your other locations are not affected, and you can still edit it.",
   },
   reinstate: {
-    type   : VendorNotificationType.MEAL_REINSTATED,
+    type   : MerchantNotificationType.MEAL_REINSTATED,
     title  : (dish, outlet) => `${dish} is back on your menu at ${outlet}`,
     message: "We've lifted the pause at this location.",
   },
@@ -493,7 +494,7 @@ export interface ListingExpectedState {
 /**
  * Hide / unhide / suspend / reinstate one listing.
  *
- * Writes ONLY the control columns (listingControlPatch) — never vendor content
+ * Writes ONLY the control columns (listingControlPatch) — never merchant content
  * and never isAvailable. `expected` is the state the admin was looking at; a
  * decision made on a stale view is refused, and the write is conditional on
  * the state read, so two admins cannot both "win".
@@ -528,7 +529,7 @@ export async function applyListingControl(
   )
   const reasonAction = CONTROL_REASON_ACTION[action]
   const reason = reasonAction
-    ? await resolveReasonForAction(choice, reasonAction, scope, row.outlet.vendor.countryId)
+    ? await resolveReasonForAction(choice, reasonAction, scope, row.outlet.merchant.countryId)
     : null
   const note   = reason ? null : restoringNote(choice.internalNote)
   const notice = CONTROL_NOTICE[action]
@@ -539,12 +540,12 @@ export async function applyListingControl(
       data : patch,
     })
     if (count === 0) throw CONTROL_CHANGED()
-    // After the guarded write, in the same transaction: a vendor is only ever
+    // After the guarded write, in the same transaction: a merchant is only ever
     // told about a transition that actually happened.
     if (notice) {
-      await tx.vendorNotification.create({
+      await tx.merchantNotification.create({
         data: {
-          vendorId: row.outlet.vendor.id,
+          merchantId: row.outlet.merchant.id,
           type    : notice.type,
           title   : notice.title(row.menuItem.name, row.outlet.name),
           message : notice.message,
@@ -568,7 +569,7 @@ export async function applyListingControl(
       ...(reason ? reasonAuditMetadata(reason) : note ? { internalNote: note } : {}),
       outletId  : row.outletId,
       menuItemId: row.menuItemId,
-      vendorId  : row.outlet.vendor.id,
+      merchantId  : row.outlet.merchant.id,
     },
   })
 

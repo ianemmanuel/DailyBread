@@ -35,7 +35,7 @@ import { listMenusForAdmin, getMenuForAdmin } from "@/modules/meals/services/men
 const MARKER = "zz-smoke-adminscope"
 const SMOKE_REASON = `${MARKER}-reason`
 /** A predefined reason valid for every meal action (Phase 2.1). */
-const R = { code: SMOKE_REASON, vendorMessage: undefined, internalNote: undefined }
+const R = { code: SMOKE_REASON, merchantMessage: undefined, internalNote: undefined }
 const TZ     = "Pacific/Kiritimati"
 
 /* Moderation actions purge the storefront's cache over HTTP
@@ -66,12 +66,12 @@ async function sweep() {
   const admins = await prisma.adminUser.findMany({ where: { email: { startsWith: MARKER } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: admins.map((a) => a.id) } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: admins.map((a) => a.id) } } })
-  const vendors = await prisma.vendorAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
-  const meals = await prisma.meal.findMany({ where: { outlet: { vendorId: { in: vendors.map((v) => v.id) } } }, select: { id: true } })
+  const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
+  const meals = await prisma.meal.findMany({ where: { outlet: { merchantId: { in: merchants.map((v) => v.id) } } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: meals.map((m) => m.id) } } })
-  await prisma.vendorAccount.deleteMany({ where: { id: { in: vendors.map((v) => v.id) } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -93,19 +93,19 @@ async function main() {
   await sweep()
   await prisma.adminActionReason.create({ data: {
     code: SMOKE_REASON, label: "Smoke reason",
-    description: "Smoke-test reason explaining this action to the vendor.",
+    description: "Smoke-test reason explaining this action to the merchant.",
     appliesTo: [...MEAL_REASON_ACTIONS],
   } })
 
-  const [vendorOps, identityRole, financeRole, vendorType, superAdmin] = await Promise.all([
-    prisma.adminRole.findUniqueOrThrow({ where: { name: "vendor_ops" } }),
+  const [merchantOps, identityRole, financeRole, merchantType, superAdmin] = await Promise.all([
+    prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
     prisma.adminRole.findUniqueOrThrow({ where: { name: "identity_admin" } }),
     prisma.adminRole.findUniqueOrThrow({ where: { name: "finance" } }),
-    prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
+    prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
     // An ACTIVE one: the delegation checks re-read the actor and refuse an inactive account.
     prisma.adminUser.findFirst({ where: { role: { name: "super_admin" }, status: "active" }, select: { id: true } }),
   ])
-  if (!vendorType || !superAdmin) { console.error("  SKIPPED — needs an active vendor type and a super admin"); return }
+  if (!merchantType || !superAdmin) { console.error("  SKIPPED — needs an active merchant type and a super admin"); return }
 
   const mkCountry = (tag: string, code: string, cur: string) => prisma.country.create({
     data: {
@@ -124,7 +124,7 @@ async function main() {
 
   const mkAdmin = (tag: string, scope: Prisma.AdminUserScopeCreateWithoutAdminUserInput) => prisma.adminUser.create({
     data: {
-      email: `${MARKER}-${tag}@example.test`, firstName: "Smoke", lastName: tag, roleId: vendorOps.id,
+      email: `${MARKER}-${tag}@example.test`, firstName: "Smoke", lastName: tag, roleId: merchantOps.id,
       status: "active", isActive: true, scopes: { create: scope },
     },
   })
@@ -181,7 +181,7 @@ async function main() {
 
     const created = await refusal(createAdminUser(
       {
-        firstName: "Smoke", lastName: "Create", email: `${MARKER}-create@example.test`, roleId: vendorOps.id,
+        firstName: "Smoke", lastName: "Create", email: `${MARKER}-create@example.test`, roleId: merchantOps.id,
         scopes: [{ scopeType: "COUNTRY", countryId: countryA.id }, { scopeType: "CITY", cityId: cityA1.id }],
       } as never,
       identityA.id,
@@ -194,7 +194,7 @@ async function main() {
     console.log("\n  ── 2b. delegation (RBAC Phase 1) against real rows\n")
 
     const provisioned = await createAdminUser(
-      { firstName: "Smoke", lastName: "Hire", email: `${MARKER}-hire@example.test`, roleId: vendorOps.id,
+      { firstName: "Smoke", lastName: "Hire", email: `${MARKER}-hire@example.test`, roleId: merchantOps.id,
         scopes: [{ scopeType: "CITY", cityId: cityA1.id }] },
       identityA.id,
     )
@@ -204,30 +204,30 @@ async function main() {
       hireScope.length === 1 && hireScope[0]!.cityId === cityA1.id && hireScope[0]!.countryId === countryA.id && hireGrants === 0,
       { hireScope, hireGrants })
     check("…but not one in another country",
-      await refusal(createAdminUser({ firstName: "S", lastName: "X", email: `${MARKER}-hire-b@example.test`, roleId: vendorOps.id,
+      await refusal(createAdminUser({ firstName: "S", lastName: "X", email: `${MARKER}-hire-b@example.test`, roleId: merchantOps.id,
         scopes: [{ scopeType: "CITY", cityId: cityB1.id }] }, identityA.id)) === "SCOPE_FORBIDDEN")
     check("…and never with permissions attached",
-      await refusal(createAdminUser({ firstName: "S", lastName: "X", email: `${MARKER}-hire-c@example.test`, roleId: vendorOps.id,
-        permissionKeys: ["vendors:outlets:read"] }, identityA.id)) === "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
+      await refusal(createAdminUser({ firstName: "S", lastName: "X", email: `${MARKER}-hire-c@example.test`, roleId: merchantOps.id,
+        permissionKeys: ["merchants:outlets:read"] }, identityA.id)) === "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
 
     const grantRefused = await refusal(updateAdminUserPermissions(
-      { adminUserId: provisioned.id, permissionKeys: ["vendors:outlets:read"] }, identityA.id))
+      { adminUserId: provisioned.id, permissionKeys: ["merchants:outlets:read"] }, identityA.id))
     check("the identity admin cannot grant it an operational permission, and nothing is written",
       grantRefused === "ROLE_NOT_MANAGEABLE"
       && (await prisma.adminUserPermission.count({ where: { adminUserId: provisioned.id } })) === 0, grantRefused)
 
     const versionBefore = (await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id } })).updatedAt
-    await updateAdminUserPermissions({ adminUserId: provisioned.id, permissionKeys: ["vendors:outlets:read"] }, superAdmin.id)
+    await updateAdminUserPermissions({ adminUserId: provisioned.id, permissionKeys: ["merchants:outlets:read"] }, superAdmin.id)
     const granted = await prisma.adminUserPermission.findMany({ where: { adminUserId: provisioned.id }, include: { permission: true } })
     const versionAfter = (await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id } })).updatedAt
     check("super_admin grants a pool key it holds; the optimistic version moved",
-      granted.length === 1 && granted[0]!.permission.key === "vendors:outlets:read" && granted[0]!.grantedById === superAdmin.id
+      granted.length === 1 && granted[0]!.permission.key === "merchants:outlets:read" && granted[0]!.grantedById === superAdmin.id
       && versionAfter.getTime() > versionBefore.getTime(), granted)
 
     const roleRefused = await refusal(updateAdminUserRole({ adminUserId: provisioned.id, roleId: identityRole.id }, identityA.id))
     const afterRole = await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id }, include: { permissions: true } })
     check("an identity role cannot be placed on a CITY admin (scope first), and the grants survive the refusal",
-      roleRefused === "SCOPE_ROLE_MISMATCH" && afterRole.roleId === vendorOps.id && afterRole.permissions.length === 1, roleRefused)
+      roleRefused === "SCOPE_ROLE_MISMATCH" && afterRole.roleId === merchantOps.id && afterRole.permissions.length === 1, roleRefused)
 
     await updateAdminUserRole({ adminUserId: provisioned.id, roleId: financeRole.id }, identityA.id)
     const reRoled = await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id }, include: { permissions: true } })
@@ -263,30 +263,30 @@ async function main() {
       (await scopeOf(cityAdmin.id)).countryIds.join() === countryA.id)
     await prisma.$executeRaw`UPDATE "AdminUserScope" SET "countryId" = ${countryA.id} WHERE "adminUserId" = ${cityAdmin.id}`
 
-    // Meals fixtures: a vendor in A with one dish at an A1 outlet and an A2
-    // outlet, and a vendor in B.
-    const mkVendor = async (tag: string, countryId: string) => {
+    // Meals fixtures: a merchant in A with one dish at an A1 outlet and an A2
+    // outlet, and a merchant in B.
+    const mkMerchant = async (tag: string, countryId: string) => {
       const email = `${MARKER}-${tag}@example.test`
-      const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-      const app = await prisma.vendorApplication.create({ data: { userId: user.id, countryId, vendorTypeId: vendorType.id, businessEmail: email } })
-      return prisma.vendorAccount.create({
+      const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
+      const app = await prisma.merchantApplication.create({ data: { userId: user.id, countryId, merchantTypeId: merchantType.id, businessEmail: email } })
+      return prisma.merchantAccount.create({
         data: {
-          userId: user.id, vendorTypeId: vendorType.id, countryId, applicationId: app.id,
+          userId: user.id, merchantTypeId: merchantType.id, countryId, applicationId: app.id,
           legalBusinessName: `${MARKER} ${tag}`, businessEmail: email, businessPhone: `+9994${tag === "va" ? 1 : 2}000000`,
           ownerFirstName: "S", ownerLastName: tag, businessAddress: "1 Road", status: "ACTIVE",
         },
       })
     }
-    const vA = await mkVendor("va", countryA.id)
-    const vB = await mkVendor("vb", countryB.id)
-    const mkOutlet = (vendorId: string, cityId: string, name: string) => prisma.outlet.create({
-      data: { vendorId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Road", latitude: 0, longitude: 0, deliveryRadius: 5 },
+    const vA = await mkMerchant("va", countryA.id)
+    const vB = await mkMerchant("vb", countryB.id)
+    const mkOutlet = (merchantId: string, cityId: string, name: string) => prisma.outlet.create({
+      data: { merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Road", latitude: 0, longitude: 0, deliveryRadius: 5 },
     })
     const oA1 = await mkOutlet(vA.id, cityA1.id, "A1")
     const oA2 = await mkOutlet(vA.id, cityA2.id, "A2")
     const oB1 = await mkOutlet(vB.id, cityB1.id, "B1")
-    const dishA = await prisma.menuItem.create({ data: { vendorId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
-    const dishB = await prisma.menuItem.create({ data: { vendorId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
+    const dishA = await prisma.menuItem.create({ data: { merchantId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
+    const dishB = await prisma.menuItem.create({ data: { merchantId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
     const mA1 = await prisma.meal.create({ data: { outletId: oA1.id, menuItemId: dishA.id } })
     const mA2 = await prisma.meal.create({ data: { outletId: oA2.id, menuItemId: dishA.id } })
     const mB1 = await prisma.meal.create({ data: { outletId: oB1.id, menuItemId: dishB.id } })
@@ -300,8 +300,8 @@ async function main() {
       countryIds.includes(mA1.id) && countryIds.includes(mA2.id) && !countryIds.includes(mB1.id), countryIds)
 
     // Manipulated filters cannot widen the scope.
-    const viaVendor = await listListingsForAdmin(CITY, { search: MARKER, vendorId: vA.id, outletId: oA2.id })
-    check("CITY + an outlet filter naming another city returns nothing", viaVendor.items.length === 0)
+    const viaMerchant = await listListingsForAdmin(CITY, { search: MARKER, merchantId: vA.id, outletId: oA2.id })
+    check("CITY + an outlet filter naming another city returns nothing", viaMerchant.items.length === 0)
     check("CITY + a country filter naming another country is a 404",
       await refusal(listListingsForAdmin(CITY, { countrySlug: countryB.slug })) === "COUNTRY_NOT_FOUND")
 
@@ -325,7 +325,7 @@ async function main() {
     check("COUNTRY cannot act dish-wide outside its country (404)",
       await refusal(setMenuItemStatus(dishB.id, "SUSPENDED", R, superAdmin.id, COUNTRY, "ACTIVE")) === "NOT_FOUND")
 
-    // Menus belong to one outlet: scoped like a listing, not by the vendor's
+    // Menus belong to one outlet: scoped like a listing, not by the merchant's
     // country (a CITY admin used to read every menu in their country).
     const mkMenu = (outletId: string, tag: string) => prisma.menu.create({
       data: {
@@ -336,12 +336,12 @@ async function main() {
     })
     const menuA1 = await mkMenu(oA1.id, "a1")
     const menuA2 = await mkMenu(oA2.id, "a2")
-    const cityMenus = (await listMenusForAdmin(CITY, { vendorId: vA.id })).map((m) => m.id)
-    check("CITY reads its city's menus only (vendor drill-down kept inside the scope)",
+    const cityMenus = (await listMenusForAdmin(CITY, { merchantId: vA.id })).map((m) => m.id)
+    check("CITY reads its city's menus only (merchant drill-down kept inside the scope)",
       cityMenus.includes(menuA1.id) && !cityMenus.includes(menuA2.id), cityMenus)
     check("CITY opening another city's menu is a 404",
       await refusal(getMenuForAdmin(menuA2.id, CITY)) === "NOT_FOUND")
-    const countryMenus = (await listMenusForAdmin(COUNTRY, { vendorId: vA.id })).map((m) => m.id)
+    const countryMenus = (await listMenusForAdmin(COUNTRY, { merchantId: vA.id })).map((m) => m.id)
     check("COUNTRY reads every menu in its country", countryMenus.includes(menuA1.id) && countryMenus.includes(menuA2.id))
 
     const GLOBAL = await scopeOf(superAdmin.id)
@@ -352,7 +352,7 @@ async function main() {
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 4. effective permissions against real rows (RBAC Phase 2)\n")
 
-    const MOD = "vendors:meals:moderate"
+    const MOD = "merchants:meals:moderate"
     const [ccRole, superRole] = await Promise.all([
       prisma.adminRole.findUniqueOrThrow({ where: { name: "customer_care" } }),
       prisma.adminRole.findUniqueOrThrow({ where: { name: "super_admin" } }),
@@ -366,12 +366,12 @@ async function main() {
           permissions: { create: (opts.keys ?? [MOD]).map((key) => ({ permission: { connect: { key } }, grantedBy: { connect: { id: superAdmin.id } } })) },
         },
       })
-    const holder       = await mkEff("holder", vendorOps.id)
+    const holder       = await mkEff("holder", merchantOps.id)
     await mkEff("stale",        ccRole.id)                         // grant outside customer_care's pool
     await mkEff("no-role",      null)                              // grant row, no role
-    await mkEff("pool-only",    vendorOps.id, { keys: [] })        // in the pool, never granted
-    await mkEff("suspended",    vendorOps.id, { status: "suspended" })
-    await mkEff("no-scope",     vendorOps.id, { scope: false })
+    await mkEff("pool-only",    merchantOps.id, { keys: [] })        // in the pool, never granted
+    await mkEff("suspended",    merchantOps.id, { status: "suspended" })
+    await mkEff("no-scope",     merchantOps.id, { scope: false })
     await mkEff("bad-tier",     superRole.id)                      // super_admin must be GLOBAL
 
     const found = await prisma.adminUser.findMany({

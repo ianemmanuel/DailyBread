@@ -9,7 +9,7 @@ interface Props {
 }
 
 /**
- * Real data — grouped VendorApplication.submittedAt counts, ranked
+ * Real data — grouped MerchantApplication.submittedAt counts, ranked
  * highest-first, already scope-filtered server-side. Always includes
  * every ACTIVE in-scope country (even zero-count ones), so we only ever
  * need to slice for display, never filter.
@@ -21,7 +21,7 @@ export function OnboardingLeaderboard({ entries, quarterLabel }: Props) {
     <div className="admin-card">
       <div className="mb-4 flex items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Vendor Onboarding</h2>
+          <h2 className="text-sm font-semibold text-foreground">Merchant Onboarding</h2>
           <p className="text-xs text-muted-foreground">Applications submitted — {quarterLabel}.</p>
         </div>
         <div className="icon-badge icon-badge-info h-9 w-9 shrink-0">
@@ -33,7 +33,7 @@ export function OnboardingLeaderboard({ entries, quarterLabel }: Props) {
         <EmptyState
           icon={Users}
           title="No onboarding activity"
-          description="No active countries have vendor applications for this quarter yet."
+          description="No active countries have merchant applications for this quarter yet."
         />
       ) : (
         <ul className="space-y-1">

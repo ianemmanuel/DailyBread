@@ -8,7 +8,7 @@ import { isValidIban, isValidAbaRouting, isValidSwift, isPlausibleMsisdn } from 
  *     "phone number" that's 4 digits) — these come back as fieldErrors and
  *     the payout service turns them into a 400.
  *   • Otherwise return PENDING — structurally fine, but nothing here proves
- *     the account is real or the vendor's, so it sits in the manual-verify
+ *     the account is real or the merchant's, so it sits in the manual-verify
  *     queue for an admin.
  * It never returns VERIFIED. Only a real provider or an admin can do that.
  */

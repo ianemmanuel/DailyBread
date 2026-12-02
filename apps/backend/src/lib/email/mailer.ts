@@ -34,7 +34,7 @@ function getTransporter(): Transporter | null {
  * A caller that needs to know whether an email actually went out gets that
  * from the returned `sent` flag rather than an exception either way — a
  * failed/skipped send should never block the compliance action that
- * triggered it (the VendorNotification row and audit log are the durable
+ * triggered it (the MerchantNotification row and audit log are the durable
  * record; email is best-effort on top).
  */
 export async function sendEmail(input: SendEmailInput): Promise<{ sent: boolean }> {

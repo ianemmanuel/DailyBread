@@ -5,13 +5,13 @@ const ACTION_REASONS = [
         code: "POLICY_VIOLATION",    
         label: "Policy violation",         
         description: "Violated platform terms of service or operational policies.", 
-        appliesTo: ["vendor_account.suspended", "outlet.suspended"] 
+        appliesTo: ["merchant_account.suspended", "outlet.suspended"] 
     },
     {   
         code: "QUALITY_ISSUES",
         label: "Quality issues",
         description: "Repeated complaints about food quality or hygiene.",            
-        appliesTo: ["vendor_account.suspended", "outlet.suspended"] 
+        appliesTo: ["merchant_account.suspended", "outlet.suspended"] 
     },
     {
         code: "SAFETY_CONCERN",
@@ -19,55 +19,55 @@ const ACTION_REASONS = [
         description: "A food safety issue has been reported or identified.",
         // menu_item.* = the DISH (every outlet); meal.* = one LISTING. The
         // earlier "meal.banned" meant the dish and matched no action.
-        appliesTo: ["vendor_account.suspended", "menu_item.suspended", "menu_item.banned", "meal.hidden", "meal.suspended"]
+        appliesTo: ["merchant_account.suspended", "menu_item.suspended", "menu_item.banned", "meal.hidden", "meal.suspended"]
     },
     {   
         code: "FRAUDULENT_ACTIVITY", 
         label: "Fraudulent activity",      
         description: "Suspected or confirmed fraudulent behaviour.",                  
-        appliesTo: ["vendor_account.suspended", "vendor_account.banned", "customer.suspended"] 
+        appliesTo: ["merchant_account.suspended", "merchant_account.banned", "customer.suspended"] 
     },
     {   
         code: "DOCUMENT_ISSUES",     
         label: "Document issues",          
         description: "Documents are expired, invalid, or have not been submitted.",   
-        appliesTo: ["vendor_account.suspended"] 
+        appliesTo: ["merchant_account.suspended"] 
     },
     {
         code: "INCOMPLETE_DOCUMENTS",
         label: "Incomplete documents",
         description: "Required documents are missing or have not been uploaded.",
-        appliesTo: ["vendor_application.rejected", "vendor_application.needs_revision"]
+        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision"]
     },
     {
         code: "DOCUMENT_EXPIRED",
         label: "Expired documents",
         description: "One or more submitted documents have expired.",
-        appliesTo: ["vendor_application.rejected", "vendor_application.needs_revision"]
+        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision"]
     },
     {
         code: "INVALID_INFORMATION",
         label: "Invalid business info",
         description: "Business details cannot be verified or are inconsistent.",
-        appliesTo: ["vendor_application.rejected", "vendor_application.needs_revision"]
+        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision"]
     },
     {
         code: "INELIGIBLE_TYPE",
-        label: "Vendor type not supported",
-        description: "This vendor type is not supported in the selected country.",
-        appliesTo: ["vendor_application.rejected"]
+        label: "Merchant type not supported",
+        description: "This merchant type is not supported in the selected country.",
+        appliesTo: ["merchant_application.rejected"]
     },
     {
         code: "INVALID_BUSINESS_REGISTRATION",
         label: "Invalid Business Registration Document",
         description: "The submitted business registration document could not be verified.",
-        appliesTo: ["vendor_application.needs_revision"]
+        appliesTo: ["merchant_application.needs_revision"]
     },
     {
         code: "TAX_DOCUMENT_UNCLEAR",
         label: "Tax Document Unclear",
         description: "The submitted tax document is illegible, incomplete, or does not match the business details provided.",
-        appliesTo: ["vendor_application.needs_revision"]
+        appliesTo: ["merchant_application.needs_revision"]
     },
     { 
         code: "REFUND_POLICY",       
@@ -77,7 +77,7 @@ const ACTION_REASONS = [
     {   
         code: "CUSTOMER_ABUSE",      
         label: "Abusive behaviour",        
-        description: "Customer engaged in abuse towards vendors, couriers, or staff.",
+        description: "Customer engaged in abuse towards merchants, couriers, or staff.",
         appliesTo: ["customer.suspended"] },
     {   
         code: "EMPLOYMENT_ENDED",    
@@ -89,11 +89,11 @@ const ACTION_REASONS = [
         code: "TEMPORARY_REVIEW",    
         label: "Temporary — under review", 
         description: "Account suspended pending investigation or review.",            
-        appliesTo: ["admin_user.suspended", "vendor_account.suspended"] 
+        appliesTo: ["admin_user.suspended", "merchant_account.suspended"] 
     },
 
     // ─── Meals (Phase 2.1) ─────────────────────────────────────────────────
-    // `description` is what the VENDOR is told — the standard wording an
+    // `description` is what the MERCHANT is told — the standard wording an
     // admin selects rather than writes. Keys are the action's audit verb
     // (MealReasonActions in @repo/types/enums).
     {

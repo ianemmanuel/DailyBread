@@ -2,12 +2,12 @@ import { ApiError } from "@/middleware/error"
 
 /*
  * Modifier-group rules. Pure — no I/O, no Prisma — the same convention as
- * menu.rules.ts here and the vendor module's placement and operatingHours rules.
+ * menu.rules.ts here and the merchant module's placement and operatingHours rules.
  *
- * Everything here exists to stop a vendor saving a group that cannot be
+ * Everything here exists to stop a merchant saving a group that cannot be
  * satisfied. A group demanding two options from one option, or a required
  * group whose only options are all 86'd, is not a validation nicety: it makes
- * the dish unorderable, and the vendor finds out from a customer rather than
+ * the dish unorderable, and the merchant finds out from a customer rather than
  * from us.
  */
 
@@ -234,8 +234,8 @@ export function assertGroupCannotZeroOutDish(
   }
 }
 
-/** Which groups a dish uses, in the order the vendor arranged them. Ids are
- *  checked against the vendor's own groups by the caller, so a group belonging
+/** Which groups a dish uses, in the order the merchant arranged them. Ids are
+ *  checked against the merchant's own groups by the caller, so a group belonging
  *  to someone else can never survive this. */
 export function resolveGroupSelection(raw: unknown, ownedGroupIds: readonly string[]): string[] {
   if (raw === undefined || raw === null) return []

@@ -4,7 +4,7 @@ import type { ServiceabilityStatus } from "@repo/types/customer-app"
  * What each coverage verdict means, in words a customer reads.
  *
  * The backend returns a CODE and the storefront owns the wording — the same
- * split VendorGoLiveBlocker makes on the vendor side. One code, one meaning,
+ * split MerchantGoLiveBlocker makes on the merchant side. One code, one meaning,
  * and the copy can be rewritten without touching a service.
  *
  * The distinctions here are worth keeping, because they lead to genuinely

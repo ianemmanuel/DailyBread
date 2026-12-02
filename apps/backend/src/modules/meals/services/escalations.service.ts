@@ -28,7 +28,7 @@ const MAX_NOTE = 1000
 function eligibleRecipientsWhere(countryId: string): Prisma.AdminUserWhereInput {
   return {
     status     : "active",
-    ...effectivelyHoldsWhere(AdminPermissions.VENDORS_MEALS_MODERATE),
+    ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_MEALS_MODERATE),
     // One scope per admin (single-scope.ts), so "some" is "the".
     scopes     : { some: { scopeType: "COUNTRY", countryId } },
   }
@@ -49,7 +49,7 @@ export async function listEscalationRecipients(mealId: string, scope: AdminScope
   assertCityTier(scope)
   const listing = await loadListingInScope(mealId, scope)
   return prisma.adminUser.findMany({
-    where  : eligibleRecipientsWhere(listing.outlet.vendor.countryId),
+    where  : eligibleRecipientsWhere(listing.outlet.merchant.countryId),
     select : { id: true, firstName: true, lastName: true },
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
   })
@@ -65,7 +65,7 @@ export interface CreateEscalationInput {
 export async function createEscalation(input: CreateEscalationInput, actorId: string, scope: AdminScopeContext) {
   assertCityTier(scope)
   const listing = await loadListingInScope(input.mealId, scope)
-  const countryId = listing.outlet.vendor.countryId
+  const countryId = listing.outlet.merchant.countryId
 
   const note = typeof input.note === "string" ? input.note.trim() : ""
   if (note.length < MIN_NOTE || note.length > MAX_NOTE) {

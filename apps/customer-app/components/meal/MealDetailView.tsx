@@ -26,7 +26,7 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
   const listPriceMinor = meal.wasPriceMinor ?? meal.priceMinor
   /* The meal is sold at ONE outlet; its name leads, the business is a byline. */
   const identity = outletIdentity(meal.outlet)
-  /* Vendor-typed, so trimmed — "Westlands " must not print as "Westlands , Nairobi". */
+  /* Merchant-typed, so trimmed — "Westlands " must not print as "Westlands , Nairobi". */
   const neighborhood = meal.outlet.neighborhood?.trim() || null
 
   return (
@@ -53,7 +53,7 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
               <OutletMark logoUrl={meal.outlet.logoUrl} />
               <span className="min-w-0 break-words">
                 {identity.name}
-                {identity.vendor && <span className="font-normal text-muted-foreground"> · by {identity.vendor}</span>}
+                {identity.merchant && <span className="font-normal text-muted-foreground"> · by {identity.merchant}</span>}
               </span>
             </Link>
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -86,7 +86,7 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
             </p>
           )}
 
-          {/* Vendor-written: keep their line breaks, and never let one long word
+          {/* Merchant-written: keep their line breaks, and never let one long word
               widen the column. */}
           {meal.description && (
             <p className="lede whitespace-pre-line break-words text-muted-foreground">{meal.description}</p>

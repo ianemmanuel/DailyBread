@@ -1,6 +1,6 @@
 import { env } from "@/env"
 
-export type ClerkAppType = "customer" | "vendor" | "courier" | "admin"
+export type ClerkAppType = "customer" | "merchant" | "courier" | "admin"
 
 /* Issuers arrive CANONICAL — env.ts strips any trailing slash at the boundary,
  * because an exact-string comparison against a token's `iss` makes one extra
@@ -15,9 +15,9 @@ export function getClerkProjects(): Record<ClerkAppType, {
       issuer : env.CLERK_CUSTOMER_ISSUER,
       jwksUrl: env.CLERK_CUSTOMER_JWKS_URL,
     },
-    vendor: {
-      issuer : env.CLERK_VENDOR_ISSUER,
-      jwksUrl: env.CLERK_VENDOR_JWKS_URL,
+    merchant: {
+      issuer : env.CLERK_MERCHANT_ISSUER,
+      jwksUrl: env.CLERK_MERCHANT_JWKS_URL,
     },
     courier: {
       issuer : env.CLERK_COURIER_ISSUER,

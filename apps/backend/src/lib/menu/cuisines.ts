@@ -1,7 +1,7 @@
 /*
  * What an outlet cooks.
  *
- * Pure — no I/O. In lib/ because both the vendor module (an outlet's own
+ * Pure — no I/O. In lib/ because both the merchant module (an outlet's own
  * detail page) and the customer module (the discovery card) need the identical
  * answer, and the two modules must not import each other.
  *
@@ -15,10 +15,10 @@
  * Deriving is not merely a cheaper replacement, it is a better answer:
  *
  *   - it cannot go stale, because there is nothing to forget to update;
- *   - it is correct PER OUTLET, which a vendor-level tag can never be — a
- *     vendor whose Westlands branch sells pizza and whose coast branch sells
+ *   - it is correct PER OUTLET, which a merchant-level tag can never be — a
+ *     merchant whose Westlands branch sells pizza and whose coast branch sells
  *     seafood gets two honest lists;
- *   - it needs no new vendor UI, so a merchant never has to maintain a third
+ *   - it needs no new merchant UI, so a merchant never has to maintain a third
  *     place that says what they cook.
  *
  * Uber Eats shows category tags on a store card; this produces the same thing
@@ -42,7 +42,7 @@ export interface CuisineSources {
 /**
  * The union of the two, deduplicated by id.
  *
- * Ordered by name rather than by source, so two outlets of the same vendor can
+ * Ordered by name rather than by source, so two outlets of the same merchant can
  * never list the same tags in a different order — an ordering that depends on
  * which query returned first is an ordering that changes under you.
  */

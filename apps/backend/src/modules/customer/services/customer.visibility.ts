@@ -1,6 +1,7 @@
 import { Prisma, OutletAdminStatus, OutletReviewStatus } from "@repo/db"
 import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisibility"
 import { SELLABLE_MEAL_WHERE } from "@/modules/meals"
+import { notTemporarilyClosedWhere } from "@/lib/outlet/temporaryClosure"
 
 /*
  * What a customer is allowed to see.
@@ -29,30 +30,38 @@ import { SELLABLE_MEAL_WHERE } from "@/modules/meals"
  *   REVIEW_REJECTED              -> reviewStatus
  *   OUTLET_SUSPENDED / _BANNED /
  *   _SUSPENDED_COMPLIANCE        -> adminStatus
- *   OUTLET_DEACTIVATED           -> vendorDisabledAt
- *   TEMPORARILY_CLOSED           -> isTemporarilyClosed
- *   VENDOR_NOT_LIVE              -> vendorProfile.isPublished
+ *   OUTLET_DEACTIVATED           -> merchantDisabledAt
+ *   TEMPORARILY_CLOSED           -> temporarilyClosedUntil (clock-derived)
+ *   MERCHANT_NOT_LIVE              -> merchantProfile.isPublished
  *   ZONE_LEVEL_TOO_LOW /
  *   ZONE_NOT_OPERATIONAL         -> the in-memory zone check
  *
  * Deliberately NOT a call to getOutletGoLiveStatus per outlet: that is three
  * queries each, and a feed resolves a page of them at once.
+ *
+ * A function, not a constant, because temporary closure depends on the clock.
+ * Callers pass their own narrowing rather than spreading beside it: every part
+ * is one entry of an AND list, so no caller key (an OR, an AND) can silently
+ * replace a visibility clause.
  */
-export const SELLABLE_OUTLET_WHERE = {
+export function sellableOutletWhere(now: Date, narrowing: Prisma.OutletWhereInput = {}): Prisma.OutletWhereInput {
+  return { AND: [SELLABLE_OUTLET_BASE, notTemporarilyClosedWhere(now), narrowing] }
+}
+
+const SELLABLE_OUTLET_BASE = {
   deletedAt          : null,
-  vendorDisabledAt   : null,
+  merchantDisabledAt   : null,
   adminStatus        : OutletAdminStatus.ACTIVE,
   clearanceStatus    : "CLEARED",
-  isTemporarilyClosed: false,
   reviewStatus       : {
     in: [OutletReviewStatus.AUTO_APPROVED, OutletReviewStatus.MANUALLY_APPROVED],
   },
-  vendor: {
+  merchant: {
     deletedAt: null,
     status   : "ACTIVE",
-    // Publishing the profile IS going live — the only "is this vendor live"
+    // Publishing the profile IS going live — the only "is this merchant live"
     // concept in the schema.
-    vendorProfile: {
+    merchantProfile: {
       isPublished : true,
       reviewStatus: { in: CUSTOMER_VISIBLE_REVIEW_STATUSES },
     },

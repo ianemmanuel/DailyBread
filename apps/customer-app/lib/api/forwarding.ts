@@ -26,7 +26,7 @@ import { forwardingFor } from "./forwarding-rule"
  * ── Only ANONYMOUS calls need any of this ──────────────────────────────────
  *
  * A call carrying the visitor's Clerk token is charged to that VERIFIED user
- * by the backend (identifyCaller), so it sends neither header — the vendor
+ * by the backend (identifyCaller), so it sends neither header — the merchant
  * dashboard and the ERP, whose every call carries a token, need none of it.
  *
  * ── Cached calls never carry a client ──────────────────────────────────────

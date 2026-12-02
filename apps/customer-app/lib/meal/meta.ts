@@ -6,7 +6,7 @@ import { outletLabel } from "@/lib/format/outlet"
 const DESCRIPTION_LIMIT = 155
 
 /**
- * The meal page's meta description: the vendor's own words when there are
+ * The meal page's meta description: the merchant's own words when there are
  * any, otherwise a plain statement of what and where — never invented
  * marketing. Cut on a word boundary with an ellipsis rather than mid-word.
  */

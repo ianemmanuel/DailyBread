@@ -22,7 +22,7 @@ const PAGE_SIZE = 20
 interface PageProps {
   searchParams: Promise<{
     page?: string; search?: string; country?: string; status?: string
-    vendor?: string; vendorName?: string
+    merchant?: string; merchantName?: string
   }>
 }
 
@@ -52,7 +52,7 @@ function fmt(d: string | null) {
 
 export default async function OutletInspectionsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.VENDORS_OUTLETS_READ)) redirect("/vendors")
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_READ)) redirect("/merchants")
 
   const params  = await searchParams
   const page    = params.page ?? "1"
@@ -60,8 +60,8 @@ export default async function OutletInspectionsPage({ searchParams }: PageProps)
   const country = params.country ?? ""
   const statusTab = params.status ?? "SCHEDULED"
   const status    = statusTab === "all" ? "" : statusTab
-  const vendor  = params.vendor ?? ""
-  const vendorName = params.vendorName ?? ""
+  const merchant  = params.merchant ?? ""
+  const merchantName = params.merchantName ?? ""
 
   const { countries: allCountries, showFilter: showCountryFilter } = await getFilterableCountries(session.scope.isGlobal)
 
@@ -69,7 +69,7 @@ export default async function OutletInspectionsPage({ searchParams }: PageProps)
   if (search)  qsParams.search  = search
   if (country) qsParams.country = country
   if (status)  qsParams.status  = status
-  if (vendor)  qsParams.vendor  = vendor
+  if (merchant)  qsParams.merchant  = merchant
   const qs = new URLSearchParams(qsParams)
 
   /** Every tab link carries the active filters plus an explicit status. */
@@ -77,12 +77,12 @@ export default async function OutletInspectionsPage({ searchParams }: PageProps)
     const qp = new URLSearchParams()
     if (search)  qp.set("search", search)
     if (country) qp.set("country", country)
-    if (vendor)  { qp.set("vendor", vendor); if (vendorName) qp.set("vendorName", vendorName) }
+    if (merchant)  { qp.set("merchant", merchant); if (merchantName) qp.set("merchantName", merchantName) }
     qp.set("status", value)
     return `/outlets/inspections?${qp}`
   }
 
-  const result = await adminFetch<OutletInspectionListResult>(`/admin/v1/vendors/outlet-inspections?${qs}`, {
+  const result = await adminFetch<OutletInspectionListResult>(`/admin/v1/merchants/outlet-inspections?${qs}`, {
     next: { revalidate: 60, tags: ["outlet-inspections-admin"] },
   }).catch(() => null)
 
@@ -152,12 +152,12 @@ export default async function OutletInspectionsPage({ searchParams }: PageProps)
         })}
       </div>
 
-      {/* Grouped to one vendor — linked from the vendor account page. */}
-      {vendor && (
+      {/* Grouped to one merchant — linked from the merchant account page. */}
+      {merchant && (
         <div className="admin-card flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
           <span className="text-muted-foreground">
             Showing inspections for{" "}
-            <span className="font-medium text-foreground">{vendorName || "one vendor"}</span> only
+            <span className="font-medium text-foreground">{merchantName || "one merchant"}</span> only
           </span>
           <Link href="/outlets/inspections" className="view-all-link text-xs">Clear filter</Link>
         </div>
@@ -217,7 +217,7 @@ export default async function OutletInspectionsPage({ searchParams }: PageProps)
                       <Link href={`/outlets/${ins.outlet.id}`} className="hover:text-primary hover:underline">
                         {ins.outlet.name}
                       </Link>
-                      <p className="text-xs font-normal text-muted-foreground">{ins.vendor.legalBusinessName}</p>
+                      <p className="text-xs font-normal text-muted-foreground">{ins.merchant.legalBusinessName}</p>
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{ins.city?.name ?? "—"}</TableCell>
                     <TableCell>
@@ -241,8 +241,8 @@ export default async function OutletInspectionsPage({ searchParams }: PageProps)
           basePath="/outlets/inspections"
           params={{
             ...(search ? { search } : {}), ...(country ? { country } : {}),
-            status: statusTab, ...(vendor ? { vendor } : {}),
-            ...(vendorName ? { vendorName } : {}),
+            status: statusTab, ...(merchant ? { merchant } : {}),
+            ...(merchantName ? { merchantName } : {}),
           }}
           itemLabel="inspections"
         />

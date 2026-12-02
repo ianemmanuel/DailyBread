@@ -6,7 +6,7 @@
 
 export type TaxCategoryStatus = "ACTIVE" | "SUSPENDED"
 export type TaxRateStatus = "ACTIVE" | "INACTIVE"
-export type TaxRemitter = "VENDOR" | "PLATFORM"
+export type TaxRemitter = "MERCHANT" | "PLATFORM"
 
 export interface TaxCategory {
   id         : string
@@ -72,13 +72,13 @@ export function toRateBps(input: string): number | null {
 }
 
 export const TAX_REMITTER_LABELS: Record<TaxRemitter, string> = {
-  VENDOR  : "The vendor",
+  MERCHANT  : "The merchant",
   PLATFORM: "DailyBread",
 }
 
 export const TAX_REMITTER_HINTS: Record<TaxRemitter, string> = {
-  VENDOR:
-    "Vendors are the seller of record and remit tax on food themselves. DailyBread remits only on its commission.",
+  MERCHANT:
+    "Merchants are the seller of record and remit tax on food themselves. DailyBread remits only on its commission.",
   PLATFORM:
-    "DailyBread is the marketplace facilitator: it collects tax on every sale, remits it, and pays vendors net. Some jurisdictions require this.",
+    "DailyBread is the marketplace facilitator: it collects tax on every sale, remits it, and pays merchants net. Some jurisdictions require this.",
 }

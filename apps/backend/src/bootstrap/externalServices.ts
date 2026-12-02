@@ -3,10 +3,10 @@ import cron from "node-cron"
 
 import { env } from "@/env"
 import { logger } from "@/lib/pino/logger"
-import { startDocumentExpiryCron } from "@/jobs/vendor/document-expiry.job"
-import { startOutletComplianceCron } from "@/jobs/vendor/outlet-compliance.job"
-import { startComplianceCaseSyncCron } from "@/jobs/vendor/compliance-case-sync.job"
-import { startVendorOpsNotificationsCron } from "@/jobs/vendor/vendor-ops-notifications.job"
+import { startDocumentExpiryCron } from "@/jobs/merchant/document-expiry.job"
+import { startOutletComplianceCron } from "@/jobs/merchant/outlet-compliance.job"
+import { startComplianceCaseSyncCron } from "@/jobs/merchant/compliance-case-sync.job"
+import { startMerchantOpsNotificationsCron } from "@/jobs/merchant/merchant-ops-notifications.job"
 import { registerProviderAdapters } from "@/modules/finance/providers/register-adapters"
 // TODO: point this at your real audit deletion job function
 // import { runAuditDeletionJob } from "@/services/audit"
@@ -15,7 +15,7 @@ let auditCronTask: ReturnType<typeof cron.schedule> | undefined
 let documentExpiryCronTask: ReturnType<typeof cron.schedule> | undefined
 let outletComplianceCronTask: ReturnType<typeof cron.schedule> | undefined
 let complianceCaseSyncCronTask: ReturnType<typeof cron.schedule> | undefined
-let vendorOpsNotificationsCronTask: ReturnType<typeof cron.schedule> | undefined
+let merchantOpsNotificationsCronTask: ReturnType<typeof cron.schedule> | undefined
 
 //* R2 client — construction is synchronous and doesn't touch the
 //* network, so there's nothing to await. Kept as a singleton here so
@@ -39,7 +39,7 @@ export async function initExternalServices() {
   //* the registry; it never instantiates a provider itself.
   registerProviderAdapters()
 
-  //* Clerk: your vendor/admin secret keys and customer/courier JWKS
+  //* Clerk: your merchant/admin secret keys and customer/courier JWKS
   //* URLs are already guaranteed present by env.ts. If you construct
   //* explicit Clerk backend clients (createClerkClient) per module
   //* anywhere in the codebase, move that construction here — that's
@@ -61,7 +61,7 @@ export async function initExternalServices() {
   documentExpiryCronTask = startDocumentExpiryCron()
   outletComplianceCronTask = startOutletComplianceCron()
   complianceCaseSyncCronTask = startComplianceCaseSyncCron()
-  vendorOpsNotificationsCronTask = startVendorOpsNotificationsCron()
+  merchantOpsNotificationsCronTask = startMerchantOpsNotificationsCron()
 }
 
 //* Called from shutdown.ts so a scheduled job doesn't fire mid-shutdown
@@ -71,5 +71,5 @@ export function stopExternalServices() {
   documentExpiryCronTask?.stop()
   outletComplianceCronTask?.stop()
   complianceCaseSyncCronTask?.stop()
-  vendorOpsNotificationsCronTask?.stop()
+  merchantOpsNotificationsCronTask?.stop()
 }

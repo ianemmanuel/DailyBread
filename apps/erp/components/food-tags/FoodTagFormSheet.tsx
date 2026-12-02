@@ -15,7 +15,7 @@ import type { FoodTagKind, FoodTagRow } from "@/types/food-tag.types"
 
 /*
  * Create / edit for both catalogs. Sheet rather than AlertDialog because this
- * is a form, following the convention already set by VendorCategoryFormSheet.
+ * is a form, following the convention already set by MerchantCategoryFormSheet.
  *
  * Used two ways: as a trigger button (create) and as a controlled sheet the
  * table opens for a row (edit).
@@ -102,7 +102,7 @@ export function FoodTagFormSheet({ kind, singular, tag, open, onOpenChange, with
           </SheetTitle>
           <SheetDescription className="text-xs">
             {isEdit
-              ? "Renaming updates what vendors and customers see everywhere."
+              ? "Renaming updates what merchants and customers see everywhere."
               : `Added to the global catalog. Each country then chooses whether to offer it.`}
           </SheetDescription>
         </SheetHeader>
@@ -121,7 +121,7 @@ export function FoodTagFormSheet({ kind, singular, tag, open, onOpenChange, with
               className="rounded-xl text-sm"
             />
             <p className="text-xs text-muted-foreground">
-              What vendors and customers see. {MAX_NAME - name.length} characters left.
+              What merchants and customers see. {MAX_NAME - name.length} characters left.
             </p>
           </div>
 
@@ -137,7 +137,7 @@ export function FoodTagFormSheet({ kind, singular, tag, open, onOpenChange, with
               className="resize-none rounded-xl text-sm"
             />
             <p className="text-xs text-muted-foreground">
-              Optional. Shown to vendors as a hint when they pick.
+              Optional. Shown to merchants as a hint when they pick.
             </p>
           </div>
 

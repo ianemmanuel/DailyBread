@@ -3,7 +3,7 @@
  *
  * Pure — no I/O. In lib/ rather than in either module because BOTH sides need
  * the identical answer and they live in modules that must not import each
- * other: the vendor module validates what a merchant types, and the customer
+ * other: the merchant module validates what a merchant types, and the customer
  * module decides who sees the outlet. Two copies of these numbers would mean a
  * merchant setting a radius the feed then ignores, which is the worst kind of
  * disagreement — silent, and only visible as missing orders.

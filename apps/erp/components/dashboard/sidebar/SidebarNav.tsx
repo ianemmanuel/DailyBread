@@ -54,11 +54,11 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
   const isItemActive = (href: string) =>
     href === "/overview"
       ? pathname === "/overview" || pathname === "/"
-      // "/vendors" is both the Vendors home link and a prefix of every
-      // other vendors route — needs an exact match so "Home" doesn't
+      // "/merchants" is both the Merchants home link and a prefix of every
+      // other merchants route — needs an exact match so "Home" doesn't
       // light up while actually viewing Applications/Accounts.
-      : href === "/vendors"
-        ? pathname === "/vendors"
+      : href === "/merchants"
+        ? pathname === "/merchants"
         // "/outlets" is both the Outlets list link and a prefix of
         // "/outlets/inspections", which has its own nav entry — same pattern
         // as "/countries" below. Detail pages (/outlets/[outletId]) still
@@ -81,18 +81,18 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
             ? pathname === "/identity" ||
               (pathname.startsWith("/identity/") &&
                 !/^\/identity\/(new|audit|permissions|setup)(\/|$)/.test(pathname))
-            // "/vendor-categories" is both the Vendor Categories "Home"
-            // link and a prefix of "/vendor-categories/adoption" and
-            // "/vendor-categories/revenue", which have their own nav
+            // "/merchant-categories" is both the Merchant Categories "Home"
+            // link and a prefix of "/merchant-categories/adoption" and
+            // "/merchant-categories/revenue", which have their own nav
             // entries — same pattern as "/countries" above. Detail pages
-            // (/vendor-categories/[slug], .../vendors) still correctly
+            // (/merchant-categories/[slug], .../merchants) still correctly
             // light up Home, same as a country detail page does for
             // Countries' Home.
-            : href === "/vendor-categories"
-              ? pathname === "/vendor-categories" ||
-                (pathname.startsWith("/vendor-categories/") &&
-                  !pathname.startsWith("/vendor-categories/adoption") &&
-                  !pathname.startsWith("/vendor-categories/revenue"))
+            : href === "/merchant-categories"
+              ? pathname === "/merchant-categories" ||
+                (pathname.startsWith("/merchant-categories/") &&
+                  !pathname.startsWith("/merchant-categories/adoption") &&
+                  !pathname.startsWith("/merchant-categories/revenue"))
               // "/finance" is both the Finance "Home" link and a prefix of
               // every other Finance nav entry — same pattern as above.
               // "/meals" is the Meals Overview AND a prefix of Listings,
@@ -102,9 +102,9 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
               : href === "/finance"
                 ? pathname === "/finance" ||
                   (pathname.startsWith("/finance/") &&
-                    !pathname.startsWith("/finance/vendors") &&
+                    !pathname.startsWith("/finance/merchants") &&
                     !pathname.startsWith("/finance/outlets") &&
-                    !pathname.startsWith("/finance/vendor-categories") &&
+                    !pathname.startsWith("/finance/merchant-categories") &&
                     !pathname.startsWith("/finance/needs-attention") &&
                     !pathname.startsWith("/finance/providers"))
                 : pathname.startsWith(href)
@@ -118,12 +118,12 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
   // whose visible children (already permission-filtered above, so this
   // naturally only ever reflects items the viewer can actually open)
   // include a dot-carrying item aggregates it onto the section itself —
-  // see sectionHasNotification below, for when Vendors (or any section)
+  // see sectionHasNotification below, for when Merchants (or any section)
   // is collapsed and its children aren't visible to glance at directly.
   const dotFlags: Record<string, boolean | undefined> = {
-    "/vendors/compliance": session.hasOpenComplianceIssues,
-    "/vendors/appeals"   : session.hasOpenAppealIssues,
-    "/vendors/profiles"  : session.hasFlaggedProfiles,
+    "/merchants/compliance": session.hasOpenComplianceIssues,
+    "/merchants/appeals"   : session.hasOpenAppealIssues,
+    "/merchants/profiles"  : session.hasFlaggedProfiles,
     "/meals/dishes"     : session.hasFlaggedMeals,
   }
   // Counts, unlike the dots, are work assigned to this viewer — rendered as a number.

@@ -26,11 +26,11 @@ const PAGE_SIZE = 10
  */
 export default async function ActionReasonsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)) redirect("/overview")
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
   const { page = "1" } = await searchParams
 
   const lib = await adminFetch<MealReasonLibrary>(
-    `/admin/v1/vendors/meals/reasons/library?page=${encodeURIComponent(page)}&pageSize=${PAGE_SIZE}`,
+    `/admin/v1/merchants/meals/reasons/library?page=${encodeURIComponent(page)}&pageSize=${PAGE_SIZE}`,
     { cache: "no-store" },
   ).catch(() => null)
 

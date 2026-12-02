@@ -122,7 +122,7 @@ export function TaxCategoryFormSheet({ category, trigger }: Props) {
               rows={4}
             />
             <p className="text-xs text-muted-foreground">
-              Written for the admin choosing a rate, not for a vendor. Vendors only ever see the name.
+              Written for the admin choosing a rate, not for a merchant. Merchants only ever see the name.
             </p>
           </div>
 

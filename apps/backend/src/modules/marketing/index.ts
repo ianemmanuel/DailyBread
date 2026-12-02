@@ -21,14 +21,14 @@
  * administration is never that.
  *
  * Scope: this module is marketing PLACEMENT — what appears in a merchandising
- * slot and where. It is NOT discounts. A Discount is vendor-funded money with
- * redemption rules and caps and lives in the vendor module; a HeroPromotion is
+ * slot and where. It is NOT discounts. A Discount is merchant-funded money with
+ * redemption rules and caps and lives in the merchant module; a HeroPromotion is
  * an image, a line of copy and a link.
  *
  * EVERY promotion here promotes the PLATFORM, at whichever scope it is aimed.
- * Vendor-funded featured placement is not part of this module and is not
+ * Merchant-funded featured placement is not part of this module and is not
  * modelled anywhere (explicit direction) — it is its own system, needing
- * inventory, pricing, billing and fair rotation between vendors who all paid.
+ * inventory, pricing, billing and fair rotation between merchants who all paid.
  *
  * Shipped in full: the pure rules and their tests, the Prisma-backed service,
  * the admin router (list, read, create, update, image upload, publish,

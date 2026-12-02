@@ -44,12 +44,12 @@ const envSchema = z.object({
   //* there instead of silently leaving a suspended customer signed in.
   CLERK_CUSTOMER_SECRET_KEY: z.string().default(""),
 
-  //* Vendor module
-  CLERK_VENDOR_ISSUER: issuerUrl(),
-  CLERK_VENDOR_JWKS_URL: z.string().url(),
-  CLERK_VENDOR_SECRET_KEY: z.string().min(1),
-  CLERK_VENDOR_PUBLISHABLE_KEY: z.string().min(1),
-  CLERK_VENDOR_WEBHOOK_SECRET: z.string().min(1),
+  //* Merchant module
+  CLERK_MERCHANT_ISSUER: issuerUrl(),
+  CLERK_MERCHANT_JWKS_URL: z.string().url(),
+  CLERK_MERCHANT_SECRET_KEY: z.string().min(1),
+  CLERK_MERCHANT_PUBLISHABLE_KEY: z.string().min(1),
+  CLERK_MERCHANT_WEBHOOK_SECRET: z.string().min(1),
 
   //* Courier module — JWKS-verify only, no backend client needed
   CLERK_COURIER_ISSUER: issuerUrl(),
@@ -62,7 +62,7 @@ const envSchema = z.object({
   CLERK_ADMIN_SECRET_KEY: z.string().min(1),
   CLERK_ADMIN_WEBHOOK_SECRET: z.string().min(1),
   // Only consumed by admin.user.service.ts's sendAdminInvitation — an
-  // admin-only feature unrelated to vendor/customer/courier startup.
+  // admin-only feature unrelated to merchant/customer/courier startup.
   // Required in production (checked below), optional in dev so working
   // on another module doesn't require every module's env to be complete.
   CLERK_ADMIN_INVITE_REDIRECT_URL: z.string().url().optional(),
@@ -173,10 +173,10 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().email().default("no-reply@dailybread.app"),
   SUPPORT_EMAIL: z.string().email().default("support@dailybread.app"),
-  // Used only to build a CTA link in vendor-facing emails — not read by
-  // any live redirect logic. Optional since vendor-dashboard isn't part
+  // Used only to build a CTA link in merchant-facing emails — not read by
+  // any live redirect logic. Optional since merchant-dashboard isn't part
   // of this pass; falls back to a plain-text mention if unset.
-  VENDOR_DASHBOARD_URL: z.string().url().optional(),
+  MERCHANT_DASHBOARD_URL: z.string().url().optional(),
   // Same idea for admin-facing emails (zone-change alerts link to the
   // city geography page). Optional — the email omits the CTA if unset.
   ADMIN_DASHBOARD_URL: z.string().url().optional(),
@@ -203,7 +203,7 @@ const envSchema = z.object({
    * visitor. A request carrying this secret in `x-db-internal-key` may name
    * the client it acts for in `x-db-client-ip`; without the secret that
    * header is ignored. Set the SAME value as `BACKEND_INTERNAL_KEY` in the
-   * customer app — the only app that makes anonymous calls (the vendor
+   * customer app — the only app that makes anonymous calls (the merchant
    * dashboard and the ERP always send a Clerk token, and are keyed by it).
    * Optional: unset, anonymous requests are keyed by connection address, i.e.
    * all of one customer-app server's visitors share one budget.
@@ -212,7 +212,7 @@ const envSchema = z.object({
   /*
    * Clerk's `azp` check (manual verification checklist): EVERY browser origin
    * a Clerk session for one of our instances can be minted on — the customer
-   * app, the vendor dashboard and the ERP, plus any custom/www/preview domain
+   * app, the merchant dashboard and the ERP, plus any custom/www/preview domain
    * each is served from. `azp` is the Origin of the frontend request that
    * minted the token; a token with no `azp` (e.g. minted by Clerk's Backend
    * API, or a native app) passes, as Clerk documents. The courier instance
@@ -263,7 +263,7 @@ function loadEnv() {
   if (parsed.data.NODE_ENV === "production" && parsed.data.CLERK_AUTHORIZED_PARTIES.length === 0) {
     console.error(
       "✗ CLERK_AUTHORIZED_PARTIES is required when NODE_ENV=production — the comma-separated origins " +
-      "of the customer app, vendor dashboard and ERP (Clerk's azp check)",
+      "of the customer app, merchant dashboard and ERP (Clerk's azp check)",
     )
     process.exit(1)
   }

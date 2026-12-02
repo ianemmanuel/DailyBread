@@ -18,9 +18,9 @@ export const metadata: Metadata = { title: "Meals" }
  */
 export default async function MealsOverviewPage() {
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)) redirect("/overview")
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
 
-  const data = await adminFetch<MealsOverview>("/admin/v1/vendors/meals/overview", { cache: "no-store" }).catch(() => null)
+  const data = await adminFetch<MealsOverview>("/admin/v1/merchants/meals/overview", { cache: "no-store" }).catch(() => null)
 
   const tiles = data ? [
     { label: "Current listings", value: data.listings.current,   icon: Layers,      badge: "icon-badge-primary", href: "/meals/listings" },
@@ -39,7 +39,7 @@ export default async function MealsOverviewPage() {
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Meals</h1>
           <p className="text-sm text-muted-foreground">
-            A <span className="font-medium text-foreground">dish</span> is a vendor&apos;s reusable definition; a{" "}
+            A <span className="font-medium text-foreground">dish</span> is a merchant&apos;s reusable definition; a{" "}
             <span className="font-medium text-foreground">listing</span> is one dish sold at one outlet. Everyday
             governance happens on listings.
           </p>
@@ -114,8 +114,8 @@ export default async function MealsOverviewPage() {
             {[
               { href: "/meals/listings", title: "Listings", body: "Every dish at every outlet in your area. Hide or suspend one outlet's listing." },
               { href: "/meals/dishes", title: "Dishes", body: data.canActDishWide
-                ? "Vendors' reusable dishes. Content review and dish-wide actions, at every outlet."
-                : "Vendors' reusable dishes sold in your city. Dish-wide actions are for country admins." },
+                ? "Merchants' reusable dishes. Content review and dish-wide actions, at every outlet."
+                : "Merchants' reusable dishes sold in your city. Dish-wide actions are for country admins." },
               { href: "/meals/reasons", title: "Action Reasons", body: "The predefined reasons every consequential action is backed by." },
             ].map((c) => (
               <Link key={c.href} href={c.href} className="admin-card space-y-1 transition-colors hover:border-primary/40">

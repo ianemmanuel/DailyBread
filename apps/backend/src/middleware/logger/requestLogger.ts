@@ -11,8 +11,8 @@ import { logger } from "@/lib/pino/logger"
  *      including how long the request took
  *
  * The correlationId flows through every log line emitted during a request:
- *   req.log.info({ vendorId }, "Application approved")
- *   → { "correlationId": "abc-123", "vendorId": "...", "message": "Application approved" }
+ *   req.log.info({ merchantId }, "Application approved")
+ *   → { "correlationId": "abc-123", "merchantId": "...", "message": "Application approved" }
  *
  * This means: given a correlationId from a bug report or alert, you can filter
  * your log aggregation service and see the entire request lifecycle instantly.

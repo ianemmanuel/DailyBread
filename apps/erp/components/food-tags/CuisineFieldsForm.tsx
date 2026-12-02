@@ -113,7 +113,7 @@ export function CuisineFieldsForm({ cuisine }: Props) {
           className="max-w-md rounded-xl text-sm"
         />
         <p className="text-xs text-muted-foreground">
-          Shown under the tile on the storefront and in the vendor picker. A word or two —{" "}
+          Shown under the tile on the storefront and in the merchant picker. A word or two —{" "}
           {MAX_NAME - name.length} characters left.
         </p>
       </div>
@@ -130,7 +130,7 @@ export function CuisineFieldsForm({ cuisine }: Props) {
           className="max-w-md resize-none rounded-xl text-sm"
         />
         <p className="text-xs text-muted-foreground">
-          Optional, and internal — shown to vendors as a hint when they pick, never on the
+          Optional, and internal — shown to merchants as a hint when they pick, never on the
           storefront.
         </p>
       </div>

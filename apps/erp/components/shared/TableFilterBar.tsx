@@ -167,7 +167,7 @@ function SearchableComboField({
 }
 
 /**
- * Config-driven port of the vendor-applications filter bar — every table's
+ * Config-driven port of the merchant-applications filter bar — every table's
  * filter UI should render through this instead of hand-rolling another
  * copy. Renders only the fields it's given a config for.
  */

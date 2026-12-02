@@ -7,7 +7,7 @@ import {
 } from "./customer.discovery"
 import { outletAreaAllowsSelling } from "./customer.serviceability"
 import { resolveOutletArea, type OperatingCity } from "./customer.geo.service"
-import { SELLABLE_OUTLET_WHERE } from "./customer.visibility"
+import { sellableOutletWhere } from "./customer.visibility"
 
 /*
  * WHICH OUTLETS a customer may be offered — the ONE answer, for places and
@@ -18,7 +18,7 @@ import { SELLABLE_OUTLET_WHERE } from "./customer.visibility"
  * places row says cannot reach you. So both feeds call this, and neither
  * restates any part of it:
  *
- *   SQL        SELLABLE_OUTLET_WHERE, the city, the caller's own outlet-level
+ *   SQL        sellableOutletWhere, the city, the caller's own outlet-level
  *              filters, and (with a point) a bounding box on the lat/lng index;
  *   in memory  the outlet's OWN zone must permit trading
  *              (outletAreaAllowsSelling — polygon geometry, not expressible in
@@ -40,7 +40,7 @@ const SEARCH_RADIUS_METERS = 30_000
 
 /** Only what ranking and eligibility read. */
 const CANDIDATE_SELECT = {
-  id: true, vendorId: true, name: true, zoneId: true,
+  id: true, merchantId: true, name: true, zoneId: true,
   latitude: true, longitude: true, deliveryRadius: true,
   ratings: true, totalReviews: true, isFeatured: true,
   deliveryFeeMinor: true, minimumOrderMinor: true,
@@ -73,7 +73,7 @@ export async function eligibleCityOutlets(
   now        : Date,
 ): Promise<EligibleCityOutlet[]> {
   const scanned = await scan(
-    { ...SELLABLE_OUTLET_WHERE, cityId: city.id, ...outletWhere },
+    sellableOutletWhere(now, { AND: [{ cityId: city.id }, outletWhere] }),
     city,
     "City browse scan cap hit — this market has outgrown an in-memory pass",
   )
@@ -93,13 +93,16 @@ export async function eligibleOutletsNear(
 ): Promise<EligibleNearbyOutlet[]> {
   const box = boundingBox(point, SEARCH_RADIUS_METERS)
   const scanned = await scan(
-    {
-      ...SELLABLE_OUTLET_WHERE,
-      cityId   : city.id,
-      latitude : { gte: box.minLat, lte: box.maxLat },
-      longitude: { gte: box.minLng, lte: box.maxLng },
-      ...outletWhere,
-    },
+    sellableOutletWhere(now, {
+      AND: [
+        {
+          cityId   : city.id,
+          latitude : { gte: box.minLat, lte: box.maxLat },
+          longitude: { gte: box.minLng, lte: box.maxLng },
+        },
+        outletWhere,
+      ],
+    }),
     city,
     "Discovery candidate scan cap hit — this market has outgrown the in-memory distance filter and wants PostGIS",
   )

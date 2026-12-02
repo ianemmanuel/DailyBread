@@ -134,18 +134,18 @@ export async function discoverOutlets(
   /* The SAME eligible set the meals feed reads — city, the outlet's own zone,
    * and the outlet's radius from this point. */
   const eligible = await eligibleOutletsNear(city, resolved.point, buildFilterWhere(filters), now)
-  const offersByVendor = await loadRunningOffers(eligible.map((e) => e.outlet.vendorId))
+  const offersByMerchant = await loadRunningOffers(eligible.map((e) => e.outlet.merchantId))
 
   type FeedRow = RankableOutlet & {
-    vendorId: string
+    merchantId: string
     etaMinMinutes: number
   }
   const ranked: FeedRow[] = eligible.map(({ outlet, distanceMeters, eta, isOpenNow }) => {
-    const offers = offersByVendor.get(outlet.vendorId) ?? []
+    const offers = offersByMerchant.get(outlet.merchantId) ?? []
     const liveOffer = offers.find((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone))
     return {
       id            : outlet.id,
-      vendorId      : outlet.vendorId,
+      merchantId      : outlet.merchantId,
       distanceMeters,
       rating        : outlet.ratings,
       reviewCount   : outlet.totalReviews,
@@ -174,7 +174,7 @@ export async function discoverOutlets(
   const outlets = await hydratePage(
     slice.map((row) => ({
       id            : row.id,
-      vendorId      : row.vendorId,
+      merchantId      : row.merchantId,
       rating        : row.rating,
       reviewCount   : row.reviewCount,
       isFeatured    : row.isFeatured,
@@ -182,7 +182,7 @@ export async function discoverOutlets(
       distanceMeters: row.distanceMeters,
       eta           : { minMinutes: row.etaMinMinutes, maxMinutes: row.etaMaxMinutes },
     })),
-    city, offersByVendor, now, resolved.serviceability.platformDelivers,
+    city, offersByMerchant, now, resolved.serviceability.platformDelivers,
   )
 
   return {
@@ -212,7 +212,7 @@ function buildFilterWhere(filters: DiscoveryFilters): Prisma.OutletWhereInput {
     clauses.push({
       OR: [
         { name: { contains: search, mode: "insensitive" } },
-        { vendor: { vendorProfile: { displayName: { contains: search, mode: "insensitive" } } } },
+        { merchant: { merchantProfile: { displayName: { contains: search, mode: "insensitive" } } } },
         { meals: { some: { ...SELLABLE_MEAL_WHERE,
           menuItem: { ...SELLABLE_MENU_ITEM_WHERE, name: { contains: search, mode: "insensitive" } } } } },
       ],
@@ -224,7 +224,7 @@ function buildFilterWhere(filters: DiscoveryFilters): Prisma.OutletWhereInput {
     // it. Both are legitimate answers to "show me Ethiopian".
     clauses.push({
       OR: [
-        { vendor: { vendorProfile: { cuisines: { some: { cuisineId: { in: filters.cuisineIds } } } } } },
+        { merchant: { merchantProfile: { cuisines: { some: { cuisineId: { in: filters.cuisineIds } } } } } },
         { meals: { some: { ...SELLABLE_MEAL_WHERE,
           menuItem: { ...SELLABLE_MENU_ITEM_WHERE, cuisines: { some: { cuisineId: { in: filters.cuisineIds } } } } } } },
       ],
@@ -252,37 +252,37 @@ function buildFilterWhere(filters: DiscoveryFilters): Prisma.OutletWhereInput {
 }
 
 /**
- * Every offer that could be running, for a set of vendors, in one query.
+ * Every offer that could be running, for a set of merchants, in one query.
  *
  * One query for the whole page, never one per outlet — the same rule
- * getVendorOfferSource follows on the vendor side. The lifecycle and window
+ * getMerchantOfferSource follows on the merchant side. The lifecycle and window
  * checks then happen in memory per outlet, because whether an offer applies
  * depends on which outlet it is being asked about.
  */
-export async function loadRunningOffers(vendorIds: readonly string[]): Promise<Map<string, OfferRow[]>> {
-  const byVendor = new Map<string, OfferRow[]>()
-  if (vendorIds.length === 0) return byVendor
+export async function loadRunningOffers(merchantIds: readonly string[]): Promise<Map<string, OfferRow[]>> {
+  const byMerchant = new Map<string, OfferRow[]>()
+  if (merchantIds.length === 0) return byMerchant
 
-  const unique = [...new Set(vendorIds)]
+  const unique = [...new Set(merchantIds)]
   const rows = await prisma.discount.findMany({
     where : {
-      vendorId   : { in: unique },
+      merchantId   : { in: unique },
       deletedAt  : null,
       isPaused   : false,
       suspendedAt: null,
     },
-    select: { ...OFFER_SELECT, vendorId: true },
+    select: { ...OFFER_SELECT, merchantId: true },
   })
 
   for (const row of rows) {
-    const list = byVendor.get(row.vendorId) ?? []
+    const list = byMerchant.get(row.merchantId) ?? []
     list.push(row as unknown as OfferRow)
-    byVendor.set(row.vendorId, list)
+    byMerchant.set(row.merchantId, list)
   }
   // A card shows the FIRST applying offer, so the order must be stable — the
   // same one leads on every render, never whichever row Postgres returned first.
-  for (const [vendorId, list] of byVendor) byVendor.set(vendorId, sortOffersStable(list))
-  return byVendor
+  for (const [merchantId, list] of byMerchant) byMerchant.set(merchantId, sortOffersStable(list))
+  return byMerchant
 }
 
 // ─── Phase 2 ─────────────────────────────────────────────────────────────────
@@ -292,7 +292,7 @@ export async function loadRunningOffers(vendorIds: readonly string[]): Promise<M
  *  city-wide browsing has no point to measure from — see CityDiscoveryResult. */
 interface HydratableRow {
   id            : string
-  vendorId      : string
+  merchantId      : string
   rating        : number
   reviewCount   : number
   isFeatured    : boolean
@@ -304,10 +304,10 @@ interface HydratableRow {
 async function hydratePage(
   rows          : ReadonlyArray<HydratableRow>,
   city          : OperatingCity,
-  offersByVendor: Map<string, OfferRow[]>,
+  offersByMerchant: Map<string, OfferRow[]>,
   now           : Date,
   /*
-   * Whether the PLATFORM carries the food, as opposed to the vendor delivering
+   * Whether the PLATFORM carries the food, as opposed to the merchant delivering
    * it themselves. This is a property of the delivery leg, which ends at the
    * customer — so it is the customer's own zone that decides, not the outlet's.
    * Resolved once for the whole page rather than per row.
@@ -320,11 +320,11 @@ async function hydratePage(
     prisma.outlet.findMany({
       where : { id: { in: rows.map((r) => r.id) } },
       select: {
-        id: true, vendorId: true, name: true,
+        id: true, merchantId: true, name: true,
         deliveryFeeMinor: true, minimumOrderMinor: true,
-        vendor: {
+        merchant: {
           select: {
-            vendorProfile: {
+            merchantProfile: {
               select: {
                 displayName: true, tagline: true,
                 logoStorageKey: true, coverStorageKey: true,
@@ -339,8 +339,8 @@ async function hydratePage(
          * OutletCuisine used to exist for this and was never written by
          * anything, so every outlet carried an empty list. Deriving it from the
          * menu is strictly better than a stored tag: it cannot go stale, and it
-         * is correct per OUTLET for a vendor whose branches sell different
-         * things — which a vendor-level tag can never express.
+         * is correct per OUTLET for a merchant whose branches sell different
+         * things — which a merchant-level tag can never express.
          *
          * Uber Eats shows category tags on a store card; this produces the same
          * thing from data that is already true.
@@ -363,8 +363,8 @@ async function hydratePage(
   // Signing is per image, so it is done for the page only — hence phase 2.
   return Promise.all(rows.map(async (row) => {
     const detail = byId.get(row.id)!
-    const profile = detail.vendor.vendorProfile
-    const offers = offersByVendor.get(row.vendorId) ?? []
+    const profile = detail.merchant.merchantProfile
+    const offers = offersByMerchant.get(row.merchantId) ?? []
     const liveOffer = offers.find((o) => offerAppliesNow(o, row.id, true, now, city.timezone))
 
     const [logoUrl, coverUrl] = await Promise.all([
@@ -374,7 +374,7 @@ async function hydratePage(
 
     return {
       outletId   : detail.id,
-      vendorId   : detail.vendorId,
+      merchantId   : detail.merchantId,
       name       : detail.name,
       // The storefront name is what a customer recognises; the outlet's own
       // name is the branch ("Westlands"). Falls back when unset.
@@ -399,20 +399,20 @@ async function hydratePage(
 }
 
 /**
- * What this outlet cooks: the vendor's own declared cuisines, plus the cuisines
+ * What this outlet cooks: the merchant's own declared cuisines, plus the cuisines
  * of the dishes it genuinely sells.
  *
  * The union, not one or the other. The profile says what the business is about
- * (and is what a vendor with an empty menu still has); the dishes say what is
+ * (and is what a merchant with an empty menu still has); the dishes say what is
  * actually on offer here. Deduplicated by id and ordered by name so two outlets
- * of the same vendor never list the same tags in a different order.
+ * of the same merchant never list the same tags in a different order.
  */
 function mergeCuisines(detail: {
-  vendor: { vendorProfile: { cuisines: Array<{ cuisine: Cuisine }> } | null }
+  merchant: { merchantProfile: { cuisines: Array<{ cuisine: Cuisine }> } | null }
   meals : Array<{ menuItem: { cuisines: Array<{ cuisine: Cuisine }> } }>
 }): Cuisine[] {
   const byId = new Map<string, Cuisine>()
-  for (const link of detail.vendor.vendorProfile?.cuisines ?? []) byId.set(link.cuisine.id, link.cuisine)
+  for (const link of detail.merchant.merchantProfile?.cuisines ?? []) byId.set(link.cuisine.id, link.cuisine)
   for (const meal of detail.meals) {
     for (const link of meal.menuItem.cuisines) byId.set(link.cuisine.id, link.cuisine)
   }
@@ -424,14 +424,14 @@ function mergeCuisines(detail: {
  *
  * Computed over the WHOLE result, not the current page, so the filter bar does
  * not change as someone pages — and so it never offers a choice that matches
- * nothing, the same rule listOutletCities follows on the vendor side.
+ * nothing, the same rule listOutletCities follows on the merchant side.
  *
  * ── It counts the same two sources the card and the FILTER already use ─────
  *
- * A cuisine reaches an outlet two ways: the vendor declared it on their
+ * A cuisine reaches an outlet two ways: the merchant declared it on their
  * profile, or the outlet sells a dish tagged with it. `mergeCuisines` shows
  * both on the card and `buildFilterWhere` matches on both — but this facet
- * used to count vendor-profile links ALONE. A vendor who tagged their dishes
+ * used to count merchant-profile links ALONE. A merchant who tagged their dishes
  * and not their profile therefore got cuisines printed on every card, a
  * working `?cuisineId=` filter, and no chip to click: the dev database
  * produced an empty facet on every feed in the app while each card read
@@ -441,7 +441,7 @@ function mergeCuisines(detail: {
  * ── Per OUTLET, counted once ───────────────────────────────────────────────
  *
  * The list is outlets, so the number beside a chip must be outlets. Counting
- * join rows made a vendor with three branches worth one and a vendor with six
+ * join rows made a merchant with three branches worth one and a merchant with six
  * dishes in one cuisine worth six.
  *
  * Bounded by the same scan cap as the feed itself: this runs over the whole
@@ -453,9 +453,9 @@ async function countCuisines(outletIds: readonly string[]) {
   const rows = await prisma.outlet.findMany({
     where : { id: { in: [...new Set(outletIds)] } },
     select: {
-      vendor: {
+      merchant: {
         select: {
-          vendorProfile: {
+          merchantProfile: {
             select: { cuisines: { select: { cuisine: { select: CUISINE_SELECT } } } },
           },
         },
@@ -527,7 +527,7 @@ function emptyResult(resolved: ResolvedLocation, filters: DiscoveryFilters): Dis
  * ── What it still enforces ─────────────────────────────────────────────────
  *
  * The same visibility rules as the located feed: the outlet must be sellable
- * (`SELLABLE_OUTLET_WHERE`) and its OWN zone must permit trading
+ * (`sellableOutletWhere`) and its OWN zone must permit trading
  * (`outletAreaAllowsSelling`). A kitchen sitting in a registration-only zone
  * is not city inventory — nobody may sell there, so listing it would advertise
  * something that cannot be bought from any address at all.
@@ -546,13 +546,13 @@ export async function discoverCityOutlets(
   /* The same eligible set the city's meals read: sellable, in this city, and
    * the outlet's OWN zone permits trading. */
   const eligible = await eligibleCityOutlets(city, buildFilterWhere(filters), now)
-  const offersByVendor = await loadRunningOffers(eligible.map((e) => e.outlet.vendorId))
+  const offersByMerchant = await loadRunningOffers(eligible.map((e) => e.outlet.merchantId))
 
   const rows = eligible.map(({ outlet, isOpenNow }) => {
-    const offers = offersByVendor.get(outlet.vendorId) ?? []
+    const offers = offersByMerchant.get(outlet.merchantId) ?? []
     return {
       id         : outlet.id,
-      vendorId   : outlet.vendorId,
+      merchantId   : outlet.merchantId,
       name       : outlet.name,
       rating     : outlet.ratings,
       reviewCount: outlet.totalReviews,
@@ -592,7 +592,7 @@ export async function discoverCityOutlets(
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, filters.pageSize ?? DEFAULT_PAGE_SIZE))
   const slice = sorted.slice((page - 1) * pageSize, page * pageSize)
 
-  const outlets = await hydratePage(slice, city, offersByVendor, now, null)
+  const outlets = await hydratePage(slice, city, offersByMerchant, now, null)
 
   return {
     city   : { id: city.id, name: city.name, slug: city.slug, timezone: city.timezone },

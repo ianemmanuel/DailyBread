@@ -45,7 +45,7 @@ export function CitiesListTable({ result, page, countrySlug, status, search, cou
         title="No cities yet"
         description={
           countryStatus === "ACTIVE"
-            ? "Add the first city to start onboarding vendors here."
+            ? "Add the first city to start onboarding merchants here."
             : "Activate this country before adding cities."
         }
       />

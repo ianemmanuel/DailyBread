@@ -20,14 +20,14 @@ export const ZONE_LEVEL_META: Record<ZoneLevel, ZoneLevelMeta> = {
     label      : "Registration only",
     short      : "L0",
     color      : "#94a3b8",
-    description : "Vendors and outlets can register; no orders, deliveries, or meal plans.",
+    description : "Merchants and outlets can register; no orders, deliveries, or meal plans.",
     order      : 0,
   },
   MARKETPLACE: {
     label      : "Marketplace",
     short      : "L1",
     color      : "#f59e0b",
-    description : "On-demand meals with vendor self-delivery. No platform delivery, no meal plans.",
+    description : "On-demand meals with merchant self-delivery. No platform delivery, no meal plans.",
     order      : 1,
   },
   PLATFORM_DELIVERY: {

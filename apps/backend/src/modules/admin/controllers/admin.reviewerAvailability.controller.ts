@@ -29,7 +29,7 @@ export function parseAvailabilityInput(body: unknown) {
   }
 }
 
-//* PATCH /admin/v1/vendor-reviewers/me/availability — no permission beyond auth chain, self-scoped.
+//* PATCH /admin/v1/merchant-reviewers/me/availability — no permission beyond auth chain, self-scoped.
 export const handleSetOwnAvailability: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser } = req as unknown as AdminRequest
@@ -39,7 +39,7 @@ export const handleSetOwnAvailability: RequestHandler = async (req, res, next) =
   } catch (err) { next(err) }
 }
 
-//* PATCH /admin/v1/vendor-reviewers/:adminUserId/availability — requires vendors:reviewers:manage_availability.
+//* PATCH /admin/v1/merchant-reviewers/:adminUserId/availability — requires merchants:reviewers:manage_availability.
 export const handleSetReviewerAvailability: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
@@ -50,7 +50,7 @@ export const handleSetReviewerAvailability: RequestHandler = async (req, res, ne
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendor-reviewers/unavailable
+//* GET /admin/v1/merchant-reviewers/unavailable
 export const handleListUnavailableReviewers: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest

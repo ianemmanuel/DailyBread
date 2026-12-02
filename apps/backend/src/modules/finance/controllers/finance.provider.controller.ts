@@ -18,7 +18,7 @@ import {
 /*
  * Request bodies/queries are parsed here with `schema.parse()` — a thrown
  * ZodError is converted to a 422-style ApiError by the global error
- * middleware. Same convention as the vendor module's controllers.
+ * middleware. Same convention as the merchant module's controllers.
  */
 
 export const handleListPaymentProviders: RequestHandler = async (req, res, next) => {

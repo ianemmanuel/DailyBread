@@ -1,7 +1,7 @@
 import { Router } from "express"
 import authRouter from "./admin.auth.routes"
 import usersRouter from "./admin.user.routes"
-import vendorsRouter from "./admin.vendor.routes"
+import merchantsRouter from "./admin.merchant.routes"
 import customersRouter from "./admin.customer.routes"
 import deliveryzoneRouter from "./admin.deliveryzone.routes"
 import serviceAreaRouter from "./admin.servicearea.routes"
@@ -11,7 +11,7 @@ import citiesRouter from "./admin.city.routes"
 import countriesRouter from "./admin.country.routes"
 import kpiRouter from "./admin.kpi.routes"
 import regionsRouter from "./admin.region.routes"
-import vendorTypesRouter from "./admin.vendorType.routes"
+import merchantTypesRouter from "./admin.merchantType.routes"
 import foodTagsRouter from "./admin.foodTag.routes"
 import documentTypesRouter from "./admin.documentType.routes"
 import reviewerAvailabilityRouter from "./admin.reviewerAvailability.routes"
@@ -36,12 +36,12 @@ export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Rout
   ["/users", usersRouter],
 /*
  * Meal moderation — owned by the meals module, at the URL it always had. It
- * must be mounted BEFORE the vendors router: /vendors/meals would otherwise be
- * offered to the vendors router first, whose parameterised routes could claim
+ * must be mounted BEFORE the merchants router: /merchants/meals would otherwise be
+ * offered to the merchants router first, whose parameterised routes could claim
  * it. Same auth inheritance as tax and marketing below.
  */
-  ["/vendors/meals", mealsAdminRouter],
-  ["/vendors", vendorsRouter],
+  ["/merchants/meals", mealsAdminRouter],
+  ["/merchants", merchantsRouter],
   ["/customers", customersRouter],
   ["/delivery-zones", deliveryzoneRouter],
   ["/service-areas", serviceAreaRouter],
@@ -50,10 +50,10 @@ export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Rout
   ["/cities", citiesRouter],
   ["/countries", countriesRouter],
   ["/regions", regionsRouter],
-  ["/vendor-types", vendorTypesRouter],
+  ["/merchant-types", merchantTypesRouter],
   ["/food-tags", foodTagsRouter],
   ["/document-types", documentTypesRouter],
-  ["/vendor-reviewers", reviewerAvailabilityRouter],
+  ["/merchant-reviewers", reviewerAvailabilityRouter],
   ["/action-reasons", actionReasonsRouter],
   ["/audit", auditRouter],
   ["/notifications", notificationsRouter],

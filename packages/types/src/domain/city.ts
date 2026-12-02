@@ -94,10 +94,10 @@ export interface SaveCityBoundaryRequest {
   source    : "OSM" | "MANUAL"
 }
 
-//* Vendors themselves are country-scoped (VendorAccount/VendorApplication
-//* have no cityId) — Outlet is the city-scoped entity (a vendor's physical
-//* storefront in a given city). City-level "vendor presence" metrics are
-//* therefore outlet counts, not vendor account counts.
+//* Merchants themselves are country-scoped (MerchantAccount/MerchantApplication
+//* have no cityId) — Outlet is the city-scoped entity (a merchant's physical
+//* storefront in a given city). City-level "merchant presence" metrics are
+//* therefore outlet counts, not merchant account counts.
 export interface CityOutletSnapshot {
   outlets: {
     total     : number

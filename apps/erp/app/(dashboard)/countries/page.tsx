@@ -58,7 +58,7 @@ export default async function CountriesPage({ searchParams }: PageProps) {
   const tableCountries                          = tableResult?.countries ?? []
 
   const totalCities  = activeCountries.reduce((sum, c) => sum + c._count.cities, 0)
-  const totalVendors = activeCountries.reduce((sum, c) => sum + c._count.vendors, 0)
+  const totalMerchants = activeCountries.reduce((sum, c) => sum + c._count.merchants, 0)
   const liveForCustomers = activeCountries.filter((c) => c.readyForCustomerOperations).length
 
   return (
@@ -111,8 +111,8 @@ export default async function CountriesPage({ searchParams }: PageProps) {
             <Store className="h-5 w-5" />
           </div>
           <div>
-            <p className="stat-card-value">{totalVendors.toLocaleString()}</p>
-            <p className="stat-card-label">Vendors</p>
+            <p className="stat-card-value">{totalMerchants.toLocaleString()}</p>
+            <p className="stat-card-label">Merchants</p>
           </div>
         </div>
         <div className="stat-card">

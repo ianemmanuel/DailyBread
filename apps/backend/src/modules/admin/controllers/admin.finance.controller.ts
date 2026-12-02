@@ -4,7 +4,7 @@ import { sendSuccess } from "@/helpers/api-response/response"
 import { ApiError } from "@/errors/ApiError"
 import { listOutletsForFinance, listCitiesForFinance } from "../services/admin.finance.service"
 import {
-  listVendorPayoutAccounts, getVendorPayoutAccountForReview, getPayoutAccountAuditPage,
+  listMerchantPayoutAccounts, getMerchantPayoutAccountForReview, getPayoutAccountAuditPage,
 } from "../services/admin.financePayout.service"
 import {
   claimPayoutAccountReview,
@@ -15,7 +15,7 @@ import {
 } from "../services/admin.payoutReview.service"
 import {
   verifyPayoutAccount, rejectPayoutAccount, deactivatePayoutAccount, flagPayoutAccountForReview,
-} from "../services/admin.vendor.payout.service"
+} from "../services/admin.merchant.payout.service"
 import type { PayoutVerificationStatus } from "@repo/db"
 
 export const handleListOutletsForFinance: RequestHandler = async (req, res, next) => {
@@ -44,16 +44,16 @@ export const handleListCitiesForFinance: RequestHandler = async (req, res, next)
   } catch (err) { next(err) }
 }
 
-//* ─── Vendor payout accounts — Finance operational review ────────────────
+//* ─── Merchant payout accounts — Finance operational review ────────────────
 
 const PAYOUT_STATUSES = new Set(["PENDING", "VERIFIED", "FAILED", "REQUIRES_REVIEW", "DEACTIVATED"])
 
-export const handleListVendorPayoutAccounts: RequestHandler = async (req, res, next) => {
+export const handleListMerchantPayoutAccounts: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
     const { status, country, search, page, pageSize } = req.query as Record<string, string>
 
-    const data = await listVendorPayoutAccounts(
+    const data = await listMerchantPayoutAccounts(
       {
         status    : status && PAYOUT_STATUSES.has(status) ? (status as PayoutVerificationStatus | "DEACTIVATED") : undefined,
         countryRef: country?.trim() || undefined,
@@ -63,14 +63,14 @@ export const handleListVendorPayoutAccounts: RequestHandler = async (req, res, n
       },
       adminScope,
     )
-    return sendSuccess(res, data, "Vendor payout accounts fetched")
+    return sendSuccess(res, data, "Merchant payout accounts fetched")
   } catch (err) { next(err) }
 }
 
-export const handleGetVendorPayoutAccountForReview: RequestHandler = async (req, res, next) => {
+export const handleGetMerchantPayoutAccountForReview: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
-    const data = await getVendorPayoutAccountForReview(req.params.accountId as string, adminScope)
+    const data = await getMerchantPayoutAccountForReview(req.params.accountId as string, adminScope)
     return sendSuccess(res, data, "Payout account fetched")
   } catch (err) { next(err) }
 }

@@ -1,4 +1,4 @@
-import { prisma, ProfileReviewStatus, MealStatus, VendorNotificationType, type Prisma } from "@repo/db"
+import { prisma, ProfileReviewStatus, MealStatus, MerchantNotificationType, type Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
@@ -22,9 +22,9 @@ import {
  * Admin-side meal moderation.
  *
  * This exists because the menu shipped with MenuItem.reviewStatus and a
- * vendor-facing notice saying "someone will look at it shortly" — a promise
+ * merchant-facing notice saying "someone will look at it shortly" — a promise
  * nothing could keep while there was no queue. A flag with no reviewer is worse
- * than no flag: the dish is silently unsellable and the vendor is told to wait
+ * than no flag: the dish is silently unsellable and the merchant is told to wait
  * for something that cannot happen.
  *
  * Deliberately as simple as outlet and profile moderation — no claim / escalate
@@ -59,8 +59,8 @@ export interface MenuItemFilters {
   countrySlug? : string
   reviewStatus?: ProfileReviewStatus
   adminStatus? : MealStatus
-  vendorId?    : string
-  /** A drill-down, never an authorization: layered on top of the vendor's
+  merchantId?    : string
+  /** A drill-down, never an authorization: layered on top of the merchant's
    *  country scope, so another country's outlet resolves to zero rows. */
   outletId?    : string
   flagReason?  : (typeof MENU_ITEM_FLAG_REASONS)[number]
@@ -75,15 +75,15 @@ async function buildMenuItemsWhere(params: MenuItemFilters, scope: AdminScopeCon
    * Every narrowing is its own AND entry. The scope (dishReadScopeWhere) and
    * the outlet drill-down both constrain `outletMeals` for a city admin, and as
    * keys of one object the second would silently overwrite the first and drop
-   * the scope (recurring bug class #2). A vendor or outlet filter is layered
+   * the scope (recurring bug class #2). A merchant or outlet filter is layered
    * ON TOP of scope, never instead of it.
    */
   const and: Prisma.MenuItemWhereInput[] = [
-    { deletedAt: null, vendor: { deletedAt: null } },
+    { deletedAt: null, merchant: { deletedAt: null } },
     dishReadScopeWhere(scope),
   ]
-  if (countryId)           and.push({ vendor: { countryId } })
-  if (params.vendorId)     and.push({ vendorId: params.vendorId })
+  if (countryId)           and.push({ merchant: { countryId } })
+  if (params.merchantId)     and.push({ merchantId: params.merchantId })
   if (params.outletId)     and.push({ outletMeals: { some: { outletId: params.outletId, deletedAt: null } } })
   if (params.flagReason)   and.push({ flagReasons: { has: params.flagReason } })
   if (params.reviewStatus) and.push({ reviewStatus: params.reviewStatus })
@@ -93,7 +93,7 @@ async function buildMenuItemsWhere(params: MenuItemFilters, scope: AdminScopeCon
       OR: [
         { name       : { contains: params.search, mode: "insensitive" as const } },
         { description: { contains: params.search, mode: "insensitive" as const } },
-        { vendor: { legalBusinessName: { contains: params.search, mode: "insensitive" as const } } },
+        { merchant: { legalBusinessName: { contains: params.search, mode: "insensitive" as const } } },
       ],
     })
   }
@@ -102,7 +102,7 @@ async function buildMenuItemsWhere(params: MenuItemFilters, scope: AdminScopeCon
 
 const LIST_SELECT = {
   id            : true,
-  vendorId      : true,
+  merchantId      : true,
   name          : true,
   description   : true,
   basePriceMinor: true,
@@ -117,7 +117,7 @@ const LIST_SELECT = {
   createdAt     : true,
   updatedAt     : true,
   section       : { select: { id: true, name: true } },
-  vendor        : {
+  merchant        : {
     select: {
       id: true, legalBusinessName: true, countryId: true,
       country: { select: { currencyCode: true, currency: true } },
@@ -166,14 +166,14 @@ export async function listMenuItemsForAdmin(
     prisma.menuItem.count({ where: { ...scopeWhere, adminStatus: MealStatus.BANNED } }),
   ])
 
-  const currencies = await getCurrenciesForCountries(items.map((i) => i.vendor.countryId))
+  const currencies = await getCurrenciesForCountries(items.map((i) => i.merchant.countryId))
   // Photos are shown by their processed public master — the same stable URL a
-  // customer gets, never a signed link to the vendor's original.
+  // customer gets, never a signed link to the merchant's original.
   const withUrls = items.map(({ images, ...item }) => ({
     ...item,
     mainImageUrl: images[0] ? mealImageUrl(images[0].imageKey) : null,
     outletCount : item._count.outletMeals,
-    currency    : currencies.get(item.vendor.countryId)!,
+    currency    : currencies.get(item.merchant.countryId)!,
   }))
 
   return {
@@ -203,17 +203,17 @@ export async function exportMenuItemsCsv(
   })
   // A minor-unit amount means nothing without its currency and scale, and this
   // export spans countries — so every row names both, read from Finance and
-  // never assumed. No conversion: the amount is the vendor's own.
-  const currencies = await getCurrenciesForCountries(rows.map((r) => r.vendor.countryId))
+  // never assumed. No conversion: the amount is the merchant's own.
+  const currencies = await getCurrenciesForCountries(rows.map((r) => r.merchant.countryId))
 
   return toCsv(
     rows.map((r) => ({
       name        : r.name,
-      vendor      : r.vendor.legalBusinessName,
+      merchant      : r.merchant.legalBusinessName,
       section     : r.section?.name ?? "",
       priceMinor  : r.basePriceMinor,
-      currency    : currencies.get(r.vendor.countryId)!.code,
-      minorDigits : currencies.get(r.vendor.countryId)!.minorUnitDigits,
+      currency    : currencies.get(r.merchant.countryId)!.code,
+      minorDigits : currencies.get(r.merchant.countryId)!.minorUnitDigits,
       reviewStatus: r.reviewStatus,
       flagReasons : r.flagReasons.join(" | "),
       adminStatus : r.adminStatus,
@@ -222,7 +222,7 @@ export async function exportMenuItemsCsv(
     })),
     [
       { key: "name",         label: "Meal" },
-      { key: "vendor",       label: "Vendor" },
+      { key: "merchant",       label: "Merchant" },
       { key: "section",      label: "Section" },
       { key: "priceMinor",   label: "Price (minor units)" },
       { key: "currency",     label: "Currency" },
@@ -240,7 +240,7 @@ async function getItemWithScope(itemId: string, scope: AdminScopeContext) {
   const item = await prisma.menuItem.findUnique({
     where  : { id: itemId },
     include: {
-      vendor: {
+      merchant: {
         select: {
           id: true, legalBusinessName: true, countryId: true, deletedAt: true,
           country: { select: { currencyCode: true, currency: true } },
@@ -252,11 +252,11 @@ async function getItemWithScope(itemId: string, scope: AdminScopeContext) {
       outletMeals: { select: { outlet: { select: { cityId: true } } } },
     },
   })
-  // The vendor's lifecycle is part of the same scope the list applies
-  // (vendor.deletedAt: null) — a dish the list hides must not open by id.
-  if (!item || item.deletedAt || item.vendor.deletedAt) throw new ApiError(404, "Meal not found", "NOT_FOUND")
+  // The merchant's lifecycle is part of the same scope the list applies
+  // (merchant.deletedAt: null) — a dish the list hides must not open by id.
+  if (!item || item.deletedAt || item.merchant.deletedAt) throw new ApiError(404, "Meal not found", "NOT_FOUND")
   const { outletMeals, ...rest } = item
-  if (!dishInReadScope(scope, { countryId: item.vendor.countryId, outletCityIds: outletMeals.map((m) => m.outlet.cityId) })) {
+  if (!dishInReadScope(scope, { countryId: item.merchant.countryId, outletCityIds: outletMeals.map((m) => m.outlet.cityId) })) {
     throw new ApiError(404, "Meal not found", "NOT_FOUND")
   }
   return rest
@@ -334,7 +334,7 @@ export async function getMenuItemForAdmin(itemId: string, scope: AdminScopeConte
     : detail.outletMeals.filter((m) => scope.cityIds.includes(m.outlet.cityId))
   const cityIds = [...new Set(visibleOutlets.map((m) => m.outlet.cityId))]
   const [currency, cities] = await Promise.all([
-    getCurrencyForCountry(item.vendor.countryId),
+    getCurrencyForCountry(item.merchant.countryId),
     cityIds.length
       ? prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true } })
       : Promise.resolve([]),
@@ -418,10 +418,10 @@ export async function approveMenuItem(itemId: string, actorId: string, scope: Ad
         rejectionReason  : null,
       },
     }),
-    prisma.vendorNotification.create({
+    prisma.merchantNotification.create({
       data: {
-        vendorId: item.vendorId,
-        type    : VendorNotificationType.MEAL_APPROVED,
+        merchantId: item.merchantId,
+        type    : MerchantNotificationType.MEAL_APPROVED,
         title   : `${item.name} is cleared`,
         message : "We've reviewed this meal and it's good to go. It'll show on your menu as normal.",
       },
@@ -444,9 +444,9 @@ export async function approveMenuItem(itemId: string, actorId: string, scope: Ad
 /**
  * Send back for revision.
  *
- * Same framing as the vendor profile and the document review, and for the same
+ * Same framing as the merchant profile and the document review, and for the same
  * reason: mechanically this blocks the dish, but what actually happens next is
- * the vendor edits it, which re-runs screening and returns it here on its own.
+ * the merchant edits it, which re-runs screening and returns it here on its own.
  * Calling that "rejected" would tell them it was finished when it is waiting on
  * them.
  *
@@ -461,9 +461,9 @@ export async function sendBackMenuItem(
 ) {
   const item = await getItemWithScope(itemId, scope)
   assertDishWideAuthority(scope)
-  // The vendor reads the reason's standard explanation (or, for "Other", the
+  // The merchant reads the reason's standard explanation (or, for "Other", the
   // admin's own) — never a free-typed message.
-  const reason = await resolveReasonForAction(choice, MealReasonActions.DISH_SEND_BACK, scope, item.vendor.countryId)
+  const reason = await resolveReasonForAction(choice, MealReasonActions.DISH_SEND_BACK, scope, item.merchant.countryId)
 
   const [updated] = await prisma.$transaction([
     prisma.menuItem.update({
@@ -472,15 +472,15 @@ export async function sendBackMenuItem(
         reviewStatus     : ProfileReviewStatus.MANUALLY_REJECTED,
         reviewedAt       : new Date(),
         reviewedByAdminId: actorId,
-        rejectionReason  : reason.vendorMessage,
+        rejectionReason  : reason.merchantMessage,
       },
     }),
-    prisma.vendorNotification.create({
+    prisma.merchantNotification.create({
       data: {
-        vendorId: item.vendorId,
-        type    : VendorNotificationType.MEAL_REJECTED,
+        merchantId: item.merchantId,
+        type    : MerchantNotificationType.MEAL_REJECTED,
         title   : `${item.name} needs changes before it can sell`,
-        message : reason.vendorMessage,
+        message : reason.merchantMessage,
       },
     }),
   ])
@@ -502,33 +502,33 @@ export async function sendBackMenuItem(
 // ─── Operational status: independent of the content verdict ──────────────────
 
 /*
- * What the vendor is told for each operational action. The admin's REASON is
+ * What the merchant is told for each operational action. The admin's REASON is
  * deliberately not in it — that field is written for the audit trail (the
- * dialog says so), the same as outlet suspensions, whose reasons no vendor
+ * dialog says so), the same as outlet suspensions, whose reasons no merchant
  * surface shows.
  */
 const STATUS_NOTICE: Record<MealStatusAction, {
-  type   : VendorNotificationType
+  type   : MerchantNotificationType
   title  : (name: string) => string
   message: string
 }> = {
   suspend: {
-    type   : VendorNotificationType.MEAL_SUSPENDED,
+    type   : MerchantNotificationType.MEAL_SUSPENDED,
     title  : (name) => `${name} has been paused by DailyBread`,
     message: "It's off the marketplace at every location until we lift this. You can still edit it.",
   },
   ban: {
-    type   : VendorNotificationType.MEAL_BANNED,
+    type   : MerchantNotificationType.MEAL_BANNED,
     title  : (name) => `${name} has been removed by DailyBread`,
     message: "It can no longer be sold or edited.",
   },
   reinstate: {
-    type   : VendorNotificationType.MEAL_REINSTATED,
+    type   : MerchantNotificationType.MEAL_REINSTATED,
     title  : (name) => `${name} is back on your menu`,
     message: "We've lifted the pause. It can sell again wherever you offer it.",
   },
   unban: {
-    type   : VendorNotificationType.MEAL_REINSTATED,
+    type   : MerchantNotificationType.MEAL_REINSTATED,
     title  : (name) => `${name} is back on your menu`,
     message: "We've lifted the removal. You can edit it again, and it can sell wherever you offer it.",
   },
@@ -575,7 +575,7 @@ export async function setMenuItemStatus(
         choice,
         action === "ban" ? MealReasonActions.DISH_BAN : MealReasonActions.DISH_SUSPEND,
         scope,
-        item.vendor.countryId,
+        item.merchant.countryId,
       )
     : null
   const note = reason ? null : restoringNote(choice.internalNote)
@@ -594,10 +594,10 @@ export async function setMenuItemStatus(
       },
     })
     if (count === 0) throw STATUS_CHANGED()
-    // After the guarded write, in the same transaction: a vendor is only ever
+    // After the guarded write, in the same transaction: a merchant is only ever
     // told about a transition that actually happened.
-    await tx.vendorNotification.create({
-      data: { vendorId: item.vendorId, type: notice.type, title: notice.title(item.name), message: notice.message },
+    await tx.merchantNotification.create({
+      data: { merchantId: item.merchantId, type: notice.type, title: notice.title(item.name), message: notice.message },
     })
     return tx.menuItem.findUniqueOrThrow({ where: { id: itemId } })
   })
@@ -629,7 +629,7 @@ export async function setMenuItemStatus(
  * way.)
  *
  * Same shape as the dish verdict (approve / send back with a reason), same
- * permission, same scope rule — through the group's vendor, never re-derived —
+ * permission, same scope rule — through the group's merchant, never re-derived —
  * and the dishes follow via recomputeModifierFlagsForItems in the same
  * transaction, so a group and its dishes can never disagree.
  */
@@ -637,15 +637,15 @@ async function getGroupWithScope(groupId: string, scope: AdminScopeContext) {
   const group = await prisma.modifierGroup.findUnique({
     where : { id: groupId },
     select: {
-      id: true, name: true, vendorId: true, reviewStatus: true, deletedAt: true,
-      vendor   : { select: { countryId: true, deletedAt: true } },
+      id: true, name: true, merchantId: true, reviewStatus: true, deletedAt: true,
+      merchant   : { select: { countryId: true, deletedAt: true } },
       menuItems: { where: { menuItem: { deletedAt: null } }, select: { menuItemId: true } },
     },
   })
-  if (!group || group.deletedAt || group.vendor.deletedAt) {
+  if (!group || group.deletedAt || group.merchant.deletedAt) {
     throw new ApiError(404, "Option group not found", "NOT_FOUND")
   }
-  if (!scope.isGlobal && !scope.countryIds.includes(group.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(group.merchant.countryId)) {
     throw new ApiError(404, "Option group not found", "NOT_FOUND")
   }
   // A group's verdict moves its dish at every outlet — dish-wide, like the
@@ -676,10 +676,10 @@ export async function approveModifierGroup(groupId: string, actorId: string, sco
       },
     })
     await recomputeModifierFlagsForItems(itemIds, tx)
-    await tx.vendorNotification.create({
+    await tx.merchantNotification.create({
       data: {
-        vendorId: group.vendorId,
-        type    : VendorNotificationType.MEAL_OPTIONS_APPROVED,
+        merchantId: group.merchantId,
+        type    : MerchantNotificationType.MEAL_OPTIONS_APPROVED,
         title   : `Your "${group.name}" options are cleared`,
         message : `We've reviewed these options and they're good to go on ${mealsPhrase(itemIds.length)}.`,
       },
@@ -701,7 +701,7 @@ export async function approveModifierGroup(groupId: string, actorId: string, sco
   return updated
 }
 
-/** Send back for revision — the vendor edits the group, screening re-runs, and
+/** Send back for revision — the merchant edits the group, screening re-runs, and
  *  every dish that was held over it returns to the queue on its own. */
 export async function sendBackModifierGroup(
   groupId: string,
@@ -711,7 +711,7 @@ export async function sendBackModifierGroup(
 ) {
   const group   = await getGroupWithScope(groupId, scope)
   const itemIds = group.menuItems.map((m) => m.menuItemId)
-  const reason  = await resolveReasonForAction(choice, MealReasonActions.GROUP_SEND_BACK, scope, group.vendor.countryId)
+  const reason  = await resolveReasonForAction(choice, MealReasonActions.GROUP_SEND_BACK, scope, group.merchant.countryId)
 
   const updated = await prisma.$transaction(async (tx) => {
     const row = await tx.modifierGroup.update({
@@ -720,16 +720,16 @@ export async function sendBackModifierGroup(
         reviewStatus     : ProfileReviewStatus.MANUALLY_REJECTED,
         reviewedAt       : new Date(),
         reviewedByAdminId: actorId,
-        rejectionReason  : reason.vendorMessage,
+        rejectionReason  : reason.merchantMessage,
       },
     })
     await recomputeModifierFlagsForItems(itemIds, tx)
-    await tx.vendorNotification.create({
+    await tx.merchantNotification.create({
       data: {
-        vendorId: group.vendorId,
-        type    : VendorNotificationType.MEAL_OPTIONS_REJECTED,
+        merchantId: group.merchantId,
+        type    : MerchantNotificationType.MEAL_OPTIONS_REJECTED,
         title   : `Your "${group.name}" options need changes`,
-        message : `${reason.vendorMessage}\n\nUntil they're fixed, ${mealsPhrase(itemIds.length)} using them can't sell.`,
+        message : `${reason.merchantMessage}\n\nUntil they're fixed, ${mealsPhrase(itemIds.length)} using them can't sell.`,
       },
     })
     return row
@@ -757,7 +757,7 @@ export async function hasFlaggedMealsForCountries(countryIds: string[]): Promise
     where : {
       deletedAt   : null,
       reviewStatus: ProfileReviewStatus.FLAGGED,
-      vendor      : { deletedAt: null, countryId: { in: countryIds } },
+      merchant      : { deletedAt: null, countryId: { in: countryIds } },
     },
     select: { id: true },
   })

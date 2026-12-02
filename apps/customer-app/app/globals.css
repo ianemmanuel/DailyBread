@@ -192,7 +192,7 @@
 }
 
 /* ── DARK ────────────────────────────────────────────────────────────────────
-   Customer app only. @repo/ui carries no dark palette — the ERP and the vendor
+   Customer app only. @repo/ui carries no dark palette — the ERP and the merchant
    tool are light-only by product decision, so one there could never activate.
 
    Lightness steps taken straight from the reference:
@@ -637,7 +637,7 @@
 }
 
 @layer utilities {
-  /* Line clamps, for vendor-written copy that can be any length. */
+  /* Line clamps, for merchant-written copy that can be any length. */
   .clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
   .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

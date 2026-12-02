@@ -1,7 +1,7 @@
 /*
  * The customer-facing wire contract.
  *
- * Every date is an ISO string, never a Date — same rule as the vendor session
+ * Every date is an ISO string, never a Date — same rule as the merchant session
  * types. Every money figure is integer MINOR UNITS and carries its currency
  * alongside, because this app spans markets whose currencies have different
  * scales (KES/USD 2, UGX/JPY 0, KWD 3) and a bare number is unreadable without
@@ -115,7 +115,7 @@ export interface Serviceability {
   zoneId              : string | null
   zoneName            : string | null
   platformDelivers    : boolean
-  vendorMaySelfDeliver: boolean
+  merchantMaySelfDeliver: boolean
   /** Which of the platform's cities the point resolved into. Null when it fell
    *  outside every operating city. */
   cityId              : string | null
@@ -288,10 +288,10 @@ export interface DeliveryEstimate {
 /** One card in the feed. */
 export interface DiscoveryOutlet {
   outletId    : string
-  vendorId    : string
+  merchantId    : string
   name        : string
   /** The storefront's own display name, which is what a customer recognises;
-   *  falls back to the outlet name when the vendor has not set one. */
+   *  falls back to the outlet name when the merchant has not set one. */
   displayName : string
   tagline     : string | null
   logoUrl     : string | null
@@ -313,7 +313,7 @@ export interface DiscoveryOutlet {
   /** The best offer running on this outlet right now, for the feed badge.
    *  Null when nothing applies this minute. */
   offer       : DiscoveryOffer | null
-  /** True when the platform carries the food; false when the vendor does.
+  /** True when the platform carries the food; false when the merchant does.
    *  NULL while browsing city-wide: it is the CUSTOMER's zone that decides,
    *  and without a point there is no zone to ask. */
   platformDelivers: boolean | null
@@ -413,7 +413,7 @@ export interface StorefrontMenuItem {
   name        : string
   description : string | null
   portionSize : string | null
-  /** The main image (the vendor's first), or null when the dish has none. */
+  /** The main image (the merchant's first), or null when the dish has none. */
   image       : MenuImage | null
   /** Every photo, main first. */
   images      : MenuImage[]
@@ -448,7 +448,7 @@ export interface StorefrontHours {
 
 export interface Storefront {
   outletId    : string
-  vendorId    : string
+  merchantId    : string
   name        : string
   displayName : string
   tagline     : string | null
@@ -501,7 +501,7 @@ export interface StorefrontDelivery {
 
 /**
  * The outlet a meal is sold at, as a meal card or detail needs it. The logo is
- * a short-lived signed URL (vendor media lives in the private bucket).
+ * a short-lived signed URL (merchant media lives in the private bucket).
  */
 export interface MealOutletRef {
   outletId   : string

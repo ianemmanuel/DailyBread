@@ -8,9 +8,9 @@ import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
 import {
-  BLOCKER_LABEL, CONTROL_ACTION_LABEL, vendorStateOf, platformStatesOf,
-} from "@/components/vendors/listings/listing-labels"
-import { ListingControls } from "@/components/vendors/listings/ListingControls"
+  BLOCKER_LABEL, CONTROL_ACTION_LABEL, merchantStateOf, platformStatesOf,
+} from "@/components/merchants/listings/listing-labels"
+import { ListingControls } from "@/components/merchants/listings/ListingControls"
 import { RelationCard } from "@/components/meals/RelationCard"
 import { ListingGallery } from "@/components/meals/ListingGallery"
 import { EscalationResolveButton } from "@/components/meals/EscalationResolveButton"
@@ -47,24 +47,24 @@ function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: Re
  * One listing — one dish sold at one outlet — as an ERP workspace:
  *
  *   what it is and what the customer sees  (left: photos, words, price, options)
- *   where it exists                        (the Dish / Outlet / Vendor strip)
+ *   where it exists                        (the Dish / Outlet / Merchant strip)
  *   its marketplace state and what to do   (right: visibility, controls, escalation)
  *   what happened                          (right: timeline and control history)
  *
  * Everything is the server's answer; the only writes are the platform's own
- * marketplace controls. Vendor content is read-only here.
+ * marketplace controls. Merchant content is read-only here.
  */
 export default async function MealListingDetailPage({ params }: Props) {
   const { mealId } = await params
   const session = await getAdminSession()
   // /overview, not a section this admin may also lack (every signed-in admin reaches it).
-  if (!session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)) redirect("/overview")
-  const canModerate = session.permissions.includes(AdminPermissions.VENDORS_MEALS_MODERATE)
-  const canEnforce  = session.permissions.includes(AdminPermissions.VENDORS_MEALS_ENFORCE)
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
+  const canModerate = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_MODERATE)
+  const canEnforce  = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_ENFORCE)
 
   let listing: AdminListingDetail
   try {
-    listing = await adminFetch<AdminListingDetail>(`/admin/v1/vendors/meals/listings/${mealId}`, { cache: "no-store" })
+    listing = await adminFetch<AdminListingDetail>(`/admin/v1/merchants/meals/listings/${mealId}`, { cache: "no-store" })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
@@ -72,9 +72,9 @@ export default async function MealListingDetailPage({ params }: Props) {
 
   const { dish, outlet } = listing
   const price          = (minor: number) => formatMealPrice(minor, listing.currency)
-  const vendorState    = vendorStateOf(listing)
+  const merchantState    = merchantStateOf(listing)
   const platformStates = platformStatesOf(listing)
-  const vendorName     = listing.vendor.displayName ?? listing.vendor.legalBusinessName
+  const merchantName     = listing.merchant.displayName ?? listing.merchant.legalBusinessName
   const esc            = listing.escalation.latest
   const outletIssues   = [
     outlet.deletedAt                     && "Outlet deleted",
@@ -96,11 +96,11 @@ export default async function MealListingDetailPage({ params }: Props) {
               {dish.name} <span className="text-muted-foreground">— {outlet.name}</span>
             </h1>
             <p className="text-sm text-muted-foreground">
-              {outlet.cityName ?? "Unknown city"}, {listing.country.name} · by {vendorName}
+              {outlet.cityName ?? "Unknown city"}, {listing.country.name} · by {merchantName}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={vendorState.badge}>{vendorState.label}</span>
+            <span className={merchantState.badge}>{merchantState.label}</span>
             {platformStates.map((p) => <span key={p.label} className={p.badge}>{p.label}</span>)}
             {esc?.status === "PENDING" && <span className="badge-warning">Escalated</span>}
           </div>
@@ -125,19 +125,19 @@ export default async function MealListingDetailPage({ params }: Props) {
           linkLabel="View outlet"
         />
         <RelationCard
-          kind="vendor"
-          title={vendorName}
-          subtitle={listing.vendor.displayName && listing.vendor.displayName !== listing.vendor.legalBusinessName
-            ? listing.vendor.legalBusinessName : null}
-          href={`/vendors/accounts/${listing.vendor.id}`}
-          linkLabel="View vendor"
+          kind="merchant"
+          title={merchantName}
+          subtitle={listing.merchant.displayName && listing.merchant.displayName !== listing.merchant.legalBusinessName
+            ? listing.merchant.legalBusinessName : null}
+          href={`/merchants/accounts/${listing.merchant.id}`}
+          linkLabel="View merchant"
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-start">
         {/* ── What does the customer see? ─────────────────────────── */}
         <section className="admin-card space-y-5">
-          <SectionTitle hint={<span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" /> Managed by the vendor</span>}>
+          <SectionTitle hint={<span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" /> Managed by the merchant</span>}>
             What the customer sees
           </SectionTitle>
 
@@ -236,7 +236,7 @@ export default async function MealListingDetailPage({ params }: Props) {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                 <span>
                   Nothing on the listing, its dish or its outlet keeps it off the marketplace.
-                  {!listing.isAvailable && " The vendor has it off today, so customers see it greyed out and cannot order it."}
+                  {!listing.isAvailable && " The merchant has it off today, so customers see it greyed out and cannot order it."}
                 </span>
               </div>
             ) : (
@@ -253,7 +253,7 @@ export default async function MealListingDetailPage({ params }: Props) {
             )}
 
             <dl className="divide-y divide-border/60">
-              <Row label="Vendor availability"><span className={vendorState.badge}>{vendorState.label}</span></Row>
+              <Row label="Merchant availability"><span className={merchantState.badge}>{merchantState.label}</span></Row>
               <Row label="Visibility">
                 {listing.adminHiddenAt ? <>Hidden <span className="text-xs text-muted-foreground">since {when(listing.adminHiddenAt)}</span></> : "Visible"}
               </Row>
@@ -325,9 +325,9 @@ export default async function MealListingDetailPage({ params }: Props) {
             <SectionTitle>Timeline</SectionTitle>
             <dl className="divide-y divide-border/60">
               <Row label="Listed at this outlet">{when(listing.createdAt)}</Row>
-              <Row label="Listing last changed by vendor">{when(listing.vendorUpdatedAt)}</Row>
+              <Row label="Listing last changed by merchant">{when(listing.merchantUpdatedAt)}</Row>
               <Row label="Dish created">{when(dish.createdAt)}</Row>
-              <Row label="Dish last changed by vendor">{when(dish.vendorUpdatedAt)}</Row>
+              <Row label="Dish last changed by merchant">{when(dish.merchantUpdatedAt)}</Row>
               {listing.removedAt && <Row label="Removed from this outlet">{when(listing.removedAt)}</Row>}
             </dl>
 
@@ -350,7 +350,7 @@ export default async function MealListingDetailPage({ params }: Props) {
                           {h.reason.isOther && <span className="badge-warning ml-1.5">exception</span>}
                         </p>
                       )}
-                      {h.reason.vendorMessage && <p className="text-xs text-muted-foreground">Vendor read: {h.reason.vendorMessage}</p>}
+                      {h.reason.merchantMessage && <p className="text-xs text-muted-foreground">Merchant read: {h.reason.merchantMessage}</p>}
                       {h.reason.legacyText && <p className="whitespace-pre-line text-foreground">{h.reason.legacyText}</p>}
                       {h.reason.internalNote && <p className="text-xs text-muted-foreground">Internal note: {h.reason.internalNote}</p>}
                     </li>

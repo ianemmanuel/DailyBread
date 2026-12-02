@@ -22,7 +22,7 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
     "audit_logs:all:read",
     "settings:geography:read",
     "settings:zones:read",
-    "vendors:reviewers:manage_availability",
+    "merchants:reviewers:manage_availability",
   ],
 
   operations_admin: [
@@ -32,10 +32,10 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
     "settings:zones:write",
     "settings:zones:set_level",
     "settings:zones:receive_alert",
-    "settings:vendor_types:read",
-    "settings:vendor_types:write",
+    "settings:merchant_types:read",
+    "settings:merchant_types:write",
     //* The global food taxonomy (cuisines + dietary tags) sits with the same
-    //* GLOBAL-only role that owns the vendor-type catalog. At GLOBAL scope
+    //* GLOBAL-only role that owns the merchant-type catalog. At GLOBAL scope
     //* this write creates and edits catalog entries.
     "settings:food_tags:read",
     "settings:food_tags:write",
@@ -47,7 +47,7 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
     "finance:configuration:manage",
     //* Tax. operations_admin is GLOBAL-only, so this grant reaches BOTH the
     //* category catalog and any country's rates — consistent with its
-    //* country-launch-configuration remit, which already owns the vendor-type
+    //* country-launch-configuration remit, which already owns the merchant-type
     //* and food-tag catalogs.
     "finance:tax:read",
     "finance:tax:manage",
@@ -61,15 +61,15 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
   ],
 
   finance: [
-    "vendors:accounts:read",
-    "vendors:payout_accounts:manage",
-    "vendors:accounts:commission_manage",
-    // Read-only visibility into the vendor-category catalog — needed for
-    // /finance/vendor-categories (category names/slugs to pick from), same
-    // low-stakes-read reasoning as vendors:accounts:read above. Does NOT
-    // include settings:vendor_types:write — finance can see categories,
+    "merchants:accounts:read",
+    "merchants:payout_accounts:manage",
+    "merchants:accounts:commission_manage",
+    // Read-only visibility into the merchant-category catalog — needed for
+    // /finance/merchant-categories (category names/slugs to pick from), same
+    // low-stakes-read reasoning as merchants:accounts:read above. Does NOT
+    // include settings:merchant_types:write — finance can see categories,
     // not manage them.
-    "settings:vendor_types:read",
+    "settings:merchant_types:read",
     "finance:transactions:read",
     "finance:payouts:read",
     "finance:payouts:approve",
@@ -98,71 +98,71 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
     "admin_users:permissions:manage",
   ],
 
-  vendor_ops: [
-    //* Food taxonomy. vendor_ops is COUNTRY/CITY-scoped, so this write can
+  merchant_ops: [
+    //* Food taxonomy. merchant_ops is COUNTRY/CITY-scoped, so this write can
     //* only ever reach the per-country enablement path — assertGlobalScope
     //* refuses the catalog mutations outright. That is the whole point: a
     //* country team curates which cuisines and dietary tags their market
     //* offers, without being able to invent global vocabulary.
     "settings:food_tags:read",
     "settings:food_tags:write",
-    "vendors:accounts:read",
-    "vendors:accounts:create",
-    "vendors:accounts:suspend",
-    "vendors:accounts:reinstate",
-    "vendors:accounts:ban",
-    "vendors:accounts:export",
-    "vendors:accounts:compliance_manage",
+    "merchants:accounts:read",
+    "merchants:accounts:create",
+    "merchants:accounts:suspend",
+    "merchants:accounts:reinstate",
+    "merchants:accounts:ban",
+    "merchants:accounts:export",
+    "merchants:accounts:compliance_manage",
     // Roadmap "Finance domain" (CLAUDE.md) — a ceiling-only addition, not a
     // default grant (see loadPermissions.ts: the role pool is what CAN be
     // individually granted, never auto-applied). Lets a super_admin/
     // identity_admin selectively hand finance-report visibility to a
-    // specific vendor_ops admin ("regulated" access) without promoting
+    // specific merchant_ops admin ("regulated" access) without promoting
     // them to the finance role outright.
     "finance:reports:read",
-    "vendors:compliance:read",
-    "vendors:compliance:claim",
-    "vendors:compliance:escalate",
-    "vendors:compliance:receive_escalation",
-    "vendors:compliance:reassign",
-    "vendors:compliance:receive_stale_alert",
-    "vendors:payout_accounts:manage",
-    "vendors:accounts:commission_manage",
-    "vendors:appeals:read",
-    "vendors:appeals:manage",
-    "vendors:payout_accounts:claim",
-    "vendors:payout_accounts:escalate",
-    "vendors:payout_accounts:reassign",
+    "merchants:compliance:read",
+    "merchants:compliance:claim",
+    "merchants:compliance:escalate",
+    "merchants:compliance:receive_escalation",
+    "merchants:compliance:reassign",
+    "merchants:compliance:receive_stale_alert",
+    "merchants:payout_accounts:manage",
+    "merchants:accounts:commission_manage",
+    "merchants:appeals:read",
+    "merchants:appeals:manage",
+    "merchants:payout_accounts:claim",
+    "merchants:payout_accounts:escalate",
+    "merchants:payout_accounts:reassign",
     // Ceiling-only, like every other RECEIVE_ESCALATION — granted
     // individually to senior reviewers, never automatic.
-    "vendors:payout_accounts:receive_escalation",
-    "vendors:appeals:claim",
-    "vendors:appeals:escalate",
-    "vendors:appeals:reassign",
-    "vendors:appeals:receive_escalation",
-    "vendors:appeals:receive_stale_alert",
-    "vendors:profiles:read",
-    "vendors:profiles:moderate",
-    "vendors:meals:read",
-    "vendors:meals:moderate",
+    "merchants:payout_accounts:receive_escalation",
+    "merchants:appeals:claim",
+    "merchants:appeals:escalate",
+    "merchants:appeals:reassign",
+    "merchants:appeals:receive_escalation",
+    "merchants:appeals:receive_stale_alert",
+    "merchants:profiles:read",
+    "merchants:profiles:moderate",
+    "merchants:meals:read",
+    "merchants:meals:moderate",
     // Ceiling-only: the marketplace sanction, granted separately from review.
-    "vendors:meals:enforce",
-    "vendors:outlets:read",
-    "vendors:outlets:moderate",
-    "vendors:outlets:inspect",
-    "vendors:applications:read",
-    "vendors:applications:review",
-    "vendors:applications:approve",
-    "vendors:applications:reject",
-    "vendors:applications:claim",
-    "vendors:applications:reassign",
-    "vendors:applications:escalate",
-    "vendors:documents:view",
+    "merchants:meals:enforce",
+    "merchants:outlets:read",
+    "merchants:outlets:moderate",
+    "merchants:outlets:inspect",
+    "merchants:applications:read",
+    "merchants:applications:review",
+    "merchants:applications:approve",
+    "merchants:applications:reject",
+    "merchants:applications:claim",
+    "merchants:applications:reassign",
+    "merchants:applications:escalate",
+    "merchants:documents:view",
     "finance:discounts:read",
     "orders:all:read",
     "settings:geography:read",
     // Operational-zone management for a city launch team. read/write are
-    // routine for a CITY-scoped vendor_ops admin; set_level (turning meal
+    // routine for a CITY-scoped merchant_ops admin; set_level (turning meal
     // plans on in a zone) is a ceiling entry — grant it individually to a
     // trusted city lead, same "in the pool, not auto-granted" pattern as
     // finance:reports:read above.
@@ -171,10 +171,10 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
     "settings:zones:set_level",
     "settings:zones:receive_alert",
     "settings:documents:read",
-    "settings:vendor_types:read",
+    "settings:merchant_types:read",
     // RBAC Phase 1.1 — ceiling-only: granted individually to a designated
-    // vendor_ops lead, who may then grant vendor_ops admins in their scope the
-    // vendor_ops keys they themselves hold (assertCanDelegatePermissions).
+    // merchant_ops lead, who may then grant merchant_ops admins in their scope the
+    // merchant_ops keys they themselves hold (assertCanDelegatePermissions).
     "admin_users:permissions:manage",
     // Ceiling-only: authoring the reasons for actions the author can configure
     // (a meals lead writes meal reasons) — admin/lib/reasons/reason-actions.ts.
@@ -188,10 +188,10 @@ export const ROLE_POOLS: Record<string, PermissionKey[]> = {
     "customers:accounts:suspend",
     "customers:accounts:reinstate",
     "orders:all:read",
-    "vendors:accounts:read",
+    "merchants:accounts:read",
     // Ceiling-only: look up dishes and listings for a complaint. Read only —
     // no moderation or enforcement.
-    "vendors:meals:read",
+    "merchants:meals:read",
   ],
 
   courier_ops: [

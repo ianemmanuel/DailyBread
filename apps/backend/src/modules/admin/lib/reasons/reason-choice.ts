@@ -7,12 +7,12 @@ import { ApiError } from "@/middleware/error"
  * (AdminActionReason). This is the one rule for what an admin may submit:
  *
  *   predefined  — code of an ACTIVE reason whose appliesTo names this action.
- *                 The vendor-facing explanation is the reason's own
+ *                 The merchant-facing explanation is the reason's own
  *                 `description`; the admin does not write it and may not
  *                 override it.
  *   OTHER       — the controlled exception. COUNTRY or GLOBAL tier only (a
  *                 CITY admin escalates instead); the admin MUST write the
- *                 vendor-facing explanation, at least OTHER_MIN_LENGTH chars.
+ *                 merchant-facing explanation, at least OTHER_MIN_LENGTH chars.
  *
  * Either way an optional INTERNAL note rides along (audit only). The result is
  * a SNAPSHOT — label and explanation as they were at the moment of the action —
@@ -35,14 +35,14 @@ export interface ReasonSnapshot {
   reasonId     : string | null
   code         : string
   label        : string
-  vendorMessage: string
+  merchantMessage: string
   isOther      : boolean
   internalNote : string | null
 }
 
 export interface ReasonChoiceInput {
   code         : unknown
-  vendorMessage: unknown
+  merchantMessage: unknown
   internalNote : unknown
 }
 
@@ -72,7 +72,7 @@ export function chooseReason(
   }
   const code          = input.code.trim()
   const internalNote  = optionalText(input.internalNote, "Internal note")
-  const vendorMessage = optionalText(input.vendorMessage, "Vendor explanation")
+  const merchantMessage = optionalText(input.merchantMessage, "Merchant explanation")
 
   if (code === OTHER_REASON_CODE) {
     if (!canUseOtherReason(scope)) {
@@ -82,21 +82,21 @@ export function chooseReason(
         "OTHER_REASON_NOT_ALLOWED",
       )
     }
-    if (!vendorMessage || vendorMessage.length < OTHER_MIN_LENGTH) {
+    if (!merchantMessage || merchantMessage.length < OTHER_MIN_LENGTH) {
       throw new ApiError(
         400,
-        `"Other" needs an explanation for the vendor of at least ${OTHER_MIN_LENGTH} characters`,
+        `"Other" needs an explanation for the merchant of at least ${OTHER_MIN_LENGTH} characters`,
         "OTHER_NEEDS_EXPLANATION",
       )
     }
-    return { reasonId: null, code, label: "Other", vendorMessage, isOther: true, internalNote }
+    return { reasonId: null, code, label: "Other", merchantMessage, isOther: true, internalNote }
   }
 
   // A predefined reason's explanation is the platform's standard wording.
   // Refused rather than silently dropped (the INVALID_SCOPE rule): an admin who
   // sent their own text must learn it was not used.
-  if (vendorMessage) {
-    throw new ApiError(400, "A predefined reason carries its own explanation; only \"Other\" takes one", "VENDOR_MESSAGE_ONLY_FOR_OTHER")
+  if (merchantMessage) {
+    throw new ApiError(400, "A predefined reason carries its own explanation; only \"Other\" takes one", "MERCHANT_MESSAGE_ONLY_FOR_OTHER")
   }
   if (!row || !row.isActive || row.code !== code) {
     throw new ApiError(400, "Unknown or inactive reason", "INVALID_REASON_CODE")
@@ -106,16 +106,16 @@ export function chooseReason(
   }
   const explanation = row.description?.trim()
   if (!explanation) {
-    // A reason with nothing to tell the vendor cannot justify an action they
+    // A reason with nothing to tell the merchant cannot justify an action they
     // will be told about. Fix the reason in the library.
-    throw new ApiError(400, `"${row.label}" has no vendor explanation configured`, "REASON_HAS_NO_EXPLANATION")
+    throw new ApiError(400, `"${row.label}" has no merchant explanation configured`, "REASON_HAS_NO_EXPLANATION")
   }
-  return { reasonId: row.id, code: row.code, label: row.label, vendorMessage: explanation, isOther: false, internalNote }
+  return { reasonId: row.id, code: row.code, label: row.label, merchantMessage: explanation, isOther: false, internalNote }
 }
 
 /*
  * How a reason lands in the audit trail: a STRUCTURED snapshot (id, code,
- * label and the vendor explanation as they were at that moment) with the
+ * label and the merchant explanation as they were at that moment) with the
  * internal note kept apart from it. A later edit to the reason never rewrites
  * what an action was justified by.
  */
@@ -131,19 +131,19 @@ export function reasonAuditMetadata(snapshot: ReasonSnapshot) {
  * reason nobody chose.
  */
 export function readAuditReason(metadata: unknown): {
-  code: string | null; label: string | null; vendorMessage: string | null
+  code: string | null; label: string | null; merchantMessage: string | null
   isOther: boolean; internalNote: string | null; legacyText: string | null
 } {
   const m = (metadata ?? {}) as { reason?: unknown; internalNote?: unknown }
   const note = typeof m.internalNote === "string" ? m.internalNote : null
   if (typeof m.reason === "string") {
-    return { code: null, label: null, vendorMessage: null, isOther: false, internalNote: note, legacyText: m.reason }
+    return { code: null, label: null, merchantMessage: null, isOther: false, internalNote: note, legacyText: m.reason }
   }
   const r = (m.reason ?? null) as Partial<ReasonSnapshot> | null
   return {
     code         : typeof r?.code === "string" ? r.code : null,
     label        : typeof r?.label === "string" ? r.label : null,
-    vendorMessage: typeof r?.vendorMessage === "string" ? r.vendorMessage : null,
+    merchantMessage: typeof r?.merchantMessage === "string" ? r.merchantMessage : null,
     isOther      : r?.isOther === true,
     internalNote : note,
     legacyText   : null,

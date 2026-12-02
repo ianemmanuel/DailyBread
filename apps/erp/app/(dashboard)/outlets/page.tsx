@@ -16,11 +16,11 @@ import { getFilterableCountries } from "@/lib/countries/filterable-countries"
 import { TableFilterBar } from "@/components/shared/TableFilterBar"
 import { TablePagination } from "@/components/shared/TablePagination"
 import { EmptyState } from "@/components/shared/EmptyState"
-import { OutletModerationActions } from "@/components/vendors/OutletModerationActions"
+import { OutletModerationActions } from "@/components/merchants/OutletModerationActions"
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { AdminOutletListResult, OutletReviewStatus } from "@/types"
 
-export const metadata: Metadata = { title: "Vendor Outlets" }
+export const metadata: Metadata = { title: "Merchant Outlets" }
 export const revalidate = 60
 
 const PAGE_SIZE = 20
@@ -28,8 +28,8 @@ const PAGE_SIZE = 20
 interface PageProps {
   searchParams: Promise<{
     page?: string; search?: string; country?: string; status?: string; adminStatus?: string
-    /** Drill-down from a vendor account's own outlet table — see "View in Outlet Moderation" there. */
-    vendor?: string; vendorName?: string
+    /** Drill-down from a merchant account's own outlet table — see "View in Outlet Moderation" there. */
+    merchant?: string; merchantName?: string
   }>
 }
 
@@ -77,22 +77,22 @@ const FLAG_REASON_LABEL: Record<string, string> = {
   DUPLICATE_COORDINATES : "Duplicate coordinates",
 }
 
-export default async function VendorOutletsPage({ searchParams }: PageProps) {
+export default async function MerchantOutletsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
 
-  if (!session.permissions.includes(AdminPermissions.VENDORS_OUTLETS_READ)) redirect("/vendors")
-  const canModerate = session.permissions.includes(AdminPermissions.VENDORS_OUTLETS_MODERATE)
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_READ)) redirect("/merchants")
+  const canModerate = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_MODERATE)
 
   const params      = await searchParams
   const page        = params.page   ?? "1"
   const search      = params.search ?? ""
   const country     = params.country ?? ""
-  const vendor      = params.vendor ?? ""
-  const vendorName  = params.vendorName ?? ""
-  // Drilling into one vendor's outlets is a "show me everything" view, not
+  const merchant      = params.merchant ?? ""
+  const merchantName  = params.merchantName ?? ""
+  // Drilling into one merchant's outlets is a "show me everything" view, not
   // a moderation triage queue — default to All rather than Flagged so a
-  // vendor with zero flagged outlets doesn't render empty.
-  const statusTab   = params.status ?? (vendor ? "all" : "FLAGGED")
+  // merchant with zero flagged outlets doesn't render empty.
+  const statusTab   = params.status ?? (merchant ? "all" : "FLAGGED")
   // `all` is a tab, never a filter the backend sees.
   const status      = statusTab === "all" ? "" : statusTab
   const adminStatus = params.adminStatus ?? ""
@@ -104,7 +104,7 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
   if (country)     qsParams.country      = country
   if (status)      qsParams.reviewStatus = status
   if (adminStatus) qsParams.adminStatus  = adminStatus
-  if (vendor)      qsParams.vendor       = vendor
+  if (merchant)      qsParams.merchant       = merchant
   const qs = new URLSearchParams(qsParams)
 
   /** Every tab link carries the active filters plus an explicit status. */
@@ -113,13 +113,13 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
     if (search)      qp.set("search", search)
     if (country)     qp.set("country", country)
     if (adminStatus) qp.set("adminStatus", adminStatus)
-    if (vendor)      { qp.set("vendor", vendor); if (vendorName) qp.set("vendorName", vendorName) }
+    if (merchant)      { qp.set("merchant", merchant); if (merchantName) qp.set("merchantName", merchantName) }
     qp.set("status", value)
     return `/outlets?${qp}`
   }
 
-  const result = await adminFetch<AdminOutletListResult>(`/admin/v1/vendors/outlets?${qs}`, {
-    next: { revalidate: 60, tags: ["vendor-outlets-admin"] },
+  const result = await adminFetch<AdminOutletListResult>(`/admin/v1/merchants/outlets?${qs}`, {
+    next: { revalidate: 60, tags: ["merchant-outlets-admin"] },
   }).catch(() => null)
 
   const counts = result?.counts ?? { flagged: 0, suspended: 0, complianceSuspended: 0, banned: 0, pendingDocs: 0 }
@@ -143,7 +143,7 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
     <div className="page-content animate-slide-up">
       <div>
         <nav className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Link href="/vendors" className="hover:text-foreground transition-colors">Vendors</Link>
+          <Link href="/merchants" className="hover:text-foreground transition-colors">Merchants</Link>
           <span>/</span>
           <span className="text-foreground">Outlets</span>
         </nav>
@@ -155,12 +155,12 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
             <div>
               <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Outlets</h1>
               <p className="text-sm text-muted-foreground">
-                Cross-vendor outlet moderation — outlets flagged for a profane name, a duplicate name in their city, or near-duplicate coordinates, plus suspend/ban controls independent of the vendor account itself.
+                Cross-merchant outlet moderation — outlets flagged for a profane name, a duplicate name in their city, or near-duplicate coordinates, plus suspend/ban controls independent of the merchant account itself.
               </p>
             </div>
           </div>
           <a
-            href={`/api/vendors/outlets/export?${qs}`}
+            href={`/api/merchants/outlets/export?${qs}`}
             className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-xs)] transition-colors hover:border-primary/40 hover:text-primary"
           >
             <FileDown className="h-3.5 w-3.5" />
@@ -169,10 +169,10 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
         </div>
       </div>
 
-      {vendor && (
+      {merchant && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm">
           <span className="text-foreground">
-            Showing outlets for <span className="font-medium">{vendorName || "this vendor"}</span> only.
+            Showing outlets for <span className="font-medium">{merchantName || "this merchant"}</span> only.
           </span>
           <Link href="/outlets" className="view-all-link text-xs">Clear filter</Link>
         </div>
@@ -265,8 +265,8 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
                         {outlet.name}
                       </Link>
                       <p className="text-xs font-normal text-muted-foreground">
-                        <Link href={`/vendors/accounts/${outlet.vendorId}`} className="hover:text-primary hover:underline">
-                          {outlet.vendor.legalBusinessName}
+                        <Link href={`/merchants/accounts/${outlet.merchantId}`} className="hover:text-primary hover:underline">
+                          {outlet.merchant.legalBusinessName}
                         </Link>
                       </p>
                     </TableCell>
@@ -299,7 +299,7 @@ export default async function VendorOutletsPage({ searchParams }: PageProps) {
           page={result.page}
           totalPages={result.totalPages}
           basePath="/outlets"
-          params={{ ...(search ? { search } : {}), ...(country ? { country } : {}), status: statusTab, ...(adminStatus ? { adminStatus } : {}), ...(vendor ? { vendor, ...(vendorName ? { vendorName } : {}) } : {}) }}
+          params={{ ...(search ? { search } : {}), ...(country ? { country } : {}), status: statusTab, ...(adminStatus ? { adminStatus } : {}), ...(merchant ? { merchant, ...(merchantName ? { merchantName } : {}) } : {}) }}
           itemLabel="outlets"
         />
       )}

@@ -38,7 +38,7 @@ import { backendFetch, BackendApiError } from "@/lib/api/server"
  * ── Nothing here caches ────────────────────────────────────────────────────
  *
  * Prices, offers, open-now and per-dish availability are all live, and the
- * logo and cover arrive as short-lived SIGNED URLs (vendor media lives in the
+ * logo and cover arrive as short-lived SIGNED URLs (merchant media lives in the
  * private bucket) — a cached page would hand out dead image links. Dish photos
  * are stable public URLs; it is the rest of the payload that cannot be cached.
  */

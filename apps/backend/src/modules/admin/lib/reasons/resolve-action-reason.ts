@@ -6,7 +6,7 @@ import { chooseReason, type ReasonChoiceInput, type ReasonSnapshot, type ReasonR
 
 /*
  * The ONE place an AdminActionReason row is resolved, shared by every module
- * that takes a reason-backed action (vendor applications, meals) — the same
+ * that takes a reason-backed action (merchant applications, meals) — the same
  * standing as resolve-country-id. Country-specific beats global for the same
  * code: an overlay, not a mandatory per-country copy. findFirst, not
  * findUnique — Prisma's compound-unique input refuses a null countryId.
@@ -20,7 +20,7 @@ export async function resolveActionReasonRow(code: string, countryId: string | n
   return prisma.adminActionReason.findFirst({ where: { code, countryId: null, isActive: true }, select })
 }
 
-/** The original resolver's contract (vendor applications): a code → its row, or 404. */
+/** The original resolver's contract (merchant applications): a code → its row, or 404. */
 export async function resolveActionReason(code: string, countryId: string) {
   const row = await resolveActionReasonRow(code, countryId)
   if (!row) throw new ApiError(404, "Unknown or inactive reason code", "INVALID_REASON_CODE")
@@ -60,5 +60,5 @@ export async function listReasonsForAction(action: string, countryId: string | n
   // it is not offered.
   return [...byCode.values()]
     .filter((r) => r.description?.trim())
-    .map((r) => ({ code: r.code, label: r.label, vendorMessage: r.description!.trim(), countryId: r.countryId }))
+    .map((r) => ({ code: r.code, label: r.label, merchantMessage: r.description!.trim(), countryId: r.countryId }))
 }

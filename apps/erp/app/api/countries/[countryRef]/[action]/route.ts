@@ -6,7 +6,7 @@ const BACKEND = process.env.BACKEND_API_URL
 
 /**
  * POST /api/countries/[countryRef]/[action]
- * Actions: activate | deactivate | ready-for-vendors | not-ready-for-vendors
+ * Actions: activate | deactivate | ready-for-merchants | not-ready-for-merchants
  *          | ready-for-customers | not-ready-for-customers
  */
 export async function POST(
@@ -22,7 +22,7 @@ export async function POST(
 
     const allowedActions = [
       "activate", "deactivate",
-      "ready-for-vendors", "not-ready-for-vendors",
+      "ready-for-merchants", "not-ready-for-merchants",
       "ready-for-customers", "not-ready-for-customers",
       "inspection-policy",
     ]

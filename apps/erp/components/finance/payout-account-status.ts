@@ -22,8 +22,8 @@ export const PAYOUT_FAILURE_LABEL: Record<PayoutVerificationFailureCode, string>
   PROVIDER_UNAVAILABLE: "Provider was unreachable — retry / review",
   PROVIDER_REJECTED   : "Provider would not confirm the account",
   INVALID_ACCOUNT     : "Account details are invalid",
-  NAME_MISMATCH       : "Account-holder name doesn't match the vendor",
-  DUPLICATE_ACCOUNT   : "Identifier used by another vendor in this country",
+  NAME_MISMATCH       : "Account-holder name doesn't match the merchant",
+  DUPLICATE_ACCOUNT   : "Identifier used by another merchant in this country",
   ADD_VELOCITY        : "Many payout accounts added recently",
   MANUAL_REJECTION    : "Rejected by an admin",
 }

@@ -2,9 +2,9 @@ import type { ModerationFlag } from "./types"
 import { levenshtein } from "@/lib/text/levenshtein"
 
 /*
- * Fuzzy brand-impersonation check for a vendor's public display name.
+ * Fuzzy brand-impersonation check for a merchant's public display name.
  *
- * A vendor calling itself "MacDonalds" or "K F C Nairobi" is the impersonation
+ * A merchant calling itself "MacDonalds" or "K F C Nairobi" is the impersonation
  * risk the exact-match duplicate check can't see. We normalise aggressively
  * (case, punctuation, spacing, common leetspeak) then compare against a small
  * curated list of well-known food brands by:
@@ -31,7 +31,7 @@ const KNOWN_BRANDS = [
 
 const EDIT_TOLERANCE = 2
 // Substring match only kicks in for brand names >= 5 normalised chars, so a
-// vendor legitimately using a short common word ("Java", "Steak") isn't
+// merchant legitimately using a short common word ("Java", "Steak") isn't
 // flagged just for appearing inside a longer brand ("Java House").
 const MIN_CONTAIN_LEN = 5
 

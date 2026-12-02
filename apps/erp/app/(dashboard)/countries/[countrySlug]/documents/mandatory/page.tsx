@@ -53,7 +53,7 @@ export default async function MandatoryDocumentsPage({ params, searchParams }: P
         </div>
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Mandatory Documents</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Vendors in {country.name} must upload these to complete onboarding.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Merchants in {country.name} must upload these to complete onboarding.</p>
         </div>
       </div>
 

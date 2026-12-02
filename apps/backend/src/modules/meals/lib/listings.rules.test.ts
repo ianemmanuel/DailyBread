@@ -41,8 +41,8 @@ describe("listingScopeWhere — the same rule as a SQL clause", () => {
   it("global adds no clause", () => {
     expect(listingScopeWhere(GLOBAL)).toEqual({})
   })
-  it("country narrows by the outlet vendor's country", () => {
-    expect(listingScopeWhere(KENYA)).toEqual({ outlet: { vendor: { countryId: { in: ["ke"] } } } })
+  it("country narrows by the outlet merchant's country", () => {
+    expect(listingScopeWhere(KENYA)).toEqual({ outlet: { merchant: { countryId: { in: ["ke"] } } } })
   })
   it("city narrows by the outlet's city, never by country", () => {
     expect(listingScopeWhere(NAIROBI)).toEqual({ outlet: { cityId: { in: ["nbo"] } } })
@@ -51,10 +51,10 @@ describe("listingScopeWhere — the same rule as a SQL clause", () => {
   // Agreement: evaluate the clause the way Postgres would, for these shapes,
   // and compare with listingInScope on every (scope, listing) pair.
   function matches(where: ReturnType<typeof listingScopeWhere>, l: { countryId: string; cityId: string }) {
-    const outlet = (where as { outlet?: { cityId?: { in: string[] }; vendor?: { countryId: { in: string[] } } } }).outlet
+    const outlet = (where as { outlet?: { cityId?: { in: string[] }; merchant?: { countryId: { in: string[] } } } }).outlet
     if (!outlet) return true
     if (outlet.cityId && !outlet.cityId.in.includes(l.cityId)) return false
-    if (outlet.vendor && !outlet.vendor.countryId.in.includes(l.countryId)) return false
+    if (outlet.merchant && !outlet.merchant.countryId.in.includes(l.countryId)) return false
     return true
   }
   it("agrees with listingInScope for every scope and listing", () => {
@@ -93,7 +93,7 @@ describe("listingBlockers — explains SELLABLE_MEAL_WHERE", () => {
     expect(listingBlockers({ ...clean, adminStatus: S.SUSPENDED })).toEqual(["LISTING_SUSPENDED"])
     expect(listingBlockers({ ...clean, hiddenAt: new Date() })).toEqual(["LISTING_HIDDEN"])
   })
-  it("vendor availability is never a blocker — an 86'd dish is shown greyed out", () => {
+  it("merchant availability is never a blocker — an 86'd dish is shown greyed out", () => {
     // ListingBlockerInput has no isAvailable at all; this pins that it stays so.
     expect(Object.keys(clean)).not.toContain("isAvailable")
   })
@@ -118,15 +118,15 @@ describe("listingControlPatch — the controls write only their own columns", ()
     expect(listingControlPatch(st({ adminStatus: S.SUSPENDED }), "reinstate", NOW))
       .toEqual({ adminStatus: S.ACTIVE, adminSuspendedAt: null })
   })
-  it("no patch ever names a vendor-owned column", () => {
-    const vendorColumns = ["isAvailable", "priceMinorOverride", "deletedAt", "menuItemId", "outletId"]
+  it("no patch ever names a merchant-owned column", () => {
+    const merchantColumns = ["isAvailable", "priceMinorOverride", "deletedAt", "menuItemId", "outletId"]
     const patches = [
       listingControlPatch(st(), "hide", NOW),
       listingControlPatch(st({ hidden: true }), "unhide", NOW),
       listingControlPatch(st(), "suspend", NOW),
       listingControlPatch(st({ adminStatus: S.SUSPENDED }), "reinstate", NOW),
     ]
-    for (const p of patches) for (const k of Object.keys(p)) expect(vendorColumns).not.toContain(k)
+    for (const p of patches) for (const k of Object.keys(p)) expect(merchantColumns).not.toContain(k)
   })
   it("the two controls are independent", () => {
     // Hiding a suspended listing, suspending a hidden one: both allowed.

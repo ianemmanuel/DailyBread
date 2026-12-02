@@ -48,17 +48,17 @@ const ACTION_GROUPS: { title: string; hint: string; actions: { key: MealReasonAc
     hint   : "One dish at one outlet",
     actions: [
       { key: MealReasonActions.LISTING_HIDE,    hint: "Quietly take it off the marketplace" },
-      { key: MealReasonActions.LISTING_SUSPEND, hint: "Pause it at that outlet; the vendor is told" },
+      { key: MealReasonActions.LISTING_SUSPEND, hint: "Pause it at that outlet; the merchant is told" },
     ],
   },
   {
     title  : "The whole dish",
     hint   : "Every outlet that sells it — country and global admins",
     actions: [
-      { key: MealReasonActions.DISH_SEND_BACK,  hint: "Ask the vendor to revise the dish" },
-      { key: MealReasonActions.GROUP_SEND_BACK, hint: "Ask the vendor to revise one option group" },
+      { key: MealReasonActions.DISH_SEND_BACK,  hint: "Ask the merchant to revise the dish" },
+      { key: MealReasonActions.GROUP_SEND_BACK, hint: "Ask the merchant to revise one option group" },
       { key: MealReasonActions.DISH_SUSPEND,    hint: "Pause the dish everywhere" },
-      { key: MealReasonActions.DISH_BAN,        hint: "Remove the dish; the vendor cannot edit it" },
+      { key: MealReasonActions.DISH_BAN,        hint: "Remove the dish; the merchant cannot edit it" },
     ],
   },
 ]
@@ -84,7 +84,7 @@ export function ReasonForm(props: Props) {
   // leaks into the next one.
   useEffect(() => {
     if (!open) return
-    setLabel(seed?.label ?? ""); setMessage(seed?.vendorMessage ?? "")
+    setLabel(seed?.label ?? ""); setMessage(seed?.merchantMessage ?? "")
     setActions(seed?.appliesTo ?? []); setActive(editing?.isActive ?? true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -164,7 +164,7 @@ export function ReasonForm(props: Props) {
             <SheetDescription>
               {editing
                 ? "Changes apply to future actions only. Every past action keeps the wording it was taken with."
-                : "Admins choose it when taking an action; the vendor reads its explanation."}
+                : "Admins choose it when taking an action; the merchant reads its explanation."}
             </SheetDescription>
             {reach && (
               <p className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-xs text-foreground">
@@ -183,7 +183,7 @@ export function ReasonForm(props: Props) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="reason-message">Explanation for the vendor</Label>
+              <Label htmlFor="reason-message">Explanation for the merchant</Label>
               <Textarea id="reason-message" value={message} onChange={(e) => setMessage(e.target.value)}
                 className="min-h-28 text-sm"
                 placeholder="What is wrong, in plain words, and what would make it acceptable." />

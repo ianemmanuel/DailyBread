@@ -9,13 +9,13 @@ import {
 import { PaginationParams, DateRangeParams }  from "../shared/common"
 
 import {
-  VendorApplication,
-  VendorApplicationWithDetails,
-  VendorAccount,
-  VendorAccountWithDetails,
-  VendorDocument,
-} from "../domain/vendor"
-import { VendorApplicationStatus, VendorStatus } from "../enums/vendor"
+  MerchantApplication,
+  MerchantApplicationWithDetails,
+  MerchantAccount,
+  MerchantAccountWithDetails,
+  MerchantDocument,
+} from "../domain/merchant"
+import { MerchantApplicationStatus, MerchantStatus } from "../enums/merchant"
 
 export interface AdminPermission {
   id : string
@@ -268,28 +268,28 @@ export interface AdminSessionData {
   permissions : AdminPermissionKey[]
   scope       : SessionScopeContext
   // Powers the sidebar's Compliance nav dot — only ever set for a
-  // country-scoped admin holding VENDORS_COMPLIANCE_READ (a global admin
+  // country-scoped admin holding MERCHANTS_COMPLIANCE_READ (a global admin
   // always has issues somewhere, so the nudge wouldn't mean anything the
   // way it does for a country team watching their own patch). Omitted
   // entirely rather than false for anyone the check doesn't apply to.
   hasOpenComplianceIssues?: boolean
   // Same shape as hasOpenComplianceIssues, for the Appeals nav dot — set
-  // only for a country-scoped admin holding VENDORS_APPEALS_READ.
+  // only for a country-scoped admin holding MERCHANTS_APPEALS_READ.
   hasOpenAppealIssues?: boolean
   // Same shape again, for the Profiles nav dot — deliberately gated on
-  // VENDORS_PROFILES_MODERATE (not the broader READ), since only an
+  // MERCHANTS_PROFILES_MODERATE (not the broader READ), since only an
   // admin who can actually act on a flagged profile should be nudged.
   hasFlaggedProfiles?: boolean
-  // And for the Meals nav dot — VENDORS_MEALS_MODERATE, same reasoning.
+  // And for the Meals nav dot — MERCHANTS_MEALS_MODERATE, same reasoning.
   hasFlaggedMeals?: boolean
 }
 
-//* VENDOR MANAGEMENT
+//* MERCHANT MANAGEMENT
 
 export interface ListApplicationsParams extends PaginationParams, DateRangeParams {
-  status? : VendorApplicationStatus | VendorApplicationStatus[]
+  status? : MerchantApplicationStatus | MerchantApplicationStatus[]
   countryId?   : string
-  vendorTypeId?: string
+  merchantTypeId?: string
   search?      : string   // searches legalBusinessName, businessEmail, ownerName
 }
 
@@ -300,12 +300,12 @@ export interface ApplicationQueueItem {
   businessEmail : string
   ownerFirstName : string
   ownerLastName : string
-  status : VendorApplicationStatus
+  status : MerchantApplicationStatus
   submittedAt : string | null
   revisionCount : number
   countryId  : string
   countryName : string
-  vendorTypeName : string
+  merchantTypeName : string
   documentProgress : {
     total : number
     uploaded : number
@@ -314,19 +314,19 @@ export interface ApplicationQueueItem {
 }
 
 //! CHECK THIS
-export type ApplicationDetail = VendorApplicationWithDetails & {
+export type ApplicationDetail = MerchantApplicationWithDetails & {
   countryName    : string
-  vendorTypeName : string
+  merchantTypeName : string
 }
 
-//? No request body — approval creates the VendorAccount automatically. The response includes the newly created account.
+//? No request body — approval creates the MerchantAccount automatically. The response includes the newly created account.
 export interface ApproveApplicationResponse {
-  application  : VendorApplication
-  vendorAccount: VendorAccount
+  application  : MerchantApplication
+  merchantAccount: MerchantAccount
 }
 
 export interface RejectApplicationRequest {
-  reasonCode      : string   // AdminActionReason.code — mandatory, the vendor-facing primary reason
+  reasonCode      : string   // AdminActionReason.code — mandatory, the merchant-facing primary reason
   rejectionReason?: string   // optional case-specific free text, supplementary to reasonCode
   revisionNotes?  : string
 }
@@ -355,35 +355,35 @@ export interface EscalateApplicationRequest {
 }
 
 
-export interface ListVendorAccountsParams extends PaginationParams, DateRangeParams {
-  status?      : VendorStatus
+export interface ListMerchantAccountsParams extends PaginationParams, DateRangeParams {
+  status?      : MerchantStatus
   countryId?   : string
-  vendorTypeId?: string
+  merchantTypeId?: string
   search?      : string
 }
 
-export interface VendorAccountListItem {
+export interface MerchantAccountListItem {
   id                : string
   legalBusinessName : string
   businessEmail     : string
-  status            : VendorStatus
+  status            : MerchantStatus
   countryId         : string
   countryName       : string
-  vendorTypeName    : string
+  merchantTypeName    : string
   outletCount       : number
   createdAt         : string
   suspendedAt       : string | null
 }
 
 
-export type VendorAccountDetail = VendorAccountWithDetails & {
+export type MerchantAccountDetail = MerchantAccountWithDetails & {
   countryName    : string
-  vendorTypeName : string
-  application    : VendorApplication
-  documents      : VendorDocument[]
+  merchantTypeName : string
+  application    : MerchantApplication
+  documents      : MerchantDocument[]
 }
 
-export interface SuspendVendorRequest {
+export interface SuspendMerchantRequest {
   reason : string
   reasonCode?    : string   // AdminActionReason.code
   suspensionUntil?: string  // ISO date — null = indefinite

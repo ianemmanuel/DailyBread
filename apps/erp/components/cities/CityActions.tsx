@@ -153,7 +153,7 @@ export function CityActions({ city, canWrite, countryRef, countryTimezones}: Pro
             <AlertDialogDescription>
               {isActive
                 ? "Outlets in this city become unreachable for new orders until it's reactivated."
-                : "This city becomes available for vendor onboarding and delivery."}
+                : "This city becomes available for merchant onboarding and delivery."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {isActive && (

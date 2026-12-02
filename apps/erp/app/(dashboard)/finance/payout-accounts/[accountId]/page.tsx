@@ -20,9 +20,9 @@ export const metadata: Metadata = { title: "Payout Account" }
 export const revalidate = 15
 
 const RISK_LABEL: Record<string, string> = {
-  NAME_MISMATCH       : "Account-holder name doesn't match the vendor",
+  NAME_MISMATCH       : "Account-holder name doesn't match the merchant",
   ADD_VELOCITY        : "Many payout accounts added recently",
-  DUPLICATE_IDENTIFIER: "Identifier used by another vendor in this country",
+  DUPLICATE_IDENTIFIER: "Identifier used by another merchant in this country",
 }
 
 interface PageProps { params: Promise<{ accountId: string }> }
@@ -39,11 +39,11 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export default async function PayoutAccountDetailPage({ params }: PageProps) {
   const session = await getAdminSession()
   if (!session.permissions.includes(AdminPermissions.FINANCE_PAYOUTS_READ)) redirect("/overview")
-  const canManage = session.permissions.includes(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_MANAGE)
+  const canManage = session.permissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE)
   const canReview = {
-    claim   : session.permissions.includes(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_CLAIM),
-    escalate: session.permissions.includes(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_ESCALATE),
-    reassign: session.permissions.includes(AdminPermissions.VENDORS_PAYOUT_ACCOUNTS_REASSIGN),
+    claim   : session.permissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_CLAIM),
+    escalate: session.permissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_ESCALATE),
+    reassign: session.permissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_REASSIGN),
   }
 
   const { accountId } = await params
@@ -77,7 +77,7 @@ export default async function PayoutAccountDetailPage({ params }: PageProps) {
               {a.bankName ?? a.methodName} <span className="font-mono text-base text-muted-foreground">{a.maskedAccount}</span>
             </h1>
             <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
-              <Link href={`/vendors/accounts/${a.vendorId}`} className="hover:text-primary hover:underline">{a.vendorName}</Link>
+              <Link href={`/merchants/accounts/${a.merchantId}`} className="hover:text-primary hover:underline">{a.merchantName}</Link>
               <span>· {a.countryName}</span>
               <span className={PAYOUT_STATUS_BADGE[lifecycleStatus]}>{PAYOUT_STATUS_LABEL[lifecycleStatus]}</span>
               {a.isDefault && a.isActive && <span className="badge-info">Default</span>}
@@ -107,7 +107,7 @@ export default async function PayoutAccountDetailPage({ params }: PageProps) {
           <PayoutDecidedActions
             accountId={a.id}
             identifier={identifier}
-            vendorName={a.vendorName}
+            merchantName={a.merchantName}
             isActive={a.isActive}
             canManage={canManage}
           />
@@ -133,7 +133,7 @@ export default async function PayoutAccountDetailPage({ params }: PageProps) {
           </div>
           <PayoutReviewActions
             accountId={a.id}
-            vendorName={a.vendorName}
+            merchantName={a.merchantName}
             detail={detail}
             actorId={session.id}
             can={canReview}
@@ -151,8 +151,8 @@ export default async function PayoutAccountDetailPage({ params }: PageProps) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="admin-card">
           <h2 className="mb-2 text-sm font-semibold text-foreground">Account</h2>
-          <Row label="Vendor">
-            <Link href={`/vendors/accounts/${a.vendorId}`} className="hover:text-primary hover:underline">{a.vendorName}</Link>
+          <Row label="Merchant">
+            <Link href={`/merchants/accounts/${a.merchantId}`} className="hover:text-primary hover:underline">{a.merchantName}</Link>
           </Row>
           <Row label="Country">{a.countryName} ({a.countryCode})</Row>
           <Row label="Payment method">{a.methodName} · {a.methodType}</Row>
@@ -207,7 +207,7 @@ export default async function PayoutAccountDetailPage({ params }: PageProps) {
         Proof of ownership — the MANUAL verification path. In markets with no
         bank-resolution provider this document is the evidence the decision
         rests on, so it sits directly above the audit trail rather than being
-        a click away. Check the holder's name against the vendor's legal name,
+        a click away. Check the holder's name against the merchant's legal name,
         the account number against the masked identifier above, and that the
         document is stamped by the bank. Absent for countries that verify
         automatically.
@@ -216,8 +216,8 @@ export default async function PayoutAccountDetailPage({ params }: PageProps) {
         <div className="admin-card">
           <h2 className="mb-1 text-sm font-semibold text-foreground">Proof of account ownership</h2>
           <p className="mb-3 text-xs text-muted-foreground">
-            Uploaded by the vendor because this country has no automatic bank verification. Confirm the
-            holder&apos;s name matches the vendor&apos;s legal name and that the document is stamped by the bank.
+            Uploaded by the merchant because this country has no automatic bank verification. Confirm the
+            holder&apos;s name matches the merchant&apos;s legal name and that the document is stamped by the bank.
           </p>
           <ul className="space-y-2">
             {detail.proofDocuments.map((d) => (

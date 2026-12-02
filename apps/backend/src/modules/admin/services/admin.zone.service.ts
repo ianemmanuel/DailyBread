@@ -5,7 +5,7 @@ import { auditService } from "@/services/audit"
 import { UUID_RE } from "@/constants/system"
 import { polygonWithinBoundary, polygonsOverlapApprox } from "@repo/geo"
 import type { CityBoundary } from "@repo/geo/types"
-import { recomputeOutletZonesForCity } from "@/modules/vendor/services/vendor.geography.service"
+import { recomputeOutletZonesForCity } from "@/modules/merchant"
 import { notifyZoneChange } from "./admin.zone.notification.service"
 import type {
   AdminScopeContext,
@@ -509,10 +509,10 @@ export async function deactivateZone(zoneId: string, actorId: string, scope: Adm
   // this zone, so notifyZoneChange (fire-and-forget) couldn't resolve them.
   const outletsInZone = await prisma.outlet.findMany({
     where : { zoneId: zone.id, deletedAt: null },
-    select: { vendorId: true },
+    select: { merchantId: true },
   })
   void notifyZoneChange(zone.id, { kind: "LIFECYCLE", to: "RETIRED" }, actorId, {
-    vendorIds  : [...new Set(outletsInZone.map((o) => o.vendorId))],
+    merchantIds  : [...new Set(outletsInZone.map((o) => o.merchantId))],
     outletCount: outletsInZone.length,
   })
 

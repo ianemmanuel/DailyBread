@@ -151,7 +151,7 @@ async function discoverMealsAt(
   const outletRank = new Map(outlets.map((o, i) => [o.outlet.id, i]))
 
   // ── Stage 1: every matching meal, narrowly ──
-  const [candidates, offersByVendor, currency] = await Promise.all([
+  const [candidates, offersByMerchant, currency] = await Promise.all([
     prisma.meal.findMany({
       where : {
         AND: [
@@ -173,7 +173,7 @@ async function discoverMealsAt(
       orderBy: [{ menuItem: { position: "asc" } }, { menuItem: { name: "asc" } }, { id: "asc" }],
       take   : MAX_MEAL_SCAN + 1,
     }),
-    loadRunningOffers(outlets.map((o) => o.outlet.vendorId)),
+    loadRunningOffers(outlets.map((o) => o.outlet.merchantId)),
     getCurrencyForCountry(city.countryId),
   ])
 
@@ -185,7 +185,7 @@ async function discoverMealsAt(
    * once per outlet, not per meal. */
   const liveOffers = new Map<string, OfferRow[]>()
   for (const { outlet } of outlets) {
-    liveOffers.set(outlet.id, (offersByVendor.get(outlet.vendorId) ?? [])
+    liveOffers.set(outlet.id, (offersByMerchant.get(outlet.merchantId) ?? [])
       .filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone)))
   }
 
@@ -197,7 +197,7 @@ async function discoverMealsAt(
       priceMinorOverride: meal.priceMinorOverride,
       outlet            : { id: meal.outletId, timeZone: city.timezone },
       offers            : liveOffers.get(meal.outletId) ?? [],
-      vendorIsLive      : true,
+      merchantIsLive      : true,
       now,
       currency,
     }),
@@ -207,7 +207,7 @@ async function discoverMealsAt(
 
   /*
    * ORDER: open kitchens first, then a ROUND-ROBIN across the ranked outlets —
-   * each outlet's first dish (by its vendor's authored order), then each
+   * each outlet's first dish (by its merchant's authored order), then each
    * outlet's second, and so on. Plain outlet-then-dish order would fill a page
    * with one kitchen's whole menu; this keeps the ranking and gives variety.
    */
@@ -255,7 +255,7 @@ async function hydratePage(
       outlet: {
         select: {
           name  : true,
-          vendor: { select: { vendorProfile: { select: { displayName: true, logoStorageKey: true } } } },
+          merchant: { select: { merchantProfile: { select: { displayName: true, logoStorageKey: true } } } },
         },
       },
     },
@@ -266,7 +266,7 @@ async function hydratePage(
   return Promise.all(rows.map(async ({ meal, price }): Promise<DiscoveryMeal> => {
     const detail = byId.get(meal.id)!
     const facts = factsById.get(meal.outletId)!
-    const profile = detail.outlet.vendor.vendorProfile
+    const profile = detail.outlet.merchant.merchantProfile
     const image = detail.menuItem.images[0]
     return {
       mealId     : meal.id,
@@ -308,7 +308,7 @@ async function hydratePage(
  * The places feed's filter grammar, asked of a DISH. `search` matches the
  * dish's name or the name of the place selling it (typing a kitchen's name
  * finds its dishes); cuisine and dietary filters match the dish's own tags —
- * never the vendor profile's, because the row is the dish.
+ * never the merchant profile's, because the row is the dish.
  */
 function mealFilterWhere(filters: MealDiscoveryFilters): Prisma.MealWhereInput[] {
   const clauses: Prisma.MealWhereInput[] = []
@@ -318,7 +318,7 @@ function mealFilterWhere(filters: MealDiscoveryFilters): Prisma.MealWhereInput[]
       OR: [
         { menuItem: { name: { contains: search, mode: "insensitive" } } },
         { outlet: { name: { contains: search, mode: "insensitive" } } },
-        { outlet: { vendor: { vendorProfile: { displayName: { contains: search, mode: "insensitive" } } } } },
+        { outlet: { merchant: { merchantProfile: { displayName: { contains: search, mode: "insensitive" } } } } },
       ],
     })
   }

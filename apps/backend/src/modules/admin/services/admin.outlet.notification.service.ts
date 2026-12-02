@@ -11,8 +11,8 @@ const log = logger.child({ module: "outlet-notification-service" })
 export interface OutletComplianceTarget {
   outletId    : string
   outletName   : string
-  vendorId     : string
-  vendorEmail  : string
+  merchantId     : string
+  merchantEmail  : string
   countryId    : string
   cityId       : string
   documentTypeName: string
@@ -22,44 +22,44 @@ export interface OutletComplianceTarget {
   graceEndsAt? : Date | null
 }
 
-const VENDOR_TYPE: Record<OutletComplianceKind, "OUTLET_DOCUMENT_EXPIRING" | "OUTLET_SUSPENDED_COMPLIANCE" | "OUTLET_COMPLIANCE_RESOLVED"> = {
+const MERCHANT_TYPE: Record<OutletComplianceKind, "OUTLET_DOCUMENT_EXPIRING" | "OUTLET_SUSPENDED_COMPLIANCE" | "OUTLET_COMPLIANCE_RESOLVED"> = {
   EXPIRING     : "OUTLET_DOCUMENT_EXPIRING",
   EXPIRED_GRACE: "OUTLET_DOCUMENT_EXPIRING",
   SUSPENDED    : "OUTLET_SUSPENDED_COMPLIANCE",
   RESOLVED     : "OUTLET_COMPLIANCE_RESOLVED",
 }
 
-/* Vendor-facing: in-app row + best-effort email. Never throws. */
-export async function notifyVendorOutletCompliance(kind: OutletComplianceKind, t: OutletComplianceTarget): Promise<void> {
+/* Merchant-facing: in-app row + best-effort email. Never throws. */
+export async function notifyMerchantOutletCompliance(kind: OutletComplianceKind, t: OutletComplianceTarget): Promise<void> {
   try {
     const email = buildOutletComplianceEmail({
       outletName: t.outletName, documentTypeName: t.documentTypeName, kind,
       severity: t.severity, expiryDate: t.expiryDate, daysOut: t.daysOut, graceEndsAt: t.graceEndsAt,
     })
     await Promise.allSettled([
-      prisma.vendorNotification.create({
+      prisma.merchantNotification.create({
         data: {
-          vendorId: t.vendorId,
-          type    : VENDOR_TYPE[kind],
+          merchantId: t.merchantId,
+          type    : MERCHANT_TYPE[kind],
           title   : email.subject,
           message : email.text.split("\n\n")[1] ?? email.subject,
           metadata: { outletId: t.outletId, documentTypeName: t.documentTypeName, kind },
         },
       }),
-      sendEmail({ to: t.vendorEmail, ...email }),
+      sendEmail({ to: t.merchantEmail, ...email }),
     ])
   } catch (err) {
-    log.error({ err, outletId: t.outletId, kind }, "notifyVendorOutletCompliance failed")
+    log.error({ err, outletId: t.outletId, kind }, "notifyMerchantOutletCompliance failed")
   }
 }
 
-/* Admin-facing: FYI to VENDORS_OUTLETS_MODERATE holders scoped to the outlet's
+/* Admin-facing: FYI to MERCHANTS_OUTLETS_MODERATE holders scoped to the outlet's
  * country or city (globals excluded), when an outlet auto-suspends. */
 export async function notifyAdminsOutletAutoSuspended(t: OutletComplianceTarget): Promise<void> {
   try {
     const recipients = await prisma.adminUser.findMany({
       where: {
-        ...effectivelyHoldsWhere(AdminPermissions.VENDORS_OUTLETS_MODERATE),
+        ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_OUTLETS_MODERATE),
         scopes     : {
           some: {
             OR: [

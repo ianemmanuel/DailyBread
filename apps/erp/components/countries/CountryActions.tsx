@@ -53,7 +53,7 @@ export function CountryActions({ countrySlug, countryName, status, canWrite, isG
         toast.success(isActive ? "Country deactivated" : "Country activated", {
           description: isActive
             ? `${countryName} is no longer an operating market.`
-            : `${countryName} is now active. Mark it ready for vendor onboarding and customer operations when you are.`,
+            : `${countryName} is now active. Mark it ready for merchant onboarding and customer operations when you are.`,
         })
         setOpen(false)
         router.refresh()
@@ -74,7 +74,7 @@ export function CountryActions({ countrySlug, countryName, status, canWrite, isG
         variant="outline"
         size={size}
         disabled={blocked}
-        title={blocked ? "Add at least one vendor type and one document type first" : undefined}
+        title={blocked ? "Add at least one merchant type and one document type first" : undefined}
         className={[
           "gap-1.5 rounded-full transition-all hover:-translate-y-px",
           isActive
@@ -96,8 +96,8 @@ export function CountryActions({ countrySlug, countryName, status, canWrite, isG
             <AlertDialogTitle>{isActive ? "Deactivate" : "Activate"} {countryName}?</AlertDialogTitle>
             <AlertDialogDescription>
               {isActive
-                ? "This country will no longer be a live market — cities, vendor types, and document types stay in place, but nothing new happens here until it's reactivated."
-                : "This country becomes an operating market. Vendor onboarding and customer operations stay paused until you separately mark each one ready."}
+                ? "This country will no longer be a live market — cities, merchant types, and document types stay in place, but nothing new happens here until it's reactivated."
+                : "This country becomes an operating market. Merchant onboarding and customer operations stay paused until you separately mark each one ready."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

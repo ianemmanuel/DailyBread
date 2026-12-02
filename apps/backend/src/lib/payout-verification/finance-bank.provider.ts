@@ -5,12 +5,12 @@ import type { PayoutVerificationProvider, PayoutVerificationInput, PayoutVerific
 import { formatChecksProvider } from "./format-checks.provider"
 
 /*
- * Vendor 1D — the Finance-backed payout verification provider. This is the
- * ONLY file in the vendor domain that knows a provider-backed bank
+ * Merchant 1D — the Finance-backed payout verification provider. This is the
+ * ONLY file in the merchant domain that knows a provider-backed bank
  * verification capability exists; everything downstream (risk decision,
- * VendorPayoutAccount status) only ever sees a PayoutVerificationOutcome.
+ * MerchantPayoutAccount status) only ever sees a PayoutVerificationOutcome.
  *
- * Ownership boundary (see the Vendor 1D + Finance 1D brief): Finance owns
+ * Ownership boundary (see the Merchant 1D + Finance 1D brief): Finance owns
  * the provider call itself (routing, credentials, the Flutterwave-specific
  * request/response shape, normalized errors) — none of that lives here.
  * This file owns translating "the account resolved / didn't / the provider
@@ -57,7 +57,7 @@ function outcomeForGatewayError(err: unknown, fallback: PayoutVerificationOutcom
 
       case "INVALID_REQUEST":
         // The provider rejected a FIELD in the request (the account number
-        // is the wrong shape, etc.) — actionable, the vendor can fix it.
+        // is the wrong shape, etc.) — actionable, the merchant can fix it.
         if (err.context.fieldValidation) {
           return {
             status: "FAILED",
@@ -92,7 +92,7 @@ function outcomeForGatewayError(err: unknown, fallback: PayoutVerificationOutcom
       default:
         // AUTHENTICATION / PROVIDER_UNAVAILABLE / TIMEOUT / RATE_LIMIT /
         // UNKNOWN — a transport/config problem on our side, not the
-        // vendor's account. Never silently reject or silently verify; a
+        // merchant's account. Never silently reject or silently verify; a
         // human resolves it.
         return {
           status: "REQUIRES_REVIEW",
@@ -107,7 +107,7 @@ function outcomeForGatewayError(err: unknown, fallback: PayoutVerificationOutcom
     // resolveProviderGateway's own "not configured yet" errors (financial
     // config inactive, no active provider account, capability not enabled,
     // credentials unresolved) — a country simply not set up for this yet.
-    // Degrade to the existing offline path rather than failing the vendor.
+    // Degrade to the existing offline path rather than failing the merchant.
     return { ...fallback, failureCode: "PROVIDER_UNSUPPORTED" }
   }
   throw err // genuinely unexpected — don't hide it behind a false PENDING

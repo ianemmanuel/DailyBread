@@ -42,7 +42,7 @@ export { getCountryTaxProfile, resolveRateBps }
  *
  * Null tax is an honest answer, not a zero: a market with no configured rate is
  * different from one that charges nothing, and inventing a zero would make the
- * gap invisible. Matches presentMenuItem on the vendor side exactly.
+ * gap invisible. Matches presentMenuItem on the merchant side exactly.
  */
 export function breakdownFor(
   grossMinor   : number,
@@ -82,7 +82,7 @@ export function formatRateBps(rateBps: number): string {
 
 /*
  * R2 keys become short-lived signed URLs at the response boundary and never
- * before — the single-exit-point rule presentVendorProfile and presentMenuItem
+ * before — the single-exit-point rule presentMerchantProfile and presentMenuItem
  * both follow. One unreadable object degrades to a null URL rather than failing
  * the whole page.
  *
@@ -109,17 +109,17 @@ export async function signKeys(keys: readonly string[]): Promise<string[]> {
 
 /*
  * WHICH offer applies, and what it is called, is the meals module's evaluator
- * (modules/meals/lib/pricing/offers.ts) — shared with the vendor preview and
+ * (modules/meals/lib/pricing/offers.ts) — shared with the merchant preview and
  * the admin, so a dish is priced the same wherever it is asked. What stays
- * here is only LOADING a vendor's candidate offers, once, for the storefront
+ * here is only LOADING a merchant's candidate offers, once, for the storefront
  * and the cart alike.
  */
 
-/** Every offer this vendor could be running. Whether each APPLIES — lifecycle,
+/** Every offer this merchant could be running. Whether each APPLIES — lifecycle,
  *  window, targeting — is decided per outlet by offerAppliesNow. */
-export async function loadVendorOffers(vendorId: string): Promise<OfferRow[]> {
+export async function loadMerchantOffers(merchantId: string): Promise<OfferRow[]> {
   const rows = await prisma.discount.findMany({
-    where : { vendorId, deletedAt: null, isPaused: false, suspendedAt: null },
+    where : { merchantId, deletedAt: null, isPaused: false, suspendedAt: null },
     select: OFFER_SELECT,
   })
   return rows as unknown as OfferRow[]

@@ -6,10 +6,10 @@ import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 
 /*
- * The food taxonomy a vendor picks from: cuisines (what kind of food) and
+ * The food taxonomy a merchant picks from: cuisines (what kind of food) and
  * dietary tags (which diets they cater for).
  *
- * Both follow the VendorType / VendorTypeCountry shape exactly — a global
+ * Both follow the MerchantType / MerchantTypeCountry shape exactly — a global
  * catalog plus a per-country table saying which entries a market has switched
  * on — and the split is enforced by scope, not by permission:
  *
@@ -17,10 +17,10 @@ import { auditService } from "@/services/audit"
  *   switching an entry on or off for a country      → that country in scope
  *
  * One permission (`settings:food_tags:write`) therefore gives an
- * operations_admin (GLOBAL-only) catalog control and a vendor_ops admin
+ * operations_admin (GLOBAL-only) catalog control and a merchant_ops admin
  * (COUNTRY/CITY-only) curation of their own market, with no way for the latter
  * to invent global vocabulary. That is the whole reason this is a controlled
- * vocabulary rather than free text: it can be aggregated across vendors and
+ * vocabulary rather than free text: it can be aggregated across merchants and
  * filtered on by customers.
  */
 
@@ -76,9 +76,9 @@ interface ProfileLinkDelegate {
 interface KindConfig {
   catalog     : CatalogDelegate
   link        : LinkDelegate
-  /** The vendor-profile join, for adoption counts. */
+  /** The merchant-profile join, for adoption counts. */
   profileLink : ProfileLinkDelegate
-  /** The catalog's FK column on the per-country and vendor-profile joins. */
+  /** The catalog's FK column on the per-country and merchant-profile joins. */
   fk          : "cuisineId" | "dietaryTagId"
   /** Audit entityType + the `entity.verb` prefix for audit actions. */
   entity      : "Cuisine" | "DietaryTag"
@@ -93,7 +93,7 @@ function configFor(kind: FoodTagKind): KindConfig {
     ? {
         catalog    : prisma.cuisine as unknown as CatalogDelegate,
         link       : prisma.cuisineCountry as unknown as LinkDelegate,
-        profileLink: prisma.vendorProfileCuisine as unknown as ProfileLinkDelegate,
+        profileLink: prisma.merchantProfileCuisine as unknown as ProfileLinkDelegate,
         fk         : "cuisineId",
         entity     : "Cuisine",
         linkEntity : "CuisineCountry",
@@ -103,7 +103,7 @@ function configFor(kind: FoodTagKind): KindConfig {
     : {
         catalog    : prisma.dietaryTag as unknown as CatalogDelegate,
         link       : prisma.dietaryTagCountry as unknown as LinkDelegate,
-        profileLink: prisma.vendorProfileDietaryTag as unknown as ProfileLinkDelegate,
+        profileLink: prisma.merchantProfileDietaryTag as unknown as ProfileLinkDelegate,
         fk         : "dietaryTagId",
         entity     : "DietaryTag",
         linkEntity : "DietaryTagCountry",
@@ -162,7 +162,7 @@ function codify(value: string): string {
 }
 
 /** Numeric suffix on collision — two distinct names can normalize to the same
- *  slug ("Café" vs "Cafe"), same defensive approach as the vendor-type catalog. */
+ *  slug ("Café" vs "Cafe"), same defensive approach as the merchant-type catalog. */
 async function ensureUniqueSlug(cfg: KindConfig, base: string, excludeId?: string): Promise<string> {
   let candidate = base
   let attempt = 1
@@ -177,7 +177,7 @@ async function ensureUniqueSlug(cfg: KindConfig, base: string, excludeId?: strin
   }
 }
 
-/** UUID-or-slug, same convention as resolveVendorTypeId / resolveCountryId. */
+/** UUID-or-slug, same convention as resolveMerchantTypeId / resolveCountryId. */
 async function resolveTagId(cfg: KindConfig, idOrSlug: string): Promise<CatalogRecord> {
   const isUuid = UUID_RE.test(idOrSlug)
   const record = await cfg.catalog.findFirst({
@@ -209,8 +209,8 @@ export interface FoodTagRow {
   status     : TaxonomyStatus
   /** Countries with this entry switched on. */
   countryCount: number
-  /** Vendor profiles that selected it — what makes suspending one a real decision. */
-  vendorCount : number
+  /** Merchant profiles that selected it — what makes suspending one a real decision. */
+  merchantCount : number
   /** Only present when a single country is in view. */
   enabledInCountry?: boolean
 }
@@ -307,9 +307,9 @@ export async function listFoodTags(
       take   : pageSize,
       select : {
         id: true, code: true, slug: true, name: true, description: true, status: true,
-        _count: { select: { countries: true, vendorProfiles: true } },
+        _count: { select: { countries: true, merchantProfiles: true } },
       },
-    }) as Promise<(CatalogRecord & { _count: { countries: number; vendorProfiles: number } })[]>,
+    }) as Promise<(CatalogRecord & { _count: { countries: number; merchantProfiles: number } })[]>,
     cfg.catalog.count({ where: { deletedAt: null, status: TaxonomyStatus.ACTIVE } }),
     countryId
       ? cfg.catalog.count({
@@ -352,7 +352,7 @@ export async function listFoodTags(
       description: r.description,
       status     : r.status,
       countryCount: r._count.countries,
-      vendorCount : r._count.vendorProfiles,
+      merchantCount : r._count.merchantProfiles,
       ...(countryId ? { enabledInCountry: enabled.has(r.id) } : {}),
     })),
   }
@@ -417,7 +417,7 @@ export async function updateFoodTag(
   const name = input.name?.trim()
   if (name !== undefined && !name) throw new ApiError(400, "Name cannot be empty", "INVALID_NAME")
 
-  // Renaming regenerates the slug, same as the vendor-type catalog. `code` is
+  // Renaming regenerates the slug, same as the merchant-type catalog. `code` is
   // deliberately immutable — it is the stable key the seed and any future
   // integration match on.
   const slug = name && name !== current.name
@@ -447,10 +447,10 @@ export async function updateFoodTag(
 
 /*
  * Suspend / reactivate / retire. Deliberately a status change and never a
- * delete: vendor profiles reference these rows (VendorProfileCuisine is
+ * delete: merchant profiles reference these rows (MerchantProfileCuisine is
  * onDelete: Restrict), and a customer-facing tag that vanishes would silently
- * rewrite what a vendor said about themselves. A SUSPENDED entry stops being
- * offered to new vendors while every existing selection stays intact.
+ * rewrite what a merchant said about themselves. A SUSPENDED entry stops being
+ * offered to new merchants while every existing selection stays intact.
  */
 export async function setFoodTagStatus(
   kind    : FoodTagKind,
@@ -485,11 +485,11 @@ export async function setFoodTagStatus(
 
 /*
  * Switching an entry on or off for one market. This is the half a
- * country-scoped vendor_ops admin can reach — no assertGlobalScope, only
+ * country-scoped merchant_ops admin can reach — no assertGlobalScope, only
  * assertCountryInScope.
  *
  * Disabling keeps the row and flips its status, mirroring
- * removeVendorTypeFromCountry: re-enabling later restores the same row rather
+ * removeMerchantTypeFromCountry: re-enabling later restores the same row rather
  * than orphaning who first enabled it and when.
  */
 export async function setFoodTagCountryAvailability(
@@ -676,9 +676,9 @@ export interface FoodTagAdoptionItem {
   slug   : string
   name   : string
   status : TaxonomyStatus
-  /** Vendor profiles in scope that selected this entry. */
+  /** Merchant profiles in scope that selected this entry. */
   count  : number
-  /** Share of in-scope profiles, not of selections — a vendor picks several
+  /** Share of in-scope profiles, not of selections — a merchant picks several
    *  cuisines, so selections sum well past 100% and would mislead. */
   share  : number
   /** Only set when a single country is in view: is it even offered there. */
@@ -686,7 +686,7 @@ export interface FoodTagAdoptionItem {
 }
 
 export interface FoodTagAdoptionResult {
-  /** Vendor profiles the shares are measured against. */
+  /** Merchant profiles the shares are measured against. */
   profileTotal : number
   /** Every selection made across those profiles. */
   selectionTotal: number
@@ -698,11 +698,11 @@ export interface FoodTagAdoptionResult {
 }
 
 /**
- * Which cuisines / dietary tags vendors actually chose.
+ * Which cuisines / dietary tags merchants actually chose.
  *
- * Deliberately not modelled on getVendorTypeAdoption's shape: a vendor has
- * exactly one vendorTypeId, so that function can treat its counts as a
- * partition and hand back percentages of a whole. A vendor picks up to five
+ * Deliberately not modelled on getMerchantTypeAdoption's shape: a merchant has
+ * exactly one merchantTypeId, so that function can treat its counts as a
+ * partition and hand back percentages of a whole. A merchant picks up to five
  * cuisines and eight dietary tags, so the same arithmetic would produce shares
  * summing to several hundred percent. Here the denominator is stated
  * explicitly — profiles, not selections — and no "others" bucket is invented,
@@ -733,20 +733,20 @@ export async function getFoodTagAdoption(
     ? (countryId ? [countryId] : null)
     : scope.countryIds
 
-  /* A profile belongs to a vendor account, and the account is what carries the
+  /* A profile belongs to a merchant account, and the account is what carries the
    * country — so scope is applied through the relation, never re-derived. */
   const profileWhere = {
-    vendorAccount: {
+    merchantAccount: {
       deletedAt: null,
       ...(scopedCountryIds ? { countryId: { in: scopedCountryIds } } : {}),
     },
   }
 
   const [profileTotal, grouped, catalog, offeredLinks] = await Promise.all([
-    prisma.vendorProfile.count({ where: profileWhere }),
+    prisma.merchantProfile.count({ where: profileWhere }),
     cfg.profileLink.groupBy({
       by    : [cfg.fk],
-      where : { vendorProfile: profileWhere },
+      where : { merchantProfile: profileWhere },
       _count: { _all: true },
     }),
     cfg.catalog.findMany({

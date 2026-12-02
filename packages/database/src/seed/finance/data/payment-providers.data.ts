@@ -39,7 +39,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderSeedRow[] = [
       // Integration capability — the adapter implements GET /banks?country=
       // (flutterwave.adapter.ts). Must be declared here or the country
       // provider account never gets it merged in, the ERP "Test provider"
-      // control hides itself, and vendor bank discovery (Vendor 1E) fails
+      // control hides itself, and merchant bank discovery (Merchant 1E) fails
       // with PROVIDER_CAPABILITY_NOT_ENABLED.
       "BANK_LIST",
     ],

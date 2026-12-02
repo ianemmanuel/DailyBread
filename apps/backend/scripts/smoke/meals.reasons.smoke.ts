@@ -4,7 +4,7 @@
  *
  * Driven over real HTTP through the REAL admin router (so every body goes
  * through the real controller mappers — bug class #1), with only identity
- * replaced. Builds throwaway countries, cities, vendors, outlets, dishes,
+ * replaced. Builds throwaway countries, cities, merchants, outlets, dishes,
  * admins and reasons; sweeps strays first and cleans up after itself.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.reasons.smoke.ts
@@ -56,9 +56,9 @@ async function call(method: string, path: string, body?: unknown) {
   try { json = text ? JSON.parse(text) : {} } catch { /* not JSON */ }
   return { status: res.status, json }
 }
-const READ = AdminPermissions.VENDORS_MEALS_READ
-const MOD  = AdminPermissions.VENDORS_MEALS_MODERATE
-const ENF  = AdminPermissions.VENDORS_MEALS_ENFORCE  // the split: sanctions need enforce
+const READ = AdminPermissions.MERCHANTS_MEALS_READ
+const MOD  = AdminPermissions.MERCHANTS_MEALS_MODERATE
+const ENF  = AdminPermissions.MERCHANTS_MEALS_ENFORCE  // the split: sanctions need enforce
 const as = (id: string, scope: AdminScopeContext, perms: string[] = [READ, MOD, ENF]) => {
   adminCtx = { adminUser: { id }, adminPermissions: perms, adminScope: scope }
 }
@@ -68,15 +68,15 @@ async function sweep() {
   const admins = await prisma.adminUser.findMany({ where: { email: { startsWith: MARKER } }, select: { id: true } })
   const adminIds = admins.map((a) => a.id)
   await prisma.mealEscalation.deleteMany({ where: { OR: [{ createdById: { in: adminIds } }, { assignedToId: { in: adminIds } }] } })
-  const vendors = await prisma.vendorAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
-  const meals = await prisma.meal.findMany({ where: { outlet: { vendorId: { in: vendors.map((v) => v.id) } } }, select: { id: true, menuItemId: true } })
+  const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
+  const meals = await prisma.meal.findMany({ where: { outlet: { merchantId: { in: merchants.map((v) => v.id) } } }, select: { id: true, menuItemId: true } })
   await prisma.auditLog.deleteMany({
     where: { entityId: { in: [...meals.map((m) => m.id), ...meals.map((m) => m.menuItemId), ...adminIds] } },
   })
   await prisma.auditLog.deleteMany({ where: { entityType: "MealEscalation", adminUserId: { in: adminIds } } })
-  await prisma.vendorAccount.deleteMany({ where: { id: { in: vendors.map((v) => v.id) } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: adminIds } } })
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
@@ -86,12 +86,12 @@ async function main() {
   console.log("\n── meals reasons + escalation smoke ────────────────────────\n")
   await sweep()
 
-  const [vendorOps, vendorType, modPerm] = await Promise.all([
-    prisma.adminRole.findUniqueOrThrow({ where: { name: "vendor_ops" } }),
-    prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
+  const [merchantOps, merchantType, modPerm] = await Promise.all([
+    prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
+    prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
     prisma.adminPermission.findUniqueOrThrow({ where: { key: MOD } }),
   ])
-  if (!vendorType) { console.error("  SKIPPED — needs an active vendor type"); return }
+  if (!merchantType) { console.error("  SKIPPED — needs an active merchant type"); return }
 
   const mkCountry = (tag: string, code: string, cur: string) => prisma.country.create({
     data: { name: `ZZ MR ${tag}`, code, slug: `${MARKER}-${tag}`, currency: cur, currencyCode: cur,
@@ -110,7 +110,7 @@ async function main() {
     opts: { moderate?: boolean; status?: "active" | "suspended" } = {}) => {
     const u = await prisma.adminUser.create({
       data: {
-        email: `${MARKER}-${tag}@example.test`, firstName: `ZZ ${tag}`, lastName: "Smoke", roleId: vendorOps.id,
+        email: `${MARKER}-${tag}@example.test`, firstName: `ZZ ${tag}`, lastName: "Smoke", roleId: merchantOps.id,
         status: opts.status ?? "active", isActive: (opts.status ?? "active") === "active",
       },
     })
@@ -138,7 +138,7 @@ async function main() {
   // Reasons (global unless noted).
   const mkReason = (code: string, appliesTo: string[], extra: Record<string, unknown> = {}) =>
     prisma.adminActionReason.create({
-      data: { code, label: `Label ${code}`, description: `Vendor explanation for ${code}.`, appliesTo, ...extra },
+      data: { code, label: `Label ${code}`, description: `Merchant explanation for ${code}.`, appliesTo, ...extra },
     })
   const rAll      = await mkReason("ZZ_SMOKE_MR_ALL", [...MEAL_REASON_ACTIONS])
   const rHideOnly = await mkReason("ZZ_SMOKE_MR_HIDE", [A.LISTING_HIDE])
@@ -147,29 +147,29 @@ async function main() {
   // A country A overlay of rAll's code with its own wording.
   await mkReason("ZZ_SMOKE_MR_ALL", [...MEAL_REASON_ACTIONS], { countryId: countryA.id, description: "Country A wording for this reason." })
 
-  // Inventory: vendor in A with a dish at an A1 outlet; vendor in B likewise.
-  const mkVendor = async (tag: string, countryId: string) => {
+  // Inventory: merchant in A with a dish at an A1 outlet; merchant in B likewise.
+  const mkMerchant = async (tag: string, countryId: string) => {
     const email = `${MARKER}-${tag}@example.test`
-    const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-    const appl = await prisma.vendorApplication.create({ data: { userId: user.id, countryId, vendorTypeId: vendorType.id, businessEmail: email } })
-    return prisma.vendorAccount.create({
-      data: { userId: user.id, vendorTypeId: vendorType.id, countryId, applicationId: appl.id,
+    const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
+    const appl = await prisma.merchantApplication.create({ data: { userId: user.id, countryId, merchantTypeId: merchantType.id, businessEmail: email } })
+    return prisma.merchantAccount.create({
+      data: { userId: user.id, merchantTypeId: merchantType.id, countryId, applicationId: appl.id,
         legalBusinessName: `${MARKER} ${tag}`, businessEmail: email, businessPhone: `+9992${tag === "va" ? 1 : 2}000000`,
         ownerFirstName: "S", ownerLastName: tag, businessAddress: "1 Road", status: "ACTIVE" },
     })
   }
-  const vA = await mkVendor("va", countryA.id)
-  const vB = await mkVendor("vb", countryB.id)
-  const oA = await prisma.outlet.create({ data: { vendorId: vA.id, cityId: cityA1.id, name: `${MARKER} A1`, addressLine1: "1", latitude: 0, longitude: 0 } })
-  const oB = await prisma.outlet.create({ data: { vendorId: vB.id, cityId: cityB1.id, name: `${MARKER} B1`, addressLine1: "1", latitude: 0, longitude: 0 } })
-  const dishA = await prisma.menuItem.create({ data: { vendorId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
-  const dishB = await prisma.menuItem.create({ data: { vendorId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
+  const vA = await mkMerchant("va", countryA.id)
+  const vB = await mkMerchant("vb", countryB.id)
+  const oA = await prisma.outlet.create({ data: { merchantId: vA.id, cityId: cityA1.id, name: `${MARKER} A1`, addressLine1: "1", latitude: 0, longitude: 0 } })
+  const oB = await prisma.outlet.create({ data: { merchantId: vB.id, cityId: cityB1.id, name: `${MARKER} B1`, addressLine1: "1", latitude: 0, longitude: 0 } })
+  const dishA = await prisma.menuItem.create({ data: { merchantId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
+  const dishB = await prisma.menuItem.create({ data: { merchantId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
   const mA = await prisma.meal.create({ data: { outletId: oA.id, menuItemId: dishA.id } })
   const mB = await prisma.meal.create({ data: { outletId: oB.id, menuItemId: dishB.id } })
 
   const server = app.listen(0)
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const M = "/api/admin/v1/vendors/meals"
+  const M = "/api/admin/v1/merchants/meals"
   const L = (id: string, act: string) => `${M}/listings/${id}/${act}`
   const audit = async (entityId: string, action: string) => {
     for (let i = 0; i < 30; i++) {
@@ -192,7 +192,7 @@ async function main() {
       codes.includes(rAll.code) && codes.includes(rHideOnly.code)
       && !codes.includes("ZZ_SMOKE_MR_OFF") && !codes.includes("ZZ_SMOKE_MR_NOTEXT"), codes)
     check("…with the COUNTRY's wording where the country overrides a code",
-      ((offered.json.data.reasons as Json[]).find((r) => r.code === rAll.code))?.vendorMessage === "Country A wording for this reason.")
+      ((offered.json.data.reasons as Json[]).find((r) => r.code === rAll.code))?.merchantMessage === "Country A wording for this reason.")
     check("a CITY admin is told: no Other, but may escalate",
       offered.json.data.canUseOther === false && offered.json.data.canEscalate === true, offered.json.data)
     const susOffered = await call("GET", `${M}/reasons?action=${A.LISTING_SUSPEND}`)
@@ -207,9 +207,9 @@ async function main() {
     check("an inactive reason is refused", inactive.json.code === "INVALID_REASON_CODE", inactive.json)
     const notApplicable = await call("POST", L(mA.id, "suspend"), { reasonCode: rHideOnly.code })
     check("a reason not applicable to the action is refused", notApplicable.json.code === "REASON_NOT_APPLICABLE", notApplicable.json)
-    const withText = await call("POST", L(mA.id, "hide"), { reasonCode: rAll.code, vendorMessage: "my own words for the vendor" })
-    check("a predefined reason cannot carry the admin's own vendor text",
-      withText.json.code === "VENDOR_MESSAGE_ONLY_FOR_OTHER", withText.json)
+    const withText = await call("POST", L(mA.id, "hide"), { reasonCode: rAll.code, merchantMessage: "my own words for the merchant" })
+    check("a predefined reason cannot carry the admin's own merchant text",
+      withText.json.code === "MERCHANT_MESSAGE_ONLY_FOR_OTHER", withText.json)
     check("…and none of those refusals changed anything",
       (await prisma.meal.findUniqueOrThrow({ where: { id: mA.id } })).adminHiddenAt === null)
 
@@ -219,7 +219,7 @@ async function main() {
     const meta = hideAudit?.metadata as Json
     check("the audit records a STRUCTURED snapshot: id, code, label, country wording",
       meta?.reason?.reasonId && meta.reason.code === rAll.code && meta.reason.label === `Label ${rAll.code}`
-      && meta.reason.vendorMessage === "Country A wording for this reason." && meta.reason.isOther === false
+      && meta.reason.merchantMessage === "Country A wording for this reason." && meta.reason.isOther === false
       && !("internalNote" in meta), meta)
 
     // History is a snapshot: rewording the reason later changes nothing recorded.
@@ -227,17 +227,17 @@ async function main() {
     const detail = (await call("GET", `${M}/listings/${mA.id}`)).json.data as Json
     const h = (detail.controlHistory as Json[]).find((x) => x.action === "meal.hidden")
     check("history keeps the explanation as it was at the time",
-      h?.reason?.vendorMessage === "Country A wording for this reason.", h)
+      h?.reason?.merchantMessage === "Country A wording for this reason.", h)
 
     await reset()
     as(countryAdminA, COUNTRY)
     const sb = await call("POST", `${M}/${dishA.id}/send-back`, { reasonCode: rAll.code, internalNote: "spotted in QA" })
     const dishRow = await prisma.menuItem.findUniqueOrThrow({ where: { id: dishA.id } })
-    const notice = await prisma.vendorNotification.findFirst({ where: { vendorId: vA.id, type: "MEAL_REJECTED" }, orderBy: { createdAt: "desc" } })
-    check("a dish send-back tells the vendor the reason's CURRENT standard wording",
+    const notice = await prisma.merchantNotification.findFirst({ where: { merchantId: vA.id, type: "MEAL_REJECTED" }, orderBy: { createdAt: "desc" } })
+    check("a dish send-back tells the merchant the reason's CURRENT standard wording",
       sb.status === 200 && dishRow.rejectionReason === "Reworded later." && notice?.message === "Reworded later.", { sb: sb.json, dishRow, notice })
     const sbAudit = await audit(dishA.id, "menu_item.sent_back")
-    check("…and the internal note is kept apart from it, never shown to the vendor",
+    check("…and the internal note is kept apart from it, never shown to the merchant",
       (sbAudit?.metadata as Json)?.internalNote === "spotted in QA" && !notice?.message.includes("spotted"), sbAudit?.metadata)
 
     // ════════════════════════════════════════════════════════════════════
@@ -245,23 +245,23 @@ async function main() {
 
     const otherText = "The dish photo shows a different meal from the one described."
     as(cityAdmin, CITY)
-    const cityOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", vendorMessage: otherText })
+    const cityOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", merchantMessage: otherText })
     check("CITY cannot use Other", cityOther.status === 403 && cityOther.json.code === "OTHER_REASON_NOT_ALLOWED", cityOther.json)
     as(countryAdminA, COUNTRY)
-    const emptyOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", vendorMessage: "   " })
+    const emptyOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", merchantMessage: "   " })
     check("an empty Other is refused", emptyOther.json.code === "OTHER_NEEDS_EXPLANATION", emptyOther.json)
-    const shortOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", vendorMessage: "bad dish" })
+    const shortOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", merchantMessage: "bad dish" })
     check("a token Other is refused", shortOther.json.code === "OTHER_NEEDS_EXPLANATION", shortOther.json)
-    const countryOther = await call("POST", L(mA.id, "suspend"), { reasonCode: "OTHER", vendorMessage: otherText, internalNote: "photo mismatch" })
+    const countryOther = await call("POST", L(mA.id, "suspend"), { reasonCode: "OTHER", merchantMessage: otherText, internalNote: "photo mismatch" })
     check("COUNTRY can use Other with an explanation", countryOther.status === 200, countryOther.json)
     const oAudit = (await audit(mA.id, "meal.suspended"))?.metadata as Json
     check("…and the audit says plainly that Other was used, with its text",
-      oAudit?.reason?.isOther === true && oAudit.reason.code === "OTHER" && oAudit.reason.vendorMessage === otherText
+      oAudit?.reason?.isOther === true && oAudit.reason.code === "OTHER" && oAudit.reason.merchantMessage === otherText
       && oAudit.reason.reasonId === null && oAudit.internalNote === "photo mismatch", oAudit)
     await reset()
     as(globalAdmin, GLOBAL)
     check("GLOBAL can use Other",
-      (await call("POST", L(mB.id, "hide"), { reasonCode: "OTHER", vendorMessage: otherText })).status === 200)
+      (await call("POST", L(mB.id, "hide"), { reasonCode: "OTHER", merchantMessage: otherText })).status === 200)
 
     // Authorization is unchanged by reasons: a perfect reason does not make a
     // CITY admin dish-wide, nor reach another city/country.
@@ -283,7 +283,7 @@ async function main() {
     check("…returning names only", Object.keys((rec.json.data as Json[])[0] ?? {}).sort().join() === "firstName,id,lastName")
 
     const esc = (body: Json, mealId = mA.id) => call("POST", `${M}/listings/${mealId}/escalate`, body)
-    const note = "No reason fits: the vendor lists a dish that looks like it contains alcohol."
+    const note = "No reason fits: the merchant lists a dish that looks like it contains alcohol."
     check("an ineligible recipient (global admin) is refused",
       (await esc({ assignedToId: globalAdmin, note })).json.code === "INVALID_RECIPIENT")
     check("an ineligible recipient (another country's admin) is refused",
@@ -340,7 +340,7 @@ async function main() {
     // A meals author: write + every meal action's governing key (RBAC Meals C3).
     const AUTHOR = [MOD, ENF, AdminPermissions.SETTINGS_ACTION_REASONS_WRITE]
     const create = (input: Json, actor: string, scope: AdminScopeContext, perms: string[] = AUTHOR) =>
-      createActionReason({ description: "Vendor explanation.", appliesTo: [A.LISTING_HIDE], ...input } as never, actor, scope, perms)
+      createActionReason({ description: "Merchant explanation.", appliesTo: [A.LISTING_HIDE], ...input } as never, actor, scope, perms)
 
     check("a COUNTRY admin cannot create a platform-wide reason",
       await code(create({ label: "ZZ_SMOKE_MR_G1" }, countryAdminA, COUNTRY)) === "REASON_SCOPE_FORBIDDEN")

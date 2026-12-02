@@ -31,7 +31,7 @@ export const setTaxCategoryStatusSchema = z
 export const setCountryTaxSettingsSchema = z
   .object({
     pricesIncludeTax: z.boolean(),
-    taxRemittedBy   : z.enum(["VENDOR", "PLATFORM"]),
+    taxRemittedBy   : z.enum(["MERCHANT", "PLATFORM"]),
     // What this market calls it: "VAT", "GST", "Sales Tax".
     taxName         : z.string().max(40).nullable().optional(),
   })

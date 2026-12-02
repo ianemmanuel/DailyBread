@@ -37,10 +37,10 @@ export const MAX_DISCOUNT_DURATION_DAYS = 365
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 
 export type DiscountState =
-  /** An admin stopped it. Listed first because it is the only state the vendor
+  /** An admin stopped it. Listed first because it is the only state the merchant
    *  cannot resolve alone, so it is the most useful thing to tell them. */
   | "SUSPENDED"
-  /** The vendor stopped it themselves. */
+  /** The merchant stopped it themselves. */
   | "PAUSED"
   /** Past its end date. */
   | "EXPIRED"
@@ -49,7 +49,7 @@ export type DiscountState =
   /** Start date is still ahead. */
   | "SCHEDULED"
   /** Started, but the storefront is not published, so no customer can reach it.
-   *  A vendor is deliberately allowed to build a launch promotion during
+   *  A merchant is deliberately allowed to build a launch promotion during
    *  onboarding; this is what that looks like until they go live. */
   | "AWAITING_GO_LIVE"
   /** Alive. Whether it applies to a given basket at a given minute is a
@@ -71,18 +71,18 @@ export interface DiscountLifecycleInput {
  * The one place an offer's lifecycle is decided.
  *
  * Derived rather than stored, the same choice payoutReviewState and
- * VendorLifecycleState make: every input here is already on the row or on the
+ * MerchantLifecycleState make: every input here is already on the row or on the
  * clock, so a status column could only ever be a second answer that drifts, and
  * it would need a cron job to keep even approximately true.
  *
  * Order is by what is most useful to say, not by severity. A suspended offer
  * that has also expired is reported as suspended, because that is the part the
- * vendor cannot fix by making a new one.
+ * merchant cannot fix by making a new one.
  */
 export function deriveDiscountState(
   discount    : DiscountLifecycleInput,
   now         : Date,
-  vendorIsLive: boolean,
+  merchantIsLive: boolean,
 ): DiscountState {
   if (discount.suspendedAt) return "SUSPENDED"
   if (discount.isPaused) return "PAUSED"
@@ -91,11 +91,11 @@ export function deriveDiscountState(
 
   if (isExhausted(discount)) return "EXHAUSTED"
 
-  // Before the start date this is SCHEDULED whether or not the vendor is live —
+  // Before the start date this is SCHEDULED whether or not the merchant is live —
   // it has not begun, which is the more accurate thing to say.
   if (discount.startsAt.getTime() > now.getTime()) return "SCHEDULED"
 
-  if (!vendorIsLive) return "AWAITING_GO_LIVE"
+  if (!merchantIsLive) return "AWAITING_GO_LIVE"
 
   return "RUNNING"
 }
@@ -146,7 +146,7 @@ export function isWithinWindow(
   /*
    * The OUTLET's timezone, as an IANA name (City.timezone).
    *
-   * Optional only so the existing vendor- and admin-facing callers keep their
+   * Optional only so the existing merchant- and admin-facing callers keep their
    * current behaviour unchanged; every caller that decides what a CUSTOMER is
    * charged passes it, and should. Omitting it evaluates the window against
    * the server's own clock, which is correct only when the server sits in the

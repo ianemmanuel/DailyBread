@@ -2,7 +2,7 @@
 import { validateCityTimezone } from "@/lib/time/timezone"
 import { buildCountrySlug, buildCitySlug } from "@/utils/geo-slug.utils"
 import { prisma, GeoStatus, Prisma } from "@repo/db"
-import { recomputeOutletZonesForCity } from "@/modules/vendor/services/vendor.geography.service"
+import { recomputeOutletZonesForCity } from "@/modules/merchant"
 import type { AdminScopeContext }  from "@repo/types/backend"
 import { UUID_RE } from "@/constants/system"
 import { ApiError } from "@/middleware/error"
@@ -361,10 +361,10 @@ export async function deactivateCity(
 }
 
 /**
- * Vendors (VendorAccount/VendorApplication) are country-scoped in the data
- * model — a city's "vendor presence" is really its Outlets (a vendor's
+ * Merchants (MerchantAccount/MerchantApplication) are country-scoped in the data
+ * model — a city's "merchant presence" is really its Outlets (a merchant's
  * physical storefront in that city), so this groups by Outlet.adminStatus
- * rather than any vendor-account status.
+ * rather than any merchant-account status.
  */
 export async function getCityOutletSnapshot(
   idOrSlug: string,

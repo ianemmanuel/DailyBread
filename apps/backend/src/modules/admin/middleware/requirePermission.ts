@@ -10,7 +10,7 @@ import { HttpStatus } from "@/constants/httpStatus"
  *
  * This is a factory function — call it per route with the required permission:
  *
- *   router.post("/approve", requirePermission(AdminPermissions.VENDORS_APPROVE), handler)
+ *   router.post("/approve", requirePermission(AdminPermissions.MERCHANTS_APPROVE), handler)
  *
  * The check is O(1) — Array.includes on the flat string array set by loadPermissions.
  *

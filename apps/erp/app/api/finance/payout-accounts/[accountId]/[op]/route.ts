@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, { params }: P) {
     const data = await res.json()
     if (res.ok) {
       revalidateTag("finance-payout-accounts", {})
-      revalidateTag("vendor-accounts", {})
+      revalidateTag("merchant-accounts", {})
     }
     return NextResponse.json(data, { status: res.status })
   } catch (err) {

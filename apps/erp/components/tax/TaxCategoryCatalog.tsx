@@ -27,7 +27,7 @@ export async function TaxCategoryCatalog() {
    * Catalog mutations are GLOBAL-only in the backend (assertGlobalTaxScope),
    * so a country-scoped admin holding the manage key would still be refused.
    * Hide the controls rather than render-then-403 — same reasoning as the
-   * food-tag and vendor-category catalogs.
+   * food-tag and merchant-category catalogs.
    */
   const canManage =
     session.permissions.includes(AdminPermissions.FINANCE_TAX_MANAGE) && session.scope.isGlobal
@@ -84,7 +84,7 @@ export async function TaxCategoryCatalog() {
         </p>
         <p className="mt-2">
           Rates live on each country&apos;s own tax page. A market that charges one flat rate configures a
-          single category, and its vendors never see the concept at all.
+          single category, and its merchants never see the concept at all.
         </p>
       </div>
 

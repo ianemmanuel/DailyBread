@@ -19,7 +19,7 @@ import { loadAddressBook } from "./customer.address.service"
  * and which address discovery should anchor on.
  *
  * One call rather than three. The address book is genuinely part of the session
- * for this app in a way it never was for the vendor dashboard — without an
+ * for this app in a way it never was for the merchant dashboard — without an
  * address there is nothing to show — so it is fetched here rather than being
  * left to a second round trip before the first screen can render.
  */

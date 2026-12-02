@@ -1,6 +1,6 @@
 import { Router }       from "express"
 import adminWebhookRoutes    from "./admin/admin.clerk.webhook.routes"
-import vendorWebhookRoutes   from "./vendor/vendor.clerk.webhook.routes"
+import merchantWebhookRoutes   from "./merchant/merchant.clerk.webhook.routes"
 import customerWebhookRoutes from "./customer/customer.clerk.webhook.routes"
 
 const router: Router = Router()
@@ -11,7 +11,7 @@ const router: Router = Router()
  * Mounted at /webhooks/clerk in index.ts.
  *
  * /webhooks/clerk/admin     ← Admin Clerk app
- * /webhooks/clerk/vendor    ← Vendor Clerk app
+ * /webhooks/clerk/merchant    ← Merchant Clerk app
  * /webhooks/clerk/customer  ← Customer Clerk app
  *
  * The remaining app (courier) follows the same pattern:
@@ -19,7 +19,7 @@ const router: Router = Router()
  *   2. Import and mount below
  */
 router.use("/admin",    adminWebhookRoutes)
-router.use("/vendor",   vendorWebhookRoutes)
+router.use("/merchant",   merchantWebhookRoutes)
 router.use("/customer", customerWebhookRoutes)
 
 export default router

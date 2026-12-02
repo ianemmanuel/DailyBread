@@ -12,7 +12,7 @@ import { ClientApiError } from "@/lib/api/client"
  * the code decides the copy and the message is the fallback.
  *
  * This is the storefront's half of the same split the backend already makes
- * with `SERVICEABILITY_COPY` and `VendorGoLiveBlocker`: one code, one meaning,
+ * with `SERVICEABILITY_COPY` and `MerchantGoLiveBlocker`: one code, one meaning,
  * and the wording can change without touching a service.
  *
  * Anything unmapped falls through to the server's own message, so a new code

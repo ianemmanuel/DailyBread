@@ -241,7 +241,7 @@ export async function normaliseSquareImage(
 /*
  * A photograph that keeps its own composition: fitted INSIDE a bounding box,
  * never cropped and never enlarged. For images shown at several aspect ratios
- * — a dish is a square on the storefront menu and a 4:3 card on the vendor's —
+ * — a dish is a square on the storefront menu and a 4:3 card on the merchant's —
  * where each consumer crops with CSS. Cropping the master to one of them would
  * throw away what the others need.
  */

@@ -48,7 +48,7 @@ describe("storage keys", () => {
    */
   it.each([
     ["a payout proof", "payout-docs/bank-account/v1/secret.pdf"],
-    ["an identity document", "vendors/v1/documents/dt1/passport.jpg"],
+    ["an identity document", "merchants/v1/documents/dt1/passport.jpg"],
     ["traversal out of the prefix", `${HERO_ORIGINAL_PREFIX}/../../payout-docs/x.pdf`],
     ["a nested path", `${HERO_ORIGINAL_PREFIX}/nested/x.jpg`],
     ["a prefix collision", `${HERO_ORIGINAL_PREFIX}-evil/x.jpg`],

@@ -123,16 +123,16 @@ async function findCuisineOr404(idOrSlug: string): Promise<CuisineRow> {
  * One cuisine, with its imagery and the countries that have switched it on.
  *
  * Reading is NOT scope-filtered. A cuisine is platform vocabulary that every
- * vendor and customer can already see; a country lead who cannot see the
+ * merchant and customer can already see; a country lead who cannot see the
  * catalog cannot curate their market from it. Writing stays global-only.
  */
 export async function getCuisineDetail(idOrSlug: string) {
   const row = await findCuisineOr404(idOrSlug)
 
-  /* How many vendor profiles already carry this cuisine. It is what makes
+  /* How many merchant profiles already carry this cuisine. It is what makes
    * suspending a real decision rather than a shrug, so the confirmation can
    * say "these 12 keep it" instead of asking an admin to guess. */
-  const vendorCount = await prisma.vendorProfileCuisine.count({
+  const merchantCount = await prisma.merchantProfileCuisine.count({
     where: { cuisineId: row.id },
   })
 
@@ -144,7 +144,7 @@ export async function getCuisineDetail(idOrSlug: string) {
 
   return {
     ...presentCuisine(row),
-    vendorCount,
+    merchantCount,
     countries: countries.map((link) => link.country),
   }
 }

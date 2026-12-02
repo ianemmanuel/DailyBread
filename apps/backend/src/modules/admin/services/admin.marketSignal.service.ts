@@ -3,7 +3,7 @@ import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { UUID_RE } from "@/constants/system"
-import { resolveCapabilitiesForPoint } from "@/modules/vendor/services/vendor.geography.service"
+import { resolveCapabilitiesForPoint } from "@/modules/merchant"
 import type {
   AdminScopeContext,
   CityMarketSignalSummary,
@@ -14,7 +14,7 @@ import type {
 
 const serviceLog = logger.child({ module: "admin-market-signal-service" })
 
-const VALID_TYPES: MarketSignalType[] = ["VENDOR_INTEREST", "CUSTOMER_INTEREST"]
+const VALID_TYPES: MarketSignalType[] = ["MERCHANT_INTEREST", "CUSTOMER_INTEREST"]
 const VALID_STATUSES: MarketSignalStatusT[] = ["OPEN", "ACTIONED", "DISMISSED"]
 
 // ─── scope (CITY-granular, same rule as zones) ────────────────────────────────
@@ -42,7 +42,7 @@ async function resolveCity(idOrSlug: string) {
   return city
 }
 
-const emptyBucket = () => ({ vendorInterest: 0, customerInterest: 0 })
+const emptyBucket = () => ({ merchantInterest: 0, customerInterest: 0 })
 
 // ─── reads ───────────────────────────────────────────────────────────────────
 
@@ -82,7 +82,7 @@ export async function getCityMarketSignalSummary(
     if (!row.zoneId) continue
     const b = zoneBucket.get(row.zoneId)
     if (!b) continue // signal on a now-inactive zone — folded away
-    if (row.type === "VENDOR_INTEREST") b.vendorInterest += row._count
+    if (row.type === "MERCHANT_INTEREST") b.merchantInterest += row._count
     else b.customerInterest += row._count
   }
 
@@ -90,7 +90,7 @@ export async function getCityMarketSignalSummary(
   const outsideBoundary = emptyBucket()
   for (const row of byUnzoned) {
     const target = row.withinCityBoundary ? unzonedInsideBoundary : outsideBoundary
-    if (row.type === "VENDOR_INTEREST") target.vendorInterest += row._count
+    if (row.type === "MERCHANT_INTEREST") target.merchantInterest += row._count
     else target.customerInterest += row._count
   }
 
@@ -100,7 +100,7 @@ export async function getCityMarketSignalSummary(
   return {
     cityId: city.id,
     totals: {
-      vendorInterest  : totalOfType("VENDOR_INTEREST"),
+      merchantInterest  : totalOfType("MERCHANT_INTEREST"),
       customerInterest: totalOfType("CUSTOMER_INTEREST"),
       open            : statusCount(MarketSignalStatus.OPEN),
       actioned        : statusCount(MarketSignalStatus.ACTIONED),
@@ -161,7 +161,7 @@ export async function listCityMarketSignals(
       latitude          : r.latitude,
       longitude         : r.longitude,
       withinCityBoundary: r.withinCityBoundary,
-      vendorAccountId   : r.vendorAccountId,
+      merchantAccountId   : r.merchantAccountId,
       contactName       : r.contactName,
       contactEmail      : r.contactEmail,
       contactPhone      : r.contactPhone,

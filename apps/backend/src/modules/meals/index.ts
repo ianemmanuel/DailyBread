@@ -3,24 +3,24 @@
  *
  * Owns MenuItem, Meal, MenuSection, ModifierGroup, ModifierOption,
  * MenuItemModifierGroup, MenuItemCuisine and MenuItemDietaryTag, and the rules
- * that govern them. A dish is WRITTEN by vendors, MODERATED by admins and READ
+ * that govern them. A dish is WRITTEN by merchants, MODERATED by admins and READ
  * by customers — the same reason tax and marketing are their own modules: no
  * one audience module can own a table the other two depend on.
  *
- * Imports nothing from vendor, customer or geography. Vendor, admin and
+ * Imports nothing from merchant, customer or geography. Merchant, admin and
  * customer consume it; it never consumes them. The only admin imports are the
  * shared ones every domain module uses — requirePermission and the country
  * scope resolver — exactly as tax and marketing do.
  *
- *   exports createMealsVendorRouter → mounted by the vendor module at
- *     /vendor/v1/menu, behind the vendor auth chain and its ACTIVE gate
+ *   exports createMealsMerchantRouter → mounted by the merchant module at
+ *     /merchant/v1/menu, behind the merchant auth chain and its ACTIVE gate
  *   exports mealsAdminRouter        → mounted by the admin v1 router at
- *     /admin/v1/vendors/meals, behind the admin auth chain
+ *     /admin/v1/merchants/meals, behind the admin auth chain
  *   exports RESOLUTION ONLY to other modules — never authoring
  */
 
-export { createMealsVendorRouter } from "./routes/vendor.routes"
-export { type OfferPreview } from "./controllers/meals.vendor.controller"
+export { createMealsMerchantRouter } from "./routes/merchant.routes"
+export { type OfferPreview } from "./controllers/meals.merchant.controller"
 export { default as mealsAdminRouter } from "./routes/admin.routes"
 
 /*
@@ -37,13 +37,13 @@ export { effectiveListPriceMinor } from "./lib/menu.rules"
  * URL. Readers never see an original's key. */
 export { IMAGE_SELECT as MEAL_IMAGE_SELECT, presentMealImage } from "./services/images.service"
 /* Which offer prices a dish, at an outlet, at a moment — the one evaluator the
- * storefront, the cart, the vendor preview and the admin all use. Pure: offers
- * are authored by the vendor module and handed in. */
+ * storefront, the cart, the merchant preview and the admin all use. Pure: offers
+ * are authored by the merchant module and handed in. */
 export {
   OFFER_SELECT, offerAppliesNow, offerAppliesAtAnyOutlet, offerCoversItem, effectivePercentBps,
   bestPercentageOffer, bestOrderOffer, bestOfferForItem, sortOffersStable,
   offerLabel, toDiscountOffer, formatMinor, priceAtOutlet,
-  type OfferRow, type OutletClock, type OutletPrice, type VendorOffers,
+  type OfferRow, type OutletClock, type OutletPrice, type MerchantOffers,
 } from "./lib/pricing/offers"
 export { loadOutletClocks } from "./services/outletClocks.service"
 /* Read-only: whether a country-scoped admin has meals waiting on review, for

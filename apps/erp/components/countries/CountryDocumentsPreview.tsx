@@ -20,7 +20,7 @@ export function CountryDocumentsPreview({ documentTypes }: Props) {
       <EmptyState
         icon={FileText}
         title="No documents yet"
-        description="Vendors can't upload the documents they need until at least one is created for this country."
+        description="Merchants can't upload the documents they need until at least one is created for this country."
       />
     )
   }

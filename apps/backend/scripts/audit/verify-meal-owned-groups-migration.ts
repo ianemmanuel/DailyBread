@@ -8,7 +8,7 @@
  *   pnpm dlx tsx --env-file=.env scripts/audit/verify-meal-owned-groups-migration.ts
  *
  * Must run while the migration is still PENDING (it drops an index that will
- * not exist afterwards). Needs one vendor account in the database.
+ * not exist afterwards). Needs one merchant account in the database.
  */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -33,18 +33,18 @@ class Rollback extends Error {}
 
 try {
   await prisma.$transaction(async (tx) => {
-    const vendor = await tx.vendorAccount.findFirstOrThrow({ select: { id: true } })
+    const merchant = await tx.merchantAccount.findFirstOrThrow({ select: { id: true } })
     const M = `__migverify_${Date.now()}`
 
     const dish = async (n: number, createdAt: Date) =>
-      tx.menuItem.create({ data: { vendorId: vendor.id, name: `${M} dish ${n}`, basePriceMinor: 1000, createdAt }, select: { id: true } })
+      tx.menuItem.create({ data: { merchantId: merchant.id, name: `${M} dish ${n}`, basePriceMinor: 1000, createdAt }, select: { id: true } })
     const d1 = await dish(1, new Date("2026-01-01T00:00:00Z"))
     const d2 = await dish(2, new Date("2026-02-01T00:00:00Z"))
     const d3 = await dish(3, new Date("2026-03-01T00:00:00Z"))
 
     const shared = await tx.modifierGroup.create({
       data: {
-        vendorId: vendor.id, name: `${M} Size`, description: "Pick one", minSelect: 1, maxSelect: 1,
+        merchantId: merchant.id, name: `${M} Size`, description: "Pick one", minSelect: 1, maxSelect: 1,
         reviewStatus: "MANUALLY_REJECTED", flagReasons: ["INAPPROPRIATE_OPTION"],
         flaggedAt: new Date("2026-04-01T00:00:00Z"), reviewedAt: new Date("2026-04-02T00:00:00Z"),
         reviewedByAdminId: "admin-x", rejectionReason: "Rename the large",
@@ -57,7 +57,7 @@ try {
       select: { id: true },
     })
     const solo = await tx.modifierGroup.create({
-      data: { vendorId: vendor.id, name: `${M} Sauce`, options: { create: [{ name: "Hot" }] } },
+      data: { merchantId: merchant.id, name: `${M} Sauce`, options: { create: [{ name: "Hot" }] } },
       select: { id: true },
     })
 
@@ -86,7 +86,7 @@ try {
     check("no group is linked twice", new Set(links.map((l) => l.groupId)).size === links.length)
 
     const pick = {
-      vendorId: true, name: true, description: true, minSelect: true, maxSelect: true, reviewStatus: true,
+      merchantId: true, name: true, description: true, minSelect: true, maxSelect: true, reviewStatus: true,
       flagReasons: true, flaggedAt: true, reviewedAt: true, reviewedByAdminId: true, rejectionReason: true, deletedAt: true,
       options: { orderBy: { position: "asc" as const }, select: { name: true, priceDeltaMinor: true, isAvailable: true, position: true, deletedAt: true } },
     }
@@ -104,7 +104,7 @@ try {
       `SELECT indexname FROM pg_indexes WHERE tablename IN ('ModifierGroup','MenuItemModifierGroup')`)
     const names = idx.map((i) => i.indexname)
     check("unique (groupId) exists", names.includes("MenuItemModifierGroup_groupId_key"))
-    check("(vendorId, name) unique is gone", !names.includes("ModifierGroup_vendorId_name_key"))
+    check("(merchantId, name) unique is gone", !names.includes("ModifierGroup_merchantId_name_key"))
     check("redundant groupId index is gone", !names.includes("MenuItemModifierGroup_groupId_idx"))
 
     let refused = false

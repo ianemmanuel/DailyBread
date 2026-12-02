@@ -27,5 +27,5 @@ export type ZoneOperationalStatus =
   | "EMERGENCY"
 
 //* Mirrors of the Prisma MarketSignal* enums.
-export type MarketSignalType = "VENDOR_INTEREST" | "CUSTOMER_INTEREST"
+export type MarketSignalType = "MERCHANT_INTEREST" | "CUSTOMER_INTEREST"
 export type MarketSignalStatus = "OPEN" | "ACTIONED" | "DISMISSED"

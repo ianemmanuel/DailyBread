@@ -47,7 +47,7 @@ const PURGEABLE_TAGS = new Set([
   "hero-promotion",
   /* The anonymous city feeds (places + meals, lib/data/market/*). Purged by
    * the backend when meal MODERATION changes what customers may see — a
-   * suspended or banned dish must not linger in a cached feed. Ordinary vendor
+   * suspended or banned dish must not linger in a cached feed. Ordinary merchant
    * edits ride the 60s revalidate, which is the documented bound for them. */
   "city-inventory",
 ])

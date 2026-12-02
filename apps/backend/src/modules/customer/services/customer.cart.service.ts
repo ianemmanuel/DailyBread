@@ -13,7 +13,7 @@ import {
   bestOrderOffer, bestPercentageOffer, offerAppliesNow, offerLabel, type OfferRow,
 } from "@/modules/meals"
 import { assertSellableOutlet } from "./customer.storefront.service"
-import { getCountryTaxProfile, loadVendorOffers, resolveRateBps } from "./customer.presentation"
+import { getCountryTaxProfile, loadMerchantOffers, resolveRateBps } from "./customer.presentation"
 import { getCurrencyForCountry } from "@/modules/finance"
 
 /*
@@ -53,13 +53,13 @@ export async function priceCustomerCart(
   request: PriceCartRequest,
   now    : Date = new Date(),
 ): Promise<PricedCart> {
-  const { outlet, city } = await assertSellableOutlet(request.outletId)
+  const { outlet, city } = await assertSellableOutlet(request.outletId, now)
 
-  const [currency, taxProfile, vendor] = await Promise.all([
+  const [currency, taxProfile, merchant] = await Promise.all([
     getCurrencyForCountry(outlet.countryId),
     getCountryTaxProfile(outlet.countryId),
-    prisma.vendorAccount.findUnique({
-      where : { id: outlet.vendorId },
+    prisma.merchantAccount.findUnique({
+      where : { id: outlet.merchantId },
       select: { commissionRateBps: true },
     }),
   ])
@@ -88,10 +88,10 @@ export async function priceCustomerCart(
   }
 
   // One query for every dish in the basket, never one per line.
-  const items = await loadCartItems(outlet.vendorId, outlet.id, lines.map((l) => l.menuItemId))
+  const items = await loadCartItems(outlet.merchantId, outlet.id, lines.map((l) => l.menuItemId))
   const itemsById = new Map(items.map((item) => [item.id, item]))
 
-  const offers = await loadVendorOffers(outlet.vendorId)
+  const offers = await loadMerchantOffers(outlet.merchantId)
   const liveOffers = offers.filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone))
 
   // ─── Resolve every line ─────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ export async function priceCustomerCart(
       })
     }
 
-    // The same rule the vendor dashboard validates against, so a dish that can
+    // The same rule the merchant dashboard validates against, so a dish that can
     // be saved is a dish that can be ordered.
     const rules: GroupRule[] = groups.map((group) => ({
       id       : group.id,
@@ -243,12 +243,12 @@ export async function priceCustomerCart(
     rateBpsForLine  : (taxCategoryId) => resolveRateBps(taxProfile, taxCategoryId),
     /*
      * Commission is computed but NEVER returned to a customer — what the
-     * platform takes from the vendor is none of the customer's business. It is
+     * platform takes from the merchant is none of the customer's business. It is
      * passed because priceCart is the one composition function and the order
      * model will need the figure; dropping it here would mean recomputing it
      * somewhere else later, which is how two answers appear.
      */
-    commissionRateBps: vendor?.commissionRateBps ?? null,
+    commissionRateBps: merchant?.commissionRateBps ?? null,
   }, lineDiscounts)
 
   const foodTotalMinor = totals.totalMinor
@@ -279,7 +279,7 @@ export async function priceCustomerCart(
     totalMinor   : line.tax?.grossMinor ?? line.taxableMinor,
     appliedOfferId  : line.appliedDiscountId,
     // The generated CUSTOMER label ("10% off"), never Discount.name — that is
-    // the vendor's internal label and not copy a customer should read.
+    // the merchant's internal label and not copy a customer should read.
     appliedOfferName: appliedLabel(line.appliedDiscountId, liveOffers, currency),
   }))
 
@@ -296,7 +296,7 @@ export async function priceCustomerCart(
     minimumOrderMinor: outlet.minimumOrderMinor,
     foodTotalMinor,
     // Delivery is added on top and is deliberately NOT discounted by a
-    // merchant-funded offer — it is not the vendor's revenue to give away.
+    // merchant-funded offer — it is not the merchant's revenue to give away.
     // Free-delivery promotions are a platform-funded product and are deferred.
     orderTotalMinor  : foodTotalMinor + (outlet.deliveryFeeMinor ?? 0),
     problems,
@@ -314,7 +314,7 @@ export async function priceCustomerCart(
  *
  *   - PERCENTAGE_OFF_ITEMS discounts individual dishes. Each line takes the
  *     single best percentage offer covering it, which is the rule already shown
- *     on the vendor's own meal page.
+ *     on the merchant's own meal page.
  *   - AMOUNT_OFF_ORDER discounts the basket once it reaches a minimum.
  *
  * Applying both would be stacking. So the two are costed against each other and
@@ -334,7 +334,7 @@ function resolveDiscounts(
 ): Array<{ amountMinor: number; discountId: string | null }> {
   /* Each line takes its single best percentage offer — chosen by the meals
    * evaluator, so the ceiling, coverage and the deterministic tie-break are the
-   * storefront's and the vendor preview's exactly. */
+   * storefront's and the merchant preview's exactly. */
   const perItem = items.map((item, i) => {
     const best = bestPercentageOffer(liveOffers, item.menuItemId, lineSubtotals[i]!)
     return best
@@ -374,11 +374,11 @@ function appliedLabel(
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 
-async function loadCartItems(vendorId: string, outletId: string, menuItemIds: readonly string[]) {
+async function loadCartItems(merchantId: string, outletId: string, menuItemIds: readonly string[]) {
   return prisma.menuItem.findMany({
     where: {
       id      : { in: [...new Set(menuItemIds)] },
-      vendorId,
+      merchantId,
       ...SELLABLE_MENU_ITEM_WHERE,
       outletMeals: { some: { ...SELLABLE_MEAL_WHERE, outletId } },
     },

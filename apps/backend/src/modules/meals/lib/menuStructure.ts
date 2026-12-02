@@ -4,7 +4,7 @@ import { ApiError } from "@/middleware/error"
  * Menu structure rules — prep time, and reordering.
  *
  * Pure: no I/O, no Prisma. Same convention as menu.rules.ts and
- * modifiers.ts here, and the vendor module's operatingHours rules.
+ * modifiers.ts here, and the merchant module's operatingHours rules.
  */
 
 // ─── Prep time ────────────────────────────────────────────────────────────────
@@ -16,7 +16,7 @@ export const MAX_PREP_TIME_MINUTES = 240
 /**
  * Minutes from an order being accepted to the dish being ready.
  *
- * Null is a real answer and the default: a vendor who has not said is
+ * Null is a real answer and the default: a merchant who has not said is
  * genuinely different from one who said zero, and nothing consumes this yet
  * (there is no order model), so inventing a number would be a lie with a
  * figure attached. Zero itself is refused for the same reason — no dish is
@@ -57,7 +57,7 @@ export function normalizePrepTime(value: unknown): number | null {
  * order IS the order, which is also what the UI naturally has to hand.
  *
  * `expectedIds` comes from the caller's own scoped query, so an id belonging to
- * another vendor can never survive this.
+ * another merchant can never survive this.
  */
 export function resolveOrdering(submitted: unknown, expectedIds: readonly string[]): string[] {
   if (!Array.isArray(submitted)) {
@@ -88,7 +88,7 @@ export function resolveOrdering(submitted: unknown, expectedIds: readonly string
   return ids
 }
 
-/** A new row goes to the END of its list. A vendor adding their fortieth dish
+/** A new row goes to the END of its list. A merchant adding their fortieth dish
  *  did not ask for it to lead the menu, and promoting it would quietly demote
  *  something they had deliberately placed. */
 export function nextPosition(highestExisting: number | null | undefined): number {

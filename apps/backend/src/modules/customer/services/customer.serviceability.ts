@@ -1,8 +1,8 @@
 /*
  * Can we serve this address at all, and can this outlet serve it?
  *
- * Pure — no I/O, no Prisma. Same convention as vendor.placement.ts, which is
- * the vendor-facing sibling of this file: the backend resolves the answer, the
+ * Pure — no I/O, no Prisma. Same convention as merchant.placement.ts, which is
+ * the merchant-facing sibling of this file: the backend resolves the answer, the
  * client renders it, and the words a customer reads live in the frontend
  * keyed off the codes returned here.
  *
@@ -19,7 +19,7 @@
  *   1. THE CUSTOMER'S POINT is in a zone that permits on-demand listing and is
  *      operational. This is "do we deliver here".
  *   2. THE OUTLET is itself cleared to sell — its own zone permits on-demand,
- *      its documents are clear, it is not suspended, its vendor is published.
+ *      its documents are clear, it is not suspended, its merchant is published.
  *      This is "may they sell", and it is already answered by
  *      getOutletGoLiveStatus.
  *   3. THE TWO ARE CLOSE ENOUGH, within the outlet's delivery radius.
@@ -39,7 +39,7 @@ export type ServiceabilityStatus =
   | "SERVICEABLE"
   /** Not inside any city boundary the platform operates. */
   | "OUTSIDE_COVERAGE"
-  /** Inside a city we operate, but this spot is only cleared for vendors to
+  /** Inside a city we operate, but this spot is only cleared for merchants to
    *  register — nobody may sell into it yet. */
   | "AREA_NOT_LAUNCHED"
   /** The area is launched but currently suspended, under maintenance, or in an
@@ -58,15 +58,15 @@ export interface Serviceability {
   isServiceable: boolean
   /** The zone the address falls in, for orientation ("Westlands"). Null when it
    *  resolved to none. The zone's LEVEL is deliberately not exposed — that is
-   *  internal operational vocabulary, the same split vendor.placement.ts makes. */
+   *  internal operational vocabulary, the same split merchant.placement.ts makes. */
   zoneId     : string | null
   zoneName   : string | null
-  /** Whether the platform itself delivers here, as opposed to the vendor
+  /** Whether the platform itself delivers here, as opposed to the merchant
    *  delivering their own orders. Both are serviceable; they differ in who
    *  carries the food, which the checkout will care about and the feed does
    *  not. */
   platformDelivers: boolean
-  vendorMaySelfDeliver: boolean
+  merchantMaySelfDeliver: boolean
 }
 
 /**
@@ -118,7 +118,7 @@ export function describeServiceability(
  * resolves capabilities for a whole page of outlets in one pass and cannot
  * afford a per-outlet go-live call. The two must agree, which is why both read
  * canListOnDemand and isOperational and nothing else: the remaining go-live
- * blockers (clearance, suspension, review, vendor published) are columns the
+ * blockers (clearance, suspension, review, merchant published) are columns the
  * feed query already filters on in SQL.
  */
 export function outletAreaAllowsSelling(
@@ -132,7 +132,7 @@ function base(
   zoneId  : string | null,
   zoneName: string | null,
   platformDelivers    : boolean,
-  vendorMaySelfDeliver: boolean,
+  merchantMaySelfDeliver: boolean,
 ): Serviceability {
   return {
     status,
@@ -140,6 +140,6 @@ function base(
     zoneId,
     zoneName,
     platformDelivers,
-    vendorMaySelfDeliver,
+    merchantMaySelfDeliver,
   }
 }

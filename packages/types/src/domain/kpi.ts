@@ -36,7 +36,7 @@ export interface CityKPIs {
   }
 }
 
-export interface VendorKPIs {
+export interface MerchantKPIs {
   total: number
   active: number
   suspended: number
@@ -44,8 +44,8 @@ export interface VendorKPIs {
   inactive: number
   pendingApplications: number
   trend: {
-    totalVendors: KPITrend
-    activeVendors: KPITrend
+    totalMerchants: KPITrend
+    activeMerchants: KPITrend
     totalApplications: KPITrend
     approvedApplications: KPITrend
     rejectedApplications: KPITrend
@@ -73,7 +73,7 @@ export interface CustomerKPIs {
 export interface KPIResult {
   countries: CountryKPIs
   cities:    CityKPIs
-  vendors:   VendorKPIs
+  merchants:   MerchantKPIs
   outlets:   OutletKPIs
   customers: CustomerKPIs
   /** ISO string of when this snapshot was computed */

@@ -55,15 +55,15 @@ async function main() {
   console.log("\n── permission setup smoke ──────────────────────────────────\n")
   await sweep()
 
-  const [identity, vendorOps, finance, superAdmin] = await Promise.all([
+  const [identity, merchantOps, finance, superAdmin] = await Promise.all([
     prisma.adminRole.findUniqueOrThrow({ where: { name: "identity_admin" } }),
-    prisma.adminRole.findUniqueOrThrow({ where: { name: "vendor_ops" } }),
+    prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
     prisma.adminRole.findUniqueOrThrow({ where: { name: "finance" } }),
     prisma.adminUser.findFirst({ where: { role: { name: "super_admin" }, status: "active" }, select: { id: true } }),
   ])
   if (!superAdmin) { console.error("  SKIPPED — needs an active super admin"); return }
   const voKey = (await prisma.adminRolePermission.findFirstOrThrow({
-    where: { roleId: vendorOps.id, permission: { isActive: true, key: { not: MANAGE } } }, include: { permission: true },
+    where: { roleId: merchantOps.id, permission: { isActive: true, key: { not: MANAGE } } }, include: { permission: true },
   })).permission.key
 
   const mkCountry = (tag: string, code: string, phone: string) => prisma.country.create({
@@ -90,9 +90,9 @@ async function main() {
 
   const idA     = await mkAdmin("id-a", identity.id, inCountry(countryA.id), "active",
     [MANAGE, RECOVER, "admin_users:profiles:read", "admin_users:roles:assign", "admin_users:accounts:deactivate", "admin_users:accounts:reinstate"])
-  const voLeadA = await mkAdmin("vo-lead-a", vendorOps.id, inCountry(countryA.id), "active", [MANAGE, voKey])
-  const voLeadB = await mkAdmin("vo-lead-b", vendorOps.id, inCountry(countryB.id), "active", [MANAGE, voKey])
-  const hire    = await mkAdmin("hire-a1", vendorOps.id, inCity(cityA1.id, countryA.id), "invited")
+  const voLeadA = await mkAdmin("vo-lead-a", merchantOps.id, inCountry(countryA.id), "active", [MANAGE, voKey])
+  const voLeadB = await mkAdmin("vo-lead-b", merchantOps.id, inCountry(countryB.id), "active", [MANAGE, voKey])
+  const hire    = await mkAdmin("hire-a1", merchantOps.id, inCity(cityA1.id, countryA.id), "invited")
   const finA    = await mkAdmin("fin-a", finance.id, inCountry(countryA.id), "invited")
 
   try {
@@ -130,10 +130,10 @@ async function main() {
     const finKey = (await prisma.adminRolePermission.findFirstOrThrow({ where: { roleId: finance.id, permission: { isActive: true, key: { not: MANAGE } } }, include: { permission: true } })).permission.key
     await updateAdminUserPermissions({ adminUserId: finA.id, permissionKeys: [finKey] }, idA.id, "recovery")
     check("recovery completes it", (await setupOf(finA.id))?.status === "COMPLETED")
-    await updateAdminUserRole({ adminUserId: finA.id, roleId: vendorOps.id }, idA.id)
+    await updateAdminUserRole({ adminUserId: finA.id, roleId: merchantOps.id }, idA.id)
     const reopened = await setupOf(finA.id)
     check("a role change clears grants and reopens it", reopened?.status === "PENDING" && reopened.resolvedById === null, reopened)
-    check("…now in the vendor_ops lead's department lane", ids(await listPermissionSetups({ lane: "department", pageSize: 100 }, voLeadA.id)).includes(finA.id))
+    check("…now in the merchant_ops lead's department lane", ids(await listPermissionSetups({ lane: "department", pageSize: 100 }, voLeadA.id)).includes(finA.id))
     await deactivateAdminUser(finA.id, "smoke", idA.id)
     check("deactivation cancels it", (await setupOf(finA.id))?.status === "CANCELLED")
     await reactivateAdminUser(finA.id, idA.id)

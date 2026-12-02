@@ -182,7 +182,7 @@ export async function setBankVerificationProviderAccount(
     }
   }
   // Clearing to null is always allowed — bank verification is an optional
-  // capability. Cleared => vendor payout accounts fall back to the offline
+  // capability. Cleared => merchant payout accounts fall back to the offline
   // structural-check + manual-review path (unchanged behaviour).
 
   const updated = await prisma.countryFinancialConfig.update({
@@ -210,7 +210,7 @@ export async function setBankVerificationProviderAccount(
 
 /*
  * PROVIDER vs MANUAL — see CountryFinancialConfig.bankVerificationMode.
- * Structural (it changes how every vendor in the country gets verified), so
+ * Structural (it changes how every merchant in the country gets verified), so
  * it follows the same scope rule as the routing binding above.
  *
  * Switching to MANUAL deliberately does NOT clear an existing provider

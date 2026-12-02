@@ -1,7 +1,7 @@
 import { levenshtein } from "@/lib/text/levenshtein"
 
 /*
- * Fuzzy match between the name a vendor typed on a payout account
+ * Fuzzy match between the name a merchant typed on a payout account
  * ("account holder name") and the name we already hold for them (legal
  * business name, or owner first+last). A low score is an advisory signal —
  * "a human should glance at this" — never an automatic rejection. Real

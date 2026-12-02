@@ -27,7 +27,7 @@ export function DocumentTypeDetailCard({ documentType: dt, countryName, countryS
           <Field label="Scope">
             <span className="badge-info">
               <Tag className="h-3 w-3" />
-              {dt.scope === "VENDOR" ? "Vendor" : "Outlet"}
+              {dt.scope === "MERCHANT" ? "Merchant" : "Outlet"}
             </span>
           </Field>
           <Field label="Requirement">
@@ -59,7 +59,7 @@ export function DocumentTypeDetailCard({ documentType: dt, countryName, countryS
           {dt.enforcedFrom && (
             <Field label="Enforced from">
               {new Date(dt.enforcedFrom) > new Date()
-                ? `${new Date(dt.enforcedFrom).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })} — not yet enforced for existing vendors`
+                ? `${new Date(dt.enforcedFrom).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })} — not yet enforced for existing merchants`
                 : new Date(dt.enforcedFrom).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
             </Field>
           )}
@@ -98,14 +98,14 @@ export function DocumentTypeDetailCard({ documentType: dt, countryName, countryS
       </div>
 
       <div className="admin-card">
-        <h2 className="mb-3 text-sm font-semibold text-foreground">Required By Vendor Types</h2>
-        {dt.vendorTypeConfigs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Not yet linked to any vendor type.</p>
+        <h2 className="mb-3 text-sm font-semibold text-foreground">Required By Merchant Types</h2>
+        {dt.merchantTypeConfigs.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Not yet linked to any merchant type.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
-            {dt.vendorTypeConfigs.map((link) => (
+            {dt.merchantTypeConfigs.map((link) => (
               <span key={link.id} className={link.isRequired ? "badge-info" : "badge-neutral"}>
-                {link.vendorType.name} · {link.isRequired ? "Required" : "Optional"}
+                {link.merchantType.name} · {link.isRequired ? "Required" : "Optional"}
               </span>
             ))}
           </div>

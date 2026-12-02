@@ -1,5 +1,5 @@
 export * from "./admin"
-export * from "./vendor"
+export * from "./merchant"
 export * from "./customer"
 
 //* Finance domain (Phase 1A + 1B) — reference data, Money, country config.

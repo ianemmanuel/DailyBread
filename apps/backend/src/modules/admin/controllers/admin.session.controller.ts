@@ -3,9 +3,9 @@ import type { AdminRequest } from "@repo/types/backend"
 import { AdminPermissions } from "@repo/types/enums"
 import { sendSuccess } from "@/helpers/api-response/response"
 import { buildAdminSession } from "../services/admin.session.service"
-import { hasOpenComplianceIssuesForCountries } from "../services/admin.vendor.compliance.service"
-import { hasOpenAppealIssuesForCountries } from "../services/admin.vendor.appeal.service"
-import { hasFlaggedProfilesForCountries } from "../services/admin.vendorProfile.service"
+import { hasOpenComplianceIssuesForCountries } from "../services/admin.merchant.compliance.service"
+import { hasOpenAppealIssuesForCountries } from "../services/admin.merchant.appeal.service"
+import { hasFlaggedProfilesForCountries } from "../services/admin.merchantProfile.service"
 import { hasFlaggedMealsForCountries } from "@/modules/meals"
 import { resolveAdminScope, type PermissionSubject } from "@/lib/permissions/effective"
 
@@ -28,20 +28,20 @@ export const getAdminSession: RequestHandler = async (req, res, next) => {
 
     if (!adminScope.isGlobal && adminScope.countryIds.length > 0) {
       const [hasCompliance, hasAppeals, hasProfiles, hasMeals] = await Promise.all([
-        adminPermissions.includes(AdminPermissions.VENDORS_COMPLIANCE_READ)
+        adminPermissions.includes(AdminPermissions.MERCHANTS_COMPLIANCE_READ)
           ? hasOpenComplianceIssuesForCountries(adminScope.countryIds)
           : Promise.resolve(undefined),
-        adminPermissions.includes(AdminPermissions.VENDORS_APPEALS_READ)
+        adminPermissions.includes(AdminPermissions.MERCHANTS_APPEALS_READ)
           ? hasOpenAppealIssuesForCountries(adminScope.countryIds)
           : Promise.resolve(undefined),
-        adminPermissions.includes(AdminPermissions.VENDORS_PROFILES_MODERATE)
+        adminPermissions.includes(AdminPermissions.MERCHANTS_PROFILES_MODERATE)
           ? hasFlaggedProfilesForCountries(adminScope.countryIds)
           : Promise.resolve(undefined),
         // MODERATE, like profiles: the dot means "something here needs your
         // decision", which only someone who can decide should be nudged about.
         // Not for a CITY-tier admin: a flagged dish is decided dish-wide
         // (canActDishWide), which is a country or global admin's call.
-        adminPermissions.includes(AdminPermissions.VENDORS_MEALS_MODERATE) && adminScope.tier !== "CITY"
+        adminPermissions.includes(AdminPermissions.MERCHANTS_MEALS_MODERATE) && adminScope.tier !== "CITY"
           ? hasFlaggedMealsForCountries(adminScope.countryIds)
           : Promise.resolve(undefined),
       ])

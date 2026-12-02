@@ -57,7 +57,7 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
   /*
    * Catalog mutations are GLOBAL-only in the backend, so a country-scoped
    * admin holding the write key would still 403. Hide the controls rather than
-   * render-then-403 — the same reasoning the vendor-categories page uses.
+   * render-then-403 — the same reasoning the merchant-categories page uses.
    */
   const canManageCatalog = hasWrite && session.scope.isGlobal
 

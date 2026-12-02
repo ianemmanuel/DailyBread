@@ -7,8 +7,8 @@
 export interface FinanceOutletLite {
   id        : string
   name      : string
-  vendorId  : string
-  vendorName: string
+  merchantId  : string
+  merchantName: string
   cityId    : string
   cityName  : string
   countryId : string

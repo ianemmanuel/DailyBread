@@ -25,7 +25,7 @@ const target = (role: string, scope: ResolvedScope, id = "target"): TargetSubjec
   ({ id, roleName: role, scope, permissions: new Set() })
 const lane = (a: ActorAuthority, t: TargetSubject, staffed = true) => classifySetup(a, t, pool(t.roleName!), staffed)
 
-const voPlain = [...pool("vendor_ops")].filter((k) => k !== MANAGE)
+const voPlain = [...pool("merchant_ops")].filter((k) => k !== MANAGE)
 const idNoRecover = [...pool("identity_admin")].filter((k) => k !== RECOVER)
 
 describe("department placement (the normal notification audience)", () => {
@@ -43,37 +43,37 @@ describe("department placement (the normal notification audience)", () => {
 
 describe("normal delegation lanes", () => {
   it("a GLOBAL lead is the department for GLOBAL targets of its role, and only oversees (no nudge) lower ones", () => {
-    const lead = actor("vendor_ops", GLOBAL)
-    expect(lane(lead, target("vendor_ops", GLOBAL))).toEqual({ lane: "department", mode: "delegation", attention: true })
-    expect(lane(lead, target("vendor_ops", KE))).toEqual({ lane: "oversight", mode: "delegation", attention: false })
-    expect(lane(lead, target("vendor_ops", KLA), false)).toEqual({ lane: "oversight", mode: "delegation", attention: false })
+    const lead = actor("merchant_ops", GLOBAL)
+    expect(lane(lead, target("merchant_ops", GLOBAL))).toEqual({ lane: "department", mode: "delegation", attention: true })
+    expect(lane(lead, target("merchant_ops", KE))).toEqual({ lane: "oversight", mode: "delegation", attention: false })
+    expect(lane(lead, target("merchant_ops", KLA), false)).toEqual({ lane: "oversight", mode: "delegation", attention: false })
   })
 
   it("a COUNTRY lead is the department for COUNTRY and CITY targets of its role in its country", () => {
-    const lead = actor("vendor_ops", KE)
-    expect(lane(lead, target("vendor_ops", KE))?.lane).toBe("department")
-    expect(lane(lead, target("vendor_ops", NBO))?.lane).toBe("department")
+    const lead = actor("merchant_ops", KE)
+    expect(lane(lead, target("merchant_ops", KE))?.lane).toBe("department")
+    expect(lane(lead, target("merchant_ops", NBO))?.lane).toBe("department")
   })
 
   it("…and sees nothing in another country, at GLOBAL, or in another role", () => {
-    const lead = actor("vendor_ops", KE)
-    expect(lane(lead, target("vendor_ops", UG))).toBeNull()
-    expect(lane(lead, target("vendor_ops", KLA))).toBeNull()
-    expect(lane(lead, target("vendor_ops", GLOBAL))).toBeNull()
+    const lead = actor("merchant_ops", KE)
+    expect(lane(lead, target("merchant_ops", UG))).toBeNull()
+    expect(lane(lead, target("merchant_ops", KLA))).toBeNull()
+    expect(lane(lead, target("merchant_ops", GLOBAL))).toBeNull()
     expect(lane(lead, target("finance", KE))).toBeNull()
   })
 
   it("a CITY admin never delegates, even holding the management key", () => {
-    expect(lane(actor("vendor_ops", NBO), target("vendor_ops", NBO))).toBeNull()
+    expect(lane(actor("merchant_ops", NBO), target("merchant_ops", NBO))).toBeNull()
   })
 
   it("without the management key there is no task", () => {
-    expect(lane(actor("vendor_ops", KE, voPlain), target("vendor_ops", KE))).toBeNull()
+    expect(lane(actor("merchant_ops", KE, voPlain), target("merchant_ops", KE))).toBeNull()
   })
 
   it("never your own setup, and an invalid actor scope sees nothing", () => {
-    expect(lane(actor("vendor_ops", KE, undefined, "same"), target("vendor_ops", KE, "same"))).toBeNull()
-    expect(lane(actor("vendor_ops", null), target("vendor_ops", KE))).toBeNull()
+    expect(lane(actor("merchant_ops", KE, undefined, "same"), target("merchant_ops", KE, "same"))).toBeNull()
+    expect(lane(actor("merchant_ops", null), target("merchant_ops", KE))).toBeNull()
   })
 })
 
@@ -129,7 +129,7 @@ describe("department staffing", () => {
     expect(departmentStaffed([c("a", "finance", KE)], t)).toBe(true)
     expect(departmentStaffed([c("a", "finance", GLOBAL)], t)).toBe(false)
     expect(departmentStaffed([c("a", "finance", UG)], t)).toBe(false)
-    expect(departmentStaffed([c("a", "vendor_ops", KE)], t)).toBe(false)
+    expect(departmentStaffed([c("a", "merchant_ops", KE)], t)).toBe(false)
     expect(departmentStaffed([c("a", "finance", null)], t)).toBe(false)
     expect(departmentStaffed([c("t", "finance", KE)], target("finance", KE, "t"))).toBe(false)
   })

@@ -24,7 +24,7 @@ import { OutletMark } from "@/components/outlet/OutletMark"
  * ONE DISH AT SEVERAL OUTLETS IS SEVERAL LISTINGS, not duplicates: each has
  * its own price, offer, hours and reach. So the OUTLET is the card's second
  * line, in foreground weight with its mark, and the business is a byline —
- * the old muted caption printed the vendor's name, which is identical across
+ * the old muted caption printed the merchant's name, which is identical across
  * its outlets and made the cards indistinguishable. Nothing is ever merged
  * by name or photo.
  */
@@ -85,8 +85,8 @@ export function MealCard({ meal, priority = false }: { meal: DiscoveryMeal; prio
           <OutletMark logoUrl={meal.outlet.logoUrl} size="sm" />
           <p className="min-w-0 text-sm leading-tight">
             <span className="clamp-1 font-medium text-foreground">{identity.name}</span>
-            {identity.vendor && (
-              <span className="clamp-1 text-xs text-muted-foreground">by {identity.vendor}</span>
+            {identity.merchant && (
+              <span className="clamp-1 text-xs text-muted-foreground">by {identity.merchant}</span>
             )}
           </p>
         </div>

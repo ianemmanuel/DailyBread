@@ -11,10 +11,10 @@ import { prisma } from '../../index'
  * Kenya's equivalent sits behind PesaLink's member banks.
  *
  * So Kenya verifies the way every marketplace operating there does: the
- * vendor uploads a stamped bank confirmation letter or a recent statement
+ * merchant uploads a stamped bank confirmation letter or a recent statement
  * showing the account holder's name and number, and an admin checks it
- * against the vendor's legal identity. This seed sets that mode and creates
- * the document type vendors are asked for.
+ * against the merchant's legal identity. This seed sets that mode and creates
+ * the document type merchants are asked for.
  *
  * Idempotent, and deliberately conservative: it only switches a country to
  * MANUAL when that country has NO bank-verification provider account bound
@@ -53,7 +53,7 @@ export async function seedPayoutVerificationMode(): Promise<{ note: string }> {
     notes.push(`${country.name} already MANUAL`)
   }
 
-  // The document vendors upload as proof. An ordinary DocumentTypeConfig —
+  // The document merchants upload as proof. An ordinary DocumentTypeConfig —
   // admins can rename/retire it in the existing document-type UI.
   const existing = await prisma.documentTypeConfig.findFirst({
     where: { countryId: country.id, scope: 'PAYOUT_ACCOUNT' },
@@ -72,7 +72,7 @@ export async function seedPayoutVerificationMode(): Promise<{ note: string }> {
         countryId: country.id,
         isRequired: true,
         // A bank letter doesn't expire the way a licence does — the account
-        // is re-verified when the vendor changes it, not on a calendar.
+        // is re-verified when the merchant changes it, not on a calendar.
         requiresExpiry: false,
         complianceSeverity: 'CRITICAL',
         instructions:

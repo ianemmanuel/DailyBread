@@ -22,7 +22,7 @@ const PAGE_SIZE = 10
 interface PageProps {
   searchParams: Promise<{
     page?: string; search?: string; country?: string; status?: string
-    adminStatus?: string; vendor?: string; vendorName?: string
+    adminStatus?: string; merchant?: string; merchantName?: string
     outlet?: string; outletName?: string; flagReason?: string
   }>
 }
@@ -71,23 +71,23 @@ const FLAG_REASON_OPTIONS = [
   { value: "INAPPROPRIATE_MODIFIER",    label: "Options" },
 ]
 
-export default async function VendorMealsPage({ searchParams }: PageProps) {
+export default async function MerchantMealsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)) redirect("/overview")
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
 
   const params      = await searchParams
   const page        = params.page   ?? "1"
   const search      = params.search ?? ""
   const country     = params.country ?? ""
-  const vendor      = params.vendor ?? ""
-  const vendorName  = params.vendorName ?? ""
+  const merchant      = params.merchant ?? ""
+  const merchantName  = params.merchantName ?? ""
   const outlet      = params.outlet ?? ""
   const outletName  = params.outletName ?? ""
   const flagReason  = params.flagReason ?? ""
   const adminStatus = params.adminStatus ?? ""
-  // Drilling into one vendor or outlet is a "show me everything" view, not a
+  // Drilling into one merchant or outlet is a "show me everything" view, not a
   // triage queue, so it defaults to All rather than rendering empty.
-  const statusTab   = params.status ?? (vendor || outlet ? "all" : "FLAGGED")
+  const statusTab   = params.status ?? (merchant || outlet ? "all" : "FLAGGED")
   const status      = statusTab === "all" ? "" : statusTab
 
   const { countries, showFilter } = await getFilterableCountries(session.scope.isGlobal)
@@ -97,7 +97,7 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
   if (country)     qsParams.country      = country
   if (status)      qsParams.reviewStatus = status
   if (adminStatus) qsParams.adminStatus  = adminStatus
-  if (vendor)      qsParams.vendor       = vendor
+  if (merchant)      qsParams.merchant       = merchant
   if (outlet)      qsParams.outlet       = outlet
   if (flagReason)  qsParams.flagReason   = flagReason
   const qs = new URLSearchParams(qsParams)
@@ -107,17 +107,17 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
     if (search)      qp.set("search", search)
     if (country)     qp.set("country", country)
     if (adminStatus) qp.set("adminStatus", adminStatus)
-    if (vendor)      { qp.set("vendor", vendor); if (vendorName) qp.set("vendorName", vendorName) }
+    if (merchant)      { qp.set("merchant", merchant); if (merchantName) qp.set("merchantName", merchantName) }
     if (outlet)      { qp.set("outlet", outlet); if (outletName) qp.set("outletName", outletName) }
     if (flagReason)  qp.set("flagReason", flagReason)
     qp.set("status", value)
     return `/meals/dishes?${qp}`
   }
 
-  const result = await adminFetch<AdminMealListResult>(`/admin/v1/vendors/meals?${qs}`, {
+  const result = await adminFetch<AdminMealListResult>(`/admin/v1/merchants/meals?${qs}`, {
     // Thumbnails are stable public derivatives; the short TTL is for the
     // queue's own freshness, and every moderation action purges the tag.
-    next: { revalidate: 60, tags: ["vendor-meals"] },
+    next: { revalidate: 60, tags: ["merchant-meals"] },
   }).catch(() => null)
 
   const counts = result?.counts ?? { flagged: 0, rejected: 0, suspended: 0, banned: 0 }
@@ -146,7 +146,7 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
             <div>
               <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Dishes</h1>
               <p className="text-sm text-muted-foreground">
-                Each vendor&apos;s reusable dish, reviewed once however many outlets sell it. Decisions here apply
+                Each merchant&apos;s reusable dish, reviewed once however many outlets sell it. Decisions here apply
                 at every outlet; to act on one outlet, open its{" "}
                 <Link href="/meals/listings" className="text-primary hover:underline">listing</Link>.
               </p>
@@ -154,7 +154,7 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
           <a
-            href={`/api/vendors/meals/export?${qs}`}
+            href={`/api/merchants/meals/export?${qs}`}
             className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-xs)] transition-colors hover:border-primary/40 hover:text-primary"
           >
             <FileDown className="h-3.5 w-3.5" />
@@ -164,13 +164,13 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
         </div>
       </div>
 
-      {(vendor || outlet) && (
+      {(merchant || outlet) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm">
           <span className="text-foreground">
             {outlet ? (
               <>Showing dishes sold at <span className="font-medium">{outletName || "this location"}</span> only.</>
             ) : (
-              <>Showing dishes from <span className="font-medium">{vendorName || "this vendor"}</span> only.</>
+              <>Showing dishes from <span className="font-medium">{merchantName || "this merchant"}</span> only.</>
             )}
           </span>
           <Link href="/meals/dishes" className="view-all-link text-xs">Clear filter</Link>
@@ -279,7 +279,7 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
                             {meal.name}
                           </Link>
                           <p className="truncate text-xs font-normal text-muted-foreground">
-                            {meal.vendor.legalBusinessName}
+                            {meal.merchant.legalBusinessName}
                             {meal.outletCount > 0 && ` · ${meal.outletCount} ${meal.outletCount === 1 ? "location" : "locations"}`}
                           </p>
                         </div>
@@ -329,7 +329,7 @@ export default async function VendorMealsPage({ searchParams }: PageProps) {
             ...(search ? { search } : {}), ...(country ? { country } : {}),
             status: statusTab,
             ...(adminStatus ? { adminStatus } : {}),
-            ...(vendor ? { vendor, ...(vendorName ? { vendorName } : {}) } : {}),
+            ...(merchant ? { merchant, ...(merchantName ? { merchantName } : {}) } : {}),
             ...(outlet ? { outlet, ...(outletName ? { outletName } : {}) } : {}),
             ...(flagReason ? { flagReason } : {}),
           }}

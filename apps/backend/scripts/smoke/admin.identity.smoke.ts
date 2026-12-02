@@ -54,9 +54,9 @@ async function main() {
   console.log("\n── identity directory smoke ────────────────────────────────\n")
   await sweep()
 
-  const [identityRole, vendorOps, superAdmin] = await Promise.all([
+  const [identityRole, merchantOps, superAdmin] = await Promise.all([
     prisma.adminRole.findUniqueOrThrow({ where: { name: "identity_admin" } }),
-    prisma.adminRole.findUniqueOrThrow({ where: { name: "vendor_ops" } }),
+    prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
     prisma.adminUser.findFirst({ where: { role: { name: "super_admin" }, status: "active" }, select: { id: true } }),
   ])
   if (!superAdmin) { console.error("  SKIPPED — needs an active super admin"); return }
@@ -78,7 +78,7 @@ async function main() {
   type ScopeIn = Prisma.AdminUserScopeCreateWithoutAdminUserInput
   const inCountry = (id: string): ScopeIn => ({ scopeType: "COUNTRY", country: { connect: { id } } })
   const inCity = (cityId: string, countryId: string): ScopeIn => ({ scopeType: "CITY", city: { connect: { id: cityId } }, country: { connect: { id: countryId } } })
-  const mkAdmin = (tag: string, scope: ScopeIn, status: "active" | "pending" | "suspended" = "active", roleId = vendorOps.id, keys: string[] = []) =>
+  const mkAdmin = (tag: string, scope: ScopeIn, status: "active" | "pending" | "suspended" = "active", roleId = merchantOps.id, keys: string[] = []) =>
     prisma.adminUser.create({
       data: {
         email: `${MARKER}-${tag}@example.test`, firstName: "Smoke", lastName: tag, roleId, status, isActive: status === "active",
@@ -123,7 +123,7 @@ async function main() {
 
     console.log("\n  ── 3. created by vs invitation sent by\n")
     const created = await createAdminUser({
-      firstName: "Smoke", lastName: "hire", email: `${MARKER}-hire@example.test`, roleId: vendorOps.id,
+      firstName: "Smoke", lastName: "hire", email: `${MARKER}-hire@example.test`, roleId: merchantOps.id,
       scopes: [{ scopeType: "COUNTRY", countryId: countryA.id }],
     }, idA.id)
     const fresh = await getAdminUser(created.id, idA.id)
@@ -152,10 +152,10 @@ async function main() {
 
     await updateAdminUserAssignment({ adminUserId: editable.id, roleId: identityRole.id, scopes: [{ scopeType: "COUNTRY", countryId: countryA.id }] }, idA.id)
     const moved = await prisma.adminUser.findUniqueOrThrow({ where: { id: editable.id }, include: { role: true, scopes: true } })
-    check("role and scope change together (city vendor_ops → country identity admin)",
+    check("role and scope change together (city merchant_ops → country identity admin)",
       moved.role?.name === "identity_admin" && moved.scopes.length === 1 && moved.scopes[0]!.scopeType === "COUNTRY" && moved.scopes[0]!.countryId === countryA.id, moved.scopes)
     check("…refused outside the actor's country",
-      await refusal(updateAdminUserAssignment({ adminUserId: editable.id, roleId: vendorOps.id, scopes: [{ scopeType: "COUNTRY", countryId: countryB.id }] }, idA.id)) === "SCOPE_FORBIDDEN")
+      await refusal(updateAdminUserAssignment({ adminUserId: editable.id, roleId: merchantOps.id, scopes: [{ scopeType: "COUNTRY", countryId: countryB.id }] }, idA.id)) === "SCOPE_FORBIDDEN")
   } finally {
     await sweep()
   }

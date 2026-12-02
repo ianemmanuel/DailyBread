@@ -13,9 +13,9 @@ import { MODIFIER_CONTENT_FLAG, groupBlocksDish, nextDishReview } from "../lib/m
 /*
  * Option groups — each one belongs to exactly ONE dish.
  *
- * They used to be a vendor-wide library attached to many dishes and edited
+ * They used to be a merchant-wide library attached to many dishes and edited
  * once for all of them. That made a per-dish price impossible and let every
- * edit silently reach dishes the vendor was not looking at — including pushing
+ * edit silently reach dishes the merchant was not looking at — including pushing
  * a cheaper dish's price below zero, which no group-level save could see (see
  * migration 20261003090000_meal_owned_option_groups). Groups are now written
  * only as part of their dish's save (prepareDishGroups → applyDishGroups,
@@ -26,19 +26,19 @@ import { MODIFIER_CONTENT_FLAG, groupBlocksDish, nextDishReview } from "../lib/m
  * menu) and 86-ing one option mid-shift.
  */
 
-const serviceLog = logger.child({ module: "vendor-modifier-group-service" })
+const serviceLog = logger.child({ module: "merchant-modifier-group-service" })
 
 // Defined with the rule that applies it; re-exported for existing importers.
 export { MODIFIER_CONTENT_FLAG }
 
-async function loadActiveVendor(vendorId: string) {
-  const vendor = await prisma.vendorAccount.findUnique({
-    where : { id: vendorId },
+async function loadActiveMerchant(merchantId: string) {
+  const merchant = await prisma.merchantAccount.findUnique({
+    where : { id: merchantId },
     select: { id: true, status: true, countryId: true },
   })
-  if (!vendor) throw new ApiError(404, "Vendor account not found", "NOT_FOUND")
-  if (vendor.status !== "ACTIVE") throw new ApiError(403, "Your account is not active", "ACCOUNT_INACTIVE")
-  return vendor
+  if (!merchant) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
+  if (merchant.status !== "ACTIVE") throw new ApiError(403, "Your account is not active", "ACCOUNT_INACTIVE")
+  return merchant
 }
 
 const GROUP_SELECT = {
@@ -73,7 +73,7 @@ function presentGroup(group: GroupRow) {
     required: group.minSelect >= 1,
     /** The dish this group belongs to. Null for a group left over from the
      *  shared-library era with no dish (or whose dish was deleted): never shown
-     *  to a customer, still something a vendor can copy. */
+     *  to a customer, still something a merchant can copy. */
     dish    : dish && dish.deletedAt === null ? { id: dish.id, name: dish.name } : null,
   }
 }
@@ -82,22 +82,22 @@ export type PresentedModifierGroup = ReturnType<typeof presentGroup>
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
 
-/** Every live group the vendor has, each with the dish it belongs to — the
+/** Every live group the merchant has, each with the dish it belongs to — the
  *  source list for "copy an existing group" and the options overview. */
-export async function listModifierGroups(vendorId: string) {
-  await loadActiveVendor(vendorId)
+export async function listModifierGroups(merchantId: string) {
+  await loadActiveMerchant(merchantId)
   const groups = await prisma.modifierGroup.findMany({
-    where  : { vendorId, deletedAt: null },
+    where  : { merchantId, deletedAt: null },
     orderBy: [{ name: "asc" }, { createdAt: "asc" }],
     select : GROUP_SELECT,
   })
   return groups.map(presentGroup)
 }
 
-export async function getModifierGroup(vendorId: string, groupId: string) {
-  await loadActiveVendor(vendorId)
+export async function getModifierGroup(merchantId: string, groupId: string) {
+  await loadActiveMerchant(merchantId)
   const group = await prisma.modifierGroup.findFirst({
-    where : { id: groupId, vendorId, deletedAt: null },
+    where : { id: groupId, merchantId, deletedAt: null },
     select: GROUP_SELECT,
   })
   if (!group) throw new ApiError(404, "That option group doesn't exist", "NOT_FOUND")
@@ -109,7 +109,7 @@ export async function getModifierGroup(vendorId: string, groupId: string) {
 /**
  * Screens the group's name, description and every option name.
  *
- * Option names are vendor free text a customer reads, exactly as a dish name
+ * Option names are merchant free text a customer reads, exactly as a dish name
  * is, so they go through the same shared ContentModerationProvider rather than
  * being trusted because they are short. Non-blocking, like everywhere else in
  * this codebase: a hit raises a flag for review and the save still succeeds.
@@ -143,7 +143,7 @@ async function screenGroup(
  *
  * How each status moves — and why a manual verdict moves only when what it
  * judged has changed — is nextDishReview's to say; this only applies it.
- * `groupRescreened` is set when the VENDOR edited a group's screened text:
+ * `groupRescreened` is set when the MERCHANT edited a group's screened text:
  * that is them responding to a send-back, so a dish rejected over its options
  * goes back to the queue.
  */
@@ -212,17 +212,17 @@ export interface PreparedDishGroups {
   writes    : GroupWrite[]
   /** This dish's groups the submission no longer lists. */
   removedIds: string[]
-  /** The vendor edited an existing group's screened text — their response to
+  /** The merchant edited an existing group's screened text — their response to
    *  a send-back, so nextDishReview may put a rejected dish back in the queue. */
   rescreened: boolean
 }
 
-/** The screened content of every group this vendor has that is still held
+/** The screened content of every group this merchant has that is still held
  *  (FLAGGED or MANUALLY_REJECTED) — attached or not — keyed by groupContentKey. */
-async function loadUnresolvedContent(vendorId: string) {
+async function loadUnresolvedContent(merchantId: string) {
   const rows = await prisma.modifierGroup.findMany({
     where : {
-      vendorId, deletedAt: null,
+      merchantId, deletedAt: null,
       reviewStatus: { in: [ProfileReviewStatus.FLAGGED, ProfileReviewStatus.MANUALLY_REJECTED] },
     },
     select: {
@@ -266,27 +266,27 @@ async function loadDishGroups(menuItemId: string | null): Promise<StoredGroup[]>
  * inside a transaction).
  *
  * THE ISOLATION GUARANTEE lives here. A submitted group id must be one of THIS
- * dish's groups; another dish's group — or another vendor's — is refused as
+ * dish's groups; another dish's group — or another merchant's — is refused as
  * not found, so no save can reach a group it does not own. A copied group
  * arrives with no id and is created new.
  *
  * AND A COPY CANNOT LAUNDER A VERDICT. Fresh content is screened, but the word
  * filter is not the only judge: an admin may have sent a group back for
  * wording the filter passes. So fresh content whose words exactly match one
- * of the vendor's groups still FLAGGED or MANUALLY_REJECTED (groupContentKey)
+ * of the merchant's groups still FLAGGED or MANUALLY_REJECTED (groupContentKey)
  * inherits that hold — it lands FLAGGED in the review queue, never
  * auto-approved. Changing the words is what clears it, exactly as for the
  * original.
  */
 export async function prepareDishGroups(
-  vendorId  : string,
+  merchantId  : string,
   menuItemId: string | null,
   raw       : unknown,
 ): Promise<PreparedDishGroups> {
   const groups = normalizeDishGroups(raw)
   const stored = await loadDishGroups(menuItemId)
   const byId   = new Map(stored.map((g) => [g.id, g]))
-  const held   = await loadUnresolvedContent(vendorId)
+  const held   = await loadUnresolvedContent(merchantId)
 
   /** Screen fresh content, then add any hold an identical unresolved group carries. */
   const screen = async (input: DishGroupInput, selfId?: string): Promise<string[]> => {
@@ -370,7 +370,7 @@ async function applyOptionPlan(tx: Prisma.TransactionClient, groupId: string, pl
  *  them in the submitted order. */
 export async function applyDishGroups(
   tx        : Prisma.TransactionClient,
-  vendorId  : string,
+  merchantId  : string,
   menuItemId: string,
   prepared  : PreparedDishGroups,
 ): Promise<void> {
@@ -393,7 +393,7 @@ export async function applyDishGroups(
     if (write.kind === "create") {
       const created = await tx.modifierGroup.create({
         data: {
-          vendorId,
+          merchantId,
           name           : input.name,
           description    : input.description,
           minSelect      : input.minSelect,
@@ -401,7 +401,7 @@ export async function applyDishGroups(
           flagReasons    : write.flagReasons,
           reviewStatus   : write.flagReasons.length > 0 ? ProfileReviewStatus.FLAGGED : ProfileReviewStatus.AUTO_APPROVED,
           flaggedAt      : write.flagReasons.length > 0 ? now : null,
-          vendorUpdatedAt: now,
+          merchantUpdatedAt: now,
           options        : { create: input.options.map(optionData) },
         },
         select: { id: true },
@@ -422,7 +422,7 @@ export async function applyDishGroups(
         ...(write.textChanged
           ? { flaggedAt: write.flagReasons.length > 0 ? now : null, rejectionReason: null }
           : {}),
-        vendorUpdatedAt: now,
+        merchantUpdatedAt: now,
       },
     })
     await applyOptionPlan(tx, write.groupId, write.plan)
@@ -438,7 +438,7 @@ export async function applyDishGroups(
   }
 
   serviceLog.info(
-    { vendorId, menuItemId, groups: orderedIds.length, removed: prepared.removedIds.length },
+    { merchantId, menuItemId, groups: orderedIds.length, removed: prepared.removedIds.length },
     "Dish option groups saved",
   )
 }
@@ -469,11 +469,11 @@ export async function currentDishGroupsForPricing(menuItemId: string) {
  * that keeps per-outlet meal availability separate from the meal form.
  */
 export async function setModifierOptionAvailability(
-  vendorId   : string,
+  merchantId   : string,
   optionId   : string,
   isAvailable: boolean,
 ) {
-  await loadActiveVendor(vendorId)
+  await loadActiveMerchant(merchantId)
 
   const option = await prisma.modifierOption.findFirst({
     where : {
@@ -482,7 +482,7 @@ export async function setModifierOptionAvailability(
       // from the shared-library era) is a copy source and nothing else —
       // there is nothing to 86 on it, and editing it here would be the one
       // write that reached it outside a meal's save.
-      group: { vendorId, deletedAt: null, menuItems: { some: { menuItem: { deletedAt: null } } } },
+      group: { merchantId, deletedAt: null, menuItems: { some: { menuItem: { deletedAt: null } } } },
     },
     select: {
       id: true, name: true,

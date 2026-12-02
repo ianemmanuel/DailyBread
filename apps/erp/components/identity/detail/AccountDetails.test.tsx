@@ -12,7 +12,7 @@ function user(overrides: Partial<AdminUserDetail>): AdminUserDetail {
     id: "u", firstName: "Ada", lastName: "Lovelace", email: "a@example.test", employeeId: null,
     status: "pending", isActive: false, lastSeenAt: null, createdAt: "2026-10-01T10:00:00Z",
     invitationSentCount: 0, invitationSentAt: null, invitationExpiresAt: null,
-    role: { id: "r", name: "vendor_ops", displayName: "Vendor Ops", description: null },
+    role: { id: "r", name: "merchant_ops", displayName: "Merchant Ops", description: null },
     scopes: [{ id: "s1", scopeType: "COUNTRY", countryId: "ke", cityId: null, country: { id: "ke", name: "Kenya", code: "KE" } }],
     reviewAvailability: "AVAILABLE", unavailableFrom: null, unavailableUntil: null, unavailableReason: null,
     roleId: "r", createdBy: creator, invitationSentBy: null, deactivatedAt: null, deactivationReason: null,

@@ -77,10 +77,10 @@ describe("AssignmentForm", () => {
     render(
       <AssignmentForm
         userId="u-1"
-        roles={[{ id: "r1", name: "vendor_ops", displayName: "Vendor Ops", description: null, allowedScopes: ["COUNTRY", "CITY"], assignable: true }]}
+        roles={[{ id: "r1", name: "merchant_ops", displayName: "Merchant Ops", description: null, allowedScopes: ["COUNTRY", "CITY"], assignable: true }]}
         currentRoleId="r1"
         currentScope={{ scopeType: "COUNTRY", countryId: "ke" }}
-        currentLabels={{ role: "Vendor Ops", scope: "Kenya" }}
+        currentLabels={{ role: "Merchant Ops", scope: "Kenya" }}
         grantCount={4}
         isGlobalActor={false}
         actorCountries={["ke"]}

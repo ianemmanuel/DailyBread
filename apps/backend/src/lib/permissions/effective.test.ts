@@ -16,8 +16,8 @@ const NAIROBI = [{ scopeType: "CITY" as const, countryId: "ke", cityId: "nbo", c
 function subject(over: Partial<PermissionSubject> = {}): PermissionSubject {
   return {
     status     : "active",
-    role       : { name: "vendor_ops", permissions: [perm("vendors:meals:read"), perm("vendors:meals:moderate")] },
-    permissions: [perm("vendors:meals:read"), perm("vendors:meals:moderate")],
+    role       : { name: "merchant_ops", permissions: [perm("merchants:meals:read"), perm("merchants:meals:moderate")] },
+    permissions: [perm("merchants:meals:read"), perm("merchants:meals:moderate")],
     scopes     : KENYA,
     ...over,
   }
@@ -25,17 +25,17 @@ function subject(over: Partial<PermissionSubject> = {}): PermissionSubject {
 
 describe("effectivePermissionKeys", () => {
   it("is the active grants inside the current role pool", () => {
-    expect(effectivePermissionKeys(subject())).toEqual(["vendors:meals:read", "vendors:meals:moderate"])
+    expect(effectivePermissionKeys(subject())).toEqual(["merchants:meals:read", "merchants:meals:moderate"])
   })
 
   it("ignores a stale grant outside the role's CURRENT pool", () => {
-    const s = subject({ permissions: [perm("vendors:meals:read"), perm("customers:accounts:suspend")] })
-    expect(effectivePermissionKeys(s)).toEqual(["vendors:meals:read"])
+    const s = subject({ permissions: [perm("merchants:meals:read"), perm("customers:accounts:suspend")] })
+    expect(effectivePermissionKeys(s)).toEqual(["merchants:meals:read"])
   })
 
   it("ignores a grant whose permission definition is inactive — and a pool entry that is", () => {
-    expect(effectivePermissionKeys(subject({ permissions: [perm("vendors:meals:read", false)] }))).toEqual([])
-    const inactivePool = subject({ role: { name: "vendor_ops", permissions: [perm("vendors:meals:read", false)] }, permissions: [perm("vendors:meals:read")] })
+    expect(effectivePermissionKeys(subject({ permissions: [perm("merchants:meals:read", false)] }))).toEqual([])
+    const inactivePool = subject({ role: { name: "merchant_ops", permissions: [perm("merchants:meals:read", false)] }, permissions: [perm("merchants:meals:read")] })
     expect(effectivePermissionKeys(inactivePool)).toEqual([])
   })
 
@@ -61,15 +61,15 @@ describe("effectivePermissionKeys", () => {
     // identity_admin may not be CITY; super_admin must be GLOBAL
     const identity = { name: "identity_admin", permissions: [perm("admin_users:profiles:read")] }
     expect(effectivePermissionKeys(subject({ role: identity, permissions: [perm("admin_users:profiles:read")], scopes: NAIROBI }))).toEqual([])
-    const sup = { name: "super_admin", permissions: [perm("vendors:meals:read")] }
-    expect(effectivePermissionKeys(subject({ role: sup, permissions: [perm("vendors:meals:read")], scopes: KENYA }))).toEqual([])
-    expect(effectivePermissionKeys(subject({ role: sup, permissions: [perm("vendors:meals:read")], scopes: GLOBAL }))).toEqual(["vendors:meals:read"])
+    const sup = { name: "super_admin", permissions: [perm("merchants:meals:read")] }
+    expect(effectivePermissionKeys(subject({ role: sup, permissions: [perm("merchants:meals:read")], scopes: KENYA }))).toEqual([])
+    expect(effectivePermissionKeys(subject({ role: sup, permissions: [perm("merchants:meals:read")], scopes: GLOBAL }))).toEqual(["merchants:meals:read"])
     // an unknown role has no scope rule, so no valid scope
-    expect(effectivePermissionKeys(subject({ role: { name: "made_up", permissions: [perm("vendors:meals:read")] } }))).toEqual([])
+    expect(effectivePermissionKeys(subject({ role: { name: "made_up", permissions: [perm("merchants:meals:read")] } }))).toEqual([])
   })
 
   it("de-duplicates", () => {
-    expect(effectivePermissionKeys(subject({ permissions: [perm("vendors:meals:read"), perm("vendors:meals:read")] }))).toEqual(["vendors:meals:read"])
+    expect(effectivePermissionKeys(subject({ permissions: [perm("merchants:meals:read"), perm("merchants:meals:read")] }))).toEqual(["merchants:meals:read"])
   })
 })
 
@@ -89,7 +89,7 @@ describe("resolveAdminScope — invalid scope is not the same as zero grants", (
       .toMatchObject({ valid: false, invalidReason: "SCOPE_CITY_INACTIVE", scope: { isGlobal: false, countryIds: [], cityIds: [] } })
     expect(effectivePermissionKeys(subject({ scopes: inactive }))).toEqual([])
     // the same admin in an ACTIVE city is a working admin
-    expect(effectivePermissionKeys(subject({ scopes: NAIROBI }))).toEqual(["vendors:meals:read", "vendors:meals:moderate"])
+    expect(effectivePermissionKeys(subject({ scopes: NAIROBI }))).toEqual(["merchants:meals:read", "merchants:meals:moderate"])
   })
   it("a CITY scope whose city status was not loaded fails closed", () => {
     const unknown = [{ scopeType: "CITY" as const, countryId: "ke", cityId: "nbo", city: { countryId: "ke" } as never }]
@@ -109,12 +109,12 @@ describe("rolePoolKeys", () => {
 })
 
 describe("effectivelyHoldsWhere — the same rule for queries that SELECT admins", () => {
-  const where = effectivelyHoldsWhere("vendors:meals:moderate")
+  const where = effectivelyHoldsWhere("merchants:meals:moderate")
 
   it("requires an active account, an active grant AND the key in the holder's current role pool", () => {
     expect(where.status).toBe("active")
-    expect(where.permissions).toEqual({ some: { permission: { key: "vendors:meals:moderate", isActive: true } } })
-    expect(where.role).toEqual({ permissions: { some: { permission: { key: "vendors:meals:moderate", isActive: true } } } })
+    expect(where.permissions).toEqual({ some: { permission: { key: "merchants:meals:moderate", isActive: true } } })
+    expect(where.role).toEqual({ permissions: { some: { permission: { key: "merchants:meals:moderate", isActive: true } } } })
   })
 
   it("requires a scope row of a tier the holder's role allows — one branch per role rule, nothing else", () => {

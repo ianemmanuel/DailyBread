@@ -1,11 +1,11 @@
 import { ApiError } from "@/middleware/error"
 
 /*
- * Which images a vendor may upload for display, and what extension to key one
+ * Which images a merchant may upload for display, and what extension to key one
  * under. Pure.
  *
  * In lib/ because two owners accept display images through the same presign
- * flow — a vendor profile's logo and cover (vendor module) and a dish's
+ * flow — a merchant profile's logo and cover (merchant module) and a dish's
  * photographs (meals module) — and neither may import the other. This is the
  * REQUEST check only; it trusts the declared type and size, which is exactly
  * what the image pipeline will stop doing once it decodes the bytes.
@@ -14,7 +14,7 @@ import { ApiError } from "@/middleware/error"
 /*
  * Images only — deliberately narrower than the document pipeline's
  * ALLOWED_MIME_TYPES, which also accepts PDF. A PDF logo is never what a
- * vendor meant, and it would render as a broken image to every customer.
+ * merchant meant, and it would render as a broken image to every customer.
  */
 export const ALLOWED_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const
 

@@ -2,7 +2,7 @@
  * Finance module — the single owner of DailyBread's financial domain and
  * the ONLY module that will ever talk to a payment provider.
  *
- * Actor modules (admin / vendor / customer) consume finance services;
+ * Actor modules (admin / merchant / customer) consume finance services;
  * they never call a provider SDK directly.
  *
  * Phase 1A (shipped): platform financial-configuration FOUNDATION —
@@ -14,7 +14,7 @@
  *   - services/*          Currency reference + PaymentProvider catalog
  *   - routes/admin.routes admin API (/admin/v1/finance/{providers,currencies})
  *
- * Not yet: CountryFinancialConfig, CountryProviderAccount, vendor payout
+ * Not yet: CountryFinancialConfig, CountryProviderAccount, merchant payout
  * account admin/onboarding, earnings, settlement, payouts, ledger,
  * reconciliation, customer collections, Flutterwave/Stripe adapters.
  */
@@ -38,6 +38,7 @@ export type {
   NormalizedBankAccount,
 } from "./providers/provider.types"
 export { ProviderError, isProviderError, type ProviderErrorCategory } from "./providers/provider.errors"
+export { isOutboundMethodPayable } from "./providers/provider.capabilities"
 
 /*
  * The bridge from the finance domain to a provider adapter — ask for a
@@ -53,7 +54,7 @@ export {
 /*
  * Financial readiness — the ONE readiness system. Consumed by
  * admin.country.service.ts (country launch checklist + activation gate)
- * and, in later phases, by vendor payout onboarding and customer checkout.
+ * and, in later phases, by merchant payout onboarding and customer checkout.
  */
 /*
  * A country's currency and its minor-unit scale — the one resolver every

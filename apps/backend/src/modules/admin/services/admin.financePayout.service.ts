@@ -2,30 +2,30 @@ import { prisma, Prisma, type PayoutVerificationStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/errors/ApiError"
 import { resolveCountryIdInScope } from "@/modules/admin/lib/scope/resolve-country-id"
-import { presentPayoutAccount } from "@/modules/vendor/services/vendor.payoutPresentation"
+import { presentPayoutAccount } from "@/modules/merchant"
 import { R2Service } from "@/lib/r2/r2.service"
 import { decryptOptional } from "@/lib/crypto/field-encryption"
-import { canManuallyVerify } from "./admin.vendor.payout.service"
+import { canManuallyVerify } from "./admin.merchant.payout.service"
 import { payoutReviewState } from "./admin.payoutReview.state"
 
 /*
- * Finance-domain, cross-vendor view of vendor payout accounts and their
+ * Finance-domain, cross-merchant view of merchant payout accounts and their
  * verification state — the operational home for a finance/compliance admin
- * (Finance → Vendor Payout Accounts). READ is gated on FINANCE_PAYOUTS_READ;
- * the verify/reject actions reuse the existing VENDORS_PAYOUT_ACCOUNTS_MANAGE
- * path (admin.vendor.payout.service.ts) so there's exactly one code path and
+ * (Finance → Merchant Payout Accounts). READ is gated on FINANCE_PAYOUTS_READ;
+ * the verify/reject actions reuse the existing MERCHANTS_PAYOUT_ACCOUNTS_MANAGE
+ * path (admin.merchant.payout.service.ts) so there's exactly one code path and
  * one audit trail per action.
  *
- * Scope: a country-scoped admin only ever sees accounts whose vendor is in
+ * Scope: a country-scoped admin only ever sees accounts whose merchant is in
  * their country (enforced in the WHERE clause here — never trusted from a
  * query param). Global admins see all. Every identifier that reaches a
  * client goes through presentPayoutAccount() — the same single masking
- * boundary the vendor endpoints use; a raw account number never leaves the
+ * boundary the merchant endpoints use; a raw account number never leaves the
  * backend.
  */
 
 const LIST_INCLUDE = {
-  vendor: {
+  merchant: {
     select: {
       id: true,
       countryId: true,
@@ -43,7 +43,7 @@ const LIST_INCLUDE = {
   },
 } as const
 
-type PayoutRow = Prisma.VendorPayoutAccountGetPayload<{ include: typeof LIST_INCLUDE }>
+type PayoutRow = Prisma.MerchantPayoutAccountGetPayload<{ include: typeof LIST_INCLUDE }>
 
 function maskedIdentifier(masked: Record<string, unknown> | null, row: PayoutRow): string {
   const m = masked ?? {}
@@ -61,11 +61,11 @@ function toListItem(row: PayoutRow) {
   const presented = presentPayoutAccount(row, { includeRiskSignals: true })
   return {
     id                : row.id,
-    vendorId          : row.vendorId,
-    vendorName        : row.vendor.legalBusinessName,
-    countryName       : row.vendor.country.name,
-    countryCode       : row.vendor.country.code,
-    currency          : row.vendor.country.currency,
+    merchantId          : row.merchantId,
+    merchantName        : row.merchant.legalBusinessName,
+    countryName       : row.merchant.country.name,
+    countryCode       : row.merchant.country.code,
+    currency          : row.merchant.country.currency,
     methodType        : row.countryPaymentMethod.paymentMethod.type,
     methodName        : row.countryPaymentMethod.paymentMethod.name,
     providerName      : row.countryPaymentMethod.countryProviderAccount?.paymentProvider.name ?? null,
@@ -98,7 +98,7 @@ export interface ListPayoutAccountsFilters {
   pageSize?  : number
 }
 
-export async function listVendorPayoutAccounts(filters: ListPayoutAccountsFilters, scope: AdminScopeContext) {
+export async function listMerchantPayoutAccounts(filters: ListPayoutAccountsFilters, scope: AdminScopeContext) {
   const page = Math.max(1, filters.page ?? 1)
   const pageSize = Math.min(100, Math.max(1, filters.pageSize ?? 20))
 
@@ -110,14 +110,14 @@ export async function listVendorPayoutAccounts(filters: ListPayoutAccountsFilter
     ? await resolveCountryIdInScope(filters.countryRef, scope)
     : null
 
-  const vendorWhere: Prisma.VendorAccountWhereInput = {}
-  if (requestedCountryId) vendorWhere.countryId = requestedCountryId
-  else if (scopedCountryIds) vendorWhere.countryId = { in: scopedCountryIds }
+  const merchantWhere: Prisma.MerchantAccountWhereInput = {}
+  if (requestedCountryId) merchantWhere.countryId = requestedCountryId
+  else if (scopedCountryIds) merchantWhere.countryId = { in: scopedCountryIds }
 
-  const baseWhere: Prisma.VendorPayoutAccountWhereInput =
-    Object.keys(vendorWhere).length > 0 ? { vendor: vendorWhere } : {}
+  const baseWhere: Prisma.MerchantPayoutAccountWhereInput =
+    Object.keys(merchantWhere).length > 0 ? { merchant: merchantWhere } : {}
 
-  const where: Prisma.VendorPayoutAccountWhereInput = { ...baseWhere }
+  const where: Prisma.MerchantPayoutAccountWhereInput = { ...baseWhere }
 
   // "DEACTIVATED" is a lifecycle state, not a verificationStatus — a
   // soft-deleted / replaced account. Every other filter is over live rows.
@@ -129,39 +129,39 @@ export async function listVendorPayoutAccounts(filters: ListPayoutAccountsFilter
   }
 
   /*
-   * Search matches vendor name, bank name or account-holder name. Built
+   * Search matches merchant name, bank name or account-holder name. Built
    * once and applied to BOTH the page query and the per-status tab counts:
    * a search that only narrowed the rows made the tabs lie about where the
-   * matches were, so searching a vendor whose account sits under a
+   * matches were, so searching a merchant whose account sits under a
    * different status than the current tab looked like "search is broken".
    * baseWhere still ANDs against every branch — search only widens WITHIN
    * the caller's country scope, never past it.
    */
   const searchOr = filters.search?.trim()
     ? [
-        { vendor: { legalBusinessName: { contains: filters.search.trim(), mode: "insensitive" as const } } },
+        { merchant: { legalBusinessName: { contains: filters.search.trim(), mode: "insensitive" as const } } },
         { bankName: { contains: filters.search.trim(), mode: "insensitive" as const } },
         { accountHolderName: { contains: filters.search.trim(), mode: "insensitive" as const } },
       ]
     : null
   if (searchOr) where.OR = searchOr
 
-  const countWhere: Prisma.VendorPayoutAccountWhereInput = searchOr ? { ...baseWhere, OR: searchOr } : baseWhere
+  const countWhere: Prisma.MerchantPayoutAccountWhereInput = searchOr ? { ...baseWhere, OR: searchOr } : baseWhere
 
   const [rows, total, pending, failed, requiresReview, verified, deactivated] = await Promise.all([
-    prisma.vendorPayoutAccount.findMany({
+    prisma.merchantPayoutAccount.findMany({
       where,
       include: LIST_INCLUDE,
       orderBy: [{ createdAt: "desc" }],
       skip   : (page - 1) * pageSize,
       take   : pageSize,
     }),
-    prisma.vendorPayoutAccount.count({ where }),
-    prisma.vendorPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "PENDING" } }),
-    prisma.vendorPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "FAILED" } }),
-    prisma.vendorPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "REQUIRES_REVIEW" } }),
-    prisma.vendorPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "VERIFIED" } }),
-    prisma.vendorPayoutAccount.count({ where: { ...countWhere, deletedAt: { not: null } } }),
+    prisma.merchantPayoutAccount.count({ where }),
+    prisma.merchantPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "PENDING" } }),
+    prisma.merchantPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "FAILED" } }),
+    prisma.merchantPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "REQUIRES_REVIEW" } }),
+    prisma.merchantPayoutAccount.count({ where: { ...countWhere, deletedAt: null, verificationStatus: "VERIFIED" } }),
+    prisma.merchantPayoutAccount.count({ where: { ...countWhere, deletedAt: { not: null } } }),
   ])
 
   return {
@@ -221,17 +221,17 @@ export async function getPayoutAccountAuditPage(
   scope    : AdminScopeContext,
   page     : number,
 ): Promise<PayoutAuditPage> {
-  const row = await prisma.vendorPayoutAccount.findUnique({
+  const row = await prisma.merchantPayoutAccount.findUnique({
     where : { id: accountId },
-    select: { id: true, vendor: { select: { countryId: true } } },
+    select: { id: true, merchant: { select: { countryId: true } } },
   })
   if (!row) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(row.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(row.merchant.countryId)) {
     throw new ApiError(404, "Payout account not found", "NOT_FOUND")
   }
 
   const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1
-  const where = { entityType: "VendorPayoutAccount", entityId: accountId }
+  const where = { entityType: "MerchantPayoutAccount", entityId: accountId }
 
   const [total, rows] = await Promise.all([
     prisma.auditLog.count({ where }),
@@ -253,12 +253,12 @@ export async function getPayoutAccountAuditPage(
   }
 }
 
-export async function getVendorPayoutAccountForReview(accountId: string, scope: AdminScopeContext) {
-  const row = await prisma.vendorPayoutAccount.findUnique({ where: { id: accountId }, include: LIST_INCLUDE })
+export async function getMerchantPayoutAccountForReview(accountId: string, scope: AdminScopeContext) {
+  const row = await prisma.merchantPayoutAccount.findUnique({ where: { id: accountId }, include: LIST_INCLUDE })
   // A soft-deleted account is still viewable for its history (§8) — only
   // scope hides it, and it hides identically to a genuinely missing id.
   if (!row) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
-  if (!scope.isGlobal && !scope.countryIds.includes(row.vendor.countryId)) {
+  if (!scope.isGlobal && !scope.countryIds.includes(row.merchant.countryId)) {
     throw new ApiError(404, "Payout account not found", "NOT_FOUND")
   }
 
@@ -266,9 +266,9 @@ export async function getVendorPayoutAccountForReview(accountId: string, scope: 
   // getPayoutAccountAuditPage, so opening an account with a long history
   // doesn't drag its whole trail through the initial render.
   const [auditTotal, auditRows] = await Promise.all([
-    prisma.auditLog.count({ where: { entityType: "VendorPayoutAccount", entityId: accountId } }),
+    prisma.auditLog.count({ where: { entityType: "MerchantPayoutAccount", entityId: accountId } }),
     prisma.auditLog.findMany({
-      where  : { entityType: "VendorPayoutAccount", entityId: accountId },
+      where  : { entityType: "MerchantPayoutAccount", entityId: accountId },
       orderBy: { createdAt: "desc" },
       take   : PAYOUT_AUDIT_PAGE_SIZE,
       include: { adminUser: { select: { firstName: true, lastName: true, email: true } } },
@@ -299,7 +299,7 @@ export async function getVendorPayoutAccountForReview(accountId: string, scope: 
    * short-lived signed URL, same mechanism as every other admin document
    * preview. Empty for PROVIDER-mode countries, which never ask for one.
    */
-  const proofRows = await prisma.vendorDocument.findMany({
+  const proofRows = await prisma.merchantDocument.findMany({
     where  : { payoutAccountId: accountId },
     orderBy: { uploadedAt: "desc" },
     include: { documentType: { select: { name: true, instructions: true } } },
@@ -330,14 +330,14 @@ export async function getVendorPayoutAccountForReview(accountId: string, scope: 
      * reviewer doesn't already have, and it is the exact value that will
      * be handed to the payout provider, so it has to be checkable. The
      * account NUMBER stays masked — that is the part worth protecting.
-     * Detail view only; never in the cross-vendor list.
+     * Detail view only; never in the cross-merchant list.
      */
     bankCode: decryptOptional(row.bankCode),
     /*
      * Who last approved or rejected this account, resolved to a name.
      * The audit log has always had it, but "who turned this down?"
      * shouldn't require reading an audit trail — same reviewer-on-the-
-     * record convention as vendor applications.
+     * record convention as merchant applications.
      */
     reviewedBy: reviewer
       ? `${reviewer.firstName} ${reviewer.lastName}`.trim() || reviewer.email

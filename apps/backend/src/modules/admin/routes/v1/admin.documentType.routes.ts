@@ -9,10 +9,10 @@ import {
   handleActivateDocumentType,
   handleDeactivateDocumentType,
   handleSetDocumentTypeScope,
-  handleAssignDocumentTypeToVendorType,
-  handleUpdateDocumentTypeVendorTypeRequirement,
-  handleRemoveDocumentTypeFromVendorType,
-  handleGetRequirementsForCountryAndVendorType,
+  handleAssignDocumentTypeToMerchantType,
+  handleUpdateDocumentTypeMerchantTypeRequirement,
+  handleRemoveDocumentTypeFromMerchantType,
+  handleGetRequirementsForCountryAndMerchantType,
 } from "../../controllers/admin.documentType.controller"
 
 const documentTypeRouter: Router = Router()
@@ -20,9 +20,9 @@ const documentTypeRouter: Router = Router()
 const READ  = requirePermission(AdminPermissions.SETTINGS_DOCUMENTS_READ)
 const WRITE = requirePermission(AdminPermissions.SETTINGS_DOCUMENTS_WRITE)
 
-// "Given country X + vendor type Y, what documents are required" —
-// same query the live vendor onboarding flow already uses.
-documentTypeRouter.get("/requirements", READ, handleGetRequirementsForCountryAndVendorType)
+// "Given country X + merchant type Y, what documents are required" —
+// same query the live merchant onboarding flow already uses.
+documentTypeRouter.get("/requirements", READ, handleGetRequirementsForCountryAndMerchantType)
 
 documentTypeRouter.get("/", READ, handleListDocumentTypesForCountry)
 documentTypeRouter.post("/", WRITE, handleCreateDocumentType)
@@ -31,11 +31,11 @@ documentTypeRouter.patch("/:documentTypeId", WRITE, handleUpdateDocumentType)
 documentTypeRouter.patch("/:documentTypeId/activate", WRITE, handleActivateDocumentType)
 documentTypeRouter.patch("/:documentTypeId/deactivate", WRITE, handleDeactivateDocumentType)
 documentTypeRouter.patch("/:documentTypeId/scope", WRITE, handleSetDocumentTypeScope)
-documentTypeRouter.post("/:documentTypeId/vendor-types", WRITE, handleAssignDocumentTypeToVendorType)
+documentTypeRouter.post("/:documentTypeId/merchant-types", WRITE, handleAssignDocumentTypeToMerchantType)
 
-// Requirement rows (DocumentTypeVendorType) are addressed by their own id —
-// a document type can be linked to several vendor types, each a separate row.
-documentTypeRouter.patch("/requirements/:requirementId", WRITE, handleUpdateDocumentTypeVendorTypeRequirement)
-documentTypeRouter.delete("/requirements/:requirementId", WRITE, handleRemoveDocumentTypeFromVendorType)
+// Requirement rows (DocumentTypeMerchantType) are addressed by their own id —
+// a document type can be linked to several merchant types, each a separate row.
+documentTypeRouter.patch("/requirements/:requirementId", WRITE, handleUpdateDocumentTypeMerchantTypeRequirement)
+documentTypeRouter.delete("/requirements/:requirementId", WRITE, handleRemoveDocumentTypeFromMerchantType)
 
 export default documentTypeRouter

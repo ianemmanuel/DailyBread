@@ -9,11 +9,11 @@ import { cn } from "@/lib/utils"
  * customer learns on a meal card is the mark they find on the place card.
  *
  * It was not: the place card showed only the COVER photo and the meal card
- * showed the LOGO (both the vendor profile's, both correct, just different
+ * showed the LOGO (both the merchant profile's, both correct, just different
  * pictures), so the same restaurant looked like two. The cover stays the
  * card's photograph; this sits beside the name.
  *
- * `logoUrl` is the server's short-lived signed URL for the vendor's logo (the
+ * `logoUrl` is the server's short-lived signed URL for the merchant's logo (the
  * private bucket) — there is no per-outlet logo yet. Absent, a tinted mark
  * stands in rather than an empty circle. Decorative (`alt=""`): the place's
  * name is always printed right beside it.

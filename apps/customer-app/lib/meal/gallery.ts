@@ -4,7 +4,7 @@
  *
  * ORDER IS THE SERVER'S. The backend reads `MenuItemImage` by `position` and
  * sends `images` main-first, so the gallery never sorts — a client re-order
- * would make the vendor's chosen main photo depend on something they cannot
+ * would make the merchant's chosen main photo depend on something they cannot
  * see.
  */
 import type { MenuImage } from "@repo/types/customer-app"

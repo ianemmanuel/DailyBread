@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 
 const BACKEND = process.env.BACKEND_API_URL
 
-/** GET /api/finance/payout-accounts — cross-vendor payout-account queue.
+/** GET /api/finance/payout-accounts — cross-merchant payout-account queue.
  *  Scope (country) is enforced by the backend; this just forwards filters. */
 export async function GET(req: NextRequest) {
   try {

@@ -1,13 +1,9 @@
 import { createClerkClient } from "@clerk/backend"
-import { VendorApplicationStatus } from "@repo/db"
 
 import { env } from "@/env"
-import { logger } from "@/lib/pino/logger"
-
-const clerkLog = logger.child({ module: "clerk-metadata" })
 
 /*
- * Vendor, admin and customer have a Clerk backend client; courier stays
+ * Merchant, admin and customer have a Clerk backend client; courier stays
  * JWKS-verify-only by design (see env.ts). Narrowing the type here means
  * calling getClerkClient("courier") is a compile error, not a "missing env
  * var" surprise at runtime.
@@ -17,7 +13,7 @@ const clerkLog = logger.child({ module: "clerk-metadata" })
  * ACTING on an identity needs a secret key, and a suspension that leaves the
  * person signed in until their token expires is not a suspension.
  */
-type ClientAppType = "vendor" | "admin" | "customer"
+type ClientAppType = "merchant" | "admin" | "customer"
 
 const _clerkClients = new Map<ClientAppType, ReturnType<typeof createClerkClient>>()
 
@@ -25,7 +21,7 @@ function getClerkClient(app: ClientAppType) {
   if (_clerkClients.has(app)) return _clerkClients.get(app)!
 
   const secretKey =
-    app === "vendor"   ? env.CLERK_VENDOR_SECRET_KEY   :
+    app === "merchant"   ? env.CLERK_MERCHANT_SECRET_KEY   :
     app === "customer" ? env.CLERK_CUSTOMER_SECRET_KEY :
                          env.CLERK_ADMIN_SECRET_KEY
 
@@ -34,58 +30,29 @@ function getClerkClient(app: ClientAppType) {
   return client
 }
 
-//* Vendor-specific metadata
+//* Merchant-specific metadata
 
-export class ClerkVendorStateService {
+export class ClerkMerchantStateService {
   private static get client() {
-    return getClerkClient("vendor")
+    return getClerkClient("merchant")
   }
 
-  /**
-   * Mirrors vendor application status into Clerk's publicMetadata so
-   * the frontend can read it straight off the session without an
-   * extra API call. Postgres remains the source of truth — nothing
-   * on the backend ever reads this value back. A failure here is
-   * logged, not thrown: the Postgres write this is called after has
-   * already succeeded, and failing the whole request over a
-   * best-effort read-optimization would make a successful operation
-   * look failed to the caller.
-   */
-  static async setVendorApplicationStatus(
-    clerkUserId: string,
-    status: VendorApplicationStatus
-  ) {
-    try {
-      await this.client.users.updateUser(clerkUserId, {
-        publicMetadata: { vendorApplicationStatus: status },
-      })
-    } catch (err) {
-      clerkLog.warn({ err, clerkUserId, status }, "Failed to mirror vendor application status to Clerk")
-    }
-  }
-
-  static async clearVendorApplicationState(clerkUserId: string) {
-    try {
-      await this.client.users.updateUser(clerkUserId, {
-        publicMetadata: { vendorApplicationStatus: null },
-      })
-    } catch (err) {
-      clerkLog.warn({ err, clerkUserId }, "Failed to clear vendor application state in Clerk")
-    }
-  }
+  // Application status is deliberately NOT mirrored into Clerk metadata: no
+  // client read it, nothing updated it on approval or rejection, and Postgres
+  // is the only answer to "where is this application" (GET /merchant/v1/application).
 
   /**
    * Bans the user — Clerk revokes all their active sessions as a
-   * side effect and blocks future sign-in. Used by admin's banVendor.
+   * side effect and blocks future sign-in. Used by admin's banMerchant.
    * Propagates errors rather than swallowing them; the caller decides
-   * how to handle a Clerk failure (banVendor treats it as best-effort
+   * how to handle a Clerk failure (banMerchant treats it as best-effort
    * once the DB-level ban has already succeeded).
    */
   static async banUser(clerkUserId: string) {
     return this.client.users.banUser(clerkUserId)
   }
 
-  /** Reverses banUser. Used by admin's unbanVendor. */
+  /** Reverses banUser. Used by admin's unbanMerchant. */
   static async unbanUser(clerkUserId: string) {
     return this.client.users.unbanUser(clerkUserId)
   }
@@ -190,7 +157,7 @@ export class ClerkAdminStateService {
  * revocation — without it a suspended customer keeps a valid token until it
  * expires, and would keep browsing as though nothing had happened.
  *
- * Unlike the vendor and admin services, this one may be UNCONFIGURED: the
+ * Unlike the merchant and admin services, this one may be UNCONFIGURED: the
  * customer secret key is optional so nobody is blocked by it. It therefore
  * says so loudly rather than pretending to have worked.
  */

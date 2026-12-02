@@ -131,7 +131,7 @@ async function main() {
       "INVALID_STORAGE_KEY",
       () => setCuisineImage(
         cuisine.slug,
-        { originalImageKey: "payout-docs/bank/vendor-1/secret.pdf" },
+        { originalImageKey: "payout-docs/bank/merchant-1/secret.pdf" },
         ACTOR, GLOBAL_SCOPE,
       ),
     )
@@ -284,9 +284,9 @@ async function main() {
     const detail = await getCuisineDetail(cuisine.slug)
     check("the detail read resolves by slug", detail.slug === cuisine.slug)
     check("and reports no countries yet", detail.countries.length === 0)
-    /* The suspend confirmation says "the N vendors already using it keep it".
+    /* The suspend confirmation says "the N merchants already using it keep it".
      * Without this number it would have to ask the admin to guess. */
-    check("it carries vendorCount for the suspend confirmation", detail.vendorCount === 0, detail.vendorCount)
+    check("it carries merchantCount for the suspend confirmation", detail.merchantCount === 0, detail.merchantCount)
     check("and the status the header badge renders", detail.status === "ACTIVE", detail.status)
 
     const removed = await removeCuisineImage(cuisine.slug, ACTOR, GLOBAL_SCOPE)

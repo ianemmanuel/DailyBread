@@ -12,7 +12,7 @@ const PAST = new Date("2026-09-01T00:00:00Z")
 
 function offer(over: Partial<OfferRow> = {}): OfferRow {
   return {
-    id: "o-1", name: "vendor internal label", type: "PERCENTAGE_OFF_ITEMS",
+    id: "o-1", name: "merchant internal label", type: "PERCENTAGE_OFF_ITEMS",
     percentBps: 1000, amountMinor: null, minSubtotalMinor: null,
     appliesToAllOutlets: true, appliesToAllItems: true,
     startsAt: PAST, endsAt: null, daysOfWeek: [], startTime: null, endTime: null,
@@ -41,7 +41,7 @@ describe("offerAppliesNow", () => {
   })
 
   /* 12:00 UTC is 02:00 the next day in Pacific/Kiritimati (UTC+14). A 01:00–03:00
-   * window is open THERE and shut on a UTC clock — the offset the old vendor
+   * window is open THERE and shut on a UTC clock — the offset the old merchant
    * preview got wrong. */
   it("reads the daily window on the OUTLET's clock, not UTC", () => {
     const happyHour = offer({ startTime: "01:00", endTime: "03:00" })
@@ -118,7 +118,7 @@ describe("choosing the winner", () => {
 })
 
 describe("labels", () => {
-  it("never uses the vendor's internal name", () => {
+  it("never uses the merchant's internal name", () => {
     expect(offerLabel(offer(), UGX)).toBe("10% off")
     expect(offerLabel(offer(), UGX)).not.toContain("internal")
   })
@@ -131,7 +131,7 @@ describe("labels", () => {
 })
 
 describe("priceAtOutlet", () => {
-  const base = { menuItemId: "dish", basePriceMinor: 10000, vendorIsLive: true, now: NOW, currency: UGX }
+  const base = { menuItemId: "dish", basePriceMinor: 10000, merchantIsLive: true, now: NOW, currency: UGX }
 
   it("uses the base price where the outlet set none", () => {
     const p = priceAtOutlet({ ...base, priceMinorOverride: null, outlet: { id: "a", timeZone: "UTC" }, offers: [] })

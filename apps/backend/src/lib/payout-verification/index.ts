@@ -11,9 +11,9 @@ export { createFinanceBankVerificationProvider, type BankResolutionGateway } fro
 
 /*
  * The one place the payout service resolves a verification provider — and,
- * as of Vendor 1D, the one place the payout domain touches Finance. The
+ * as of Merchant 1D, the one place the payout domain touches Finance. The
  * gateway passed to createFinanceBankVerificationProvider is the only
- * concrete wiring of BankAccountResolutionCapability into the vendor
+ * concrete wiring of BankAccountResolutionCapability into the merchant
  * payout flow: resolve the country's provider gateway for the
  * BANK_ACCOUNT_RESOLUTION capability, then call it. Everything about which
  * provider that is, its credentials, and its request/response shape stays
@@ -26,7 +26,7 @@ const financeGateway: BankResolutionGateway = {
     // capability it validated (adapterSurfaceFor + the has()/undefined
     // check) before returning — bankResolution is guaranteed present here.
     // The ISO country code comes from the routed provider account's own
-    // country (Finance's concern, never threaded through the vendor domain)
+    // country (Finance's concern, never threaded through the merchant domain)
     // — a country-keyed adapter (dLocal) needs it; a currency-keyed one
     // (Flutterwave) ignores it.
     return adapter.bankResolution!.resolveBankAccount(ctx, { ...input, countryCode: account.countryCode })

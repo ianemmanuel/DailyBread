@@ -2,7 +2,7 @@
  * What one line of an order actually costs.
  *
  * Pure — no I/O, no Prisma. Lives beside tax.ts in lib/pricing for the same
- * reason: the vendor form previewing a dish, the admin moderating one, and
+ * reason: the merchant form previewing a dish, the admin moderating one, and
  * eventually the customer cart charging one all have to reach the identical
  * number, and a second implementation is a second set of rounding bugs.
  *
@@ -21,7 +21,7 @@
  */
 
 /** A dish sold at a stupid price is a typo, not a business decision. Mirrors
- *  MAX_PRICE_MINOR on the vendor side; a line can legitimately exceed a single
+ *  MAX_PRICE_MINOR on the merchant side; a line can legitimately exceed a single
  *  dish's cap once options stack, so this is deliberately looser. */
 export const MAX_LINE_MINOR = 1_000_000_000
 
@@ -116,7 +116,7 @@ export type SelectionError =
  * Whether a customer's selection satisfies a dish's groups.
  *
  * Not used by any checkout yet — there is no order model — but it is the rule
- * the vendor-facing validation is written against, so the two cannot drift.
+ * the merchant-facing validation is written against, so the two cannot drift.
  * Returns every problem rather than the first: a cart telling you about one
  * missing choice at a time is how a customer abandons it.
  */

@@ -15,7 +15,7 @@ import type { ScopeTier } from "@/lib/auth/scope-tier"
  * ── What a promotion IS ─────────────────────────────────────────────────────
  *
  * Always the PLATFORM talking, at every scope: a seasonal message, a
- * new-market announcement, an anniversary. Never a vendor, a meal or a meal
+ * new-market announcement, an anniversary. Never a merchant, a meal or a meal
  * plan — that is a separate system and is not modelled anywhere. So the only
  * question this component asks is WHERE, never WHAT ABOUT.
  *

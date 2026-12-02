@@ -1,6 +1,6 @@
 
 import type { AdminScopeContext } from "@repo/types/backend"
-import type { CountrySummaryResult, CountryListResult, CountryVendorSnapshot, CountryOnboardingLeaderboardEntry } from "@repo/types/backend"
+import type { CountrySummaryResult, CountryListResult, CountryMerchantSnapshot, CountryOnboardingLeaderboardEntry } from "@repo/types/backend"
 import type { CityOutletLeaderboardEntry } from "@repo/types/backend"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { prisma, GeoStatus, DocumentTypeStatus, PaymentDirection, CountryPaymentMethodStatus } from "@repo/db"
@@ -35,7 +35,7 @@ function assertCountryInScope(countryId: string, scope: AdminScopeContext): void
 
 /*
  * Launch checklist — a country can only go ACTIVE once it has at least one
- * vendor type and one document type attached, otherwise a vendor could
+ * merchant type and one document type attached, otherwise a merchant could
  * select it during onboarding and then have nothing to actually apply
  * with. Shared by getCountry (surfaced to the UI) and activateCountry
  * (enforced server-side).
@@ -43,20 +43,20 @@ function assertCountryInScope(countryId: string, scope: AdminScopeContext): void
 /*
  * Roadmap "Payment gateway infrastructure" (CLAUDE.md, 2026-08-26) —
  * outboundPaymentMethodCount/inboundPaymentMethodCount added alongside
- * the pre-existing vendor-type/document-type counts. Split by direction
- * because the two readiness flags gate on different ones: vendor
- * onboarding needs a way to actually pay vendors (OUTBOUND), customer
+ * the pre-existing merchant-type/document-type counts. Split by direction
+ * because the two readiness flags gate on different ones: merchant
+ * onboarding needs a way to actually pay merchants (OUTBOUND), customer
  * operations needs a way to actually collect from customers (INBOUND) —
- * see setVendorOnboardingReadiness/setCustomerOperationsReadiness.
+ * see setMerchantOnboardingReadiness/setCustomerOperationsReadiness.
  */
 async function getCountryChecklistCounts(countryId: string) {
-  const [vendorTypeCount, documentTypeCount, outboundPaymentMethodCount, inboundPaymentMethodCount, cityCount, financialReadiness] = await Promise.all([
-    prisma.vendorTypeCountry.count({ where: { countryId, status: GeoStatus.ACTIVE } }),
+  const [merchantTypeCount, documentTypeCount, outboundPaymentMethodCount, inboundPaymentMethodCount, cityCount, financialReadiness] = await Promise.all([
+    prisma.merchantTypeCountry.count({ where: { countryId, status: GeoStatus.ACTIVE } }),
     prisma.documentTypeConfig.count({ where: { countryId, status: DocumentTypeStatus.ACTIVE } }),
     prisma.countryPaymentMethod.count({ where: { countryId, direction: PaymentDirection.OUTBOUND, status: CountryPaymentMethodStatus.ACTIVE } }),
     prisma.countryPaymentMethod.count({ where: { countryId, direction: PaymentDirection.INBOUND, status: CountryPaymentMethodStatus.ACTIVE } }),
-    // Same tier as vendorTypeCount/documentTypeCount/outboundPaymentMethodCount
-    // below — a country with zero cities has nowhere for a vendor to
+    // Same tier as merchantTypeCount/documentTypeCount/outboundPaymentMethodCount
+    // below — a country with zero cities has nowhere for a merchant to
     // register an outlet, same "nothing to actually do X with" reasoning.
     // Deliberately just presence, not boundary/service-area configuration —
     // that's ongoing operational map work (still deferred), not a launch
@@ -64,18 +64,18 @@ async function getCountryChecklistCounts(countryId: string) {
     // incrementally rather than mapping every service area before launch.
     prisma.city.count({ where: { countryId, status: GeoStatus.ACTIVE } }),
     // Finance Phase 1B — DailyBread will not activate a country it cannot
-    // operate financially in (collect from customers AND pay vendors). The
+    // operate financially in (collect from customers AND pay merchants). The
     // ONE readiness system lives in the finance module; this folds it into
     // the existing launch checklist rather than being a parallel gate.
     getFinancialReadiness(countryId),
   ])
   const financiallyReady = financialReadiness.financiallyReady
   return {
-    vendorTypeCount, documentTypeCount, outboundPaymentMethodCount, inboundPaymentMethodCount, cityCount,
+    merchantTypeCount, documentTypeCount, outboundPaymentMethodCount, inboundPaymentMethodCount, cityCount,
     financiallyReady,
     financialReadinessReasons: financialReadiness.reasons,
     readyToActivate:
-      vendorTypeCount > 0 && documentTypeCount > 0 && outboundPaymentMethodCount > 0 && cityCount > 0 && financiallyReady,
+      merchantTypeCount > 0 && documentTypeCount > 0 && outboundPaymentMethodCount > 0 && cityCount > 0 && financiallyReady,
   }
 }
 
@@ -114,10 +114,10 @@ export async function getCountriesByStatus(
         region: {
           select: { id: true, name: true, code: true },
         },
-        readyForVendorOnboarding  : true,
+        readyForMerchantOnboarding  : true,
         readyForCustomerOperations: true,
         _count: {
-          select: { cities: true, vendors: true, vendorTypes: true, documentTypes: true },
+          select: { cities: true, merchants: true, merchantTypes: true, documentTypes: true },
         },
       },
     }) as Promise<CountrySummaryResult[]>,
@@ -187,12 +187,12 @@ export async function activateCountry(
         throw new ApiError(400, "Country is already active", "ALREADY_ACTIVE")
     }
 
-    const { vendorTypeCount, documentTypeCount, outboundPaymentMethodCount, cityCount, financiallyReady, financialReadinessReasons, readyToActivate } = await getCountryChecklistCounts(countryId)
+    const { merchantTypeCount, documentTypeCount, outboundPaymentMethodCount, cityCount, financiallyReady, financialReadinessReasons, readyToActivate } = await getCountryChecklistCounts(countryId)
     if (!readyToActivate) {
         const missing = [
-            vendorTypeCount === 0 ? "a vendor category" : null,
+            merchantTypeCount === 0 ? "a merchant category" : null,
             documentTypeCount === 0 ? "a document" : null,
-            outboundPaymentMethodCount === 0 ? "a vendor payout method" : null,
+            outboundPaymentMethodCount === 0 ? "a merchant payout method" : null,
             cityCount === 0 ? "a city" : null,
         ].filter(Boolean)
         // Finance Phase 1B — a country cannot be activated unless it's
@@ -205,11 +205,11 @@ export async function activateCountry(
     }
 
     // Readiness must be confirmed before activation, not after — activating
-    // a country is the last step, not the first. See setVendorOnboardingReadiness
+    // a country is the last step, not the first. See setMerchantOnboardingReadiness
     // / setCustomerOperationsReadiness, which are now settable pre-activation.
-    if (!country.readyForVendorOnboarding || !country.readyForCustomerOperations) {
+    if (!country.readyForMerchantOnboarding || !country.readyForCustomerOperations) {
         const missing = [
-            !country.readyForVendorOnboarding ? "vendor onboarding" : null,
+            !country.readyForMerchantOnboarding ? "merchant onboarding" : null,
             !country.readyForCustomerOperations ? "customer operations" : null,
         ].filter(Boolean).join(" and ")
         throw new ApiError(400, `Mark this country ready for ${missing} before activating it`, "READINESS_NOT_CONFIRMED")
@@ -230,7 +230,7 @@ export async function activateCountry(
 }
 
 // TODO(country-deactivation-cascade): deactivating a country has knock-on
-// effects across cities, vendors, outlets, customers, and admins scoped to
+// effects across cities, merchants, outlets, customers, and admins scoped to
 // it. Foundation-only for now, per product direction — when this module is
 // worked on, admins scoped to this country should be DEACTIVATED (not
 // deleted) via deactivateAdminUser() in admin.user.service.ts, which
@@ -252,40 +252,40 @@ export async function deactivateCountry(
       throw new ApiError(400, "Country is already inactive", "ALREADY_INACTIVE")
     }
 
-    const activeVendorCount = await prisma.vendorAccount.count({
+    const activeMerchantCount = await prisma.merchantAccount.count({
       where: { countryId, status: "ACTIVE", deletedAt: null },
     })
 
     // Deactivating reverses both go-live milestones — a country that's no
-    // longer operating can't still be "ready" for vendors/customers; the
+    // longer operating can't still be "ready" for merchants/customers; the
     // next activation must re-confirm both from scratch.
     await prisma.country.update({
       where: { id: countryId },
       data : {
         status                     : GeoStatus.INACTIVE,
-        readyForVendorOnboarding   : false,
-        vendorOnboardingReadyAt    : null,
-        vendorOnboardingReadyById  : null,
+        readyForMerchantOnboarding   : false,
+        merchantOnboardingReadyAt    : null,
+        merchantOnboardingReadyById  : null,
         readyForCustomerOperations : false,
         customerOperationsReadyAt  : null,
         customerOperationsReadyById: null,
       },
     })
 
-    serviceLog.warn({ countryId, actorId, activeVendorCount }, "Country deactivated")
+    serviceLog.warn({ countryId, actorId, activeMerchantCount }, "Country deactivated")
     auditService.log({
       adminUserId: actorId,
       action     : "country.deactivated",
       entityType : "Country",
       entityId   : countryId,
       changes    : {
-        before: { status: GeoStatus.ACTIVE, readyForVendorOnboarding: country.readyForVendorOnboarding, readyForCustomerOperations: country.readyForCustomerOperations },
-        after : { status: GeoStatus.INACTIVE, readyForVendorOnboarding: false, readyForCustomerOperations: false },
+        before: { status: GeoStatus.ACTIVE, readyForMerchantOnboarding: country.readyForMerchantOnboarding, readyForCustomerOperations: country.readyForCustomerOperations },
+        after : { status: GeoStatus.INACTIVE, readyForMerchantOnboarding: false, readyForCustomerOperations: false },
       },
-      metadata: { activeVendorCount, note: "Readiness flags reset — must be re-confirmed before the next activation" },
+      metadata: { activeMerchantCount, note: "Readiness flags reset — must be re-confirmed before the next activation" },
     })
 
-    return { success: true, activeVendorCount }
+    return { success: true, activeMerchantCount }
 }
 
 //*REGIONS
@@ -369,7 +369,7 @@ export async function listCountriesForScope(
     if (isGlobal) {
         return prisma.country.findMany({
             orderBy: { name: "asc" },
-            select : { ...select, _count: { select: { cities: true, vendors: true } } },
+            select : { ...select, _count: { select: { cities: true, merchants: true } } },
         })
     }
 
@@ -488,9 +488,9 @@ export async function listCitiesForCountry(
 
 /**
  * Ranks active cities within a country by outlet count (outlets, not
- * vendor accounts — see the comment on CityOutletSnapshot for why).
+ * merchant accounts — see the comment on CityOutletSnapshot for why).
  * Same "return everything ranked, let the frontend slice" contract as
- * getVendorOnboardingLeaderboard.
+ * getMerchantOnboardingLeaderboard.
  */
 export async function getCityOutletLeaderboard(
   idOrSlug: string,
@@ -519,41 +519,41 @@ export async function getCityOutletLeaderboard(
     .sort((a, b) => b.count - a.count)
 }
 
-export async function getCountryVendorSnapshot(
+export async function getCountryMerchantSnapshot(
   countrySlug: string,
   adminScope:  AdminScopeContext,
-): Promise<CountryVendorSnapshot> {
+): Promise<CountryMerchantSnapshot> {
   const countryId = await getCountryIdFromSlug(countrySlug, adminScope)
 
-  const [applicationGroups, accountGroups, bannedCount, vendorTypeGroups] = await Promise.all([
-    prisma.vendorApplication.groupBy({
+  const [applicationGroups, accountGroups, bannedCount, merchantTypeGroups] = await Promise.all([
+    prisma.merchantApplication.groupBy({
       by    : ["status"],
       where : { countryId },
       _count: true,
     }),
-    prisma.vendorAccount.groupBy({
+    prisma.merchantAccount.groupBy({
       by    : ["status"],
       where : { countryId, deletedAt: null },
       _count: true,
     }),
-    // Banning is identity-level (VendorUser.isBanned), not a VendorAccount
-    // status — VendorStatus only has ACTIVE/SUSPENDED, so "BANNED" never
+    // Banning is identity-level (MerchantUser.isBanned), not a MerchantAccount
+    // status — MerchantStatus only has ACTIVE/SUSPENDED, so "BANNED" never
     // appears in accountGroups above.
-    prisma.vendorAccount.count({
+    prisma.merchantAccount.count({
       where: { countryId, deletedAt: null, user: { isBanned: true } },
     }),
-    prisma.vendorAccount.groupBy({
-      by    : ["vendorTypeId"],
+    prisma.merchantAccount.groupBy({
+      by    : ["merchantTypeId"],
       where : { countryId, deletedAt: null },
       _count: true,
     }),
   ])
 
-  // Resolve vendor type names in a single query
+  // Resolve merchant type names in a single query
   const typeMap = new Map(
     (
-      await prisma.vendorType.findMany({
-        where : { id: { in: vendorTypeGroups.map((v) => v.vendorTypeId) } },
+      await prisma.merchantType.findMany({
+        where : { id: { in: merchantTypeGroups.map((v) => v.merchantTypeId) } },
         select: { id: true, name: true },
       })
     ).map((t) => [t.id, t.name]),
@@ -583,8 +583,8 @@ export async function getCountryVendorSnapshot(
       suspended: findCount(accountGroups, "SUSPENDED"),
       banned:    bannedCount,
     },
-    vendorTypes: vendorTypeGroups.map((v) => ({
-      name : typeMap.get(v.vendorTypeId) ?? "Unknown",
+    merchantTypes: merchantTypeGroups.map((v) => ({
+      name : typeMap.get(v.merchantTypeId) ?? "Unknown",
       count: v._count,
     })),
   }
@@ -604,12 +604,12 @@ function getQuarterRange(which: "current" | "previous"): { start: Date; end: Dat
 }
 
 /**
- * Ranks active countries within scope by vendor applications submitted in
+ * Ranks active countries within scope by merchant applications submitted in
  * the given quarter. Always returns every in-scope active country (ranked
  * highest-first, zero-count countries included) — the frontend decides
  * whether to slice to a top-5 or display the full (short) list.
  */
-export async function getVendorOnboardingLeaderboard(
+export async function getMerchantOnboardingLeaderboard(
   scope:   AdminScopeContext,
   quarter: "current" | "previous" = "current",
 ): Promise<CountryOnboardingLeaderboardEntry[]> {
@@ -622,7 +622,7 @@ export async function getVendorOnboardingLeaderboard(
   })
   if (countries.length === 0) return []
 
-  const groups = await prisma.vendorApplication.groupBy({
+  const groups = await prisma.merchantApplication.groupBy({
     by    : ["countryId"],
     where : { countryId: { in: countries.map((c) => c.id) }, submittedAt: { gte: start, lt: end } },
     _count: true,
@@ -635,9 +635,9 @@ export async function getVendorOnboardingLeaderboard(
 }
 
 //* Go-live readiness — independent of `status`. See the schema comment on
-//* Country.readyForVendorOnboarding for the reasoning.
+//* Country.readyForMerchantOnboarding for the reasoning.
 
-export async function setVendorOnboardingReadiness(
+export async function setMerchantOnboardingReadiness(
   idOrSlug: string,
   ready   : boolean,
   actorId : string,
@@ -657,9 +657,9 @@ export async function setVendorOnboardingReadiness(
   if (ready) {
     const { readyToActivate } = await getCountryChecklistCounts(countryId)
     if (!readyToActivate) {
-      throw new ApiError(400, "Add at least one vendor category, one document type, and one vendor payout method before marking this country ready for vendor onboarding", "COUNTRY_NOT_READY")
+      throw new ApiError(400, "Add at least one merchant category, one document type, and one merchant payout method before marking this country ready for merchant onboarding", "COUNTRY_NOT_READY")
     }
-    // Finance Phase 1B — vendor onboarding leads to vendor earnings, which
+    // Finance Phase 1B — merchant onboarding leads to merchant earnings, which
     // DailyBread must be able to pay out. Gate on payout readiness.
     const readiness = await getFinancialReadiness(countryId)
     if (!readiness.payout.ready) {
@@ -674,19 +674,19 @@ export async function setVendorOnboardingReadiness(
   await prisma.country.update({
     where: { id: countryId },
     data : {
-      readyForVendorOnboarding : ready,
-      vendorOnboardingReadyAt  : ready ? new Date() : null,
-      vendorOnboardingReadyById: ready ? actorId : null,
+      readyForMerchantOnboarding : ready,
+      merchantOnboardingReadyAt  : ready ? new Date() : null,
+      merchantOnboardingReadyById: ready ? actorId : null,
     },
   })
 
-  serviceLog.info({ countryId, actorId, ready }, "Country vendor-onboarding readiness changed")
+  serviceLog.info({ countryId, actorId, ready }, "Country merchant-onboarding readiness changed")
   auditService.log({
     adminUserId: actorId,
-    action     : "country.vendor_onboarding_ready_changed",
+    action     : "country.merchant_onboarding_ready_changed",
     entityType : "Country",
     entityId   : countryId,
-    changes    : { before: { readyForVendorOnboarding: country.readyForVendorOnboarding }, after: { readyForVendorOnboarding: ready } },
+    changes    : { before: { readyForMerchantOnboarding: country.readyForMerchantOnboarding }, after: { readyForMerchantOnboarding: ready } },
   })
 
   return { success: true }
@@ -706,8 +706,8 @@ export async function setCustomerOperationsReadiness(
   const country = await prisma.country.findUnique({ where: { id: countryId } })
   if (!country) throw new ApiError(404, "Country not found", "NOT_FOUND")
 
-  if (ready && !country.readyForVendorOnboarding) {
-    throw new ApiError(400, "Mark this country ready for vendor onboarding before opening it up to customers", "VENDOR_ONBOARDING_NOT_READY")
+  if (ready && !country.readyForMerchantOnboarding) {
+    throw new ApiError(400, "Mark this country ready for merchant onboarding before opening it up to customers", "MERCHANT_ONBOARDING_NOT_READY")
   }
   if (ready) {
     const { inboundPaymentMethodCount } = await getCountryChecklistCounts(countryId)

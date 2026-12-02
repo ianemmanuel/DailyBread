@@ -8,7 +8,7 @@ import { ApiError } from "@/middleware/error"
  * Reconciled with the identity-provisioning policy (RBAC Phase 1): an
  * identity administrator may assign ANY assignable role at ANY tier their own
  * scope covers. The earlier per-role restrictions (finance GLOBAL|COUNTRY,
- * vendor_ops COUNTRY|CITY, customer_care and courier_ops CITY-only,
+ * merchant_ops COUNTRY|CITY, customer_care and courier_ops CITY-only,
  * operations_admin GLOBAL-only) contradicted that and are gone. Two rules
  * remain, and both are about AUTHORITY:
  *
@@ -42,7 +42,7 @@ export const ROLE_SCOPE_RULES: Record<string, {
     description  : "Identity administrators provision staff and are never city-scoped.",
   },
   finance         : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },
-  vendor_ops      : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },
+  merchant_ops      : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },
   customer_care   : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },
   courier_ops     : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },
   operations_admin: { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },

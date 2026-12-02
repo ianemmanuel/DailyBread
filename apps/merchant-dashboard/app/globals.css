@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@import "@repo/ui/styles/tokens.css";
+@import "@repo/ui/styles/base.css";
+
+/* ── Dark-mode variant: pinned to a class nothing ever sets ──────────────
+   Tailwind v4's default `dark:` variant is the `prefers-color-scheme: dark`
+   MEDIA QUERY, not a class. Both dashboards are light-only by product
+   decision, but the vendored shadcn components carry `dark:` utilities as
+   shipped — so without this line every one of them fired for any user whose
+   OS was in dark mode, painting dark badges, inputs and menus on top of a
+   light theme.
+
+   Redefining the variant as class-based makes those utilities inert (nothing
+   adds `.dark` anywhere) with one line, instead of stripping `dark:` out of
+   two dozen vendored component files that a future `shadcn add` would just
+   put back. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Merchant-dashboard personality — warm cream, light-only ──────────────
+   base.css's light mode is already neutral+amber; these overrides push the
+   merchant app further into "restaurant/hospitality" warmth than the neutral
+   admin baseline, per the design references. `--deep` is a merchant-only
+   token (rich espresso-brown) used sparingly for high-emphasis surfaces —
+   the onboarding step rail, the requirements "get ready" hero.
+
+   Merchant-dashboard is light-only by product decision (an indoor,
+   in-session merchant tool has little use for a dark theme) — the
+   RootLayout ThemeProvider is forced to "light" (see app/layout.tsx), so
+   base.css's .dark block never activates here. Dark mode stays available
+   to other apps (e.g. the ERP) that opt into it themselves — it's
+   an app-level decision, not something this shared package enforces. */
+:root {
+  --background:         oklch(0.975 0.008 70);
+  --card:                oklch(0.995 0.004 70);
+  --muted:               oklch(0.955 0.012 68);
+  --sidebar:             oklch(0.995 0.004 70);
+  --sidebar-active-bg:   var(--color-brand-50);
+
+  --deep:                oklch(0.260 0.045 45);
+  --deep-foreground:     var(--color-neutral-0);
+
+  --shadow-card: oklch(0.400 0.060 45 / 8%);
+
+  /* A FILLED success action (the Go live button). The shared --success
+     (oklch 0.58) is a status colour and reaches only 4.01:1 under white text —
+     below AA's 4.5:1 for a 14px label. This step is the same hue, darker:
+     5.17:1 under white. Hover goes darker still, never lighter. */
+  --success-strong:       oklch(0.520 0.140 148);
+  --success-strong-hover: oklch(0.470 0.130 148);
+  /* Green TEXT on the pale --success-bg tint (dietary tags): 5.56:1. The
+     shared --success manages only ~3.6:1 there. */
+  --success-ink:          oklch(0.470 0.130 148);
+}
+
+@theme {
+  --font-sans:    var(--font-inter);
+  --font-display: var(--font-playfair);
+  --font-mono:    var(--font-ibm-mono);
+
+  --color-background:                var(--background);
+  --color-foreground:                var(--foreground);
+  --color-card:                      var(--card);
+  --color-card-foreground:           var(--card-foreground);
+  --color-popover:                   var(--popover);
+  --color-popover-foreground:        var(--popover-foreground);
+  --color-primary:                   var(--primary);
+  --color-primary-foreground:        var(--primary-foreground);
+  --color-primary-subtle:            var(--primary-subtle);
+  --color-primary-subtle-fg:         var(--primary-subtle-fg);
+  --color-secondary:                 var(--secondary);
+  --color-secondary-foreground:      var(--secondary-foreground);
+  --color-muted:                     var(--muted);
+  --color-muted-foreground:          var(--muted-foreground);
+  --color-accent:                    var(--accent);
+  --color-accent-foreground:         var(--accent-foreground);
+  --color-deep:                      var(--deep);
+  --color-deep-foreground:           var(--deep-foreground);
+  --color-destructive:               var(--destructive);
+  --color-destructive-foreground:    var(--destructive-foreground);
+  --color-border:                    var(--border);
+  --color-input:                     var(--input);
+  --color-ring:                      var(--ring);
+  --color-sidebar:                   var(--sidebar);
+  --color-sidebar-foreground:        var(--sidebar-foreground);
+  --color-sidebar-accent:            var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-primary:           var(--sidebar-primary);
+  --color-sidebar-border:            var(--sidebar-border);
+  --color-success:                   var(--success);
+  --color-success-foreground:        var(--success-foreground);
+  --color-success-bg:                var(--success-bg);
+  --color-success-strong:            var(--success-strong);
+  --color-success-strong-hover:      var(--success-strong-hover);
+  --color-success-ink:               var(--success-ink);
+  --color-warning:                   var(--warning);
+  --color-warning-foreground:        var(--warning-foreground);
+  --color-warning-bg:                var(--warning-bg);
+  --color-info:                      var(--info);
+  --color-info-foreground:           var(--info-foreground);
+  --color-info-bg:                   var(--info-bg);
+  --color-destructive-bg:            var(--destructive-bg);
+
+  /* Radius scale */
+  --radius-sm:   calc(var(--radius) - 6px);
+  --radius-md:   var(--radius);
+  --radius-lg:   calc(var(--radius) + 4px);
+  --radius-xl:   calc(var(--radius) + 8px);
+  --radius-2xl:  calc(var(--radius) + 14px);
+  --radius-full: 9999px;
+}
+
+
+/* ----COMPONENTS ------*/
+@layer components {
+
+  /* ── Sidebar nav item ── */
+  .sidebar-item {
+    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium
+           transition-all duration-200
+           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50;
+    color: var(--muted-foreground);
+  }
+  .sidebar-item:hover {
+    background-color: var(--sidebar-accent);
+    color: var(--foreground);
+  }
+
+  /* The brand colour marks the current link (tint, bar, icon); the LABEL
+     stays foreground — brand-500 text on this ground is 2.77:1, under AA. */
+  .sidebar-item-active {
+    @apply font-semibold;
+    background-color: color-mix(in oklch, var(--primary) 12%, transparent);
+    color: var(--foreground);
+  }
+  .sidebar-item-active:hover {
+    background-color: color-mix(in oklch, var(--primary) 16%, transparent);
+    color: var(--foreground);
+  }
+
+  /* ── Stat card ── */
+  .stat-card {
+    @apply relative overflow-hidden rounded-2xl border transition-all duration-300
+           hover:-translate-y-1;
+    background-color: var(--card);
+    border-color: color-mix(in oklch, var(--border) 50%, transparent);
+    box-shadow: 0 2px 12px var(--shadow-card);
+  }
+  .stat-card:hover {
+    box-shadow: 0 8px 30px var(--shadow-card);
+  }
+
+  /* ── Generic dashboard card (charts, tables) ── */
+  .dash-card {
+    @apply rounded-2xl border;
+    background-color: var(--card);
+    border-color: color-mix(in oklch, var(--border) 50%, transparent);
+    box-shadow: 0 2px 12px var(--shadow-card);
+  }
+
+  /* ── Quick action tile ── */
+  .quick-action-tile {
+    @apply flex items-center gap-3.5 rounded-xl border p-3.5
+           transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm;
+    border-color: var(--border);
+    background-color: var(--card);
+  }
+
+
+/* ── Badge base shape ── */
+
+  .badge-base {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  }
+
+  .badge-primary {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+    background-color: color-mix(in oklch, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+
+  .badge-success {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold
+          border border-emerald-200 bg-emerald-50 text-emerald-700
+          dark:border-emerald-800/40 dark:bg-emerald-900/20 dark:text-emerald-400;
+  }
+
+  .badge-danger {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold
+          border border-red-200 bg-red-50 text-red-600
+          dark:border-red-800/40 dark:bg-red-900/20 dark:text-red-400;
+  }
+
+  .badge-warning {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold
+          border border-amber-200 bg-amber-50 text-amber-700
+          dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-400;
+  }
+
+  .badge-info {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold
+          border border-blue-200 bg-blue-50 text-blue-600
+          dark:border-blue-800/40 dark:bg-blue-900/20 dark:text-blue-400;
+  }
+}
+
+/* -------UTILITIES  ------------- */
+
+@layer utilities {
+
+  /* Ambient wheat glow — top-center (page hero areas) */
+  .glow-primary {
+    background: radial-gradient(
+      ellipse at 50% 0%,
+      oklch(0.78 0.10 72 / 10%) 0%,
+      transparent 70%
+    );
+  }
+
+  /* Left-anchored glow (sidebar logo area) */
+  .glow-left {
+    background: radial-gradient(
+      ellipse at 0% 50%,
+      oklch(0.78 0.10 72 / 8%) 0%,
+      transparent 60%
+    );
+  }
+
+  .scroll-hidden {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scroll-hidden::-webkit-scrollbar { display: none; }
+
+  .fade-up {
+    animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* --------KEYFRAMES------------- */
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+
+@keyframes grain-shift {
+  0%, 100% { transform: translate(0, 0);       }
+  20%       { transform: translate(-1%, -1.5%); }
+  40%       { transform: translate(1.5%, 1%);   }
+  60%       { transform: translate(-0.5%, 2%);  }
+  80%       { transform: translate(2%, -0.5%);  }
+}
+
+/* --------- GLOBAL GRAIN — very faint on a dashboard  --------------- */
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.018'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+  animation: grain-shift 10s steps(10) infinite;
+}

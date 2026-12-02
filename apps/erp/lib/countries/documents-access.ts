@@ -5,8 +5,8 @@ import type { AdminSessionData } from "@repo/types/admin-app"
 /*
  * Gate for /countries/[slug]/documents/** — CLAUDE.md's "Countries depth"
  * decision. Previously global-only (SETTINGS_GEOGRAPHY_WRITE + isGlobal),
- * which meant a country-scoped vendor_ops/operations_admin holding
- * SETTINGS_DOCUMENTS_READ/WRITE could never reach a page /vendors/compliance
+ * which meant a country-scoped merchant_ops/operations_admin holding
+ * SETTINGS_DOCUMENTS_READ/WRITE could never reach a page /merchants/compliance
  * already linked them to. Now accepts either:
  *   - a global admin with SETTINGS_GEOGRAPHY_WRITE (unchanged — full
  *     Countries-hierarchy access), or

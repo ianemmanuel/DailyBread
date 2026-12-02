@@ -12,7 +12,7 @@ export const ROLES = [
   {
     name        : "operations_admin",
     displayName : "Operations Admin",
-    description : "Country launch configuration — activation readiness, vendor types, and document type requirements. Global scope only for now.",
+    description : "Country launch configuration — activation readiness, merchant types, and document type requirements. Global scope only for now.",
   },
   {
     name        : "finance",
@@ -20,9 +20,9 @@ export const ROLES = [
     description : "Transactions, payouts, discounts, and revenue reporting.",
   },
   {
-    name        : "vendor_ops",
-    displayName : "Vendor Operations",
-    description : "Vendor onboarding, application review, and account management within assigned country",
+    name        : "merchant_ops",
+    displayName : "Merchant Operations",
+    description : "Merchant onboarding, application review, and account management within assigned country",
   },
   {
     name        : "customer_care",

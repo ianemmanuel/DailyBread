@@ -17,11 +17,11 @@ import {
 interface Props {
   countrySlug: string
   countryName: string
-  readyForVendorOnboarding  : boolean
+  readyForMerchantOnboarding  : boolean
   readyForCustomerOperations: boolean
-  /** Launch checklist satisfied (vendor category + document + vendor payout
-   *  method present) — gates turning vendor-onboarding readiness ON, per the
-   *  backend's pre-activation gate (see setVendorOnboardingReadiness). */
+  /** Launch checklist satisfied (merchant category + document + merchant payout
+   *  method present) — gates turning merchant-onboarding readiness ON, per the
+   *  backend's pre-activation gate (see setMerchantOnboardingReadiness). */
   checklistReady: boolean
   /** At least one active INBOUND (customer) payment method configured —
    *  gates turning customer-operations readiness ON (see
@@ -31,17 +31,17 @@ interface Props {
   isGlobal: boolean
 }
 
-type Kind = "vendors" | "customers"
+type Kind = "merchants" | "customers"
 
 /**
  * Go-live milestone toggles, independent of activate/deactivate — see
  * CountryActions.tsx for the sibling activate/deactivate control and the
- * schema comment on Country.readyForVendorOnboarding for why these exist
+ * schema comment on Country.readyForMerchantOnboarding for why these exist
  * separately from `status`.
  */
 export function CountryReadinessActions({
   countrySlug, countryName,
-  readyForVendorOnboarding, readyForCustomerOperations,
+  readyForMerchantOnboarding, readyForCustomerOperations,
   checklistReady, hasInboundPaymentMethod, canWrite, isGlobal,
 }: Props) {
   const router = useRouter()
@@ -53,16 +53,16 @@ export function CountryReadinessActions({
   // Turning OFF is always allowed, active country or not — readiness is
   // meant to be undone freely (e.g. to pause onboarding without a full
   // deactivation). Turning ON is the only thing ever gated, and on the
-  // launch checklist (see setVendorOnboardingReadiness), not on whether
+  // launch checklist (see setMerchantOnboardingReadiness), not on whether
   // the country happens to be ACTIVE — readiness is confirmed BEFORE
   // activation, not after.
-  const vendorsDisabled   = readyForVendorOnboarding ? false : !checklistReady
-  const customersDisabled = readyForCustomerOperations ? false : (!readyForVendorOnboarding || !hasInboundPaymentMethod)
+  const merchantsDisabled   = readyForMerchantOnboarding ? false : !checklistReady
+  const customersDisabled = readyForCustomerOperations ? false : (!readyForMerchantOnboarding || !hasInboundPaymentMethod)
 
   async function confirm(kind: Kind) {
-    const turningOn = kind === "vendors" ? !readyForVendorOnboarding : !readyForCustomerOperations
-    const action = kind === "vendors"
-      ? (turningOn ? "ready-for-vendors" : "not-ready-for-vendors")
+    const turningOn = kind === "merchants" ? !readyForMerchantOnboarding : !readyForCustomerOperations
+    const action = kind === "merchants"
+      ? (turningOn ? "ready-for-merchants" : "not-ready-for-merchants")
       : (turningOn ? "ready-for-customers" : "not-ready-for-customers")
 
     setPending(kind)
@@ -70,7 +70,7 @@ export function CountryReadinessActions({
       const res = await fetch(`/api/countries/${countrySlug}/${action}`, { method: "POST" })
       const data = await res.json()
       if (res.ok) {
-        toast.success(kind === "vendors" ? "Vendor onboarding readiness updated" : "Customer operations readiness updated", {
+        toast.success(kind === "merchants" ? "Merchant onboarding readiness updated" : "Customer operations readiness updated", {
           description: turningOn
             ? `${countryName} is now marked ready.`
             : `${countryName} is now marked not ready.`,
@@ -98,14 +98,14 @@ export function CountryReadinessActions({
     offDescription: string
   }> = [
     {
-      kind: "vendors",
+      kind: "merchants",
       icon: Store,
-      label: "Vendor Onboarding",
-      ready: readyForVendorOnboarding,
-      disabled: vendorsDisabled,
-      disabledHint: "Add a vendor category, a document, and a vendor payout method first.",
-      onDescription: `Vendors will be able to complete onboarding and go live in ${countryName}.`,
-      offDescription: "New vendor onboarding will be paused in this country.",
+      label: "Merchant Onboarding",
+      ready: readyForMerchantOnboarding,
+      disabled: merchantsDisabled,
+      disabledHint: "Add a merchant category, a document, and a merchant payout method first.",
+      onDescription: `Merchants will be able to complete onboarding and go live in ${countryName}.`,
+      offDescription: "New merchant onboarding will be paused in this country.",
     },
     {
       kind: "customers",
@@ -113,8 +113,8 @@ export function CountryReadinessActions({
       label: "Customer Operations",
       ready: readyForCustomerOperations,
       disabled: customersDisabled,
-      disabledHint: !readyForVendorOnboarding
-        ? "Mark this country ready for vendor onboarding first."
+      disabledHint: !readyForMerchantOnboarding
+        ? "Mark this country ready for merchant onboarding first."
         : "Add a customer payment method first.",
       onDescription: `It's now safe to advertise and open orders to customers in ${countryName}.`,
       offDescription: "Customer-facing operations will be paused in this country.",
@@ -125,7 +125,7 @@ export function CountryReadinessActions({
     <div className="admin-card space-y-3">
       <div>
         <h2 className="text-sm font-semibold text-foreground">Go-Live Readiness</h2>
-        <p className="text-xs text-muted-foreground">Independent milestones — activation alone doesn't mean vendors or customers are ready.</p>
+        <p className="text-xs text-muted-foreground">Independent milestones — activation alone doesn't mean merchants or customers are ready.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

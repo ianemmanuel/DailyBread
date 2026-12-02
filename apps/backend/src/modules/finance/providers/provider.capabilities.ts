@@ -18,7 +18,7 @@ export const PROVIDER_CAPABILITIES = [
   "PAYOUT_BANK",
   "PAYOUT_MOBILE_MONEY",
   "WEBHOOKS",
-  // Vendor 1E — list a provider's supported banks for a country. Auxiliary
+  // Merchant 1E — list a provider's supported banks for a country. Auxiliary
   // (doesn't itself act on a payment), so deliberately NOT added to
   // METHOD_TYPE_REQUIRES below.
   "BANK_LIST",
@@ -29,7 +29,7 @@ export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number]
 /*
  * Two kinds of capability, and the admin only ever decides one of them:
  *
- *  - BUSINESS: "does this country collect card payments / pay vendors by
+ *  - BUSINESS: "does this country collect card payments / pay merchants by
  *    bank / …" — a real country-operations decision the admin makes.
  *  - INTEGRATION: webhook processing, the provider's bank directory, the
  *    provider's account-verification mechanism — these are how the
@@ -76,7 +76,7 @@ export function isBusinessCapability(value: string): value is (typeof BUSINESS_C
  *    independently of collection/payout.
  *
  *    BANK_LIST is deliberately NOT here. The bank directory decides which
- *    bankCode gets STORED on a VendorPayoutAccount, and that code must be
+ *    bankCode gets STORED on a MerchantPayoutAccount, and that code must be
  *    correct at money-movement time — a wrong code at verification is a
  *    recoverable annoyance, a wrong code at payout is money that does not
  *    move. So the directory belongs to whoever EXECUTES the payout, and
@@ -109,7 +109,7 @@ export function providerRouteClassFor(capability: ProviderCapability): ProviderR
  * given what its catalog entry declares. The admin picks business
  * capabilities; these are merged in by the backend so the resolved
  * `enabledCapabilities` still contains everything the gateway checks for
- * (BANK_LIST for vendor bank discovery, WEBHOOKS, BANK_ACCOUNT_RESOLUTION)
+ * (BANK_LIST for merchant bank discovery, WEBHOOKS, BANK_ACCOUNT_RESOLUTION)
  * without ever being a checkbox.
  */
 export function autoEnabledIntegrationCapabilities(providerCapabilities: string[]): ProviderCapability[] {
@@ -217,7 +217,7 @@ export function methodProviderAccountProblem(input: {
 }
 
 /**
- * Vendor-facing rule: may a vendor be OFFERED this OUTBOUND payment method as
+ * Merchant-facing rule: may a merchant be OFFERED this OUTBOUND payment method as
  * a payout option right now? Stricter than methodProviderAccountProblem
  * (which allows an unlinked method so an admin can clear a wiring): the
  * method must be bound to a provider account that EXISTS, is ACTIVE, whose

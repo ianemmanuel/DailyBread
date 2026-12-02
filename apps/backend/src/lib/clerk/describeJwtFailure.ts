@@ -3,7 +3,7 @@
  *
  * Every verifier answers a failed token with the same bare 401 "Unauthorized"
  * — deliberately, a caller learns nothing about why. That made one real
- * incident undiagnosable: a vendor saw "Unauthorized" right after creating a
+ * incident undiagnosable: a merchant saw "Unauthorized" right after creating a
  * meal, and the only trace was a debug line nobody reads. This classifies the
  * failure so the log says WHICH check refused it.
  *

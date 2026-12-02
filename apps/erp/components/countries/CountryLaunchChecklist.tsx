@@ -1,7 +1,7 @@
 import { CheckCircle2, XCircle } from "lucide-react"
 
 interface Props {
-  vendorTypeCount           : number
+  merchantTypeCount           : number
   documentTypeCount         : number
   outboundPaymentMethodCount: number
   cityCount                 : number
@@ -14,12 +14,12 @@ interface Props {
 }
 
 /**
- * Pre-activation checklist — a country needs at least one vendor type, one
- * document type, one vendor payout method, and one city before it can go
+ * Pre-activation checklist — a country needs at least one merchant type, one
+ * document type, one merchant payout method, and one city before it can go
  * ACTIVE (see activateCountry in admin.country.service.ts). Shown even once
  * active, as a record of what unlocked activation. All four rows link to
  * real country sub-pages (Countries + Finance IA restructuring fixed the
- * vendor-types/document-types rows, which previously pointed at `#` anchor
+ * merchant-types/document-types rows, which previously pointed at `#` anchor
  * placeholders). The city row is deliberately just presence, not
  * boundary/service-area configuration — that's ongoing operational map
  * work, not a launch gate (see admin.country.service.ts's comment).
@@ -29,11 +29,11 @@ interface Props {
  * country, so it can never actually be "missing" the way the other four
  * can; this is purely visibility (CLAUDE.md's Finance-domain currency note).
  */
-export function CountryLaunchChecklist({ vendorTypeCount, documentTypeCount, outboundPaymentMethodCount, cityCount, readyToActivate, status, countrySlug, currency, currencySymbol }: Props) {
+export function CountryLaunchChecklist({ merchantTypeCount, documentTypeCount, outboundPaymentMethodCount, cityCount, readyToActivate, status, countrySlug, currency, currencySymbol }: Props) {
   const rows = [
-    { label: "Vendor types linked",    count: vendorTypeCount,            href: `/countries/${countrySlug}/vendor-categories` },
+    { label: "Merchant types linked",    count: merchantTypeCount,            href: `/countries/${countrySlug}/merchant-categories` },
     { label: "Document types created", count: documentTypeCount,         href: `/countries/${countrySlug}/documents` },
-    { label: "Vendor payout methods configured", count: outboundPaymentMethodCount, href: `/countries/${countrySlug}/payment-methods` },
+    { label: "Merchant payout methods configured", count: outboundPaymentMethodCount, href: `/countries/${countrySlug}/payment-methods` },
     { label: "Cities added",           count: cityCount,                 href: `/countries/${countrySlug}/cities` },
   ]
 

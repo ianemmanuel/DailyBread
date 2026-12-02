@@ -17,7 +17,7 @@ import type { FoodTagKind } from "@/types/food-tag.types"
  * Turning it ON is a convenience, so it confirms first: a launch admin
  * switching on 23 cuisines at once should see the number before it happens.
  * Turning it OFF is confirmed too, and more firmly — it withdraws the whole
- * vocabulary from a live market, and vendors lose those options on their next
+ * vocabulary from a live market, and merchants lose those options on their next
  * profile edit.
  *
  * Only ACTIVE catalog entries are ever switched on, matching the per-row rule:
@@ -117,7 +117,7 @@ export function OfferAllSwitch({
                 {turningOn ? (
                   <>
                     <p>
-                      Every active entry becomes selectable by vendors in {countryName} —
+                      Every active entry becomes selectable by merchants in {countryName} —
                       {" "}{activeTotal - enabledCount} more than today.
                     </p>
                     <p>Suspended entries stay off. You can still turn individual ones off afterwards.</p>
@@ -125,12 +125,12 @@ export function OfferAllSwitch({
                 ) : (
                   <>
                     <p>
-                      All {enabledCount} entries currently offered in {countryName} are withdrawn. Vendors there
+                      All {enabledCount} entries currently offered in {countryName} are withdrawn. Merchants there
                       stop seeing them when they next edit their profile.
                     </p>
                     <p>
-                      Selections vendors have already saved are not removed — they stay on the profile until the
-                      vendor changes them.
+                      Selections merchants have already saved are not removed — they stay on the profile until the
+                      merchant changes them.
                     </p>
                   </>
                 )}

@@ -41,7 +41,7 @@ import { computeTax, type TaxBreakdown } from "./tax"
 // ─── What the client sends ────────────────────────────────────────────────────
 
 export interface CartLineInput {
-  /** The dish, from the vendor's catalog. */
+  /** The dish, from the merchant's catalog. */
   menuItemId: string
   /** How many of THIS exact configuration. A different option set is a
    *  different line. */
@@ -102,14 +102,14 @@ export interface CartTotals {
    *  taxConfigured says which. */
   taxMinor     : number
   /** What the customer pays for the food. Delivery and service fees are not
-   *  here: they are not the vendor's revenue and are not discounted by a
+   *  here: they are not the merchant's revenue and are not discounted by a
    *  merchant-funded offer. */
   totalMinor   : number
-  /** What the vendor earns before commission. */
-  vendorNetMinor: number
+  /** What the merchant earns before commission. */
+  merchantNetMinor: number
   /** Commission on the DISCOUNTED amount, per the recorded product decision:
-   *  the platform takes no cut of a discount the vendor funded. Null when the
-   *  vendor has no rate set. */
+   *  the platform takes no cut of a discount the merchant funded. Null when the
+   *  merchant has no rate set. */
   commissionMinor: number | null
   taxConfigured  : boolean
 }
@@ -124,7 +124,7 @@ export interface CartPricingContext {
   /** Resolved per line: the rate for that dish's category, or the country
    *  standard. Null means the market has no rate configured at all. */
   rateBpsForLine  : (taxCategoryId: string | null) => number | null
-  /** Basis points. Null when the vendor has no rate set. */
+  /** Basis points. Null when the merchant has no rate set. */
   commissionRateBps: number | null
 }
 
@@ -200,14 +200,14 @@ export function priceCart(
    */
   const totalMinor = sum(resolved.map((l) => l.tax?.grossMinor ?? l.taxableMinor))
 
-  // What the vendor earns: the food value with tax taken out, since tax is not
+  // What the merchant earns: the food value with tax taken out, since tax is not
   // theirs to keep. In a market with no rate configured this is the taxable
   // amount unchanged, which is the honest answer rather than an invented split.
-  const vendorNetMinor = sum(resolved.map((l) => l.tax?.netMinor ?? l.taxableMinor))
+  const merchantNetMinor = sum(resolved.map((l) => l.tax?.netMinor ?? l.taxableMinor))
 
   const commissionMinor = context.commissionRateBps == null
     ? null
-    : Math.round((vendorNetMinor * context.commissionRateBps) / 10_000)
+    : Math.round((merchantNetMinor * context.commissionRateBps) / 10_000)
 
   return {
     lines: resolved,
@@ -215,7 +215,7 @@ export function priceCart(
     discountMinor,
     taxMinor,
     totalMinor,
-    vendorNetMinor,
+    merchantNetMinor,
     commissionMinor,
     taxConfigured,
   }

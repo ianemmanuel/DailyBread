@@ -6,7 +6,7 @@ import type { Storefront, StorefrontHours } from "@repo/types/customer-app"
  *
  * A Server Component. Hours are GROUPED into runs of identical days — "Mon –
  * Fri · 08:00 – 22:00" — rather than listed as seven rows, which is what the
- * vendor dashboard's own summary does and what Google Business, Uber Eats and
+ * merchant dashboard's own summary does and what Google Business, Uber Eats and
  * DoorDash all show. A normal week collapses to two or three lines.
  */
 

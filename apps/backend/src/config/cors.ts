@@ -16,7 +16,7 @@ function resolveAllowedOrigins(): string[] {
     return env.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
   }
 
-  //? Development fallback — vendor dashboard, admin dashboard, customer app
+  //? Development fallback — merchant dashboard, admin dashboard, customer app
   return [
     "http://localhost:3000",
     "http://localhost:3001",

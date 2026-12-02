@@ -13,7 +13,7 @@ const perm = (key: string, description: string | null = null) =>
   ({ permission: { id: key, key, module: key.split(":")[0]!, description, isActive: true } })
 
 function user(count: number): AdminUserDetail {
-  const permissions = Array.from({ length: count }, (_, i) => perm(`vendors:thing_${String(i).padStart(2, "0")}:read`, `Reads thing ${i}`))
+  const permissions = Array.from({ length: count }, (_, i) => perm(`merchants:thing_${String(i).padStart(2, "0")}:read`, `Reads thing ${i}`))
   return {
     id: "u", firstName: "Ada", lastName: "Lovelace", status: "active", role: null, permissionSetup: null, permissions,
   } as unknown as AdminUserDetail
@@ -24,7 +24,7 @@ const badges = () => [...document.querySelectorAll("section ul > li")]
 describe("PermissionsPanel", () => {
   it("shows every permission as a readable badge when there are few", () => {
     render(<PermissionsPanel user={user(3)} />)
-    expect(badges().map((b) => b.textContent)).toEqual(["Vendors/Thing 00 · Read", "Vendors/Thing 01 · Read", "Vendors/Thing 02 · Read"])
+    expect(badges().map((b) => b.textContent)).toEqual(["Merchants/Thing 00 · Read", "Merchants/Thing 01 · Read", "Merchants/Thing 02 · Read"])
     expect(button("See all 3 permissions")).toBeNull()
   })
 
@@ -37,7 +37,7 @@ describe("PermissionsPanel", () => {
     expect(dialog.querySelectorAll("li")).toHaveLength(11)
     expect(dialog.textContent).toContain("Thing 10 · Read")
     expect(dialog.textContent).toContain("Reads thing 10")
-    expect(dialog.textContent).toContain("vendors:thing_10:read")
+    expect(dialog.textContent).toContain("merchants:thing_10:read")
   })
 
   it("says so when nothing is granted", () => {

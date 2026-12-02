@@ -98,9 +98,9 @@ enum AdminPermissionSetupStatus {
 }
 
 //* Admin-facing in-app notification center — the AdminUser counterpart to
-//* VendorNotification. Starts with one type (a stale-unclaimed compliance
+//* MerchantNotification. Starts with one type (a stale-unclaimed compliance
 //* case nudge, see compliance-case-sync.job.ts); metadata carries enough
-//* to deep-link (e.g. vendorId/documentTypeId) without needing per-type
+//* to deep-link (e.g. merchantId/documentTypeId) without needing per-type
 //* columns. Deliberately no email/push here — this is the in-app-only
 //* notification the user asked for; email escalation for admins, if ever
 //* needed, is a separate future decision, not assumed here.
@@ -124,7 +124,7 @@ model AdminNotification {
 
 enum AdminNotificationType {
   COMPLIANCE_CASE_STALE
-  //* Vendor-appeal workflow rework (2026-08-28) — same three-event shape
+  //* Merchant-appeal workflow rework (2026-08-28) — same three-event shape
   //* as the compliance-case notifications, plus a resolution notice (an
   //* appeal is a formal dispute someone is waiting on the outcome of, so
   //* the admin who logged it is notified when it's decided).
@@ -137,15 +137,15 @@ enum AdminNotificationType {
   //* admin after a supervisory reassignment.
   PAYOUT_ACCOUNT_ESCALATED
   PAYOUT_ACCOUNT_ASSIGNED
-  //* A vendor public profile was just flagged by the automated content
+  //* A merchant public profile was just flagged by the automated content
   //* checks (profanity / impersonation / duplicate name) — fired at flag
-  //* time on both create and edit, to VENDORS_PROFILES_MODERATE holders
-  //* scoped to the vendor's country. PROFILE_STALE_FLAGGED below is the
+  //* time on both create and edit, to MERCHANTS_PROFILES_MODERATE holders
+  //* scoped to the merchant's country. PROFILE_STALE_FLAGGED below is the
   //* separate 24h "still unreviewed" nudge.
   PROFILE_FLAGGED
-  //* Vendor public-profile flag sitting unactioned too long — same
+  //* Merchant public-profile flag sitting unactioned too long — same
   //* stale-alert shape as COMPLIANCE_CASE_STALE, gated on
-  //* VENDORS_PROFILES_MODERATE instead of a dedicated receive-alert
+  //* MERCHANTS_PROFILES_MODERATE instead of a dedicated receive-alert
   //* permission (see PROFILE_STALE_NOTIFY_HOURS's doc comment for why).
   PROFILE_STALE_FLAGGED
   //* An operational zone was suspended/paused/retired/reactivated, or its
@@ -155,13 +155,13 @@ enum AdminNotificationType {
   ZONE_STATUS_CHANGED
   ZONE_CAPABILITY_CHANGED
   //* An outlet was automatically taken offline because a CRITICAL document
-  //* expired past its grace window. Sent to VENDORS_OUTLETS_MODERATE holders
+  //* expired past its grace window. Sent to MERCHANTS_OUTLETS_MODERATE holders
   //* scoped to the outlet's country/city (never global).
   OUTLET_AUTO_SUSPENDED
-  //* A vendor's new payout account landed in FAILED / REQUIRES_REVIEW at
-  //* creation. Sent to VENDORS_PAYOUT_ACCOUNTS_MANAGE holders who are
-  //* GLOBAL-scoped or COUNTRY-scoped to the vendor's country. Deep-links to
-  //* the Finance → Vendor Payout Accounts review page.
+  //* A merchant's new payout account landed in FAILED / REQUIRES_REVIEW at
+  //* creation. Sent to MERCHANTS_PAYOUT_ACCOUNTS_MANAGE holders who are
+  //* GLOBAL-scoped or COUNTRY-scoped to the merchant's country. Deep-links to
+  //* the Finance → Merchant Payout Accounts review page.
   PAYOUT_ACCOUNT_NEEDS_REVIEW
 }
 
@@ -223,7 +223,7 @@ model AdminUserPermission {
 ///   super_admin     → GLOBAL only
 ///   identity_admin  → COUNTRY or GLOBAL (GLOBAL requires super_admin grant)
 ///   finance         → COUNTRY
-///   vendor_ops      → COUNTRY or CITY
+///   merchant_ops      → COUNTRY or CITY
 ///   customer_care   → CITY or COUNTRY (city preferred)
 ///   courier_ops     → CITY only
 ///   operations_admin→ GLOBAL only (temporary — every market shares the same launch process for now)
@@ -369,14 +369,14 @@ model Country {
   createdAt        DateTime  @default(now())
 
   //* Go-live milestones, independent of `status`. Being ACTIVE means "we
-  //* operate here" — it does NOT mean vendors can onboard or that customers
+  //* operate here" — it does NOT mean merchants can onboard or that customers
   //* should be advertised to yet. These flags cover the setup window
   //* (hiring, shop setup) between activation and actually opening up.
   //* readyForCustomerOperations is expected to only ever be set after
-  //* readyForVendorOnboarding (enforced at the service layer, not here).
-  readyForVendorOnboarding    Boolean   @default(false)
-  vendorOnboardingReadyAt     DateTime?
-  vendorOnboardingReadyById   String?
+  //* readyForMerchantOnboarding (enforced at the service layer, not here).
+  readyForMerchantOnboarding    Boolean   @default(false)
+  merchantOnboardingReadyAt     DateTime?
+  merchantOnboardingReadyById   String?
   readyForCustomerOperations  Boolean   @default(false)
   customerOperationsReadyAt   DateTime?
   customerOperationsReadyById String?
@@ -388,9 +388,9 @@ model Country {
 
   cities             City[]
   documentTypes      DocumentTypeConfig[]
-  vendors            VendorAccount[]
-  vendorApplications VendorApplication[]
-  vendorTypes        VendorTypeCountry[]
+  merchants            MerchantAccount[]
+  merchantApplications MerchantApplication[]
+  merchantTypes        MerchantTypeCountry[]
   cuisines           CuisineCountry[]
   dietaryTags        DietaryTagCountry[]
   adminScopes        AdminUserScope[]
@@ -421,7 +421,7 @@ model City {
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
 
-  //* Deactivation audit trail — mirrors VendorAccount's suspensionReason/
+  //* Deactivation audit trail — mirrors MerchantAccount's suspensionReason/
   //* suspendedAt convention. Cleared back to null on reactivation.
   deactivatedByAdminId String?
   deactivatedAt        DateTime?
@@ -456,7 +456,7 @@ model City {
 //* =========OPERATIONAL ZONES=============
 //
 // Zone is the operational-policy container inside a City — the middle of the
-// Vendor → Outlet → Zone → City hierarchy. Every outlet resolves to at most
+// Merchant → Outlet → Zone → City hierarchy. Every outlet resolves to at most
 // one zone (Outlet.zoneId). A location inside the city boundary that falls in
 // no zone is treated as the REGISTRATION_ONLY floor by the resolver — no Zone
 // row is required for that. Zones never exist outside the city boundary;
@@ -550,7 +550,7 @@ model Zone {
 //
 // CUSTOMER_INTEREST is captured with contact fields only for now —
 // consumerAccountId waits for the customer app / a ConsumerAccount to point
-// at. VENDOR_INTEREST may carry vendorAccountId when an existing vendor asks
+// at. MERCHANT_INTEREST may carry merchantAccountId when an existing merchant asks
 // to expand.
 
 model MarketSignal {
@@ -562,12 +562,12 @@ model MarketSignal {
   longitude          Float
   withinCityBoundary Boolean          @default(false)
 
-  vendorAccountId String?
+  merchantAccountId String?
   contactName     String?
   contactEmail    String?
   contactPhone    String?
   note            String?
-  source          String? // "vendor_dashboard" | "admin" | "landing_page" | "customer_app"
+  source          String? // "merchant_dashboard" | "admin" | "landing_page" | "customer_app"
 
   status            MarketSignalStatus @default(OPEN)
   reviewedByAdminId String?
@@ -577,7 +577,7 @@ model MarketSignal {
 
   city          City           @relation(fields: [cityId], references: [id], onDelete: Cascade)
   zone          Zone?          @relation(fields: [zoneId], references: [id], onDelete: SetNull)
-  vendorAccount VendorAccount? @relation(fields: [vendorAccountId], references: [id], onDelete: SetNull)
+  merchantAccount MerchantAccount? @relation(fields: [merchantAccountId], references: [id], onDelete: SetNull)
 
   @@index([cityId, type, status])
   @@index([zoneId])
@@ -588,7 +588,7 @@ model MarketSignal {
 //
 // All four modes are stored as distinct ServiceArea records.
 // The admin draws a polygon and assigns it a mode — all on the same page.
-// EXCLUDED areas are stored but never returned by vendor/customer APIs.
+// EXCLUDED areas are stored but never returned by merchant/customer APIs.
 //
 // Any outlet location inside the city boundary but not covered by any
 // ServiceArea polygon is treated as WAITLIST by the resolver (not UNZONED).
@@ -826,22 +826,22 @@ model CountryFinancialConfig {
   countryId                         String                       @unique
   currencyCode                      String?
   //* Country-global routing binding for the BANK_ACCOUNT_RESOLUTION /
-  //* BANK_LIST capability (automatic vendor payout-account verification +
-  //* the bank directory the vendor picks from — one provider by nature).
+  //* BANK_LIST capability (automatic merchant payout-account verification +
+  //* the bank directory the merchant picks from — one provider by nature).
   //* Independent of collection/payout routing: NEVER inferred from a
   //* payment method's provider account. Nullable — unset means the country
-  //* has no automatic bank verification yet (vendor payout accounts fall to
+  //* has no automatic bank verification yet (merchant payout accounts fall to
   //* the offline structural-check + manual-review path, unchanged). The FK
   //* is composite — (id, countryId) → (id, countryId) — so it can NEVER
   //* point at another country's provider account (DB-enforced).
   bankVerificationProviderAccountId String?
-  //* HOW this country verifies a vendor's bank payout account. Distinct from
+  //* HOW this country verifies a merchant's bank payout account. Distinct from
   //* the routing binding above: that says WHO verifies, this says WHETHER an
   //* automated verifier is expected at all.
   //*   PROVIDER — a usable bankVerificationProviderAccount is required, and
   //*     readiness fails without one (e.g. Nigeria via dLocal).
   //*   MANUAL   — no provider can verify bank accounts in this market (e.g.
-  //*     Kenya: no PSP offers KES name enquiry). The vendor uploads a proof
+  //*     Kenya: no PSP offers KES name enquiry). The merchant uploads a proof
   //*     document (a PAYOUT_ACCOUNT-scoped DocumentTypeConfig) and an admin
   //*     verifies it by hand. A legitimate operating mode, not a gap —
   //*     readiness passes without a bound provider account.
@@ -891,11 +891,11 @@ model CountryFinancialConfig {
 //* category on the menu item rather than a store-wide rate.
 //*
 //* Shape is the global-catalog-plus-per-country-config pattern this schema
-//* already uses four times (VendorType/VendorTypeCountry,
+//* already uses four times (MerchantType/MerchantTypeCountry,
 //* Cuisine/CuisineCountry, DietaryTag/DietaryTagCountry,
 //* PaymentMethod/CountryPaymentMethod): TaxCategory is the platform's
 //* vocabulary, CountryTaxRate is what ONE country charges for ONE category.
-//* A flat-rate market configures exactly one category and its vendors never
+//* A flat-rate market configures exactly one category and its merchants never
 //* meet the concept — MenuItem.taxCategoryId stays null and resolution falls
 //* back to that country's standard rate.
 //*
@@ -922,12 +922,12 @@ model CountryTaxConfig {
   //* safer wrong answer: an inclusive price read as exclusive under-charges,
   //* while the reverse over-charges the customer.
   pricesIncludeTax Boolean     @default(true)
-  //* Who is legally the collector. VENDOR is the default and the lighter
+  //* Who is legally the collector. MERCHANT is the default and the lighter
   //* model, but this is NOT a business preference everywhere: marketplace
   //* facilitator rules in several jurisdictions force the platform to collect
   //* and remit regardless. Hence a column, not a platform policy.
-  taxRemittedBy    TaxRemitter @default(VENDOR)
-  //* What this market calls it — "VAT", "GST", "Sales Tax". Shown to vendors
+  taxRemittedBy    TaxRemitter @default(MERCHANT)
+  //* What this market calls it — "VAT", "GST", "Sales Tax". Shown to merchants
   //* and customers verbatim. Null falls back to a generic "Tax".
   taxName          String?
 
@@ -1028,7 +1028,7 @@ model CountryPaymentMethod {
   // Stored as JSON because M-Pesa needs a paybill, bank needs account+branch, PayPal needs email
   ourAccountDetails Json?
 
-  // Verification provider config for vendor account validation
+  // Verification provider config for merchant account validation
   verificationProvider String? // "AFRICASTALKING", "SAFARICOM_DARAJA", "MANUAL"
   verificationConfig   Json? // provider-specific config, API keys stored in env but config here
   displayOrder         Int     @default(0)
@@ -1041,7 +1041,7 @@ model CountryPaymentMethod {
   //* status = DISABLED), and the wiring service nulls this pointer when an
   //* account is disabled — so there's nothing for a cascade to do here.
   countryProviderAccount CountryProviderAccount? @relation(fields: [countryProviderAccountId, countryId], references: [id, countryId], onDelete: NoAction, onUpdate: NoAction)
-  vendorPayoutAccounts   VendorPayoutAccount[]
+  merchantPayoutAccounts   MerchantPayoutAccount[]
 
   @@unique([countryId, paymentMethodId, direction])
   @@index([countryId])
@@ -1091,11 +1091,11 @@ model ProviderWebhookEvent {
   @@index([providerRef])
 }
 
-model VendorCommissionConfig {
+model MerchantCommissionConfig {
   id               String   @id @default(uuid())
   countryId        String   @unique // country-level default
   //* BASIS POINTS — 1500 is 15%. Was a Float holding a fraction while
-  //* VendorAccount held a percentage; see the note there.
+  //* MerchantAccount held a percentage; see the note there.
   rateBps          Int
   effectiveFrom    DateTime @default(now())
   createdByAdminId String?
@@ -1104,40 +1104,40 @@ model VendorCommissionConfig {
   @@index([countryId])
 }
 
-//* ==========VENDORS==============
+//* ==========MERCHANTS==============
 
-model VendorType {
+model MerchantType {
   id               String           @id @default(uuid())
   name             String           @unique
   slug             String           @unique
   description      String?
-  status           VendorTypeStatus @default(ACTIVE)
+  status           MerchantTypeStatus @default(ACTIVE)
   createdByAdminId String?
   deletedAt        DateTime?
   createdAt        DateTime         @default(now())
 
-  documentTypeConfigs DocumentTypeVendorType[]
-  vendorAccounts      VendorAccount[]
-  vendorApplications  VendorApplication[]
-  countries           VendorTypeCountry[]
+  documentTypeConfigs DocumentTypeMerchantType[]
+  merchantAccounts      MerchantAccount[]
+  merchantApplications  MerchantApplication[]
+  countries           MerchantTypeCountry[]
 
   @@index([status])
 }
 
-model VendorTypeCountry {
+model MerchantTypeCountry {
   id               String    @id @default(uuid())
   countryId        String
-  vendorTypeId     String
+  merchantTypeId     String
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime  @default(now())
 
   country    Country    @relation(fields: [countryId], references: [id])
-  vendorType VendorType @relation(fields: [vendorTypeId], references: [id])
+  merchantType MerchantType @relation(fields: [merchantTypeId], references: [id])
 
-  @@unique([countryId, vendorTypeId])
+  @@unique([countryId, merchantTypeId])
   @@index([countryId])
-  @@index([vendorTypeId])
+  @@index([merchantTypeId])
   @@index([status])
 }
 
@@ -1153,17 +1153,17 @@ model DocumentTypeConfig {
   isRequired         Boolean                    @default(true)
   requiresExpiry     Boolean                    @default(true)
   expiryWarningDays  Int                        @default(30)
-  //* Compliance framework (phase 2) — see admin.vendor.compliance.service.ts.
+  //* Compliance framework (phase 2) — see admin.merchant.compliance.service.ts.
   //* complianceSeverity: how urgent an issue on this document type is,
-  //* shown/sorted on /vendors/compliance — purely informational today, no
+  //* shown/sorted on /merchants/compliance — purely informational today, no
   //* automatic enforcement reads it yet.
   //* gracePeriodDays: tolerance window after expiryDate before an expired
   //* document counts as a hard EXPIRED issue instead of the softer
   //* "in grace period" state.
-  //* enforcedFrom: when set, a vendor missing this (now-required) document
+  //* enforcedFrom: when set, a merchant missing this (now-required) document
   //* only becomes a MISSING compliance issue once this date has passed —
   //* lets a newly-added requirement roll out with a transition window
-  //* instead of instantly flagging every existing vendor. Null = enforced
+  //* instead of instantly flagging every existing merchant. Null = enforced
   //* immediately (the default for a type with no rollout need).
   complianceSeverity DocumentComplianceSeverity @default(MEDIUM)
   gracePeriodDays    Int                        @default(0)
@@ -1175,7 +1175,7 @@ model DocumentTypeConfig {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
 
-  //* Deactivation audit trail — mirrors VendorAccount's suspensionReason/
+  //* Deactivation audit trail — mirrors MerchantAccount's suspensionReason/
   //* suspendedAt convention. Cleared back to null on reactivation.
   deactivatedByAdminId String?
   deactivatedAt        DateTime?
@@ -1183,12 +1183,12 @@ model DocumentTypeConfig {
 
   city              City?                       @relation(fields: [cityId], references: [id], onDelete: Cascade)
   country           Country                     @relation(fields: [countryId], references: [id], onDelete: Cascade)
-  vendorTypeConfigs DocumentTypeVendorType[]
+  merchantTypeConfigs DocumentTypeMerchantType[]
   storeDocuments    OutletDocument[]
   storeInheritances OutletDocumentInheritance[]
-  vendorDocuments   VendorDocument[]
-  complianceWaivers VendorComplianceWaiver[]
-  complianceCases   VendorComplianceCase[]
+  merchantDocuments   MerchantDocument[]
+  complianceWaivers MerchantComplianceWaiver[]
+  complianceCases   MerchantComplianceCase[]
 
   @@unique([code, countryId, cityId])
   @@index([countryId])
@@ -1196,32 +1196,32 @@ model DocumentTypeConfig {
   @@index([scope, countryId, cityId])
 }
 
-model DocumentTypeVendorType {
+model DocumentTypeMerchantType {
   id             String   @id @default(uuid())
   documentTypeId String
-  vendorTypeId   String
+  merchantTypeId   String
   isRequired     Boolean  @default(true)
   createdAt      DateTime @default(now())
 
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
-  vendorType   VendorType         @relation(fields: [vendorTypeId], references: [id], onDelete: Cascade)
+  merchantType   MerchantType         @relation(fields: [merchantTypeId], references: [id], onDelete: Cascade)
 
-  @@unique([documentTypeId, vendorTypeId])
+  @@unique([documentTypeId, merchantTypeId])
   @@index([documentTypeId])
-  @@index([vendorTypeId])
+  @@index([merchantTypeId])
 }
 
 //* Compliance framework (phase 3) — an admin-granted exception that
-//* suppresses one vendor+documentType compliance issue (of any kind —
+//* suppresses one merchant+documentType compliance issue (of any kind —
 //* MISSING, EXPIRED, EXPIRING_SOON) from counting toward "open issues"
 //* until it expires, without faking the underlying document as approved.
-//* Vendor-scoped only for now (VendorComplianceWaiver, not a generic
+//* Merchant-scoped only for now (MerchantComplianceWaiver, not a generic
 //* polymorphic waiver) — when outlet administration is built, an
 //* analogous OutletComplianceWaiver is the expected shape, not a
 //* migration of this model; see CLAUDE.md's compliance section.
-model VendorComplianceWaiver {
+model MerchantComplianceWaiver {
   id               String   @id @default(uuid())
-  vendorId         String
+  merchantId         String
   documentTypeId   String
   reason           String
   expiresAt        DateTime
@@ -1236,33 +1236,33 @@ model VendorComplianceWaiver {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  vendor       VendorAccount      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
 
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([documentTypeId])
   @@index([expiresAt])
 }
 
 //* Compliance case workflow (phase "claim/escalate", 2026-08-25) — a
 //* persistent, claimable/escalatable record of one open compliance issue,
-//* modeled deliberately close to VendorApplication's review workflow
+//* modeled deliberately close to MerchantApplication's review workflow
 //* (assignedReviewerId/escalatedByAdminId/escalationReason) so the two
 //* feel like siblings, not two different systems. Distinct from
-//* VendorComplianceWaiver (an exception on the underlying issue) — a case
+//* MerchantComplianceWaiver (an exception on the underlying issue) — a case
 //* can be OPEN/CLAIMED/ESCALATED while a waiver is separately granted or
 //* not; when it is, the case moves to WAIVED too (see
-//* admin.vendor.compliance-case.service.ts).
+//* admin.merchant.compliance-case.service.ts).
 //*
 //* Kept in sync with live detection (getComplianceOverview's candidate
 //* list) by a periodic reconciliation job
-//* (jobs/vendor/compliance-case-sync.job.ts), not synchronously on every
+//* (jobs/merchant/compliance-case-sync.job.ts), not synchronously on every
 //* read — same "detect on a schedule, not instantly" philosophy as the
 //* document-expiry cron. A case for an issue that no longer exists (the
-//* vendor fixed it) is auto-marked RESOLVED by that same job.
-model VendorComplianceCase {
+//* merchant fixed it) is auto-marked RESOLVED by that same job.
+model MerchantComplianceCase {
   id             String                     @id @default(uuid())
-  vendorId       String
+  merchantId       String
   documentTypeId String
   issueType      ComplianceIssueKind
   //* Snapshotted from DocumentTypeConfig.complianceSeverity at case-open
@@ -1275,10 +1275,10 @@ model VendorComplianceCase {
   assignedAt         DateTime?
 
   //* Escalation — permanent, non-clearing marker, same convention as
-  //* VendorApplication.escalatedByAdminId: the escalating admin is locked
+  //* MerchantApplication.escalatedByAdminId: the escalating admin is locked
   //* out of claiming this case again. Claimable from the open-escalation
-  //* pool only by holders of VENDORS_COMPLIANCE_RECEIVE_ESCALATION who are
-  //* ALSO country-scoped to the vendor's own country — deliberately
+  //* pool only by holders of MERCHANTS_COMPLIANCE_RECEIVE_ESCALATION who are
+  //* ALSO country-scoped to the merchant's own country — deliberately
   //* excludes globally-scoped admins, unlike the applications escalation
   //* pool (see claimEscalatedComplianceCase). Compliance follow-up stays
   //* with the local country team.
@@ -1316,25 +1316,25 @@ model VendorComplianceCase {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  vendor       VendorAccount      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
 
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([documentTypeId])
   @@index([status])
   @@index([assignedReviewerId, status])
   @@index([escalatedByAdminId, status])
 }
 
-//* Vendor-facing notifications (compliance for now — deliberately generic
+//* Merchant-facing notifications (compliance for now — deliberately generic
 //* enough to carry other types later). Backend-only for this pass: writes
-//* here, plus the vendor-facing read/list route, exist so the data is
-//* ready the moment vendor-dashboard work picks this up — no
-//* vendor-dashboard UI reads it yet (see CLAUDE.md).
-model VendorNotification {
+//* here, plus the merchant-facing read/list route, exist so the data is
+//* ready the moment merchant-dashboard work picks this up — no
+//* merchant-dashboard UI reads it yet (see CLAUDE.md).
+model MerchantNotification {
   id        String                 @id @default(uuid())
-  vendorId  String
-  type      VendorNotificationType
+  merchantId  String
+  type      MerchantNotificationType
   title     String
   message   String
   metadata  Json?
@@ -1342,34 +1342,34 @@ model VendorNotification {
   readAt    DateTime?
   createdAt DateTime               @default(now())
 
-  vendor VendorAccount @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 
-  @@index([vendorId])
-  @@index([vendorId, isRead])
+  @@index([merchantId])
+  @@index([merchantId, isRead])
   @@index([createdAt])
 }
 
-//* Roadmap Phase 2 (CLAUDE.md) — VendorAccount.commissionRate was a
+//* Roadmap Phase 2 (CLAUDE.md) — MerchantAccount.commissionRate was a
 //* mutable field with no admin action to change it and no record of what
-//* it was when. This is that record; admin.vendor.commission.service.ts
+//* it was when. This is that record; admin.merchant.commission.service.ts
 //* is what actually writes both this and the live commissionRate together.
-model VendorCommissionRateHistory {
+model MerchantCommissionRateHistory {
   id               String   @id @default(uuid())
-  vendorId         String
-  //* BASIS POINTS, matching VendorAccount.commissionRateBps.
+  merchantId         String
+  //* BASIS POINTS, matching MerchantAccount.commissionRateBps.
   previousRateBps  Int?
   newRateBps       Int
   reason           String?
   changedByAdminId String
   createdAt        DateTime @default(now())
 
-  vendor VendorAccount @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([createdAt])
 }
 
-model VendorUser {
+model MerchantUser {
   id             String    @id @default(uuid())
   //* The identity provider's subject — see AdminUser.externalAuthId.
   externalAuthId String    @unique
@@ -1382,21 +1382,21 @@ model VendorUser {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  vendorAccount VendorAccount?
-  application   VendorApplication?
+  merchantAccount MerchantAccount?
+  application   MerchantApplication?
 
   @@index([externalAuthId])
   @@index([email])
 }
 
-model VendorAccount {
+model MerchantAccount {
   id                    String         @id @default(uuid())
   userId                String?        @unique
-  vendorTypeId          String
-  otherVendorType       String?
+  merchantTypeId          String
+  otherMerchantType       String?
   countryId             String
   applicationId         String         @unique
-  status                VendorStatus   @default(ACTIVE)
+  status                MerchantStatus   @default(ACTIVE)
   legalBusinessName     String
   businessEmail         String         @unique
   businessPhone         String
@@ -1416,7 +1416,7 @@ model VendorAccount {
   //* as CountryTaxRate.rateBps.
   //*
   //* This also settles a real ambiguity: the old Float here held a PERCENTAGE
-  //* (15 meant 15%) while VendorCommissionConfig.rate held a FRACTION (0.15
+  //* (15 meant 15%) while MerchantCommissionConfig.rate held a FRACTION (0.15
   //* meant the same thing). One concept, two scales, and nothing in the type
   //* system to catch a mix-up. There is now one scale.
   commissionRateBps     Int?
@@ -1438,18 +1438,18 @@ model VendorAccount {
   updatedAt          DateTime         @updatedAt
 
   country               Country                       @relation(fields: [countryId], references: [id])
-  user                  VendorUser?                   @relation(fields: [userId], references: [id])
-  vendorType            VendorType                    @relation(fields: [vendorTypeId], references: [id])
-  application           VendorApplication?            @relation("ApplicationToAccount", fields: [applicationId], references: [id])
+  user                  MerchantUser?                   @relation(fields: [userId], references: [id])
+  merchantType            MerchantType                    @relation(fields: [merchantTypeId], references: [id])
+  application           MerchantApplication?            @relation("ApplicationToAccount", fields: [applicationId], references: [id])
   outlets               Outlet[]
-  documents             VendorDocument[]
-  payoutAccounts        VendorPayoutAccount[]
-  vendorProfile         VendorProfile?
-  complianceWaivers     VendorComplianceWaiver[]
-  complianceCases       VendorComplianceCase[]
-  notifications         VendorNotification[]
-  commissionRateHistory VendorCommissionRateHistory[]
-  appeals               VendorAppeal[]
+  documents             MerchantDocument[]
+  payoutAccounts        MerchantPayoutAccount[]
+  merchantProfile         MerchantProfile?
+  complianceWaivers     MerchantComplianceWaiver[]
+  complianceCases       MerchantComplianceCase[]
+  notifications         MerchantNotification[]
+  commissionRateHistory MerchantCommissionRateHistory[]
+  appeals               MerchantAppeal[]
   marketSignals         MarketSignal[]
   menuSections          MenuSection[]
   menuItems             MenuItem[]
@@ -1468,16 +1468,16 @@ model VendorAccount {
   @@index([countryId, status])
 }
 
-model VendorProfile {
+model MerchantProfile {
   id                  String    @id @default(uuid())
-  vendorAccountId     String    @unique
+  merchantAccountId     String    @unique
   displayName         String
   tagline             String?
   description         String?
   story               String?
   //* R2 storage KEYS, not public URLs — the bucket is private, so every read
   //* goes out as a short-lived signed URL generated at response time
-  //* (presentVendorProfile). Named ...StorageKey rather than ...Url precisely
+  //* (presentMerchantProfile). Named ...StorageKey rather than ...Url precisely
   //* so nobody renders one directly into an <img src>.
   logoStorageKey      String?
   coverStorageKey     String?
@@ -1498,15 +1498,15 @@ model VendorProfile {
   isCommunityFavorite Boolean   @default(false)
   isPublished         Boolean   @default(false)
   isFeatured          Boolean   @default(false)
-  //* Unused today, kept as-is: no vendor-facing writer and no admin surface.
+  //* Unused today, kept as-is: no merchant-facing writer and no admin surface.
   videoUrls           String[]
   publishedAt         DateTime?
 
   //* Profanity/impersonation flagging — mirrors Outlet's reviewStatus/
   //* flagReasons/flaggedAt convention exactly (see runFlagChecks in
-  //* vendor.outlet.service.ts). A profile can only be published while
+  //* merchant.outlet.service.ts). A profile can only be published while
   //* reviewStatus is AUTO_APPROVED or MANUALLY_APPROVED — see
-  //* publishVendorProfile in vendor.profile.service.ts.
+  //* publishMerchantProfile in merchant.profile.service.ts.
   reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
   flagReasons       String[]
   //* Field-granular breakdown behind flagReasons — an array of
@@ -1517,12 +1517,12 @@ model VendorProfile {
   flaggedAt         DateTime?
   reviewedAt        DateTime?
   reviewedByAdminId String?
-  //* Set on MANUALLY_REJECTED — shown to the vendor so they know what to
+  //* Set on MANUALLY_REJECTED — shown to the merchant so they know what to
   //* fix. Cleared on the next edit (recomputed flags supersede it).
   rejectionReason   String?
 
   //* Set once the stale-flagged alert has fired for this profile (see
-  //* PROFILE_STALE_NOTIFY_HOURS, vendor-ops-notifications.job.ts) —
+  //* PROFILE_STALE_NOTIFY_HOURS, merchant-ops-notifications.job.ts) —
   //* prevents re-notifying every cron run. Cleared on the next edit that
   //* recomputes flags, same convention as rejectionReason above — a fresh
   //* edit deserves a fresh notification clock, not a suppressed one.
@@ -1532,13 +1532,13 @@ model VendorProfile {
   updatedAt DateTime @updatedAt
 
   primaryCuisine Cuisine?                  @relation(fields: [primaryCuisineId], references: [id])
-  vendorAccount  VendorAccount             @relation(fields: [vendorAccountId], references: [id], onDelete: Cascade)
+  merchantAccount  MerchantAccount             @relation(fields: [merchantAccountId], references: [id], onDelete: Cascade)
   //* Replaced the free-text specialties[] / dietaryOptions[] columns — see the
   //* FOOD TAXONOMY block above for why.
-  cuisines       VendorProfileCuisine[]
-  dietaryTags    VendorProfileDietaryTag[]
+  cuisines       MerchantProfileCuisine[]
+  dietaryTags    MerchantProfileDietaryTag[]
 
-  @@index([vendorAccountId])
+  @@index([merchantAccountId])
   @@index([displayName])
   @@index([primaryCuisineId])
   @@index([isPublished])
@@ -1556,12 +1556,12 @@ enum ProfileReviewStatus {
   MANUALLY_REJECTED // Admin reviewed and rejected — cannot be published, force-unpublished if it already was
 }
 
-model VendorApplication {
+model MerchantApplication {
   id                 String                  @id @default(uuid())
   userId             String?                 @unique
   countryId          String
-  vendorTypeId       String
-  otherVendorType    String?
+  merchantTypeId       String
+  otherMerchantType    String?
   legalBusinessName  String?
   registrationNumber String?
   taxId              String?
@@ -1574,7 +1574,7 @@ model VendorApplication {
   businessAddress    String?
   addressLine2       String?
   postalCode         String?
-  status             VendorApplicationStatus @default(DRAFT)
+  status             MerchantApplicationStatus @default(DRAFT)
   revisionCount      Int                     @default(0)
   rejectionReason    String?
   revisionNotes      String?
@@ -1585,7 +1585,7 @@ model VendorApplication {
 
   //* Roadmap Phase 2 (CLAUDE.md) — legal/audit trail for "did they agree
   //* to something, and which version." Set by submitApplication when the
-  //* submitting client sends termsVersion (vendor-dashboard integration
+  //* submitting client sends termsVersion (merchant-dashboard integration
   //* is a separate, later piece of work — these stay null until it sends
   //* one). Deliberately not required to submit yet — enforcing it before
   //* the client actually sends it would just break submission entirely.
@@ -1596,9 +1596,9 @@ model VendorApplication {
 
   //* Reviewer ownership — plain ids, not Prisma relations to AdminUser,
   //* matching this schema's existing convention for admin-actor
-  //* references (see createdByAdminId on Country/City/VendorType/...).
+  //* references (see createdByAdminId on Country/City/MerchantType/...).
   //* assignedReviewerId = current owner (null = unclaimed). Persists
-  //* through NEEDS_REVISION -> vendor resubmit -> back to review —
+  //* through NEEDS_REVISION -> merchant resubmit -> back to review —
   //* never cleared except by explicit reassignment.
   //* reviewedById = who performed the latest substantive review action
   //* (may differ from assignedReviewerId after a reassignment).
@@ -1612,18 +1612,18 @@ model VendorApplication {
   //* admin is locked out of acting on this application again, forever, by
   //* assertReviewerOwnership. A null assignedReviewerId alongside a set
   //* escalatedByAdminId means "open pool" — only admins holding
-  //* vendors:applications:receive_escalation may claim it from there,
+  //* merchants:applications:receive_escalation may claim it from there,
   //* instead of the normal "anyone with review" rule for unclaimed apps.
   escalatedByAdminId String?
   escalatedAt        DateTime?
   escalationReason   String?
 
-  vendorAccount VendorAccount?   @relation("ApplicationToAccount")
+  merchantAccount MerchantAccount?   @relation("ApplicationToAccount")
   country       Country          @relation(fields: [countryId], references: [id])
-  user          VendorUser?      @relation(fields: [userId], references: [id])
-  vendorType    VendorType       @relation(fields: [vendorTypeId], references: [id])
-  documents     VendorDocument[]
-  appeals       VendorAppeal[]
+  user          MerchantUser?      @relation(fields: [userId], references: [id])
+  merchantType    MerchantType       @relation(fields: [merchantTypeId], references: [id])
+  documents     MerchantDocument[]
+  appeals       MerchantAppeal[]
 
   @@index([status])
   @@index([countryId])
@@ -1631,34 +1631,34 @@ model VendorApplication {
 }
 
 //* Roadmap VM-P1-04 (CLAUDE.md) — admin-side log/track/resolve of a
-//* formal appeal against an adverse vendor decision (a rejected
-//* application, an account suspension, or a ban). Vendor self-service
-//* submission is deferred to the vendor-dashboard phase — every row here
+//* formal appeal against an adverse merchant decision (a rejected
+//* application, an account suspension, or a ban). Merchant self-service
+//* submission is deferred to the merchant-dashboard phase — every row here
 //* is logged by an admin who received the appeal through another channel
 //* (email, support ticket, etc.), same "record what happened" spirit as
-//* VendorComplianceCase, but deliberately simpler: no claim-race lockout,
+//* MerchantComplianceCase, but deliberately simpler: no claim-race lockout,
 //* no escalation pool — appeal volume doesn't justify that machinery, and
 //* the roadmap explicitly calls for the simplest workable model.
 //*
-//* Exactly one of applicationId/vendorId is set, matching subjectType —
-//* same "one row, two possible anchors" convention as VendorDocument,
-//* needed because a rejected VendorApplication never becomes a
-//* VendorAccount, so there's no single FK that covers all three subject
+//* Exactly one of applicationId/merchantId is set, matching subjectType —
+//* same "one row, two possible anchors" convention as MerchantDocument,
+//* needed because a rejected MerchantApplication never becomes a
+//* MerchantAccount, so there's no single FK that covers all three subject
 //* types.
 //*
 //* Deliberately does NOT auto-reverse the underlying decision when
 //* resolved OVERTURNED — reinstating a suspended account or unbanning a
-//* vendor stays a separate, deliberate action via the existing
-//* reinstateVendor/unbanVendor flows (same "human decision via the
+//* merchant stays a separate, deliberate action via the existing
+//* reinstateMerchant/unbanMerchant flows (same "human decision via the
 //* existing action" pattern as compliance issues never auto-suspending).
 //* Overturning a rejected APPLICATION currently has no reversal action
 //* at all yet (no reopen-a-rejected-application transition exists in
-//* admin.vendor.service.ts) — a known, documented gap, not silently
+//* admin.merchant.service.ts) — a known, documented gap, not silently
 //* built around here.
-model VendorAppeal {
+model MerchantAppeal {
   id            String            @id @default(uuid())
   applicationId String?
-  vendorId      String?
+  merchantId      String?
   subjectType   AppealSubjectType
   reason        String
   status        AppealStatus      @default(OPEN)
@@ -1667,7 +1667,7 @@ model VendorAppeal {
   assignedAt         DateTime?
 
   //* Claim/escalate workflow (2026-08-28 rework) — modeled directly on
-  //* VendorComplianceCase's own fields (see that model's comments for the
+  //* MerchantComplianceCase's own fields (see that model's comments for the
   //* full reasoning): escalatedByAdminId is a permanent, non-clearing
   //* marker (locks the escalator out of claiming this appeal again);
   //* claimedFromEscalation is true only while the CURRENT assignment was
@@ -1686,7 +1686,7 @@ model VendorAppeal {
   claimedFromEscalation Boolean   @default(false)
 
   //* Set once the stale-unclaimed alert has fired for this appeal (see
-  //* APPEAL_STALE_NOTIFY_HOURS, vendor-ops-notifications.job.ts) —
+  //* APPEAL_STALE_NOTIFY_HOURS, merchant-ops-notifications.job.ts) —
   //* prevents re-notifying every cron run.
   staleNotifiedAt DateTime?
 
@@ -1694,18 +1694,18 @@ model VendorAppeal {
   resolvedByAdminId String?
   resolutionNote    String?
 
-  //* Who logged this appeal — always an admin, since vendor self-service
+  //* Who logged this appeal — always an admin, since merchant self-service
   //* submission doesn't exist yet (see model comment above).
   createdByAdminId String
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  application VendorApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  vendor      VendorAccount?     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  application MerchantApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  merchant      MerchantAccount?     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
 
   @@index([applicationId])
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([status])
   @@index([assignedReviewerId, status])
   @@index([escalatedByAdminId, status])
@@ -1726,17 +1726,17 @@ enum AppealStatus {
 }
 
 //* One document model, several possible anchors — the same "one row, two
-//* possible anchors" convention VendorDocument already used for
+//* possible anchors" convention MerchantDocument already used for
 //* application-time vs. account-time documents, extended with a third for
 //* payout-account proof. Exactly one anchor is set per row:
-//*   applicationId  — uploaded while applying (moves to vendorId on approval)
-//*   vendorId       — an account-level vendor document
+//*   applicationId  — uploaded while applying (moves to merchantId on approval)
+//*   merchantId       — an account-level merchant document
 //*   payoutAccountId— proof of ownership for ONE bank payout account
 //*                    (DocumentScope.PAYOUT_ACCOUNT, MANUAL-mode countries)
-model VendorDocument {
+model MerchantDocument {
   id              String         @id @default(uuid())
   applicationId   String?
-  vendorId        String?
+  merchantId        String?
   payoutAccountId String?
   documentTypeId  String
   documentNumber  String?
@@ -1759,23 +1759,23 @@ model VendorDocument {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  application       VendorApplication?          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application       MerchantApplication?          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   documentType      DocumentTypeConfig          @relation(fields: [documentTypeId], references: [id])
-  vendor            VendorAccount?              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  payoutAccount     VendorPayoutAccount?        @relation(fields: [payoutAccountId], references: [id], onDelete: Cascade)
+  merchant            MerchantAccount?              @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  payoutAccount     MerchantPayoutAccount?        @relation(fields: [payoutAccountId], references: [id], onDelete: Cascade)
   inheritedByStores OutletDocumentInheritance[]
 
   @@index([applicationId])
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([payoutAccountId])
   @@index([documentTypeId])
   @@index([status])
   @@index([expiryDate])
 }
 
-model VendorPayoutAccount {
+model MerchantPayoutAccount {
   id                     String    @id @default(uuid())
-  vendorId               String
+  merchantId               String
   countryPaymentMethodId String // points to CountryPaymentMethod (OUTBOUND direction)
   isDefault              Boolean   @default(false)
   isActive               Boolean   @default(true)
@@ -1811,13 +1811,13 @@ model VendorPayoutAccount {
   paypalEmail       String?
   stripeAccountId   String?
 
-  // Blind indexes (HMAC-SHA256, keyed) for cross-vendor duplicate detection
+  // Blind indexes (HMAC-SHA256, keyed) for cross-merchant duplicate detection
   // without decrypting — a deterministic hash of the normalised value.
   accountNumberHash String?
   mobileNumberHash  String?
   // Masked forms safe to return to any authorized viewer: { accountNumber: "••••1234", ... }
   maskedDetails     Json?
-  // 0..1 similarity of accountHolderName vs the vendor's legal / owner name; null = not computed.
+  // 0..1 similarity of accountHolderName vs the merchant's legal / owner name; null = not computed.
   nameMatchScore    Float?
   // Advisory risk signals set at creation / review — e.g. ["NAME_MISMATCH","ADD_VELOCITY","DUPLICATE_IDENTIFIER"].
   riskFlags         String[]
@@ -1830,7 +1830,7 @@ model VendorPayoutAccount {
   verifiedAt         DateTime?
   verifiedBy         String? // adminUserId if MANUAL
   //* Who performed the latest review action (approve OR reject) and when —
-  //* same convention as VendorApplication.reviewedById/reviewedAt. Distinct
+  //* same convention as MerchantApplication.reviewedById/reviewedAt. Distinct
   //* from verifiedBy/verifiedAt, which record the moment the account BECAME
   //* verified: a rejection previously left no reviewer on the row at all, so
   //* "who turned this down?" was only answerable from the audit log.
@@ -1839,7 +1839,7 @@ model VendorPayoutAccount {
   reviewedById       String?
   reviewedAt         DateTime?
 
-  //* Review workflow — identical shape to VendorAppeal / VendorComplianceCase.
+  //* Review workflow — identical shape to MerchantAppeal / MerchantComplianceCase.
   //* A payout decision moves real money, so it gets the same claim ->
   //* escalate -> reassign ordering the application review has, rather than
   //* letting two admins act on one account at once.
@@ -1872,15 +1872,15 @@ model VendorPayoutAccount {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  vendor               VendorAccount        @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant               MerchantAccount        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   countryPaymentMethod CountryPaymentMethod @relation(fields: [countryPaymentMethodId], references: [id])
   //* Proof-of-ownership documents for THIS account (MANUAL-mode countries).
   //* A list because a rejected+resubmitted account supersedes its previous
   //* proof rather than overwriting it — same versioning convention as every
-  //* other VendorDocument.
-  proofDocuments       VendorDocument[]
+  //* other MerchantDocument.
+  proofDocuments       MerchantDocument[]
 
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([countryPaymentMethodId])
   @@index([isActive])
   @@index([verificationStatus])
@@ -1893,7 +1893,7 @@ model VendorPayoutAccount {
 
 model Outlet {
   id                 String                @id @default(uuid())
-  vendorId           String
+  merchantId           String
   cityId             String
   //* Operational zone this outlet resolves to (point-in-polygon of lat/lng
   //* against the city's zones, recomputed when zone geometry changes).
@@ -1945,12 +1945,13 @@ model Outlet {
   flaggedAt          DateTime?
   reviewedAt         DateTime?
 
-  isTemporarilyClosed    Boolean   @default(false)
+  //* A merchant's temporary closure. Closed while this is in the future; the
+  //* closure ends by the clock alone (lib/outlet/temporaryClosure.ts).
   temporarilyClosedUntil DateTime?
 
   adminReviewedBy       String?
-  //* Set on MANUALLY_REJECTED — mirrors VendorProfile.rejectionReason.
-  //* Cleared on the next vendor edit that recomputes flags (same
+  //* Set on MANUALLY_REJECTED — mirrors MerchantProfile.rejectionReason.
+  //* Cleared on the next merchant edit that recomputes flags (same
   //* "a fresh edit supersedes a prior rejection" convention).
   rejectionReason       String?
   adminSuspendedAt      DateTime?
@@ -1958,12 +1959,12 @@ model Outlet {
   adminSuspensionReason String?
   adminBannedAt         DateTime?
   adminBanReason        String?
-  vendorDisabledAt      DateTime?
+  merchantDisabledAt      DateTime?
   deletedAt             DateTime?
-  vendorUpdatedAt       DateTime?
+  merchantUpdatedAt       DateTime?
   createdAt             DateTime  @default(now())
 
-  vendor                   VendorAccount               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant                   MerchantAccount               @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   zone                     Zone?                       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   meals                    Meal[]
   mealPlans                MealPlan[]
@@ -1972,10 +1973,10 @@ model Outlet {
   documents                OutletDocument[]
   inspections              OutletInspection[]
   operatingHours           OutletOperatingHours[]
-  inheritedVendorDocuments OutletDocumentInheritance[]
+  inheritedMerchantDocuments OutletDocumentInheritance[]
 
-  @@unique([vendorId, name])
-  @@index([vendorId])
+  @@unique([merchantId, name])
+  @@index([merchantId])
   @@index([cityId])
   @@index([zoneId])
   @@index([slug])
@@ -2025,7 +2026,7 @@ model OutletDocument {
   supersededAt              DateTime?
   version                   Int            @default(1)
   //* Escalating expiry-reminder dedup — the day-threshold (60/30/14/7/3/1/0)
-  //* of the most recent reminder sent to the vendor for THIS document row.
+  //* of the most recent reminder sent to the merchant for THIS document row.
   //* Null = no reminder yet. Reset naturally: a replacement is a new row.
   lastExpiryReminderDaysOut Int?
   createdAt                 DateTime       @default(now())
@@ -2061,7 +2062,7 @@ model OutletInspection {
   validUntil         DateTime?
   checklist          Json? // structured form responses — shape owned by the frontend, stored opaquely
   findings           String?
-  failureReasons     String[] // populated on FAILED, surfaced to the vendor
+  failureReasons     String[] // populated on FAILED, surfaced to the merchant
   waiveReason        String? // populated on WAIVED
   photos             String[] // R2 storage keys captured during the visit
   notes              String? // scheduling / cancellation context
@@ -2078,18 +2079,18 @@ model OutletInspection {
 model OutletDocumentInheritance {
   id               String   @id @default(uuid())
   outletId         String
-  vendorDocumentId String
+  merchantDocumentId String
   documentTypeId   String
   inheritedAt      DateTime @default(now())
   isActive         Boolean  @default(true)
 
   documentType   DocumentTypeConfig @relation(fields: [documentTypeId], references: [id])
   outlet         Outlet             @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  vendorDocument VendorDocument     @relation(fields: [vendorDocumentId], references: [id], onDelete: Cascade)
+  merchantDocument MerchantDocument     @relation(fields: [merchantDocumentId], references: [id], onDelete: Cascade)
 
   @@unique([outletId, documentTypeId])
   @@index([outletId])
-  @@index([vendorDocumentId])
+  @@index([merchantDocumentId])
   @@index([documentTypeId])
 }
 
@@ -2097,16 +2098,16 @@ model OutletDocumentInheritance {
 
 //* =========FOOD TAXONOMY=============
 //
-// Two admin-managed catalogs a vendor picks from: what kind of food they serve
+// Two admin-managed catalogs a merchant picks from: what kind of food they serve
 // (Cuisine) and which diets they cater for (DietaryTag). Both follow the
-// VendorType / VendorTypeCountry shape exactly:
+// MerchantType / MerchantTypeCountry shape exactly:
 //
 //   global catalog  — created and edited only at GLOBAL scope
 //   <X>Country      — which entries a given country has switched on
 //
 // The point is analysis: a controlled vocabulary can be aggregated across
-// vendors and filtered on by customers; free text cannot. This replaced
-// VendorProfile.specialties / .dietaryOptions, which were exactly that free
+// merchants and filtered on by customers; free text cannot. This replaced
+// MerchantProfile.specialties / .dietaryOptions, which were exactly that free
 // text. Uber Eats, DoorDash and Bolt Food all use a controlled cuisine
 // taxonomy on a store for the same reason.
 
@@ -2114,7 +2115,7 @@ model Cuisine {
   id          String         @id @default(uuid())
   code        String         @unique
   //* URL identity for the admin detail page, same convention as
-  //* VendorType.slug — regenerated on rename via ensureUniqueSlug.
+  //* MerchantType.slug — regenerated on rename via ensureUniqueSlug.
   slug        String         @unique
   name        String
   description String?
@@ -2145,17 +2146,17 @@ model Cuisine {
 
   menuItems      MenuItemCuisine[]
   //* Kept from the original model and still unused: a single "primary"
-  //* category is a real Uber Eats concept, but the vendor form only sets the
-  //* multi-select (vendorProfiles) today. Adopt or drop deliberately.
-  primaryVendors VendorProfile[]
+  //* category is a real Uber Eats concept, but the merchant form only sets the
+  //* multi-select (merchantProfiles) today. Adopt or drop deliberately.
+  primaryMerchants MerchantProfile[]
   countries      CuisineCountry[]
-  vendorProfiles VendorProfileCuisine[]
+  merchantProfiles MerchantProfileCuisine[]
 
   @@index([status])
   @@index([deletedAt])
 }
 
-//* Which cuisines a country has switched on. Mirrors VendorTypeCountry —
+//* Which cuisines a country has switched on. Mirrors MerchantTypeCountry —
 //* including using GeoStatus and soft-disabling rather than deleting, so
 //* re-enabling later restores the same row instead of orphaning history.
 model CuisineCountry {
@@ -2188,7 +2189,7 @@ model DietaryTag {
   updatedAt        DateTime       @updatedAt
 
   countries      DietaryTagCountry[]
-  vendorProfiles VendorProfileDietaryTag[]
+  merchantProfiles MerchantProfileDietaryTag[]
   menuItems      MenuItemDietaryTag[]
 
   @@index([status])
@@ -2212,34 +2213,34 @@ model DietaryTagCountry {
   @@index([status])
 }
 
-//* A vendor's selections. Restrict on delete rather than cascade: a catalog
-//* entry vendors are actively using must be suspended, never silently removed
+//* A merchant's selections. Restrict on delete rather than cascade: a catalog
+//* entry merchants are actively using must be suspended, never silently removed
 //* from their profiles.
-model VendorProfileCuisine {
-  vendorProfileId String
+model MerchantProfileCuisine {
+  merchantProfileId String
   cuisineId       String
 
-  vendorProfile VendorProfile @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
+  merchantProfile MerchantProfile @relation(fields: [merchantProfileId], references: [id], onDelete: Cascade)
   cuisine       Cuisine       @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
 
-  @@id([vendorProfileId, cuisineId])
+  @@id([merchantProfileId, cuisineId])
   @@index([cuisineId])
 }
 
-model VendorProfileDietaryTag {
-  vendorProfileId String
+model MerchantProfileDietaryTag {
+  merchantProfileId String
   dietaryTagId    String
 
-  vendorProfile VendorProfile @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
+  merchantProfile MerchantProfile @relation(fields: [merchantProfileId], references: [id], onDelete: Cascade)
   dietaryTag    DietaryTag    @relation(fields: [dietaryTagId], references: [id], onDelete: Restrict)
 
-  @@id([vendorProfileId, dietaryTagId])
+  @@id([merchantProfileId, dietaryTagId])
   @@index([dietaryTagId])
 }
 
 //* ─── MENU ──────────────────────────────────────────────────────────────────
 //*
-//* A dish is authored ONCE by the vendor (MenuItem) and sold at one or more of
+//* A dish is authored ONCE by the merchant (MenuItem) and sold at one or more of
 //* their outlets (Meal). This is the shape every multi-location food platform
 //* converges on — Deliveroo assigns a menu to many sites with per-site price
 //* overrides, and Toast/Square/Olo hold a master item catalog with per-location
@@ -2252,18 +2253,18 @@ model VendorProfileDietaryTag {
 //* leaves "how is this dish doing across the business" unanswerable — there
 //* would be no single row that IS the dish.
 
-//* A vendor's own menu grouping (Starters, Mains, Drinks). Vendor-owned rather
+//* A merchant's own menu grouping (Starters, Mains, Drinks). Merchant-owned rather
 //* than outlet-owned so one business presents one menu structure everywhere;
 //* which ITEMS appear at an outlet is the Meal rows' job, not the section's.
-//* A heading on the vendor's menu: Starters, Mains, Drinks.
+//* A heading on the merchant's menu: Starters, Mains, Drinks.
 //*
-//* Vendor-scoped, not outlet-scoped, deliberately: one business presents one
+//* Merchant-scoped, not outlet-scoped, deliberately: one business presents one
 //* menu structure everywhere, and WHICH dishes appear at a given outlet is the
 //* Meal rows' job. Deleting a section never deletes its dishes — they fall back
 //* to unsectioned, which is why MenuItem.sectionId is nullable and SetNull.
 model MenuSection {
   id        String         @id @default(uuid())
-  vendorId  String
+  merchantId  String
   name      String
   //* Menus are ordered by intent (starters before desserts), never
   //* alphabetically, so position is authored and not derived.
@@ -2273,33 +2274,33 @@ model MenuSection {
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
 
-  vendor VendorAccount @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   items  MenuItem[]
 
-  //* (vendorId, name) is unique among LIVE rows only — a partial unique index
+  //* (merchantId, name) is unique among LIVE rows only — a partial unique index
   //* (WHERE "deletedAt" IS NULL) in the migration, since Prisma cannot express
   //* one. A deleted section no longer occupies its name.
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([deletedAt])
 }
 
-//* The dish itself — the vendor's catalog entry, and the thing a variant, an
+//* The dish itself — the merchant's catalog entry, and the thing a variant, an
 //* addon or a discount will eventually hang off.
 model MenuItem {
   id             String  @id @default(uuid())
-  vendorId       String
+  merchantId       String
   sectionId      String?
   name           String
   description    String?
   //* MINOR UNITS, always. Float was the previous representation and is wrong
   //* for money: it cannot hold 0.10 exactly, and every payment provider takes
-  //* an integer anyway. The scale comes from the vendor's country currency
+  //* an integer anyway. The scale comes from the merchant's country currency
   //* (Currency.minorUnitDigits), which is never assumed to be 2.
   basePriceMinor Int
   //* Which tax rate this dish attracts in its country. NULL is the common
   //* case and is a real answer, not a missing one: it means "whatever this
   //* country taxes prepared food at", resolved via the country's standard
-  //* CountryTaxRate. A vendor in a flat-rate market never sees this field.
+  //* CountryTaxRate. A merchant in a flat-rate market never sees this field.
   taxCategoryId  String?
   //* Photographs live in MenuItemImage — position 0 is the main image.
   //*
@@ -2313,21 +2314,21 @@ model MenuItem {
   //* a menu is ordered by intent, which is the same reason MenuSection.position
   //* exists. A dish with no section is ordered against the other unsectioned
   //* ones. New dishes go to the end of their section rather than the top: a
-  //* vendor adding their fortieth dish did not ask for it to lead the menu.
+  //* merchant adding their fortieth dish did not ask for it to lead the menu.
   position Int @default(0)
 
   //* Minutes from order accepted to ready for collection. Uber Eats and
   //* DoorDash both carry this per item, because a courier arrival time is only
-  //* as good as the slowest dish on the ticket. Nullable — a vendor who has not
+  //* as good as the slowest dish on the ticket. Nullable — a merchant who has not
   //* said is different from one who said zero, and nothing consumes it yet
   //* (there is no order), so an invented default would be a lie with a number
   //* attached.
   prepTimeMinutes Int?
-  //* The vendor's own switch: a dish they have stopped selling everywhere
+  //* The merchant's own switch: a dish they have stopped selling everywhere
   //* without deleting it (deleting is impossible once it is in a meal plan).
   isArchived      Boolean @default(false)
 
-  //* Content moderation, mirroring Outlet/VendorProfile exactly.
+  //* Content moderation, mirroring Outlet/MerchantProfile exactly.
   reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
   flagReasons       String[]
   flaggedAt         DateTime?
@@ -2335,20 +2336,20 @@ model MenuItem {
   reviewedByAdminId String?
   rejectionReason   String?
 
-  //* Platform-side lifecycle, independent of the vendor's own archive flag —
+  //* Platform-side lifecycle, independent of the merchant's own archive flag —
   //* same capability/health/moderation axis separation as Outlet.
   adminStatus      MealStatus @default(ACTIVE)
   adminSuspendedAt DateTime?
   adminBannedAt    DateTime?
 
   deletedAt       DateTime?
-  vendorUpdatedAt DateTime?
+  merchantUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  vendor         VendorAccount           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant         MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   section        MenuSection?            @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  //* Restrict, like cuisines: a category vendors have applied must be
+  //* Restrict, like cuisines: a category merchants have applied must be
   //* suspended rather than vanish and silently reprice their menu.
   taxCategory    TaxCategory?            @relation(fields: [taxCategoryId], references: [id], onDelete: Restrict)
   cuisines       MenuItemCuisine[]
@@ -2358,10 +2359,10 @@ model MenuItem {
   discounts      DiscountMenuItem[]
   images         MenuItemImage[]
 
-  //* (vendorId, name) is unique among LIVE rows only — a partial unique index
+  //* (merchantId, name) is unique among LIVE rows only — a partial unique index
   //* (WHERE "deletedAt" IS NULL) in the migration, since Prisma cannot express
   //* one. A deleted dish no longer occupies its name.
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([sectionId])
   @@index([sectionId, position])
   @@index([taxCategoryId])
@@ -2371,14 +2372,14 @@ model MenuItem {
   @@index([createdAt])
 }
 
-//* One photograph of a dish, in the vendor's order; position 0 is the main
+//* One photograph of a dish, in the merchant's order; position 0 is the main
 //* image. Food photography, so none of the premises-disclosure reasoning that
 //* removed the profile gallery applies here.
 //*
 //* TWO objects per photo, in two buckets, and the split is the security point:
-//*   originalKey — the vendor's upload, PRIVATE bucket, never served. Kept so
+//*   originalKey — the merchant's upload, PRIVATE bucket, never served. Kept so
 //*                 a new master size or crop can be produced without asking
-//*                 the vendor again. Still carries the camera's metadata.
+//*                 the merchant again. Still carries the camera's metadata.
 //*   imageKey    — the master THIS SERVER produced (re-encoded WebP, metadata
 //*                 stripped, ≤1600px), PUBLIC bucket, uuid-named, immutable.
 //*                 The only one any client ever sees.
@@ -2450,13 +2451,13 @@ model Meal {
   adminSuspendedAt DateTime?
   adminBannedAt    DateTime?
   //* ERP marketplace visibility, ORTHOGONAL to adminStatus: a quiet,
-  //* reversible delisting (no reason required, vendor not notified) — not a
+  //* reversible delisting (no reason required, merchant not notified) — not a
   //* sanction. Non-null = hidden. Who and why are in the audit log. Never
-  //* touched by any vendor write, so neither re-saving the dish nor toggling
+  //* touched by any merchant write, so neither re-saving the dish nor toggling
   //* isAvailable can lift it.
   adminHiddenAt    DateTime?
   deletedAt        DateTime?
-  vendorUpdatedAt  DateTime?
+  merchantUpdatedAt  DateTime?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -2498,7 +2499,7 @@ model MealEscalation {
   //* The action the city admin wanted to take, if they knew (a
   //* MealReasonAction key). Null = "please look at this".
   requestedAction String?
-  //* Why — the city admin's own words. Internal; never shown to a vendor.
+  //* Why — the city admin's own words. Internal; never shown to a merchant.
   note            String
   status          MealEscalationStatus @default(PENDING)
   createdById     String
@@ -2532,15 +2533,15 @@ enum MealEscalationStatus {
 //* REFERENCES that outlet's Meal rows, so price, availability, moderation and
 //* options stay exactly where they are, and grouping comes from each dish's
 //* existing MenuSection. An outlet may have several menus. (Not MenuSection,
-//* which is a vendor-wide heading, and not MenuItem, which is the dish.)
+//* which is a merchant-wide heading, and not MenuItem, which is the dish.)
 //*
-//* Vendor-facing and ERP-readable only. No customer read touches this table,
+//* Merchant-facing and ERP-readable only. No customer read touches this table,
 //* and nothing a customer sees changes because a menu exists. Scheduling,
 //* publishing and deletion are deliberately not modelled yet.
 //*
-//* Ownership is the OUTLET's (outlet.vendorId) — not copied onto the menu, so
+//* Ownership is the OUTLET's (outlet.merchantId) — not copied onto the menu, so
 //* it cannot disagree. The logo is a single image on the meal-photo pipeline:
-//* the original kept privately under menu-images/<vendorId>/, a re-encoded
+//* the original kept privately under menu-images/<merchantId>/, a re-encoded
 //* public WebP master under menus/; keys only, never URLs.
 model Menu {
   id          String  @id @default(uuid())
@@ -2554,7 +2555,7 @@ model Menu {
   imageHeight      Int
   imageBlurDataUrl String
 
-  vendorUpdatedAt DateTime?
+  merchantUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -2597,13 +2598,13 @@ model MenuMeal {
 //* and every future rule (a discount, a tax category) written twice.
 //*
 //* Groups belong to ONE dish (MenuItemModifierGroup.groupId is unique). They
-//* used to be a vendor-wide library shared across dishes, and that made two
+//* used to be a merchant-wide library shared across dishes, and that made two
 //* things impossible: a "Size" whose prices differ between two dishes, and
 //* editing one dish's options without silently changing every other dish that
 //* shared them (including pushing a cheaper dish's price below zero, which no
 //* group-level save could see). Reuse is now COPYING: the dish form starts a
 //* new group from an existing one, and the copy is independent from then on.
-//* `vendorId` stays — it is the ownership and moderation-scope key — but group
+//* `merchantId` stays — it is the ownership and moderation-scope key — but group
 //* names are unique only within a dish, which the service enforces.
 //*
 //* Deliberately NOT here, and each is a real decision rather than an oversight:
@@ -2614,7 +2615,7 @@ model MenuMeal {
 //*     dish is no longer one dish.
 model ModifierGroup {
   id          String  @id @default(uuid())
-  vendorId    String
+  merchantId    String
   name        String
   //* Shown under the group heading when the choice needs explaining
   //* ("Pick a side — the first one is included").
@@ -2627,8 +2628,8 @@ model ModifierGroup {
   minSelect Int @default(0)
   maxSelect Int @default(1)
 
-  //* Content moderation, mirroring MenuItem/Outlet/VendorProfile. Option names
-  //* are screened into this too — they are customer-visible vendor free text
+  //* Content moderation, mirroring MenuItem/Outlet/MerchantProfile. Option names
+  //* are screened into this too — they are customer-visible merchant free text
   //* exactly as the group name is. A flag here also re-flags every attached
   //* MenuItem, so a flagged modifier lands in the existing meal review queue
   //* rather than needing a queue of its own.
@@ -2640,15 +2641,15 @@ model ModifierGroup {
   rejectionReason   String?
 
   deletedAt       DateTime?
-  vendorUpdatedAt DateTime?
+  merchantUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  vendor    VendorAccount           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant    MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   options   ModifierOption[]
   menuItems MenuItemModifierGroup[]
 
-  @@index([vendorId])
+  @@index([merchantId])
   @@index([reviewStatus])
   @@index([deletedAt])
 }
@@ -2667,7 +2668,7 @@ model ModifierOption {
   priceDeltaMinor Int @default(0)
 
   //* 86-ing at option granularity: out of tomatoes takes "extra tomato" off
-  //* without taking the burger down. Vendor-level for now — per-outlet option
+  //* without taking the burger down. Merchant-level for now — per-outlet option
   //* availability is the same deferred decision as per-outlet option pricing.
   isAvailable Boolean @default(true)
 
@@ -2690,7 +2691,7 @@ model ModifierOption {
 //* Kept as a join (rather than a menuItemId column on the group) so every
 //* read path — storefront, cart, moderation — is unchanged. A group with no
 //* row here is an orphan left from the shared-library era: never shown to a
-//* customer, still offered to the vendor as something to copy.
+//* customer, still offered to the merchant as something to copy.
 model MenuItemModifierGroup {
   menuItemId String
   groupId    String
@@ -2706,7 +2707,7 @@ model MenuItemModifierGroup {
 //* ─── DISCOUNTS ─────────────────────────────────────────────────────────────
 //*
 //* A discount is NEVER a mutation of a price. The menu price stays exactly as
-//* the vendor set it and the discount applies at cart time, recording itself as
+//* the merchant set it and the discount applies at cart time, recording itself as
 //* its own line. That is what lets gross sales, discounts and net be reported
 //* separately, lets an offer expire without a data migration, and lets anyone
 //* answer what a campaign actually cost. Uber Eats, DoorDash and Bolt Food all
@@ -2718,40 +2719,40 @@ model MenuItemModifierGroup {
 //*   ± tax                           = what the customer pays
 //* Commission is then charged on the DISCOUNTED amount (explicit product
 //* decision, following Uber Eats): the platform takes no cut of a discount the
-//* vendor funded.
+//* merchant funded.
 //*
 //* STATUS IS DERIVED, NOT STORED. Scheduled / running / expired / exhausted all
 //* follow from the window, the caps and the clock, so only genuine state gets a
-//* column here: a vendor's pause and an admin's suspension. This is the same
-//* choice payoutReviewState and VendorLifecycleState make, and it means no cron
+//* column here: a merchant's pause and an admin's suspension. This is the same
+//* choice payoutReviewState and MerchantLifecycleState make, and it means no cron
 //* flipping rows and no second answer to "is this offer running".
 //*
-//* A vendor may create and SCHEDULE a discount before their storefront is live
+//* A merchant may create and SCHEDULE a discount before their storefront is live
 //* — building a launch promotion during onboarding is normal — and it simply
 //* never reaches the running state until they publish. That needs no extra
 //* column; it falls out of the derived state.
 model Discount {
   id          String  @id @default(uuid())
-  vendorId    String
-  //* The vendor's own label for it. Not customer-facing copy.
+  merchantId    String
+  //* The merchant's own label for it. Not customer-facing copy.
   name        String
   description String?
 
   type          DiscountType
-  //* Who pays. Only VENDOR is writable today; the column exists from the start
+  //* Who pays. Only MERCHANT is writable today; the column exists from the start
   //* because retrofitting attribution after real money has moved is the
   //* expensive version of this.
-  fundingSource DiscountFunding @default(VENDOR)
+  fundingSource DiscountFunding @default(MERCHANT)
 
   //* PERCENTAGE_OFF_ITEMS — basis points, 2000 is 20%. Same unit as
-  //* CountryTaxRate.rateBps and VendorAccount.commissionRateBps.
+  //* CountryTaxRate.rateBps and MerchantAccount.commissionRateBps.
   percentBps       Int?
   //* AMOUNT_OFF_ORDER — minor units off, and the subtotal a basket must reach
   //* before it applies at all.
   amountMinor      Int?
   minSubtotalMinor Int?
 
-  //* Targeting is EXPLICIT, never inferred from an empty list. A vendor who
+  //* Targeting is EXPLICIT, never inferred from an empty list. A merchant who
   //* deselects every item means "I have not chosen yet", not "discount my whole
   //* menu" — the same reasoning that makes a partial reorder an error rather
   //* than a guess.
@@ -2770,7 +2771,7 @@ model Discount {
 
   //* Caps. RECORDED BUT NOT YET ENFORCED — there is no order to redeem
   //* against, so nothing increments these. Same "designed, not enforced"
-  //* honesty as VendorAccount.payoutHoldStatus.
+  //* honesty as MerchantAccount.payoutHoldStatus.
   budgetMinor     Int?
   spentMinor      Int  @default(0)
   maxRedemptions  Int?
@@ -2778,11 +2779,11 @@ model Discount {
   //* Needs a per-customer redemption record, which needs orders and a consumer.
   maxPerCustomer  Int?
 
-  //* The vendor's own switch. Genuine state, so it is stored.
+  //* The merchant's own switch. Genuine state, so it is stored.
   isPaused Boolean @default(false)
 
   //* An admin stopping someone else's offer. Also genuine state, and kept
-  //* apart from the vendor's pause so neither can silently undo the other.
+  //* apart from the merchant's pause so neither can silently undo the other.
   suspendedAt        DateTime?
   suspendedByAdminId String?
   suspensionReason   String?
@@ -2791,18 +2792,18 @@ model Discount {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  vendor  VendorAccount      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  merchant  MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   outlets DiscountOutlet[]
   items   DiscountMenuItem[]
 
-  @@unique([vendorId, name])
-  @@index([vendorId])
+  @@unique([merchantId, name])
+  @@index([merchantId])
   @@index([startsAt])
   @@index([endsAt])
   @@index([deletedAt])
 }
 
-//* Which of the vendor's outlets an offer runs at. Only consulted when
+//* Which of the merchant's outlets an offer runs at. Only consulted when
 //* appliesToAllOutlets is false.
 model DiscountOutlet {
   discountId String
@@ -2848,7 +2849,7 @@ model MealPlan {
   endsAt                DateTime? // last delivery day
   batchZones            MealPlanBatchZone[]
   subscriptions         MealPlanSubscription[]
-  vendorUpdatedAt       DateTime?
+  merchantUpdatedAt       DateTime?
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -3012,17 +3013,17 @@ enum ConsumerStatus {
   DELETED
 }
 
-enum VendorStatus {
+enum MerchantStatus {
   ACTIVE
   SUSPENDED
 }
 
-enum VendorTypeStatus {
+enum MerchantTypeStatus {
   ACTIVE
   SUSPENDED
 }
 
-enum VendorApplicationStatus {
+enum MerchantApplicationStatus {
   DRAFT
   SUBMITTED
   UNDER_REVIEW
@@ -3078,8 +3079,8 @@ enum OutletInspectionStatus {
   CANCELLED
 }
 
-//* What triggered a VendorComplianceCase — mirrors the detection-time
-//* ComplianceIssueStatus in admin.vendor.compliance.service.ts minus
+//* What triggered a MerchantComplianceCase — mirrors the detection-time
+//* ComplianceIssueStatus in admin.merchant.compliance.service.ts minus
 //* WAIVED (a resolution/exception, not a trigger kind).
 enum ComplianceIssueKind {
   MISSING
@@ -3095,20 +3096,20 @@ enum ComplianceCaseStatus {
   WAIVED
 }
 
-enum VendorNotificationType {
+enum MerchantNotificationType {
   COMPLIANCE_MISSING_DOCUMENT
   COMPLIANCE_EXPIRING_DOCUMENT
   COMPLIANCE_EXPIRED_DOCUMENT
   COMPLIANCE_CASE_RESOLVED
   PROFILE_REJECTED
   //* An admin cleared or sent back a flagged meal. MEAL_* rather than
-  //* MENU_ITEM_* because "meal" is the word the vendor sees throughout their
+  //* MENU_ITEM_* because "meal" is the word the merchant sees throughout their
   //* dashboard; the model name is an internal detail.
   MEAL_REJECTED
   MEAL_APPROVED
   //* The platform's operational verdict on a meal — independent of the
   //* content review above. REINSTATED covers both lifting a suspension and
-  //* lifting a ban: to the vendor both mean "it is back on your menu", and the
+  //* lifting a ban: to the merchant both mean "it is back on your menu", and the
   //* audit log is where the two are told apart.
   MEAL_SUSPENDED
   MEAL_BANNED
@@ -3119,17 +3120,17 @@ enum VendorNotificationType {
   MEAL_OPTIONS_APPROVED
   MEAL_OPTIONS_REJECTED
   // "Operational" compliance issue — not document-shaped, so it never
-  // gets a VendorComplianceCase row (see getVendorOperationalIssues in
-  // admin.vendor.compliance.service.ts). Notify is a one-off nudge, no
+  // gets a MerchantComplianceCase row (see getMerchantOperationalIssues in
+  // admin.merchant.compliance.service.ts). Notify is a one-off nudge, no
   // case/claim/waive workflow behind it.
   PAYOUT_ACCOUNT_MISSING
-  //* The operational zone one of the vendor's outlets sits in changed —
+  //* The operational zone one of the merchant's outlets sits in changed —
   //* ZONE_STATUS_CHANGED covers suspend/maintenance/emergency/resume/
   //* retire/reactivate; ZONE_CAPABILITY_CHANGED covers a level promotion
-  //* or demotion. Sent to every vendor with a live outlet in that zone.
+  //* or demotion. Sent to every merchant with a live outlet in that zone.
   ZONE_STATUS_CHANGED
   ZONE_CAPABILITY_CHANGED
-  //* An admin sent an outlet document back for revision. The vendor sees
+  //* An admin sent an outlet document back for revision. The merchant sees
   //* the revision notes in their dashboard; this is the nudge to go look.
   OUTLET_DOCUMENT_REJECTED
   OUTLET_DOCUMENT_APPROVED
@@ -3142,13 +3143,13 @@ enum VendorNotificationType {
   //* The renewed document was approved and the outlet is live again.
   OUTLET_COMPLIANCE_RESOLVED
   //* Physical premises inspection lifecycle (see OutletInspection). SCHEDULED
-  //* tells the vendor a date is booked; PASSED / FAILED are the outcome;
+  //* tells the merchant a date is booked; PASSED / FAILED are the outcome;
   //* CANCELLED means a booked visit was called off.
   OUTLET_INSPECTION_SCHEDULED
   OUTLET_INSPECTION_PASSED
   OUTLET_INSPECTION_FAILED
   OUTLET_INSPECTION_CANCELLED
-  //* Vendor 1D — payout verification (see vendor.payout.service.ts /
+  //* Merchant 1D — payout verification (see merchant.payout.service.ts /
   //* lib/payout-verification). Fired only for the two "needs attention"
   //* outcomes of a verification attempt (PENDING/VERIFIED are visible
   //* immediately in /setup/payout and don't need a proactive nudge).
@@ -3157,21 +3158,21 @@ enum VendorNotificationType {
 }
 
 enum DocumentScope {
-  VENDOR // required once per vendor account, countrywide (optionally restricted to specific vendor categories)
+  MERCHANT // required once per merchant account, countrywide (optionally restricted to specific merchant categories)
   OUTLET // required once per outlet, countrywide — every outlet in every city needs its own upload
-  CITY // tied to one specific city (cityId required) — uploaded once per vendor per city, inherited by that vendor's outlets there
+  CITY // tied to one specific city (cityId required) — uploaded once per merchant per city, inherited by that merchant's outlets there
   //* Proof of bank-account ownership, uploaded once per PAYOUT ACCOUNT (not
-  //* per vendor) — a stamped bank confirmation letter or recent statement
+  //* per merchant) — a stamped bank confirmation letter or recent statement
   //* showing the account holder's name and number. Only meaningful where
   //* CountryFinancialConfig.bankVerificationMode = MANUAL; a PROVIDER-mode
   //* country configures no type of this scope and never asks for one.
-  //* Never part of vendor onboarding requirements (getAllowedDocumentTypes
+  //* Never part of merchant onboarding requirements (getAllowedDocumentTypes
   //* excludes it) — it belongs to a payout account, which only exists after
   //* approval.
   PAYOUT_ACCOUNT
 }
 
-//* How a country verifies vendor bank payout accounts. See
+//* How a country verifies merchant bank payout accounts. See
 //* CountryFinancialConfig.bankVerificationMode.
 enum BankVerificationMode {
   PROVIDER
@@ -3204,7 +3205,7 @@ enum DiscountType {
 //* one writable today; the platform-funded and split flows need a platform
 //* budget and payout attribution, which are deferred.
 enum DiscountFunding {
-  VENDOR
+  MERCHANT
   PLATFORM
   SPLIT
 }
@@ -3228,14 +3229,14 @@ enum GeoStatus {
 //* above it in this list allows, plus its own additions. The level → boolean
 //* capability flags mapping lives in ONE place: ZONE_CAPABILITIES (@repo/geo).
 enum ZoneLevel {
-  REGISTRATION_ONLY // L0 — vendor/outlet registration, documents, verification, inspections, interest capture. No orders, deliveries, or meal plans.
-  MARKETPLACE // L1 — + on-demand meals with vendor self-delivery. No platform delivery, no meal plans.
+  REGISTRATION_ONLY // L0 — merchant/outlet registration, documents, verification, inspections, interest capture. No orders, deliveries, or meal plans.
+  MARKETPLACE // L1 — + on-demand meals with merchant self-delivery. No platform delivery, no meal plans.
   PLATFORM_DELIVERY // L2 — + optional platform delivery for on-demand meals. Still no meal plans.
-  FULL_OPERATIONS // L3 — + meal plans (always platform-delivered; vendors never self-deliver meal plans).
+  FULL_OPERATIONS // L3 — + meal plans (always platform-delivered; merchants never self-deliver meal plans).
 }
 
 enum MarketSignalType {
-  VENDOR_INTEREST // a business wants to operate here
+  MERCHANT_INTEREST // a business wants to operate here
   CUSTOMER_INTEREST // a customer wants service here
 }
 
@@ -3260,7 +3261,7 @@ enum ZoneOperationalStatus {
 //* Lifecycle shared by every admin-managed food-taxonomy catalog (Cuisine,
 //* DietaryTag). One enum rather than one per catalog — they are created,
 //* suspended and retired by the same admin, in the same screen, for the same
-//* reasons. Mirrors VendorTypeStatus's role for the vendor-type catalog.
+//* reasons. Mirrors MerchantTypeStatus's role for the merchant-type catalog.
 enum TaxonomyStatus {
   ACTIVE
   SUSPENDED
@@ -3276,7 +3277,7 @@ enum PaymentMethodType {
 
 enum PaymentDirection {
   INBOUND // customer pays us via this method
-  OUTBOUND // we pay vendor via this method
+  OUTBOUND // we pay merchant via this method
 }
 
 enum CountryPaymentMethodStatus {
@@ -3309,8 +3310,8 @@ enum PaymentProviderCapability {
   PAYOUT_BANK
   PAYOUT_MOBILE_MONEY
   WEBHOOKS
-  //* Vendor 1E — list the banks a provider supports for a given country, so
-  //* the vendor payout form can offer a bank picker instead of free-text
+  //* Merchant 1E — list the banks a provider supports for a given country, so
+  //* the merchant payout form can offer a bank picker instead of free-text
   //* bank code entry. Auxiliary/reference, not an "acts on a payment"
   //* capability — deliberately not added to METHOD_TYPE_REQUIRES.
   BANK_LIST
@@ -3363,9 +3364,9 @@ enum PayoutVerificationStatus {
   REQUIRES_REVIEW
 }
 
-// Vendor-level payout hold. Designed, not enforced — there is no payout run
+// Merchant-level payout hold. Designed, not enforced — there is no payout run
 // in the system yet to gate on. An admin can place/release a hold and it is
-// surfaced on the vendor detail page; the actual "skip this vendor in the
+// surfaced on the merchant detail page; the actual "skip this merchant in the
 // payout batch" check belongs to the money-movement work (see CLAUDE.md).
 enum PayoutHoldStatus {
   NONE
@@ -3381,11 +3382,11 @@ enum PayoutTypeStatus {
 //* Per country, because marketplace facilitator rules in some jurisdictions
 //* remove the choice.
 enum TaxRemitter {
-  //* The vendor is the seller of record and remits tax on food themselves;
+  //* The merchant is the seller of record and remits tax on food themselves;
   //* DailyBread remits only on its own commission.
-  VENDOR
+  MERCHANT
   //* DailyBread is the marketplace facilitator: it collects tax on the sale
-  //* and remits it, paying the vendor net.
+  //* and remits it, paying the merchant net.
   PLATFORM
 }
 
@@ -3433,9 +3434,9 @@ enum OutletReviewStatus {
 
 enum ServiceAreaMode {
   FULL_SERVICE // platform dispatches couriers
-  SELF_DELIVERY // vendor handles own delivery
+  SELF_DELIVERY // merchant handles own delivery
   WAITLIST // pre-onboarding; not yet live
-  EXCLUDED // not serviceable — never surfaced to vendors or customers
+  EXCLUDED // not serviceable — never surfaced to merchants or customers
 }
 
 enum BatchZoneStatus {
@@ -3459,12 +3460,12 @@ enum MealPlanSubscriptionStatus {
 // and two cities in one country may differ.
 //
 // Named HeroPromotion, not HeroOffer, deliberately. "Offer" already means
-// something precise here — a vendor-funded Discount with redemption rules and
+// something precise here — a merchant-funded Discount with redemption rules and
 // caps. This is a MARKETING SLOT: an image, a line of copy and a link. Today
-// admins fill it; the planned next use is vendors paying to have a meal
+// admins fill it; the planned next use is merchants paying to have a meal
 // featured, which is a promotion and not a discount.
 //
-// Extension point for that, when it lands: nullable vendorId / menuItemId plus
+// Extension point for that, when it lands: nullable merchantId / menuItemId plus
 // a funding column, alongside whatever the payments module needs. Nothing
 // speculative is modelled now.
 model HeroPromotion {

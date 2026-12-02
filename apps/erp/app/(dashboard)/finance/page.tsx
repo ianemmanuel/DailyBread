@@ -10,7 +10,7 @@ import { getMockCityRevenue } from "@/lib/mock/city-revenue"
 import { RevenueAreaChart } from "@/components/countries/RevenueAreaChart"
 import { RevenueCountrySelect } from "@/components/countries/RevenueCountrySelect"
 import { RevenueRankedList } from "@/components/countries/RevenueRankedList"
-import { VendorRevenueLeaderboard, type VendorRevenueEntry } from "@/components/vendors/VendorRevenueLeaderboard"
+import { MerchantRevenueLeaderboard, type MerchantRevenueEntry } from "@/components/merchants/MerchantRevenueLeaderboard"
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { FinanceCityLite } from "@/types/finance.types"
 
@@ -26,16 +26,16 @@ interface PageProps {
  * rollup) into its own top-level section (CLAUDE.md's Finance/Revenue IA
  * decision). Gated on FINANCE_REPORTS_READ rather than the old
  * SETTINGS_GEOGRAPHY_WRITE+global-only gate, so the finance role (and any
- * vendor_ops admin individually granted finance:reports:read) can reach
+ * merchant_ops admin individually granted finance:reports:read) can reach
  * it — a country-scoped finance admin is locked to their own country, same
- * "locked select" convention as /vendors/revenue and /vendor-categories/revenue.
+ * "locked select" convention as /merchants/revenue and /merchant-categories/revenue.
  * Cross-country RANKING only ever shows in the "all countries" global view —
  * ranking one locked country against itself would be meaningless, so the
  * ranked lists are hidden once a specific country is in view.
  */
 export default async function FinancePage({ searchParams }: PageProps) {
   const session = await getAdminSession()
-  if (!session.permissions.includes(AdminPermissions.FINANCE_REPORTS_READ)) redirect("/vendors")
+  if (!session.permissions.includes(AdminPermissions.FINANCE_REPORTS_READ)) redirect("/merchants")
 
   const { country: countryParam } = await searchParams
   const { countries: allCountries, showFilter } = await getFilterableCountries(session.scope.isGlobal)
@@ -72,14 +72,14 @@ export default async function FinancePage({ searchParams }: PageProps) {
         next: { revalidate: 300, tags: [`finance-cities-${selectedCountry.slug}`] },
       }).catch(() => [] as FinanceCityLite[])
     : []
-  const topCities: VendorRevenueEntry[] = cities
+  const topCities: MerchantRevenueEntry[] = cities
     .map((c) => {
       const mock = getMockCityRevenue(c.id, c.outletCount)
       return {
         id: c.id, name: c.name, subtitle: `${c.outletCount} outlet${c.outletCount === 1 ? "" : "s"}`,
         value: mock.revenue, deltaPct: mock.deltaPct,
         href: `/finance/outlets?country=${selectedCountry?.slug}&city=${c.id}`,
-      } satisfies VendorRevenueEntry
+      } satisfies MerchantRevenueEntry
     })
     .sort((a, b) => b.value - a.value)
     .slice(0, 8)
@@ -100,9 +100,9 @@ export default async function FinancePage({ searchParams }: PageProps) {
         </div>
         <div className="flex items-center gap-3">
           {showFilter && <RevenueCountrySelect options={allCountries.map((c) => ({ slug: c.slug, name: c.name }))} selected={selectedSlug} locked={false} />}
-          <Link href="/finance/vendors" className="view-all-link">
+          <Link href="/finance/merchants" className="view-all-link">
             <Store className="h-3.5 w-3.5" />
-            Vendors →
+            Merchants →
           </Link>
         </div>
       </div>
@@ -173,11 +173,11 @@ export default async function FinancePage({ searchParams }: PageProps) {
 
       {/* City-level breakdown — outlets are city-scoped entities, so this
           is where "finance data that's city specific" actually lives (see
-          CLAUDE.md); vendor-level ranking stays a country concern
-          (/finance/vendors) since a vendor account isn't itself
+          CLAUDE.md); merchant-level ranking stays a country concern
+          (/finance/merchants) since a merchant account isn't itself
           city-scoped, only its individual outlets are. */}
       {selectedCountry && (
-        <VendorRevenueLeaderboard
+        <MerchantRevenueLeaderboard
           title={`Top Cities in ${selectedCountry.name}`}
           description="Ranked by outlet revenue — click through to that city's outlets."
           icon={Building2}

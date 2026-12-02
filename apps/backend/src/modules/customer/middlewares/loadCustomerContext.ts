@@ -34,7 +34,7 @@ interface AccountRow {
 /*
  * Prisma's generated enums and @repo/types' hand-declared ones are nominally
  * distinct even with identical values. Cast once, at this exact boundary, the
- * same way loadVendorContext does.
+ * same way loadMerchantContext does.
  */
 function toDomain(row: AccountRow): CustomerAccount {
   return {
@@ -52,11 +52,11 @@ function toDomain(row: AccountRow): CustomerAccount {
  *
  * One indexed read on clerkId. Deliberately does NOT load addresses: those are
  * a specific endpoint's concern, not universal request context, and paying for
- * them on every request would be the same mistake loadVendorContext avoids by
+ * them on every request would be the same mistake loadMerchantContext avoids by
  * not loading outlet counts.
  *
  * A SUSPENDED customer is refused rather than let through carrying a flag.
- * There is no equivalent of the vendor's "a banned vendor still needs to see
+ * There is no equivalent of the merchant's "a banned merchant still needs to see
  * that they are banned" case — a customer has no dashboard, and their account
  * page is not somewhere they need to reach while suspended.
  */

@@ -54,7 +54,7 @@ function pointInMultiPolygon(point: GeoPoint, multi: GeoJsonMultiPolygon): boole
 
 /**
  * City boundary check — the hard operational wall.
- * Vendors outside this return false and cannot onboard.
+ * Merchants outside this return false and cannot onboard.
  * Run AFTER the fast isPointInBoundingBox() pre-filter.
  */
 export function isPointInCityBoundary(point: GeoPoint, boundary: CityBoundary): boolean {

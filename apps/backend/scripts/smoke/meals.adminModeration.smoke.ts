@@ -9,12 +9,12 @@
  *      send-back about the dish's own words that a group change must NOT move)
  *   2. the operational transition matrix — suspend / reinstate / ban / unban,
  *      the refused moves, the stale-view guard, notifications and audit verbs
- *   3. the currency-aware export, the deleted-vendor lookup, the new list
+ *   3. the currency-aware export, the deleted-merchant lookup, the new list
  *      filters and the sidebar-dot read
  *
  * Driven over real HTTP through the REAL application routers, with only the
  * identity middleware replaced — the same harness as meals.smoke.ts. Builds its
- * own throwaway countries, city, zone, vendors and outlets, cleans up after
+ * own throwaway countries, city, zone, merchants and outlets, cleans up after
  * itself and sweeps strays from an aborted earlier run first. Needs no R2.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.adminModeration.smoke.ts
@@ -24,7 +24,7 @@ import type { AddressInfo } from "node:net"
 import { prisma } from "@repo/db"
 import { AdminPermissions, MEAL_REASON_ACTIONS } from "@repo/types/enums"
 import type { AdminScopeContext } from "@repo/types/backend"
-import vendorRoutes from "@/modules/vendor/routes"
+import merchantRoutes from "@/modules/merchant/routes"
 import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
@@ -55,20 +55,20 @@ function check(label: string, condition: boolean, detail?: unknown) {
 
 type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
-let vendorCtx: { userId: string } | null = null
+let merchantCtx: { userId: string } | null = null
 let adminCtx : { adminUser: { id: string }; adminPermissions: string[]; adminScope: AdminScopeContext } | null = null
 
 const app = express()
 app.use(express.json())
-app.use("/api/vendor", (req, _res, next) => {
-  if (vendorCtx) {
-    (req as unknown as Json).vendor = {
-      user: { id: vendorCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
+app.use("/api/merchant", (req, _res, next) => {
+  if (merchantCtx) {
+    (req as unknown as Json).merchant = {
+      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
       application: null, account: null, state: "ACTIVE",
     }
   }
   next()
-}, vendorRoutes)
+}, merchantRoutes)
 app.use("/api/admin/v1", (req, _res, next) => {
   if (adminCtx) Object.assign(req, adminCtx)
   next()
@@ -111,7 +111,7 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: res.status, json, text }
 }
 
-const asVendor = (userId: string) => { vendorCtx = { userId } }
+const asMerchant = (userId: string) => { merchantCtx = { userId } }
 const asAdmin  = (id: string, permissions: string[], scope: AdminScopeContext) => {
   adminCtx = { adminUser: { id }, adminPermissions: permissions, adminScope: scope }
 }
@@ -120,49 +120,49 @@ const asAdmin  = (id: string, permissions: string[], scope: AdminScopeContext) =
 
 async function sweep() {
   await prisma.adminActionReason.deleteMany({ where: { code: { startsWith: MARKER } } })
-  const vendors = await prisma.vendorAccount.findMany({
+  const merchants = await prisma.merchantAccount.findMany({
     where : { businessEmail: { startsWith: MARKER } },
     select: { id: true },
   })
-  const vendorIds = vendors.map((v) => v.id)
+  const merchantIds = merchants.map((v) => v.id)
   const [items, groups] = await Promise.all([
-    prisma.menuItem.findMany({ where: { vendorId: { in: vendorIds } }, select: { id: true } }),
-    prisma.modifierGroup.findMany({ where: { vendorId: { in: vendorIds } }, select: { id: true } }),
+    prisma.menuItem.findMany({ where: { merchantId: { in: merchantIds } }, select: { id: true } }),
+    prisma.modifierGroup.findMany({ where: { merchantId: { in: merchantIds } }, select: { id: true } }),
   ])
   await prisma.auditLog.deleteMany({
     where: { entityId: { in: [...items, ...groups].map((r) => r.id) }, entityType: { in: ["MenuItem", "ModifierGroup"] } },
   })
-  await prisma.vendorAccount.deleteMany({ where: { id: { in: vendorIds } } })
-  await prisma.vendorApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
-  await prisma.vendorUser.deleteMany({ where: { email: { startsWith: MARKER } } })
+  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
-async function makeVendor(tag: string, countryId: string, vendorTypeId: string) {
+async function makeMerchant(tag: string, countryId: string, merchantTypeId: string) {
   const email = `${MARKER}-${tag}@example.test`
-  const user = await prisma.vendorUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-  const application = await prisma.vendorApplication.create({
-    data: { userId: user.id, countryId, vendorTypeId, businessEmail: email },
+  const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
+  const application = await prisma.merchantApplication.create({
+    data: { userId: user.id, countryId, merchantTypeId, businessEmail: email },
   })
-  const account = await prisma.vendorAccount.create({
+  const account = await prisma.merchantAccount.create({
     data: {
-      userId: user.id, vendorTypeId, countryId, applicationId: application.id,
+      userId: user.id, merchantTypeId, countryId, applicationId: application.id,
       legalBusinessName: `${MARKER} ${tag}`, businessEmail: email,
       businessPhone: `+998${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road",
       status: "ACTIVE",
-      vendorProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(vendorId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
   return prisma.outlet.create({
     data: {
-      vendorId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -189,15 +189,15 @@ async function main() {
   // consequential actions need one). Swept with the rest.
   await prisma.adminActionReason.create({ data: {
     code: SMOKE_REASON, label: "Smoke reason",
-    description: "Smoke-test reason explaining this action to the vendor.",
+    description: "Smoke-test reason explaining this action to the merchant.",
     appliesTo: [...MEAL_REASON_ACTIONS],
   } })
 
-  const vendorType = await prisma.vendorType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
+  const merchantType = await prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
   const admin      = await prisma.adminUser.findFirst({ select: { id: true } })
   const hotFood    = await prisma.taxCategory.findFirst({ where: { code: "HOT_PREPARED_FOOD" }, select: { id: true } })
-  if (!vendorType || !admin || !hotFood) {
-    console.error("  SKIPPED — needs an active vendor type, an admin user and the HOT_PREPARED_FOOD tax category")
+  if (!merchantType || !admin || !hotFood) {
+    console.error("  SKIPPED — needs an active merchant type, an admin user and the HOT_PREPARED_FOOD tax category")
     return
   }
 
@@ -232,10 +232,10 @@ async function main() {
     data: { cityId: cityA.id, name: "ZZ-MEALMOD", publicName: "ZZ Mod", boundaries: square(-150, -149), level: "MARKETPLACE", status: "ACTIVE" },
   })
 
-  const vendorA = await makeVendor("a", countryA.id, vendorType.id)
-  const vendorB = await makeVendor("b", countryB.id, vendorType.id)
-  const o1 = await makeOutlet(vendorA.id, cityA.id, zone.id, "Outlet One")
-  const oB = await makeOutlet(vendorB.id, cityB.id, null, "Outlet B")
+  const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
+  const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
+  const o1 = await makeOutlet(merchantA.id, cityA.id, zone.id, "Outlet One")
+  const oB = await makeOutlet(merchantB.id, cityB.id, null, "Outlet B")
 
   clearOperatingCityCache()
   clearCurrencyCache()
@@ -243,14 +243,14 @@ async function main() {
   const server = app.listen(0)
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
-  const READ = AdminPermissions.VENDORS_MEALS_READ
-  const MOD  = AdminPermissions.VENDORS_MEALS_MODERATE
-  const ENF  = AdminPermissions.VENDORS_MEALS_ENFORCE  // the split: sanctions need enforce
+  const READ = AdminPermissions.MERCHANTS_MEALS_READ
+  const MOD  = AdminPermissions.MERCHANTS_MEALS_MODERATE
+  const ENF  = AdminPermissions.MERCHANTS_MEALS_ENFORCE  // the split: sanctions need enforce
   const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" }
   const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" }
   const GLOBAL : AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" }
-  const M = "/api/admin/v1/vendors/meals"
-  const G = "/api/vendor/v1/menu/modifier-groups"
+  const M = "/api/admin/v1/merchants/meals"
+  const G = "/api/merchant/v1/menu/modifier-groups"
 
   const review = async (id: string) =>
     (await prisma.menuItem.findUniqueOrThrow({ where: { id }, select: { reviewStatus: true, flagReasons: true } }))
@@ -273,7 +273,7 @@ async function main() {
   const invariant = async (label: string) => {
     const bad = await prisma.menuItem.findMany({
       where: {
-        vendorId: vendorA.id, deletedAt: null,
+        merchantId: merchantA.id, deletedAt: null,
         reviewStatus: { in: ["AUTO_APPROVED", "MANUALLY_APPROVED"] },
         modifierGroups: { some: { group: { deletedAt: null, reviewStatus: { in: ["FLAGGED", "MANUALLY_REJECTED"] } } } },
       },
@@ -281,7 +281,7 @@ async function main() {
     })
     check(`invariant (${label}): no visible dish carries a blocking group`, bad.length === 0, bad)
   }
-  const noteCount = (type: string) => prisma.vendorNotification.count({ where: { vendorId: vendorA.id, type: type as never } })
+  const noteCount = (type: string) => prisma.merchantNotification.count({ where: { merchantId: merchantA.id, type: type as never } })
 
   try {
     // ════════════════════════════════════════════════════════════════════
@@ -289,11 +289,11 @@ async function main() {
 
     /*
      * Groups belong to ONE dish (migration 20261003090000). The scenarios below
-     * are the ones this smoke has always run, with the vendor's wording edit
-     * applied to each dish's own copy of "Sauces" — exactly what a vendor does
+     * are the ones this smoke has always run, with the merchant's wording edit
+     * applied to each dish's own copy of "Sauces" — exactly what a merchant does
      * now — and every group verdict acting on the group of the dish it names.
      */
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     const groupBody = (optionName: string) => ({
       name: `${MARKER} Sauces`, description: "Pick one", minSelect: 1, maxSelect: 1,
       options: [{ name: optionName, priceDeltaMinor: 0 }, { name: "Garlic", priceDeltaMinor: 500 }],
@@ -302,7 +302,7 @@ async function main() {
       name: `${MARKER} ${name}`, basePriceMinor: 10000, outletIds: [o1.id], modifierGroups: groups,
     })
     const dish = async (name: string) => {
-      const created = (await call("POST", "/api/vendor/v1/menu/items", dishBody(name, [groupBody("Mild")]))).json.data as Json
+      const created = (await call("POST", "/api/merchant/v1/menu/items", dishBody(name, [groupBody("Mild")]))).json.data as Json
       return { id: created.id as string, name, groupId: (created.modifierGroups as Json[])[0]!.id as string }
     }
     const p1 = await dish("Plate One")
@@ -320,9 +320,9 @@ async function main() {
      *  group as it now reads. */
     const editGroup = async (optionName: string) => {
       for (const d of [p1, p2, p3]) {
-        const current = ((await call("GET", `/api/vendor/v1/menu/items/${d.id}`)).json.data.modifierGroups as Json[])[0]!
+        const current = ((await call("GET", `/api/merchant/v1/menu/items/${d.id}`)).json.data.modifierGroups as Json[])[0]!
         const [first, second] = current.options as Json[]
-        await call("PUT", `/api/vendor/v1/menu/items/${d.id}`, dishBody(d.name, [{
+        await call("PUT", `/api/merchant/v1/menu/items/${d.id}`, dishBody(d.name, [{
           ...groupBody(optionName),
           id     : d.groupId,
           options: [
@@ -336,7 +336,7 @@ async function main() {
     /* A control dish with no options, always sellable. Without it, blocking
      * every dish at the outlet hides the OUTLET (it has nothing to sell), and
      * every "dish is hidden" check below would pass for the wrong reason. */
-    await call("POST", "/api/vendor/v1/menu/items", {
+    await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Plain Plate`, basePriceMinor: 5000, outletIds: [o1.id],
     })
 
@@ -345,9 +345,9 @@ async function main() {
       (await call("POST", `${M}/${d3}/approve`)).json.data?.reviewStatus === "MANUALLY_APPROVED")
 
     // Real screening — the group's OPTION wording is what trips the check.
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     const flaggedEdit = await editGroup("Shit sauce")
-    check("vendor wording that fails screening flags the group", flaggedEdit.json.data?.reviewStatus === "FLAGGED", flaggedEdit.json.data)
+    check("merchant wording that fails screening flags the group", flaggedEdit.json.data?.reviewStatus === "FLAGGED", flaggedEdit.json.data)
     {
       const [r1, r2, r3] = await Promise.all([review(d1), review(d2), review(d3)])
       check("…and every dish whose group it is gets flagged with the modifier reason",
@@ -408,14 +408,14 @@ async function main() {
       check("group send-back without a reason is refused", noReason.status === 400 && noReason.json.code === "REASON_REQUIRED", noReason.json)
 
       const before = await noteCount("MEAL_OPTIONS_REJECTED")
-      const sb = await call("POST", `${M}/modifier-groups/${group.id}/send-back`, { reasonCode: "OTHER", vendorMessage: "Rename the first sauce." })
+      const sb = await call("POST", `${M}/modifier-groups/${group.id}/send-back`, { reasonCode: "OTHER", merchantMessage: "Rename the first sauce." })
       check("group send-back → MANUALLY_REJECTED with the reason",
         sb.status === 200 && sb.json.data?.reviewStatus === "MANUALLY_REJECTED" && sb.json.data?.rejectionReason === "Rename the first sauce.", sb.json)
-      const note = await prisma.vendorNotification.findFirst({
-        where  : { vendorId: vendorA.id, type: "MEAL_OPTIONS_REJECTED" },
+      const note = await prisma.merchantNotification.findFirst({
+        where  : { merchantId: merchantA.id, type: "MEAL_OPTIONS_REJECTED" },
         orderBy: { createdAt: "desc" },
       })
-      check("…the vendor is told, with the reason and the meals it holds back",
+      check("…the merchant is told, with the reason and the meals it holds back",
         (await noteCount("MEAL_OPTIONS_REJECTED")) === before + 1 &&
         !!note?.message.includes("Rename the first sauce.") && !!note?.message.includes("1 meal"), note)
       const h1 = await hiddenEverywhere(d1)
@@ -424,15 +424,15 @@ async function main() {
       await invariant("group sent back")
 
       // The OLD way to act on a modifier flag: send the dish back.
-      const dsb = await call("POST", `${M}/${d1}/send-back`, { reasonCode: "OTHER", vendorMessage: "Fix the sauce names." })
+      const dsb = await call("POST", `${M}/${d1}/send-back`, { reasonCode: "OTHER", merchantMessage: "Fix the sauce names." })
       check("a dish can still be sent back over its options", dsb.json.data?.reviewStatus === "MANUALLY_REJECTED", dsb.json)
     }
 
-    // The vendor fixes the GROUP, never touching any dish's own text.
-    asVendor(vendorA.userId)
+    // The merchant fixes the GROUP, never touching any dish's own text.
+    asMerchant(merchantA.userId)
     {
       const fixed = await editGroup("Mild")
-      check("the vendor's edit re-screens the group clean (send-back cleared)",
+      check("the merchant's edit re-screens the group clean (send-back cleared)",
         fixed.json.data?.reviewStatus === "AUTO_APPROVED" && fixed.json.data?.rejectionReason === null, fixed.json.data)
       const [r1, r2, r3] = await Promise.all([review(d1), review(d2), review(d3)])
       check("a dish sent back over its options returns to the QUEUE, not straight to approved",
@@ -440,14 +440,14 @@ async function main() {
       check("automatic dishes clear on their own", r2.reviewStatus === "AUTO_APPROVED" && r3.reviewStatus === "AUTO_APPROVED", { r2, r3 })
       check("…and are back on the storefront with their group", (await onStorefront(d2))?.modifierGroups[0]?.id === p2.groupId)
       check("…while the re-queued one stays hidden until an admin looks", !(await onStorefront(d1)))
-      await invariant("group fixed by the vendor")
+      await invariant("group fixed by the merchant")
     }
 
     /* The re-queued dish is waiting for an ADMIN. No later group event may
-     * clear it on its own: not the vendor editing the group again, and not an
+     * clear it on its own: not the merchant editing the group again, and not an
      * admin approving the group itself. */
     await editGroup("Mellow")
-    check("a re-queued dish stays in the queue when the vendor edits the group again",
+    check("a re-queued dish stays in the queue when the merchant edits the group again",
       (await review(d1)).reviewStatus === "FLAGGED")
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     await call("POST", `${M}/modifier-groups/${group.id}/approve`)
@@ -459,24 +459,24 @@ async function main() {
     check("the re-queued dish can now be approved", (await call("POST", `${M}/${d1}/approve`)).json.data?.reviewStatus === "MANUALLY_APPROVED")
 
     // Flag it again, then resolve it from the GROUP side.
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     await editGroup("Shit sauce")
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
-    /* d3 is sent back over its options, and the vendor's next edit is STILL
+    /* d3 is sent back over its options, and the merchant's next edit is STILL
      * flagged: d3 re-queues carrying the modifier reason. The admin then
      * approves the group from elsewhere — that clears the modifier reason, and
      * must NOT clear d3, which an admin sent back and nobody has looked at. */
     await call("POST", `${M}/${d3}/send-back`, { reasonCode: SMOKE_REASON })
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     await editGroup("Shit sauces")
-    check("a dish sent back over its options re-queues when the vendor re-edits, even if still flagged",
+    check("a dish sent back over its options re-queues when the merchant re-edits, even if still flagged",
       (await review(d3)).reviewStatus === "FLAGGED")
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     {
       const before = await noteCount("MEAL_OPTIONS_APPROVED")
       const ap = await call("POST", `${M}/modifier-groups/${group.id}/approve`)
       check("group approve → MANUALLY_APPROVED", ap.status === 200 && ap.json.data?.reviewStatus === "MANUALLY_APPROVED", ap.json)
-      check("…the vendor is notified", (await noteCount("MEAL_OPTIONS_APPROVED")) === before + 1)
+      check("…the merchant is notified", (await noteCount("MEAL_OPTIONS_APPROVED")) === before + 1)
       // Each dish's own group gets its own verdict.
       for (const other of [p2.groupId, p3.groupId]) await call("POST", `${M}/modifier-groups/${other}/approve`)
       const [r1, r2, r3] = await Promise.all([review(d1), review(d2), review(d3)])
@@ -493,7 +493,7 @@ async function main() {
       await prisma.menuItem.update({ where: { id: d2 }, data: { flagReasons: ["INAPPROPRIATE_NAME"], reviewStatus: "FLAGGED" } })
       await call("POST", `${M}/${d2}/send-back`, { reasonCode: SMOKE_REASON })
     }
-    asVendor(vendorA.userId)
+    asMerchant(merchantA.userId)
     await editGroup("Hot")
     check("a dish sent back for its own words stays sent back when a group is edited",
       (await review(d2)).reviewStatus === "MANUALLY_REJECTED")
@@ -513,8 +513,8 @@ async function main() {
      * those rules can no longer produce it. The read-side guard in
      * SELLABLE_MENU_ITEM_WHERE must still keep it off every customer path. */
     {
-      asVendor(vendorA.userId)
-      const legacyDish = (await call("POST", "/api/vendor/v1/menu/items", {
+      asMerchant(merchantA.userId)
+      const legacyDish = (await call("POST", "/api/merchant/v1/menu/items", {
         name: `${MARKER} Legacy Plate`, basePriceMinor: 7000, outletIds: [o1.id],
         modifierGroups: [{
           name: `${MARKER} Legacy Sides`, minSelect: 1, maxSelect: 1,
@@ -533,8 +533,8 @@ async function main() {
 
       await prisma.modifierGroup.update({ where: { id: legacyGroup.id }, data: { reviewStatus: "AUTO_APPROVED" } })
       check("…and returns once the group is cleared", !!(await onStorefront(legacy)))
-      asVendor(vendorA.userId)
-      await call("DELETE", `/api/vendor/v1/menu/items/${legacy}`)
+      asMerchant(merchantA.userId)
+      await call("DELETE", `/api/merchant/v1/menu/items/${legacy}`)
     }
 
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
@@ -559,7 +559,7 @@ async function main() {
      * source only. Neither may produce a visible group an admin has not cleared.
      */
     {
-      const I = "/api/vendor/v1/menu/items"
+      const I = "/api/merchant/v1/menu/items"
       const sauces = (first: string) => ({
         name: `${MARKER} Copy Sauces`, description: "Pick one", minSelect: 1, maxSelect: 1,
         options: [{ name: first, priceDeltaMinor: 0 }, { name: "Garlic", priceDeltaMinor: 500 }],
@@ -567,15 +567,15 @@ async function main() {
       const make = async (name: string, groups: Json[]) =>
         (await call("POST", I, { name: `${MARKER} ${name}`, basePriceMinor: 9000, outletIds: [o1.id], modifierGroups: groups })).json.data as Json
 
-      asVendor(vendorA.userId)
+      asMerchant(merchantA.userId)
       const source = await make("Copy Source", [sauces("Smoky")])
       const sourceGroup = (source.modifierGroups as Json[])[0]!
       check("control: the source group passes the word filter", sourceGroup.reviewStatus === "AUTO_APPROVED", sourceGroup)
 
       asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
-      await call("POST", `${M}/modifier-groups/${sourceGroup.id}/send-back`, { reasonCode: "OTHER", vendorMessage: "Rename Smoky — misleading." })
+      await call("POST", `${M}/modifier-groups/${sourceGroup.id}/send-back`, { reasonCode: "OTHER", merchantMessage: "Rename Smoky — misleading." })
 
-      asVendor(vendorA.userId)
+      asMerchant(merchantA.userId)
       const copy = await make("Copy Target", [sauces("Smoky")])
       const copyGroup = (copy.modifierGroups as Json[])[0]!
       const copyRow = await prisma.modifierGroup.findUniqueOrThrow({ where: { id: copyGroup.id }, select: { reviewStatus: true, flagReasons: true } })
@@ -593,7 +593,7 @@ async function main() {
       // An unattached group: present only as something to copy.
       const orphan = await prisma.modifierGroup.create({
         data: {
-          vendorId: vendorA.id, name: `${MARKER} Orphan`, minSelect: 0, maxSelect: 1,
+          merchantId: merchantA.id, name: `${MARKER} Orphan`, minSelect: 0, maxSelect: 1,
           reviewStatus: "MANUALLY_REJECTED", rejectionReason: "No.", options: { create: [{ name: "Leftover" }] },
         },
         include: { options: true },
@@ -606,7 +606,7 @@ async function main() {
       })
       check("…it cannot be attached or edited through a meal by id (404 GROUP_NOT_FOUND)",
         adopt.status === 404 && adopt.json.code === "GROUP_NOT_FOUND", adopt.json)
-      const toggle = await call("PATCH", `/api/vendor/v1/menu/modifier-options/${orphan.options[0]!.id}/availability`, { isAvailable: false })
+      const toggle = await call("PATCH", `/api/merchant/v1/menu/modifier-options/${orphan.options[0]!.id}/availability`, { isAvailable: false })
       check("…nor have a choice toggled (404)", toggle.status === 404 && toggle.json.code === "NOT_FOUND", toggle.json)
       const orphanCopy = await make("Orphan Copy", [{ name: `${MARKER} Orphan`, minSelect: 0, maxSelect: 1, options: [{ name: "Leftover" }] }])
       check("…and copying its rejected words is held too",
@@ -629,16 +629,16 @@ async function main() {
 
       const sus = await call("POST", S, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "Health complaint", expectedStatus: "ACTIVE" })
       check("suspend ACTIVE → SUSPENDED", sus.json.data?.adminStatus === "SUSPENDED" && sus.json.data?.adminSuspendedAt !== null, sus.json)
-      check("…vendor notified (MEAL_SUSPENDED), without the internal reason",
+      check("…merchant notified (MEAL_SUSPENDED), without the internal reason",
         (await noteCount("MEAL_SUSPENDED")) === n.s + 1 &&
-        !(await prisma.vendorNotification.findFirst({ where: { vendorId: vendorA.id, type: "MEAL_SUSPENDED" } }))?.message.includes("Health complaint"))
+        !(await prisma.merchantNotification.findFirst({ where: { merchantId: merchantA.id, type: "MEAL_SUSPENDED" } }))?.message.includes("Health complaint"))
       const twice = await call("POST", S, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "x" })
       check("suspending twice is refused", twice.status === 400 && twice.json.code === "ALREADY_IN_STATE", twice.json)
 
       const ban = await call("POST", S, { status: "BANNED", reasonCode: SMOKE_REASON, internalNote: "Repeated" })
       check("ban SUSPENDED → BANNED, suspension marker cleared",
         ban.json.data?.adminStatus === "BANNED" && ban.json.data?.adminSuspendedAt === null && ban.json.data?.adminBannedAt !== null, ban.json)
-      check("…vendor notified (MEAL_BANNED)", (await noteCount("MEAL_BANNED")) === n.b + 1)
+      check("…merchant notified (MEAL_BANNED)", (await noteCount("MEAL_BANNED")) === n.b + 1)
 
       const down = await call("POST", S, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "x" })
       check("BANNED → SUSPENDED is refused", down.status === 409 && down.json.code === "INVALID_STATUS_TRANSITION", down.json)
@@ -672,10 +672,10 @@ async function main() {
     }
 
     // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 5. detail context, filters, export, deleted vendor\n")
+    console.log("\n  ── 5. detail context, filters, export, deleted merchant\n")
 
-    asVendor(vendorB.userId)
-    const bDish = (await call("POST", "/api/vendor/v1/menu/items", {
+    asMerchant(merchantB.userId)
+    const bDish = (await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} B Dish`, basePriceMinor: 12345, outletIds: [oB.id],
     })).json.data.id as string
 
@@ -713,11 +713,11 @@ async function main() {
       check("…KES rows say KES and 2 digits, unconverted", !!kes && /,12345,KES,2,/.test(kes), kes)
     }
 
-    await prisma.vendorAccount.update({ where: { id: vendorB.id }, data: { deletedAt: new Date() } })
+    await prisma.merchantAccount.update({ where: { id: merchantB.id }, data: { deletedAt: new Date() } })
     asAdmin(admin.id, [READ, MOD, ENF], GLOBAL)
     {
       const g = await call("GET", `${M}/${bDish}`)
-      check("a soft-deleted vendor's dish does not open by id", g.status === 404 && g.json.code === "NOT_FOUND", g.json)
+      check("a soft-deleted merchant's dish does not open by id", g.status === 404 && g.json.code === "NOT_FOUND", g.json)
       const s = await call("POST", `${M}/${bDish}/status`, { status: "SUSPENDED", reasonCode: SMOKE_REASON, internalNote: "x" })
       check("…nor accept a moderation write", s.status === 404, s.json)
       const l = await call("GET", `${M}?search=${MARKER}&pageSize=100`)

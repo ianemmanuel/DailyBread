@@ -3,7 +3,7 @@ import { ROLE_POOLS } from './data/role-permissions.data'
 
 /**
  * Roadmap "make sure super_admin always has every permission" fix
- * (CLAUDE.md, Vendor Management — Completion Roadmap).
+ * (CLAUDE.md, Merchant Management — Completion Roadmap).
  *
  * Permissions are enforced from individual AdminUserPermission rows, not
  * the role pool (see loadPermissions.ts) — the pool is only a ceiling.

@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
  *   the offer price) arrives pre-formatted, and a client-formatted figure
  *   renders only after a choice — so `Intl` in the browser can never disagree
  *   with `Intl` on the server during hydration;
- * - the section is always headed "Options"; each vendor-written group name is
+ * - the section is always headed "Options"; each merchant-written group name is
  *   that group's own label (its <legend>), shown as written.
  */
 export interface MealOptionsProps {
@@ -59,7 +59,7 @@ export function MealOptions(props: MealOptionsProps) {
 
   return (
     <section aria-labelledby="meal-options" className="space-y-5">
-      {/* ALWAYS "Options": a vendor's own group names are labels beneath it,
+      {/* ALWAYS "Options": a merchant's own group names are labels beneath it,
           never the heading of the page's choices. */}
       <div className="space-y-1">
         <h2 id="meal-options" className="heading-lg text-foreground">Options</h2>
@@ -206,7 +206,7 @@ function OptionGroup({ group, chosen, deltaLabels, onChoose, onClear }: {
       aria-describedby={group.description ? descriptionId : undefined}
     >
       {/* The legend must be the fieldset's FIRST child to name the group.
-          It carries the vendor's group name exactly as written. */}
+          It carries the merchant's group name exactly as written. */}
       <legend className="float-left flex w-full items-start justify-between gap-3">
         <span className="min-w-0 break-words text-base font-medium text-foreground">{group.name}</span>
         <span className={cn("shrink-0", group.isRequired ? "chip-brand" : "chip-muted")}>

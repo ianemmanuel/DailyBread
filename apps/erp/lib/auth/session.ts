@@ -16,7 +16,7 @@ import type { AdminSessionData, ApiSuccess } from "@repo/types/admin-app"
  * /unauthorized breaks that loop and explains what's actually wrong.
  *
  * Centralizes what was previously copy-pasted in the dashboard layout and
- * every vendors/* page. Next.js dedupes identical fetch() calls within one
+ * every merchants/* page. Next.js dedupes identical fetch() calls within one
  * render pass, so calling this from both a layout and its nested page
  * costs one network round-trip, not two.
  */

@@ -6,13 +6,13 @@ import { Flag, ShieldAlert, Ban } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { getInitials } from "@/lib/initials"
-import { OutletModerationActions } from "@/components/vendors/OutletModerationActions"
-import { OutletLocationCard } from "@/components/vendors/OutletLocationCard"
-import { OutletGoLiveStatus } from "@/components/vendors/OutletGoLiveStatus"
-import { OutletDocumentsPanel } from "@/components/vendors/OutletDocumentsPanel"
-import { OutletMealPlanReadiness } from "@/components/vendors/OutletMealPlanReadiness"
-import { OutletInspectionsPanel } from "@/components/vendors/OutletInspectionsPanel"
-import { OutletMenusPanel, type AdminOutletMenu } from "@/components/vendors/OutletMenusPanel"
+import { OutletModerationActions } from "@/components/merchants/OutletModerationActions"
+import { OutletLocationCard } from "@/components/merchants/OutletLocationCard"
+import { OutletGoLiveStatus } from "@/components/merchants/OutletGoLiveStatus"
+import { OutletDocumentsPanel } from "@/components/merchants/OutletDocumentsPanel"
+import { OutletMealPlanReadiness } from "@/components/merchants/OutletMealPlanReadiness"
+import { OutletInspectionsPanel } from "@/components/merchants/OutletInspectionsPanel"
+import { OutletMenusPanel, type AdminOutletMenu } from "@/components/merchants/OutletMenusPanel"
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { AdminOutlet, OutletReviewStatus, AdminOutletDocumentRow, OutletInspectionRow } from "@/types"
 
@@ -45,18 +45,18 @@ export default async function OutletDetailPage({ params }: Props) {
   const { outletId } = await params
   const session = await getAdminSession()
 
-  if (!session.permissions.includes(AdminPermissions.VENDORS_OUTLETS_READ)) redirect("/vendors")
-  const canModerate  = session.permissions.includes(AdminPermissions.VENDORS_OUTLETS_MODERATE)
-  const canInspect   = session.permissions.includes(AdminPermissions.VENDORS_OUTLETS_INSPECT)
+  if (!session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_READ)) redirect("/merchants")
+  const canModerate  = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_MODERATE)
+  const canInspect   = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_INSPECT)
   const canReadZones = session.permissions.includes(AdminPermissions.SETTINGS_ZONES_READ)
   // A filter into the meals queue, not an authorization: the meals API
-  // applies its own permission and the vendor's country scope.
-  const canReadMeals = session.permissions.includes(AdminPermissions.VENDORS_MEALS_READ)
+  // applies its own permission and the merchant's country scope.
+  const canReadMeals = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)
 
   let outlet: AdminOutlet
   try {
-    outlet = await adminFetch<AdminOutlet>(`/admin/v1/vendors/outlets/${outletId}`, {
-      next: { revalidate: 60, tags: [`outlet-${outletId}`, "vendor-outlets-admin"] },
+    outlet = await adminFetch<AdminOutlet>(`/admin/v1/merchants/outlets/${outletId}`, {
+      next: { revalidate: 60, tags: [`outlet-${outletId}`, "merchant-outlets-admin"] },
     })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
@@ -65,17 +65,17 @@ export default async function OutletDetailPage({ params }: Props) {
 
   const [outletDocuments, outletInspections, outletMenus] = await Promise.all([
     adminFetch<AdminOutletDocumentRow[]>(
-      `/admin/v1/vendors/outlets/${outletId}/documents`,
+      `/admin/v1/merchants/outlets/${outletId}/documents`,
       { next: { revalidate: 60, tags: [`outlet-${outletId}`] } },
     ).catch(() => [] as AdminOutletDocumentRow[]),
     adminFetch<OutletInspectionRow[]>(
-      `/admin/v1/vendors/outlets/${outletId}/inspections`,
+      `/admin/v1/merchants/outlets/${outletId}/inspections`,
       { next: { revalidate: 60, tags: [`outlet-${outletId}`] } },
     ).catch(() => [] as OutletInspectionRow[]),
     // Read only, under meals:read. A failed read stays null — never shown as
     // "no menus".
     canReadMeals
-      ? adminFetch<AdminOutletMenu[]>(`/admin/v1/vendors/meals/menus?outletId=${encodeURIComponent(outletId)}`)
+      ? adminFetch<AdminOutletMenu[]>(`/admin/v1/merchants/meals/menus?outletId=${encodeURIComponent(outletId)}`)
           .catch(() => null)
       : Promise.resolve(undefined),
   ])
@@ -91,8 +91,8 @@ export default async function OutletDetailPage({ params }: Props) {
           </div>
           <div>
             <h1 className="font-display text-xl font-semibold text-foreground">{outlet.name}</h1>
-            <Link href={`/vendors/accounts/${outlet.vendorId}`} className="text-sm text-primary hover:underline">
-              {outlet.vendor.legalBusinessName}
+            <Link href={`/merchants/accounts/${outlet.merchantId}`} className="text-sm text-primary hover:underline">
+              {outlet.merchant.legalBusinessName}
             </Link>
             {canReadMeals && (
               <Link
@@ -165,7 +165,7 @@ export default async function OutletDetailPage({ params }: Props) {
           </div>
           <p className="mt-0.5 text-sm text-foreground">
             A CRITICAL required document for this outlet expired past its grace window. The outlet
-            returns to active automatically once the vendor uploads a current version and it is
+            returns to active automatically once the merchant uploads a current version and it is
             approved below.
           </p>
         </div>

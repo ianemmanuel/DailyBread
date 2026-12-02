@@ -1,4 +1,4 @@
-import type { ProfileReviewStatus } from "./vendor.types"
+import type { ProfileReviewStatus } from "./merchant.types"
 
 /** Platform lifecycle for a meal, independent of the content verdict. */
 export type MealAdminStatus = "ACTIVE" | "SUSPENDED" | "BANNED"
@@ -13,7 +13,7 @@ export interface MealCurrency {
 
 export interface AdminMealRow {
   id             : string
-  vendorId       : string
+  merchantId       : string
   name           : string
   description    : string | null
   basePriceMinor : number
@@ -29,7 +29,7 @@ export interface AdminMealRow {
   createdAt      : string
   updatedAt      : string
   section        : { id: string; name: string } | null
-  vendor         : { id: string; legalBusinessName: string; countryId: string }
+  merchant         : { id: string; legalBusinessName: string; countryId: string }
 }
 
 export interface AdminMealListResult {
@@ -112,7 +112,7 @@ export interface AdminMealDetail extends Omit<AdminMealRow, "outletCount"> {
   dietaryTags : { id: string; name: string }[]
   outlets     : AdminMealOutlet[]
   modifierGroups: AdminModifierGroup[]
-  /** Minutes from accepted to ready. Null means the vendor hasn't said, which
+  /** Minutes from accepted to ready. Null means the merchant hasn't said, which
    *  is deliberately different from zero. */
   prepTimeMinutes: number | null
 }

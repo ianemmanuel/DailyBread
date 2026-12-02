@@ -12,7 +12,7 @@ const adminRouter: Router = Router()
  *
  * Individual routes apply requirePermission() on top of this chain.
  * The admin module is entirely self-contained — no shared middleware from
- * the vendor/meta routes applies here.
+ * the merchant/meta routes applies here.
  */
 adminRouter.use(...adminAuthChain)
 adminRouter.use("/v1", v1Router)

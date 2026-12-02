@@ -7,7 +7,7 @@ import { getAdminSession } from "@/lib/auth/session"
 import { assertDocumentsHomeAccess, assertCountryInDocumentsScope } from "@/lib/countries/documents-access"
 import { SectionViewMoreHeader } from "@/components/countries/SectionViewMoreHeader"
 import { DocumentTypeFormSheet } from "@/components/document-types/DocumentTypeFormSheet"
-import { DocumentVendorCategoryGroups } from "@/components/document-types/DocumentVendorCategoryGroups"
+import { DocumentMerchantCategoryGroups } from "@/components/document-types/DocumentMerchantCategoryGroups"
 import { CountryDocumentsPreview } from "@/components/countries/CountryDocumentsPreview"
 import type { Country } from "@repo/types/admin-app"
 import type { DocumentTypeListResult } from "@/types/document-type.types"
@@ -45,11 +45,11 @@ export default async function CountryDocumentsHubPage({ params }: Props) {
   }
   assertCountryInDocumentsScope(session, country.id)
 
-  const [allActive, mandatory, optional, vendorScoped, outletScoped, cityScoped, deactivated] = await Promise.all([
+  const [allActive, mandatory, optional, merchantScoped, outletScoped, cityScoped, deactivated] = await Promise.all([
     fetchDocs(country.id, "status=ACTIVE&pageSize=15"),
     fetchDocs(country.id, "status=ACTIVE&isRequired=true&pageSize=5"),
     fetchDocs(country.id, "status=ACTIVE&isRequired=false&pageSize=5"),
-    fetchDocs(country.id, "status=ACTIVE&scope=VENDOR&pageSize=5"),
+    fetchDocs(country.id, "status=ACTIVE&scope=MERCHANT&pageSize=5"),
     fetchDocs(country.id, "status=ACTIVE&scope=OUTLET&pageSize=5"),
     fetchDocs(country.id, "status=ACTIVE&scope=CITY&pageSize=5"),
     fetchDocs(country.id, "status=INACTIVE&pageSize=5"),
@@ -67,7 +67,7 @@ export default async function CountryDocumentsHubPage({ params }: Props) {
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Documents</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Documents required from vendors and outlets in {country.name}.
+              Documents required from merchants and outlets in {country.name}.
             </p>
           </div>
         </div>
@@ -77,9 +77,9 @@ export default async function CountryDocumentsHubPage({ params }: Props) {
       <div className="admin-card space-y-3">
         <h2 className="text-sm font-semibold text-foreground">Applies to</h2>
         <p className="text-xs text-muted-foreground">
-          Which vendor categories each document requires. No links shown means it applies to every category.
+          Which merchant categories each document requires. No links shown means it applies to every category.
         </p>
-        <DocumentVendorCategoryGroups documentTypes={allActive?.documentTypes ?? []} />
+        <DocumentMerchantCategoryGroups documentTypes={allActive?.documentTypes ?? []} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -95,8 +95,8 @@ export default async function CountryDocumentsHubPage({ params }: Props) {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="admin-card space-y-3">
-          <SectionViewMoreHeader title="Vendor-scoped" href={`/countries/${country.slug}/documents/vendors`} />
-          <CountryDocumentsPreview documentTypes={vendorScoped?.documentTypes ?? []} />
+          <SectionViewMoreHeader title="Merchant-scoped" href={`/countries/${country.slug}/documents/merchants`} />
+          <CountryDocumentsPreview documentTypes={merchantScoped?.documentTypes ?? []} />
         </div>
         <div className="admin-card space-y-3">
           <SectionViewMoreHeader title="Outlet-scoped" href={`/countries/${country.slug}/documents/outlets`} />

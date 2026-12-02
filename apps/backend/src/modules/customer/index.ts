@@ -5,7 +5,7 @@
  * the storefront and menu presentation, and cart pricing.
  *
  * Reads from other modules but writes to none of them: menus and outlets belong
- * to the vendor module, tax rates to the tax module, and this module only ever
+ * to the merchant module, tax rates to the tax module, and this module only ever
  * resolves and presents what they own. It has no admin surface of its own.
  *
  * Shipped: Clerk signup sync, the address book, serviceability, the discovery

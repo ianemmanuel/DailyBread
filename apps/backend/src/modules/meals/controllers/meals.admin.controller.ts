@@ -24,28 +24,28 @@ import type { ReasonChoiceInput } from "@/modules/admin/lib/reasons/reason-choic
 
 /*
  * Every reason-backed action reads the SAME three fields, field by field
- * (principle 7): reasonCode, vendorMessage (only for "Other"), internalNote.
+ * (principle 7): reasonCode, merchantMessage (only for "Other"), internalNote.
  * The pre-2.1 free-text `reason` is REFUSED, not ignored — a client still
- * sending it would otherwise believe its words reached the vendor (bug class
+ * sending it would otherwise believe its words reached the merchant (bug class
  * #1, the same treatment as modifierGroupIds).
  */
 export function reasonChoiceFrom(body: Record<string, unknown> | undefined): ReasonChoiceInput {
   if (body && "reason" in body) {
     throw new ApiError(
       400,
-      "\"reason\" is no longer accepted — send reasonCode (and vendorMessage for Other, internalNote optionally)",
+      "\"reason\" is no longer accepted — send reasonCode (and merchantMessage for Other, internalNote optionally)",
       "UNSUPPORTED_FIELD",
     )
   }
   return {
     code         : body?.reasonCode,
-    vendorMessage: body?.vendorMessage,
+    merchantMessage: body?.merchantMessage,
     internalNote : body?.internalNote,
   }
 }
 import {
   listListingsForAdmin, getListingForAdmin, applyListingControl,
-  type ListingFilters, type ListingVendorState, type ListingControlFilter,
+  type ListingFilters, type ListingMerchantState, type ListingControlFilter,
 } from "../services/listings.service"
 import { LISTING_CONTROL_ACTIONS, type ListingControlAction } from "../lib/listings.rules"
 
@@ -57,7 +57,7 @@ function filtersFrom(req: Parameters<RequestHandler>[0]): MenuItemFilters {
   return {
     ...(typeof req.query.search === "string" && req.query.search ? { search: req.query.search } : {}),
     ...(typeof req.query.country === "string" && req.query.country ? { countrySlug: req.query.country } : {}),
-    ...(typeof req.query.vendor === "string" && req.query.vendor ? { vendorId: req.query.vendor } : {}),
+    ...(typeof req.query.merchant === "string" && req.query.merchant ? { merchantId: req.query.merchant } : {}),
     ...(typeof req.query.outlet === "string" && req.query.outlet ? { outletId: req.query.outlet } : {}),
     ...(typeof req.query.flagReason === "string" && FLAG_REASONS.has(req.query.flagReason)
       ? { flagReason: req.query.flagReason as MenuItemFilters["flagReason"] }
@@ -69,7 +69,7 @@ function filtersFrom(req: Parameters<RequestHandler>[0]): MenuItemFilters {
   }
 }
 
-//* GET /admin/v1/vendors/meals
+//* GET /admin/v1/merchants/meals
 export const handleListMenuItems: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -82,7 +82,7 @@ export const handleListMenuItems: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/export
+//* GET /admin/v1/merchants/meals/export
 export const handleExportMenuItemsCsv: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -93,7 +93,7 @@ export const handleExportMenuItemsCsv: RequestHandler = async (req, res, next) =
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/:itemId
+//* GET /admin/v1/merchants/meals/:itemId
 export const handleGetMenuItem: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -102,7 +102,7 @@ export const handleGetMenuItem: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/:itemId/approve
+//* POST /admin/v1/merchants/meals/:itemId/approve
 export const handleApproveMenuItem: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
@@ -111,7 +111,7 @@ export const handleApproveMenuItem: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/:itemId/send-back
+//* POST /admin/v1/merchants/meals/:itemId/send-back
 export const handleSendBackMenuItem: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
@@ -120,8 +120,8 @@ export const handleSendBackMenuItem: RequestHandler = async (req, res, next) => 
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/:itemId/status — suspend / ban / reinstate / unban
-//* Body: { status, expectedStatus?, reasonCode?, vendorMessage?, internalNote? }
+//* POST /admin/v1/merchants/meals/:itemId/status — suspend / ban / reinstate / unban
+//* Body: { status, expectedStatus?, reasonCode?, merchantMessage?, internalNote? }
 //* — the act is named by the service from where the meal actually is
 //* (mealStatusTransition); suspend/ban need a reason, lifting one does not.
 export const handleSetMenuItemStatus: RequestHandler = async (req, res, next) => {
@@ -147,7 +147,7 @@ export const handleSetMenuItemStatus: RequestHandler = async (req, res, next) =>
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/modifier-groups/:groupId/approve
+//* POST /admin/v1/merchants/meals/modifier-groups/:groupId/approve
 export const handleApproveModifierGroup: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
@@ -156,7 +156,7 @@ export const handleApproveModifierGroup: RequestHandler = async (req, res, next)
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/modifier-groups/:groupId/send-back
+//* POST /admin/v1/merchants/meals/modifier-groups/:groupId/send-back
 export const handleSendBackModifierGroup: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
@@ -167,16 +167,16 @@ export const handleSendBackModifierGroup: RequestHandler = async (req, res, next
 
 // ─── Menus: READ ONLY ────────────────────────────────────────────────────────
 
-//* GET /admin/v1/vendors/meals/menus?vendorId=&outletId=
+//* GET /admin/v1/merchants/meals/menus?merchantId=&outletId=
 export const handleListMenusForAdmin: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
-    const menus = await listMenusForAdmin(adminScope, { vendorId: req.query.vendorId, outletId: req.query.outletId })
+    const menus = await listMenusForAdmin(adminScope, { merchantId: req.query.merchantId, outletId: req.query.outletId })
     return sendSuccess(res, menus, "Menus fetched")
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/menus/:menuId
+//* GET /admin/v1/merchants/meals/menus/:menuId
 export const handleGetMenuForAdmin: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -186,7 +186,7 @@ export const handleGetMenuForAdmin: RequestHandler = async (req, res, next) => {
 
 // ─── Listings: one dish at one outlet ────────────────────────────────────────
 
-const VENDOR_STATES: ReadonlySet<string> = new Set<ListingVendorState>(
+const MERCHANT_STATES: ReadonlySet<string> = new Set<ListingMerchantState>(
   ["available", "unavailable", "archived", "removed", "all"],
 )
 const CONTROL_FILTERS: ReadonlySet<string> = new Set<ListingControlFilter>(["none", "hidden", "suspended"])
@@ -198,19 +198,19 @@ const CONTROL_FILTERS: ReadonlySet<string> = new Set<ListingControlFilter>(["non
  */
 export function listingFiltersFrom(query: Record<string, unknown>): ListingFilters {
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined)
-  const vendorState = str(query.vendorState)
+  const merchantState = str(query.merchantState)
   const control     = str(query.control)
   return {
     ...(str(query.search)  ? { search     : str(query.search)! }  : {}),
     ...(str(query.country) ? { countrySlug: str(query.country)! } : {}),
-    ...(str(query.vendor)  ? { vendorId   : str(query.vendor)! }  : {}),
+    ...(str(query.merchant)  ? { merchantId   : str(query.merchant)! }  : {}),
     ...(str(query.outlet)  ? { outletId   : str(query.outlet)! }  : {}),
-    ...(vendorState && VENDOR_STATES.has(vendorState) ? { vendorState: vendorState as ListingVendorState } : {}),
+    ...(merchantState && MERCHANT_STATES.has(merchantState) ? { merchantState: merchantState as ListingMerchantState } : {}),
     ...(control && CONTROL_FILTERS.has(control) ? { control: control as ListingControlFilter } : {}),
   }
 }
 
-//* GET /admin/v1/vendors/meals/listings
+//* GET /admin/v1/merchants/meals/listings
 export const handleListListings: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -223,7 +223,7 @@ export const handleListListings: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/listings/:mealId
+//* GET /admin/v1/merchants/meals/listings/:mealId
 export const handleGetListing: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -231,15 +231,15 @@ export const handleGetListing: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/listings/:mealId/:action
+//* POST /admin/v1/merchants/meals/listings/:mealId/:action
 //*   action = hide | unhide | suspend | reinstate
-//* Body: { reasonCode?, vendorMessage?, internalNote?, expectedStatus?, expectedHidden? }
+//* Body: { reasonCode?, merchantMessage?, internalNote?, expectedStatus?, expectedHidden? }
 //* — read field by field. hide/suspend need a reason; unhide/reinstate take an
 //* optional internal note. The two expected* fields are the state the admin
 //* was looking at (the ERP always sends them).
 //* ONE handler per action, bound by its ROUTE: hide/unhide are review
-//* (vendors:meals:moderate), suspend/reinstate are enforcement
-//* (vendors:meals:enforce), so each route carries its own permission gate and
+//* (merchants:meals:moderate), suspend/reinstate are enforcement
+//* (merchants:meals:enforce), so each route carries its own permission gate and
 //* no request parameter can pick a stronger action than the gate admitted.
 export function listingControlHandler(action: ListingControlAction): RequestHandler {
   return async (req, res, next) => {
@@ -275,7 +275,7 @@ export function listingControlHandler(action: ListingControlAction): RequestHand
 
 // ─── Operations: reasons, escalations, overview ──────────────────────────────
 
-//* GET /admin/v1/vendors/meals/reasons?action=&countryId=
+//* GET /admin/v1/merchants/meals/reasons?action=&countryId=
 export const handleReasonsForAction: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope, adminPermissions } = req as unknown as AdminRequest
@@ -283,7 +283,7 @@ export const handleReasonsForAction: RequestHandler = async (req, res, next) => 
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/reasons/library
+//* GET /admin/v1/merchants/meals/reasons/library
 export const handleReasonLibrary: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope, adminPermissions } = req as unknown as AdminRequest
@@ -294,7 +294,7 @@ export const handleReasonLibrary: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/reasons/library/:id
+//* GET /admin/v1/merchants/meals/reasons/library/:id
 export const handleReasonDetail: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope, adminPermissions } = req as unknown as AdminRequest
@@ -302,7 +302,7 @@ export const handleReasonDetail: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/overview
+//* GET /admin/v1/merchants/meals/overview
 export const handleMealsOverview: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -310,7 +310,7 @@ export const handleMealsOverview: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/escalations?status=&mealId=
+//* GET /admin/v1/merchants/meals/escalations?status=&mealId=
 export const handleListEscalations: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -318,7 +318,7 @@ export const handleListEscalations: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* GET /admin/v1/vendors/meals/listings/:mealId/escalation-recipients
+//* GET /admin/v1/merchants/meals/listings/:mealId/escalation-recipients
 export const handleEscalationRecipients: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope } = req as unknown as AdminRequest
@@ -326,7 +326,7 @@ export const handleEscalationRecipients: RequestHandler = async (req, res, next)
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/listings/:mealId/escalate
+//* POST /admin/v1/merchants/meals/listings/:mealId/escalate
 //* Body: { assignedToId, note, requestedAction? } — field by field.
 export const handleCreateEscalation: RequestHandler = async (req, res, next) => {
   try {
@@ -345,7 +345,7 @@ export const handleCreateEscalation: RequestHandler = async (req, res, next) => 
   } catch (err) { next(err) }
 }
 
-//* POST /admin/v1/vendors/meals/escalations/:id/resolve — Body: { note? }
+//* POST /admin/v1/merchants/meals/escalations/:id/resolve — Body: { note? }
 export const handleResolveEscalation: RequestHandler = async (req, res, next) => {
   try {
     const { adminUser, adminScope } = req as unknown as AdminRequest
