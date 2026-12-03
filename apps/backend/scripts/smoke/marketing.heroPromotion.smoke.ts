@@ -28,6 +28,8 @@ import {
 } from "@/modules/marketing/services/heroPromotion.service"
 
 const MARKER = "[smoke] hero promotion"
+/** Slug prefix of the throwaway country and cities this script creates. */
+const FIXTURE = "zz-smoke-hero"
 
 const GLOBAL_SCOPE: AdminScopeContext = {
   isGlobal: true,
@@ -60,10 +62,18 @@ async function expectFailure(label: string, code: string, run: () => Promise<unk
   }
 }
 
-async function sweep() {
-  const { count } = await prisma.heroPromotion.deleteMany({
+/** Promotions first: they reference the fixture cities and country. */
+async function deleteFixtures() {
+  const promotions = await prisma.heroPromotion.deleteMany({
     where: { headline: { startsWith: MARKER } },
   })
+  const cities = await prisma.city.deleteMany({ where: { slug: { startsWith: FIXTURE } } })
+  const countries = await prisma.country.deleteMany({ where: { slug: { startsWith: FIXTURE } } })
+  return promotions.count + cities.count + countries.count
+}
+
+async function sweep() {
+  const count = await deleteFixtures()
   if (count) console.log(`  swept ${count} stray row(s) from an earlier run`)
 }
 
@@ -81,26 +91,36 @@ async function main() {
   }
   const ACTOR = admin.id
 
-  const city = await prisma.city.findFirst({ select: { id: true, slug: true, countryId: true } })
-  const country = await prisma.country.findFirst({ select: { id: true, slug: true } })
-  if (!city || !country) {
-    console.error("Need at least one city and one country in the dev DB. Aborting.")
-    process.exitCode = 1
-    return
-  }
-  /* The city's OWN country, not just any country: a city-tier admin has their
-   * country folded into countryIds, so this is the case where only the TIER
-   * separates them from a country admin. Using a different country would 404
-   * on scope instead, and never reach the guard being tested. */
-  const ownCountry = await prisma.country.findUniqueOrThrow({
-    where: { id: city.countryId },
-    select: { slug: true },
-  })
-
-  const otherCity = await prisma.city.findFirst({
-    where: { id: { not: city.id } },
+  /* Own fixtures, like every other smoke script: a freshly built database has
+   * countries (seeded) but no cities, and borrowing hand-entered rows made this
+   * the one script that failed on an empty dev DB. Two cities, so the
+   * "another city" scope case always runs. */
+  const country = await prisma.country.create({
+    data: {
+      name: "ZZ Hero Country", code: "ZZH", slug: `${FIXTURE}-country`,
+      currency: "KES", phoneCode: "+9994", timezones: ["Africa/Nairobi"], status: "ACTIVE",
+    },
     select: { id: true, slug: true },
   })
+  const city = await prisma.city.create({
+    data: {
+      countryId: country.id, name: "ZZ Hero City", slug: `${FIXTURE}-city`,
+      timezone: "Africa/Nairobi", status: "ACTIVE",
+    },
+    select: { id: true, slug: true, countryId: true },
+  })
+  const otherCity = await prisma.city.create({
+    data: {
+      countryId: country.id, name: "ZZ Hero Other City", slug: `${FIXTURE}-other-city`,
+      timezone: "Africa/Nairobi", status: "ACTIVE",
+    },
+    select: { id: true, slug: true },
+  })
+  /* The city's OWN country: a city-tier admin has their country folded into
+   * countryIds, so this is the case where only the TIER separates them from a
+   * country admin. Using a different country would 404 on scope instead, and
+   * never reach the guard being tested. (Here it is the fixture country.) */
+  const ownCountry = { slug: country.slug }
 
   const created: string[] = []
 
@@ -330,10 +350,9 @@ async function main() {
     )
 
     const endsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    /* Deliberately aimed at the CITY'S OWN country — `country` above is merely
-     * the first row in the table and need not be the one the test city sits
-     * in. Getting that wrong makes the campaign inapplicable in the city and
-     * the ranking assertion below vacuous. */
+    /* Deliberately aimed at the CITY'S OWN country. Getting that wrong makes
+     * the campaign inapplicable in the city and the ranking assertion below
+     * vacuous. */
     const campaign = await createHeroPromotion(
       {
         scope: "COUNTRY",
@@ -455,9 +474,7 @@ async function main() {
       afterArchive?.headline !== countryPromo.headline,
     )
   } finally {
-    const { count } = await prisma.heroPromotion.deleteMany({
-      where: { headline: { startsWith: MARKER } },
-    })
+    const count = await deleteFixtures()
     console.log(`\n  cleaned up ${count} row(s)`)
     await prisma.$disconnect()
   }
