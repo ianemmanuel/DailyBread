@@ -49,3 +49,7 @@ packages/*/src/**/*.js
 packages/*/src/**/*.d.ts
 packages/*/src/**/*.d.ts.map
 packages/*/src/**/*.js.map
+
+# Database dumps hold real data; they live in ../db-backups/ and are never committed
+*.dump
+/db-backups/

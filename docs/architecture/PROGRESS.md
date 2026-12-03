@@ -9,13 +9,13 @@ Resume here. Stage briefs came from the product owner. Decisions are in `adr/`, 
 | 3. Merchant terminology | **Done** 2026-12-02 |
 | 4. Stabilization | **Done** 2026-12-02. Its pending migration is made moot by stage 6 (below) |
 | 5. Database recon | **Done** 2026-12-03 — `backend/docs/recon/01-database-recon.md` |
-| 6. Database ownership move | **In progress** — part 1 (steps 0–5) |
+| 6. Database ownership move | **Done** 2026-12-03 — `backend/docs/recon/02-parity-report.md`, `03-cutover-report.md` |
 | 7. Go foundation | not started — needs explicit instruction |
 
 ## 1 — Workspace
 - The workspace is `Documents/dailybread/` (it was `dev/`). It holds `DailyBread/` (Git) and `backend/`, the Go repository (Git from stage 6; briefly named `dailybread-backend/`).
 - The workspace `CLAUDE.md` holds product-wide rules and how to launch sessions; `DailyBread/CLAUDE.md` points to it.
-- `db-backups/` holds a `pg_dump` taken before the rename migration.
+- `db-backups/` (outside both repositories) holds `pg_dump`s: before the rename migration, and of the last Prisma-built dev DB before the stage-6 cutover.
 
 ## 2 — Assessment
 `assessment.md`. Baseline before any change:
@@ -68,12 +68,16 @@ The product owner's answers became **ADR-0006**:
 - the standard Atlas binary, free plan.
 
 ## 6 — Database ownership move
-Plan: recon §3. Part 1 is steps 0–5 (toolchain, docs, Go repo, parity spike, Express on the Atlas-built DB, the defaults migration). Part 2 is steps 6–8 (slim `@repo/db`, cut over the dev DB, clean-up) and needs its own instruction. Results: `backend/docs/recon/02-parity-report.md`.
+Plan: recon §3. Part 1 (steps 0–5): `backend/docs/recon/02-parity-report.md`. Part 2 (steps 5–8): `backend/docs/recon/03-cutover-report.md`.
 
-**Schema freeze** until the cutover: no schema change in Prisma or Atlas beyond the planned baseline and defaults.
+Outcome:
+- **One dev database**, `backend/compose.yaml` (port 5432), built by `atlas migrate apply` (baseline + id/updatedAt defaults) and seeded. Atlas's scratch DB is the `atlas-dev` service (5433).
+- `@repo/db` is a Prisma client only. There are no Prisma migrations, and `schema.prisma` is hand-maintained and checked by `pnpm db:check`. Never `prisma db pull`.
+- Verified on the rebuilt DB: `db:check` 0, check-types 5/5, vitest 1147/68/48, 18 smoke scripts (1,032 checks, 0 failed) plus `customer.cityBrowse` skipped, and ERP sign-in by the product owner.
 
 **Follow-ups:**
 - `timestamptz` (high priority);
 - snake_case decision (before the first Go module's SQL);
 - run `db:check` in CI;
+- the rest of the follow-up list is in `backend/docs/recon/03-cutover-report.md` §8;
 - `uuid` ids, which need id validation in Express first.
