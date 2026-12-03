@@ -1,14 +1,15 @@
 # DailyBread Database Package
 
 > **The database schema is owned by `../../../backend` (the Go repository), not by this package** (ADR-0006).
-> Structure changes go through `backend/db/schema/` and a reviewed Atlas migration.
-> **Schema freeze until the cutover:** do not run `db:migrate` or `db:deploy`, and do not add a migration here. At the cutover `prisma/migrations` is deleted, and `schema.prisma` is refreshed by `prisma db pull` into the committed file (never `--force`).
+> Structure changes go through `backend/db/schema/` and a reviewed Atlas migration. There are no Prisma migrations here.
+> `schema.prisma` is **hand-maintained** to describe the database. After a schema change, edit it to match and run `pnpm db:check`.
+> **Never run `prisma db pull`**: on this schema it deletes every comment and writes an invalid schema.
 
 This package is Express's **Prisma client** (`@repo/db`).
 
 Responsibilities:
 
-- `schema.prisma` as a client description, refreshed from the live database by re-introspection
+- `schema.prisma`: a hand-maintained description of the Atlas-owned database, checked by `db:check`
 - Prisma Client generation
 - Seed data
 - Database bootstrap scripts
@@ -18,18 +19,14 @@ Responsibilities:
 
 # Development Workflow
 
-## 1. Start PostgreSQL
+## 1. Start PostgreSQL and build the schema (in `backend/`)
 
-From the repository root
-
-```bash
-pnpm docker:dev:up
-```
-
-Verify
+The one dev database is `backend/compose.yaml` (Postgres 17.6, port 5432).
 
 ```bash
-pnpm docker:dev:ps
+cd ../backend
+docker compose up -d --wait
+atlas migrate apply --env local     # DATABASE_URL=...?search_path=public&sslmode=disable
 ```
 
 ---
@@ -42,15 +39,19 @@ pnpm db:generate
 
 ---
 
-## 3. Create Migration — retired
+## 3. Check that `schema.prisma` matches the database
 
-Schema changes are made in `backend/` (Atlas). `pnpm db:migrate` is frozen and is removed at the cutover.
+```bash
+pnpm db:check     # prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+```
+
+It is read-only. Exit 0 means no difference; exit 2 prints what differs. Fix it by editing `schema.prisma`, never by pulling.
 
 ---
 
-## 4. Deploy Existing Migrations — retired
+## 4. Schema changes
 
-`atlas migrate apply` in `backend/` builds the database. `pnpm db:deploy` is frozen and is removed at the cutover.
+Make them in `backend/db/schema/`, then run `atlas migrate diff <name>` and read the generated file. Apply it with `atlas migrate apply`, mirror the change in `schema.prisma`, and run `pnpm db:check`.
 
 ---
 
@@ -95,7 +96,7 @@ The script:
 # Development Lifecycle
 
 ```text
-docker:dev:up
+docker compose up -d (in backend/)
 
 ↓
 
@@ -170,13 +171,11 @@ Do NOT seed:
 
 ✗ Cities
 
-✗ Countries
-
 ✗ Meals
 
 ✗ Orders
 
-These should be managed through the Admin UI.
+These should be managed through the Admin UI. Countries are the exception: the geography seed loads every country as reference data, and launching one stays an admin decision.
 
 ---
 
@@ -184,7 +183,7 @@ These should be managed through the Admin UI.
 
 The database **structure** belongs to `backend/` (ADR-0006). This package is the source of truth for:
 
-- Prisma Client (generated from the re-introspected `schema.prisma`)
+- Prisma Client (generated from the hand-maintained `schema.prisma`, verified by `db:check`)
 - Seed Data
 - Bootstrap Scripts
 ---

@@ -15,8 +15,9 @@ A multi-country, multi-merchant meal marketplace: on-demand ordering plus meal p
 
 ```sh
 pnpm install
-pnpm docker:dev:up   # Postgres
-pnpm db:deploy       # apply migrations
+(cd ../backend && docker compose up -d --wait && atlas migrate apply --env local)   # Postgres + schema (Go repo owns it)
+pnpm db:generate
+pnpm db:check       # schema.prisma matches the database
 pnpm db:seed         # catalogues, permissions, geography
 pnpm dev
 ```

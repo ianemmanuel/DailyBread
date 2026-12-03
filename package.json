@@ -38,9 +38,8 @@
 
     "db:generate": "pnpm --filter @repo/db db:generate",
 
-    "db:migrate": "pnpm --filter @repo/db db:migrate",
+    "db:check": "pnpm --filter @repo/db db:check",
 
-    "db:deploy": "pnpm --filter @repo/db db:deploy",
 
     "db:seed": "pnpm --filter @repo/db db:seed",
 

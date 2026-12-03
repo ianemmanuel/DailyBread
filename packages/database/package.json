@@ -4,8 +4,7 @@
     "type": "module",
     "scripts": {
         "db:generate": "prisma generate",
-        "db:migrate": "prisma migrate dev",
-        "db:deploy": "prisma migrate deploy",
+        "db:check": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
         "db:seed": "tsx src/seed/index.ts",
         "db:seed:admin": "tsx src/seed/admin/index.ts",
         "db:seed:geography": "tsx src/seed/geography/index.ts",

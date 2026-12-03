@@ -12,7 +12,7 @@ The Go backend will be built while Express keeps running against the same databa
    - Go may *read* a table Express still writes. It may not *write* it.
    - No dual writes. No "write both, compare later".
 3. **Go supplies what Prisma supplied in the client.**
-   - `id` for 66 models (`@default(uuid())`). Until ADR-0006's defaults land there is no Postgres default; afterwards the default is only a safety net.
+   - `id` for 66 models. Since ADR-0006 the database has a default (`gen_random_uuid()::text`); Go may supply its own or rely on it.
    - `updatedAt` for 46 models. There is no trigger, and a default (ADR-0006) covers inserts only, so every UPDATE sets it.
    - Enum values exactly as Postgres defines them.
    - Quote every identifier: tables are PascalCase, columns camelCase.

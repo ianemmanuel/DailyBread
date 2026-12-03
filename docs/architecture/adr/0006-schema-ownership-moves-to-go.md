@@ -13,13 +13,18 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
    - We use the standard Atlas binary on the free plan; no Atlas Pro features (triggers, functions, views, extensions, sequences, domains).
 2. **Go reads and writes with sqlc + pgx.** sqlc reads `backend/db/migrations/`.
 3. **Express keeps `@repo/db` (`packages/database`) as a Prisma *client* only.**
-   - `schema.prisma` is regenerated from the live database by **re-introspection** (`prisma db pull` into the committed schema, **never `--force`**). That keeps `@default(uuid())`, `@updatedAt`, `@relation` names and comments.
-   - `prisma/migrations` and the `migrate` scripts are retired at the cutover.
-   - Running `db:pull` after a Go migration is manual for now; a CI drift check comes later.
+   - **`schema.prisma` is maintained by hand**, and its comments are kept. A Go migration that touches a table Express uses comes with the matching hand edit.
+   - **`pnpm db:check`** (`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`, read-only) must exit 0 against an Atlas-built database. Running it is manual for now; CI comes later.
+   - **Never run `prisma db pull`.** On this schema it deletes every `//` comment and emits an invalid schema (P1012). It also turns three relations into one-to-one because of unique indexes in the database. This happens from the Prisma-built database too (`backend/docs/recon/02-parity-report.md` §5).
+   - Prisma's diff ignores partial indexes and CHECK constraints. That is fine: those belong to Atlas (§6).
+   - `prisma/migrations` and the `migrate` scripts are retired (stage 6, step 6).
 4. **The baseline is a parity copy of today's schema.** Same quoted PascalCase tables and camelCase columns, enum types and value order, constraint and index names, `TEXT` ids and `TIMESTAMP(3)` columns.
    - snake_case is decided before the first Go module writes SQL.
    - `timestamptz` is a high-priority follow-up.
-5. **`id` and `updatedAt`:** the application supplies both (as ADR-0004 §3 requires), **and** the database has defaults: `gen_random_uuid()::text` on the 66 uuid ids and `now()` on the 46 `updatedAt` columns. There are no triggers. The default covers inserts only; an UPDATE still sets `updatedAt`.
+5. **`id` and `updatedAt` have database defaults:** `DEFAULT (gen_random_uuid())::text` on the 66 uuid ids and `DEFAULT CURRENT_TIMESTAMP` (the same as `now()`) on the 46 `updatedAt` columns. There are no triggers.
+   - `schema.prisma` mirrors them as `@default(dbgenerated("(gen_random_uuid())::text"))` and `@default(now()) @updatedAt`, so `db:check` stays green. Prisma therefore lets Postgres generate ids; both are uuid v4 `TEXT`.
+   - Go may supply ids or rely on the default.
+   - The default covers inserts only, so **every UPDATE still sets `updatedAt`**. Prisma does this through `@updatedAt`; Go must do it in SQL.
 6. **Hand-written database objects are part of the schema contract.** They must exist in `backend/db/schema/` by name:
 
    | Object | Kind | Rule |
@@ -35,10 +40,10 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
 8. **Dev data is dropped and rebuilt.** Old migrations are not marked as applied. Clerk dev users and the dev bucket are wiped by hand before the cutover.
 
 ## Transition
-- Until the cutover (PROGRESS, stage 6 step 7), the dev database is still the Prisma-migrated one. **There is no schema change in either tool until then**, so the two descriptions cannot drift.
-- At the cutover, `prisma/migrations` is deleted and the dev database is rebuilt by `atlas migrate apply`.
+- Until the cutover (PROGRESS, stage 6 step 7), the dev database is still the Prisma-migrated one. **There is no schema change in either tool until then**, beyond the planned baseline and defaults, so the two descriptions cannot drift.
+- At the cutover the dev database is rebuilt by `atlas migrate apply`, and it runs from `backend/compose.yaml`.
 
 ## Consequences
 - ADR-0004 §2–§7 still hold: one writer per table, Go supplies what Prisma supplied, optimistic concurrency, single-flight job keys, permissions as seed data. Its §4 now points here for the object list.
-- A schema change that touches a table Express uses is one piece of work: the Go migration, `db:pull`, and the Express update.
+- A schema change that touches a table Express uses is one piece of work: the Go migration, the matching `schema.prisma` edit, a green `db:check`, and the Express update.
 - No `migrate down` on the free plan. Rollback is a forward migration, or restoring a dump.

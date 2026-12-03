@@ -55,15 +55,15 @@ Evidence (2026-12-03): applied to a scratch copy of the dev DB, all 19 smoke scr
 5. Decide where the OpenAPI spec lives (ADR-0003, Open) and the CI runner. Open.
 
 ## 5 — Database recon
-`backend/docs/recon/01-database-recon.md` (read-only). It covers 79 models, 56 enums and 104 Prisma migrations, the six hand-written DB objects, every consumer of `@repo/db` (Express only, no Next app), and Atlas/sqlc/Prisma introspection behaviour.
+`backend/docs/recon/01-database-recon.md` (read-only). It covers 79 models, 56 enums and 96 Prisma migrations (the report first said 104), the six hand-written DB objects, every consumer of `@repo/db` (Express only, no Next app), and Atlas/sqlc/Prisma introspection behaviour.
 
 The product owner's answers became **ADR-0006**:
 - keep `packages/database`;
 - keep the PascalCase/camelCase names, with snake_case decided before the first Go module writes SQL;
-- the app supplies `id`/`updatedAt`, and the DB gets defaults as a safety net, with no triggers;
+- `id`/`updatedAt` get database defaults (`gen_random_uuid()::text`, `CURRENT_TIMESTAMP`), with no triggers;
 - seeds stay in TypeScript;
 - dev data is dropped, and Clerk dev users and the bucket are wiped by hand;
-- `db:pull` is manual, and CI drift detection comes later;
+- `schema.prisma` stays hand-maintained and is checked by `db:check` (decided after recon 02 showed `db pull` breaks it); CI comes later;
 - `TEXT` ids and `TIMESTAMP(3)` stay, with `timestamptz` a high-priority follow-up;
 - the standard Atlas binary, free plan.
 
@@ -75,5 +75,5 @@ Plan: recon §3. Part 1 is steps 0–5 (toolchain, docs, Go repo, parity spike, 
 **Follow-ups:**
 - `timestamptz` (high priority);
 - snake_case decision (before the first Go module's SQL);
-- CI drift check for `db:pull`;
+- run `db:check` in CI;
 - `uuid` ids, which need id validation in Express first.
