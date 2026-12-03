@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
-  "globalEnv": ["DATABASE_URL", "BACKEND_API_URL"],
+  "globalEnv": ["BACKEND_API_URL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -10,8 +10,7 @@
         ".next/**",
         "!.next/cache/**",
         "dist/**"
-      ],
-      "env": ["DATABASE_URL"]
+      ]
     },
     "lint": {
       "dependsOn": ["^lint"]
@@ -24,13 +23,6 @@
       "persistent": true
     },
     "db:generate": {
-      "cache": false
-    },
-    "db:migrate": {
-      "cache": false,
-      "persistent": true
-    },
-    "db:deploy": {
       "cache": false
     }
   }
