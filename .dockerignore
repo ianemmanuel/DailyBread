@@ -33,8 +33,6 @@ Thumbs.db
 **/.env
 !/.env.example
 
-# Keep the root compose env
-!/.env
 
 # Documentation
 README.md

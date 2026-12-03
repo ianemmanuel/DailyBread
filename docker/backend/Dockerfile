@@ -38,6 +38,10 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 
 COPY --from=pruner /app/out/full/ .
 
+# prisma.config.ts requires DATABASE_URL, but `prisma generate` never connects:
+# a placeholder build ARG is enough. It is not kept in the final image.
+ARG DATABASE_URL=postgresql://build:build@localhost:5432/build
+
 RUN pnpm --filter @repo/db db:generate
 
 RUN pnpm --filter backend build
