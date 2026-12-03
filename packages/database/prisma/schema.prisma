@@ -10,7 +10,7 @@ datasource db {
 //* ==============ADMIN INFRASTRUCTURE====================
 
 model AdminUser {
-  id                  String                  @id @default(uuid())
+  id                  String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* The identity provider's subject for this person — a Clerk user id today.
   //* Named for the ROLE it plays, not the vendor that fills it: the provider is
   //* swappable (verification is plain JWT + JWKS), and a column called after
@@ -36,7 +36,7 @@ model AdminUser {
   deactivatedAt       DateTime?
   deactivationReason  String?
   createdAt           DateTime                @default(now())
-  updatedAt           DateTime                @updatedAt
+  updatedAt           DateTime                @default(now()) @updatedAt
   reviewAvailability  AdminReviewAvailability @default(AVAILABLE)
   unavailableFrom     DateTime?
   unavailableUntil    DateTime?
@@ -83,7 +83,7 @@ model AdminPermissionSetup {
   openedAt     DateTime                   @default(now())
   resolvedAt   DateTime?
   resolvedById String?
-  updatedAt    DateTime                   @updatedAt
+  updatedAt    DateTime                   @default(now()) @updatedAt
 
   adminUser  AdminUser  @relation("PermissionSetupSubject", fields: [adminUserId], references: [id], onDelete: Cascade)
   resolvedBy AdminUser? @relation("PermissionSetupResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
@@ -105,7 +105,7 @@ enum AdminPermissionSetupStatus {
 //* notification the user asked for; email escalation for admins, if ever
 //* needed, is a separate future decision, not assumed here.
 model AdminNotification {
-  id          String                @id @default(uuid())
+  id          String                @id @default(dbgenerated("(gen_random_uuid())::text"))
   adminUserId String
   type        AdminNotificationType
   title       String
@@ -166,7 +166,7 @@ enum AdminNotificationType {
 }
 
 model AdminRole {
-  id          String   @id @default(uuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   name        String   @unique
   displayName String
   description String?
@@ -177,7 +177,7 @@ model AdminRole {
 }
 
 model AdminPermission {
-  id          String  @id @default(uuid())
+  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   key         String  @unique
   module      String
   description String?
@@ -199,7 +199,7 @@ model AdminRolePermission {
 }
 
 model AdminUserPermission {
-  id           String   @id @default(uuid())
+  id           String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   adminUserId  String
   permissionId String
   grantedById  String
@@ -233,7 +233,7 @@ model AdminUserPermission {
 //* leaves it alone, plus a shape CHECK). A CITY row's countryId is its city's
 //* country, set from the city; readers derive it from the city, never trust it.
 model AdminUserScope {
-  id          String         @id @default(uuid())
+  id          String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   adminUserId String
   scopeType   AdminScopeType
   countryId   String?
@@ -252,7 +252,7 @@ model AdminUserScope {
 //* Append-only audit log across all models. Written asynchronously — never blocks a request.
 
 model AuditLog {
-  id          String   @id @default(uuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   adminUserId String?
   action      String
   entityType  String
@@ -277,7 +277,7 @@ model AuditLog {
  * /// Deleted after AUDIT_DELETE_DAYS (730 days) by the same job.
  */
 model AuditLogArchive {
-  id          String   @id @default(uuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   adminUserId String
   action      String
   entityType  String
@@ -304,7 +304,7 @@ model AuditLogArchive {
 /// DocumentTypeConfig's countryId/cityId — country-specific config is
 /// additive, not mandatory per country.
 model AdminActionReason {
-  id          String   @id @default(uuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   code        String
   label       String
   description String?
@@ -322,14 +322,14 @@ model AdminActionReason {
 model DashboardStat {
   key       String   @id
   value     Decimal  @db.Decimal(20, 4)
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
   metadata  Json?
 }
 
 //* =========GEOGRAPHY & CONFIGURATION=============
 
 model Region {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   name             String    @unique // "East Africa", "West Africa"
   slug             String    @unique // "east-africa", "west-africa"
   code             String    @unique // "EAF", "WAF", "SAF" — short display code
@@ -337,7 +337,7 @@ model Region {
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   countries Country[]
 
@@ -346,7 +346,7 @@ model Region {
 }
 
 model Country {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   name             String    @unique
   code             String    @unique
   slug             String    @unique
@@ -410,7 +410,7 @@ model Country {
 }
 
 model City {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String
   name             String
   code             String?   @unique // system-generated, e.g. "NAIROBI_KENYA" — see admin.city.service.ts
@@ -435,7 +435,7 @@ model City {
   boundarySetById String?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   country         Country              @relation(fields: [countryId], references: [id])
   documentTypes   DocumentTypeConfig[]
@@ -492,7 +492,7 @@ model City {
 // doc, not done here).
 
 model Zone {
-  id         String @id @default(uuid())
+  id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
   cityId     String
   //* OPERATIONAL name. Written for and by ops, and never shown to a customer
   //* — "Karen-Langata-SouthC-Upperhill Area" is a real value here.
@@ -526,7 +526,7 @@ model Zone {
 
   createdByAdminId String?
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @default(now()) @updatedAt
 
   city          City           @relation(fields: [cityId], references: [id], onDelete: Cascade)
   outlets       Outlet[]
@@ -554,7 +554,7 @@ model Zone {
 // to expand.
 
 model MarketSignal {
-  id                 String           @id @default(uuid())
+  id                 String           @id @default(dbgenerated("(gen_random_uuid())::text"))
   type               MarketSignalType
   cityId             String
   zoneId             String?
@@ -573,7 +573,7 @@ model MarketSignal {
   reviewedByAdminId String?
   reviewedAt        DateTime?
   createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  updatedAt         DateTime           @default(now()) @updatedAt
 
   city          City           @relation(fields: [cityId], references: [id], onDelete: Cascade)
   zone          Zone?          @relation(fields: [zoneId], references: [id], onDelete: SetNull)
@@ -594,7 +594,7 @@ model MarketSignal {
 // ServiceArea polygon is treated as WAITLIST by the resolver (not UNZONED).
 
 model ServiceArea {
-  id               String          @id @default(uuid())
+  id               String          @id @default(dbgenerated("(gen_random_uuid())::text"))
   cityId           String
   name             String
   boundaries       Json // GeoJSON Polygon | MultiPolygon
@@ -602,7 +602,7 @@ model ServiceArea {
   status           GeoStatus       @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  updatedAt        DateTime        @default(now()) @updatedAt
 
   city City @relation(fields: [cityId], references: [id], onDelete: Cascade)
 
@@ -617,7 +617,7 @@ model ServiceArea {
 // No overlaps allowed within a city (backend warns, does not block).
 
 model DeliveryZone {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   cityId           String
   name             String
   boundaries       Json // GeoJSON Polygon | MultiPolygon
@@ -625,7 +625,7 @@ model DeliveryZone {
   maxCourierCount  Int?
   createdByAdminId String?
   createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   city       City                @relation(fields: [cityId], references: [id], onDelete: Cascade)
   batchZones MealPlanBatchZone[]
@@ -641,7 +641,7 @@ model DeliveryZone {
 // delivering a different meal each day in the same time window.
 // Individual daily delivery records are tracked elsewhere (order/delivery layer).
 model MealPlanBatchZone {
-  id              String          @id @default(uuid())
+  id              String          @id @default(dbgenerated("(gen_random_uuid())::text"))
   code            String          @unique // auto-generated: "MP-{planId[:8]}-Z{n}"
   mealPlanId      String
   deliveryZoneId  String? // nearest permanent zone — nullable, reference only
@@ -655,7 +655,7 @@ model MealPlanBatchZone {
   assignedAt      DateTime?
   completedAt     DateTime?
   createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  updatedAt       DateTime        @default(now()) @updatedAt
 
   mealPlan     MealPlan      @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
   deliveryZone DeliveryZone? @relation(fields: [deliveryZoneId], references: [id])
@@ -691,7 +691,7 @@ model Currency {
   status           FinanceReferenceStatus @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
+  updatedAt        DateTime               @default(now()) @updatedAt
 
   countries        Country[]
   financialConfigs CountryFinancialConfig[]
@@ -709,7 +709,7 @@ model Currency {
 //* a country can only enable a financial operation whose provider
 //* declares the matching capability here.
 model PaymentProvider {
-  id                  String                      @id @default(uuid())
+  id                  String                      @id @default(dbgenerated("(gen_random_uuid())::text"))
   code                String                      @unique // "FLUTTERWAVE", "STRIPE"
   name                String
   status              FinanceReferenceStatus      @default(ACTIVE)
@@ -723,7 +723,7 @@ model PaymentProvider {
   description         String?
   createdByAdminId    String?
   createdAt           DateTime                    @default(now())
-  updatedAt           DateTime                    @updatedAt
+  updatedAt           DateTime                    @default(now()) @updatedAt
 
   countryAccounts CountryProviderAccount[]
 
@@ -752,7 +752,7 @@ model PaymentProvider {
 //* Secrets (API keys, webhook signing secrets) are NEVER stored here.
 //* `secretAlias` is a non-secret pointer resolved by ProviderSecretsResolver.
 model CountryProviderAccount {
-  id                  String                       @id @default(uuid())
+  id                  String                       @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId           String
   paymentProviderId   String
   environment         PaymentEnvironment
@@ -779,7 +779,7 @@ model CountryProviderAccount {
 
   createdByAdminId String?
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @default(now()) @updatedAt
 
   country                    Country                  @relation(fields: [countryId], references: [id], onDelete: Cascade)
   paymentProvider            PaymentProvider          @relation(fields: [paymentProviderId], references: [id])
@@ -822,7 +822,7 @@ model CountryProviderAccount {
 //* bankVerificationProviderAccountId below. A country may use the same
 //* provider for all of them, or a different provider for each.
 model CountryFinancialConfig {
-  id                                String                       @id @default(uuid())
+  id                                String                       @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId                         String                       @unique
   currencyCode                      String?
   //* Country-global routing binding for the BANK_ACCOUNT_RESOLUTION /
@@ -866,7 +866,7 @@ model CountryFinancialConfig {
 
   createdByAdminId String?
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @default(now()) @updatedAt
 
   country                         Country                 @relation(fields: [countryId], references: [id], onDelete: Cascade)
   currency                        Currency?               @relation(fields: [currencyCode], references: [code])
@@ -913,7 +913,7 @@ model CountryFinancialConfig {
 //* rails, which is a different concern that merely sits adjacent. 1:1 with
 //* Country, mirroring CountryFinancialConfig's shape.
 model CountryTaxConfig {
-  id        String @id @default(uuid())
+  id        String @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId String @unique
 
   //* Whether a menu price already contains tax. Kenya, the UK, the EU and
@@ -933,13 +933,13 @@ model CountryTaxConfig {
 
   createdByAdminId String?
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @default(now()) @updatedAt
 
   country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
 }
 
 model TaxCategory {
-  id          String  @id @default(uuid())
+  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* Stable identifier. name and slug are both admin-editable, so keying
   //* seeds or code on either would duplicate on the first rename — same
   //* reasoning as the cuisine and dietary-tag catalogs.
@@ -952,7 +952,7 @@ model TaxCategory {
   createdByAdminId String?
   deletedAt        DateTime?
   createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  updatedAt        DateTime       @default(now()) @updatedAt
 
   countryRates CountryTaxRate[]
   menuItems    MenuItem[]
@@ -963,7 +963,7 @@ model TaxCategory {
 
 //* What one country charges for one tax category.
 model CountryTaxRate {
-  id            String @id @default(uuid())
+  id            String @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId     String
   taxCategoryId String
 
@@ -981,7 +981,7 @@ model CountryTaxRate {
 
   createdByAdminId String?
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @default(now()) @updatedAt
 
   country     Country     @relation(fields: [countryId], references: [id], onDelete: Cascade)
   taxCategory TaxCategory @relation(fields: [taxCategoryId], references: [id], onDelete: Restrict)
@@ -995,7 +995,7 @@ model CountryTaxRate {
 //* =========PAYMENT CONFIGURATION==========
 
 model PaymentMethod {
-  id               String             @id @default(uuid())
+  id               String             @id @default(dbgenerated("(gen_random_uuid())::text"))
   code             String             @unique // "MPESA", "BANK_TRANSFER", "PAYPAL", "AIRTEL_MONEY"
   name             String
   type             PaymentMethodType // MOBILE_MONEY | BANK | DIGITAL_WALLET | CARD
@@ -1010,7 +1010,7 @@ model PaymentMethod {
 }
 
 model CountryPaymentMethod {
-  id              String                     @id @default(uuid())
+  id              String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId       String
   paymentMethodId String
   direction       PaymentDirection // INBOUND or OUTBOUND
@@ -1060,7 +1060,7 @@ model CountryPaymentMethod {
 //* PROCESSED / SKIPPED. Invalid-signature requests are rejected at the edge
 //* and never stored.
 model ProviderWebhookEvent {
-  id                       String                     @id @default(uuid())
+  id                       String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* PaymentProvider.code, e.g. "FLUTTERWAVE" — a plain string, not an FK,
   //* because a webhook is infrastructure that must record even for a
   //* provider row that was later removed from the catalog.
@@ -1092,7 +1092,7 @@ model ProviderWebhookEvent {
 }
 
 model MerchantCommissionConfig {
-  id               String   @id @default(uuid())
+  id               String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String   @unique // country-level default
   //* BASIS POINTS — 1500 is 15%. Was a Float holding a fraction while
   //* MerchantAccount held a percentage; see the note there.
@@ -1107,7 +1107,7 @@ model MerchantCommissionConfig {
 //* ==========MERCHANTS==============
 
 model MerchantType {
-  id               String           @id @default(uuid())
+  id               String           @id @default(dbgenerated("(gen_random_uuid())::text"))
   name             String           @unique
   slug             String           @unique
   description      String?
@@ -1125,7 +1125,7 @@ model MerchantType {
 }
 
 model MerchantTypeCountry {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String
   merchantTypeId     String
   status           GeoStatus @default(ACTIVE)
@@ -1142,7 +1142,7 @@ model MerchantTypeCountry {
 }
 
 model DocumentTypeConfig {
-  id                 String                     @id @default(uuid())
+  id                 String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
   name               String
   code               String
   description        String?
@@ -1173,7 +1173,7 @@ model DocumentTypeConfig {
   status             DocumentTypeStatus         @default(ACTIVE)
   createdByAdminId   String?
   createdAt          DateTime                   @default(now())
-  updatedAt          DateTime                   @updatedAt
+  updatedAt          DateTime                   @default(now()) @updatedAt
 
   //* Deactivation audit trail — mirrors MerchantAccount's suspensionReason/
   //* suspendedAt convention. Cleared back to null on reactivation.
@@ -1197,7 +1197,7 @@ model DocumentTypeConfig {
 }
 
 model DocumentTypeMerchantType {
-  id             String   @id @default(uuid())
+  id             String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   documentTypeId String
   merchantTypeId   String
   isRequired     Boolean  @default(true)
@@ -1220,7 +1220,7 @@ model DocumentTypeMerchantType {
 //* analogous OutletComplianceWaiver is the expected shape, not a
 //* migration of this model; see CLAUDE.md's compliance section.
 model MerchantComplianceWaiver {
-  id               String   @id @default(uuid())
+  id               String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId         String
   documentTypeId   String
   reason           String
@@ -1234,7 +1234,7 @@ model MerchantComplianceWaiver {
   revokedReason    String?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
@@ -1261,7 +1261,7 @@ model MerchantComplianceWaiver {
 //* document-expiry cron. A case for an issue that no longer exists (the
 //* merchant fixed it) is auto-marked RESOLVED by that same job.
 model MerchantComplianceCase {
-  id             String                     @id @default(uuid())
+  id             String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId       String
   documentTypeId String
   issueType      ComplianceIssueKind
@@ -1314,7 +1314,7 @@ model MerchantComplianceCase {
   staleNotifiedAt DateTime?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
@@ -1332,7 +1332,7 @@ model MerchantComplianceCase {
 //* ready the moment merchant-dashboard work picks this up — no
 //* merchant-dashboard UI reads it yet (see CLAUDE.md).
 model MerchantNotification {
-  id        String                 @id @default(uuid())
+  id        String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId  String
   type      MerchantNotificationType
   title     String
@@ -1354,7 +1354,7 @@ model MerchantNotification {
 //* it was when. This is that record; admin.merchant.commission.service.ts
 //* is what actually writes both this and the live commissionRate together.
 model MerchantCommissionRateHistory {
-  id               String   @id @default(uuid())
+  id               String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId         String
   //* BASIS POINTS, matching MerchantAccount.commissionRateBps.
   previousRateBps  Int?
@@ -1370,7 +1370,7 @@ model MerchantCommissionRateHistory {
 }
 
 model MerchantUser {
-  id             String    @id @default(uuid())
+  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* The identity provider's subject — see AdminUser.externalAuthId.
   externalAuthId String    @unique
   email          String    @unique
@@ -1380,7 +1380,7 @@ model MerchantUser {
   banReason      String?
   bannedAt       DateTime?
   createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  updatedAt      DateTime  @default(now()) @updatedAt
 
   merchantAccount MerchantAccount?
   application   MerchantApplication?
@@ -1390,7 +1390,7 @@ model MerchantUser {
 }
 
 model MerchantAccount {
-  id                    String         @id @default(uuid())
+  id                    String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   userId                String?        @unique
   merchantTypeId          String
   otherMerchantType       String?
@@ -1435,7 +1435,7 @@ model MerchantAccount {
   payoutHoldPlacedAt DateTime?
   payoutHoldPlacedBy String? // adminUserId
   createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  updatedAt          DateTime         @default(now()) @updatedAt
 
   country               Country                       @relation(fields: [countryId], references: [id])
   user                  MerchantUser?                   @relation(fields: [userId], references: [id])
@@ -1469,7 +1469,7 @@ model MerchantAccount {
 }
 
 model MerchantProfile {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantAccountId     String    @unique
   displayName         String
   tagline             String?
@@ -1529,7 +1529,7 @@ model MerchantProfile {
   staleNotifiedAt DateTime?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   primaryCuisine Cuisine?                  @relation(fields: [primaryCuisineId], references: [id])
   merchantAccount  MerchantAccount             @relation(fields: [merchantAccountId], references: [id], onDelete: Cascade)
@@ -1557,7 +1557,7 @@ enum ProfileReviewStatus {
 }
 
 model MerchantApplication {
-  id                 String                  @id @default(uuid())
+  id                 String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
   userId             String?                 @unique
   countryId          String
   merchantTypeId       String
@@ -1592,7 +1592,7 @@ model MerchantApplication {
   termsVersion    String?
   termsAcceptedAt DateTime?
   createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   //* Reviewer ownership — plain ids, not Prisma relations to AdminUser,
   //* matching this schema's existing convention for admin-actor
@@ -1656,7 +1656,7 @@ model MerchantApplication {
 //* admin.merchant.service.ts) — a known, documented gap, not silently
 //* built around here.
 model MerchantAppeal {
-  id            String            @id @default(uuid())
+  id            String            @id @default(dbgenerated("(gen_random_uuid())::text"))
   applicationId String?
   merchantId      String?
   subjectType   AppealSubjectType
@@ -1699,7 +1699,7 @@ model MerchantAppeal {
   createdByAdminId String
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 
   application MerchantApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   merchant      MerchantAccount?     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
@@ -1734,7 +1734,7 @@ enum AppealStatus {
 //*   payoutAccountId— proof of ownership for ONE bank payout account
 //*                    (DocumentScope.PAYOUT_ACCOUNT, MANUAL-mode countries)
 model MerchantDocument {
-  id              String         @id @default(uuid())
+  id              String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   applicationId   String?
   merchantId        String?
   payoutAccountId String?
@@ -1757,7 +1757,7 @@ model MerchantDocument {
   supersededAt    DateTime?
   version         Int            @default(1)
   createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  updatedAt       DateTime       @default(now()) @updatedAt
 
   application       MerchantApplication?          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   documentType      DocumentTypeConfig          @relation(fields: [documentTypeId], references: [id])
@@ -1774,7 +1774,7 @@ model MerchantDocument {
 }
 
 model MerchantPayoutAccount {
-  id                     String    @id @default(uuid())
+  id                     String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId               String
   countryPaymentMethodId String // points to CountryPaymentMethod (OUTBOUND direction)
   isDefault              Boolean   @default(false)
@@ -1870,7 +1870,7 @@ model MerchantPayoutAccount {
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  updatedAt DateTime  @default(now()) @updatedAt
 
   merchant               MerchantAccount        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   countryPaymentMethod CountryPaymentMethod @relation(fields: [countryPaymentMethodId], references: [id])
@@ -1892,7 +1892,7 @@ model MerchantPayoutAccount {
 //* ===================OUTLETS===================
 
 model Outlet {
-  id                 String                @id @default(uuid())
+  id                 String                @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId           String
   cityId             String
   //* Operational zone this outlet resolves to (point-in-polygon of lat/lng
@@ -1986,7 +1986,7 @@ model Outlet {
 }
 
 model OutletOperatingHours {
-  id         String    @id @default(uuid())
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId   String
   dayOfWeek  DayOfWeek
   openTime   String
@@ -1996,7 +1996,7 @@ model OutletOperatingHours {
   validFrom  DateTime?
   validUntil DateTime?
   createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  updatedAt  DateTime  @default(now()) @updatedAt
 
   outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
 
@@ -2005,7 +2005,7 @@ model OutletOperatingHours {
 }
 
 model OutletDocument {
-  id                        String         @id @default(uuid())
+  id                        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId                  String
   documentTypeId            String
   documentNumber            String?
@@ -2030,7 +2030,7 @@ model OutletDocument {
   //* Null = no reminder yet. Reset naturally: a replacement is a new row.
   lastExpiryReminderDaysOut Int?
   createdAt                 DateTime       @default(now())
-  updatedAt                 DateTime       @updatedAt
+  updatedAt                 DateTime       @default(now()) @updatedAt
 
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id])
   outlet       Outlet             @relation(fields: [outletId], references: [id], onDelete: Cascade)
@@ -2051,7 +2051,7 @@ model OutletDocument {
 //* requirement. A PASSED inspection may carry validUntil for a re-inspection
 //* cadence, same idea as a document's expiryDate.
 model OutletInspection {
-  id                 String                 @id @default(uuid())
+  id                 String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId           String
   status             OutletInspectionStatus @default(SCHEDULED)
   scheduledFor       DateTime?
@@ -2067,7 +2067,7 @@ model OutletInspection {
   photos             String[] // R2 storage keys captured during the visit
   notes              String? // scheduling / cancellation context
   createdAt          DateTime               @default(now())
-  updatedAt          DateTime               @updatedAt
+  updatedAt          DateTime               @default(now()) @updatedAt
 
   outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
 
@@ -2077,7 +2077,7 @@ model OutletInspection {
 }
 
 model OutletDocumentInheritance {
-  id               String   @id @default(uuid())
+  id               String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId         String
   merchantDocumentId String
   documentTypeId   String
@@ -2112,7 +2112,7 @@ model OutletDocumentInheritance {
 // taxonomy on a store for the same reason.
 
 model Cuisine {
-  id          String         @id @default(uuid())
+  id          String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   code        String         @unique
   //* URL identity for the admin detail page, same convention as
   //* MerchantType.slug — regenerated on rename via ensureUniqueSlug.
@@ -2142,7 +2142,7 @@ model Cuisine {
   createdByAdminId String?
   deletedAt        DateTime?
   createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   menuItems      MenuItemCuisine[]
   //* Kept from the original model and still unused: a single "primary"
@@ -2160,7 +2160,7 @@ model Cuisine {
 //* including using GeoStatus and soft-disabling rather than deleting, so
 //* re-enabling later restores the same row instead of orphaning history.
 model CuisineCountry {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String
   cuisineId        String
   status           GeoStatus @default(ACTIVE)
@@ -2177,7 +2177,7 @@ model CuisineCountry {
 }
 
 model DietaryTag {
-  id               String         @id @default(uuid())
+  id               String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   code             String         @unique
   slug             String         @unique
   name             String
@@ -2186,7 +2186,7 @@ model DietaryTag {
   createdByAdminId String?
   deletedAt        DateTime?
   createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  updatedAt        DateTime       @default(now()) @updatedAt
 
   countries      DietaryTagCountry[]
   merchantProfiles MerchantProfileDietaryTag[]
@@ -2197,7 +2197,7 @@ model DietaryTag {
 }
 
 model DietaryTagCountry {
-  id               String    @id @default(uuid())
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String
   dietaryTagId     String
   status           GeoStatus @default(ACTIVE)
@@ -2263,7 +2263,7 @@ model MerchantProfileDietaryTag {
 //* Meal rows' job. Deleting a section never deletes its dishes — they fall back
 //* to unsectioned, which is why MenuItem.sectionId is nullable and SetNull.
 model MenuSection {
-  id        String         @id @default(uuid())
+  id        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId  String
   name      String
   //* Menus are ordered by intent (starters before desserts), never
@@ -2272,7 +2272,7 @@ model MenuSection {
   status    TaxonomyStatus @default(ACTIVE)
   deletedAt DateTime?
   createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
+  updatedAt DateTime       @default(now()) @updatedAt
 
   merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   items  MenuItem[]
@@ -2287,7 +2287,7 @@ model MenuSection {
 //* The dish itself — the merchant's catalog entry, and the thing a variant, an
 //* addon or a discount will eventually hang off.
 model MenuItem {
-  id             String  @id @default(uuid())
+  id             String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId       String
   sectionId      String?
   name           String
@@ -2345,7 +2345,7 @@ model MenuItem {
   deletedAt       DateTime?
   merchantUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   merchant         MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   section        MenuSection?            @relation(fields: [sectionId], references: [id], onDelete: SetNull)
@@ -2389,7 +2389,7 @@ model MenuItem {
 //* Both keys are unique: a stored object belongs to exactly one row, so
 //* removing a photo can delete its objects without asking who else uses them.
 model MenuItemImage {
-  id          String   @id @default(uuid())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   menuItemId  String
   position    Int
   originalKey String   @unique
@@ -2433,7 +2433,7 @@ model MenuItemDietaryTag {
 //* location; everything descriptive lives on the MenuItem, so editing a photo
 //* or a description is one write however many outlets sell it.
 model Meal {
-  id         String @id @default(uuid())
+  id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId   String
   menuItemId String
 
@@ -2459,7 +2459,7 @@ model Meal {
   deletedAt        DateTime?
   merchantUpdatedAt  DateTime?
   createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  updatedAt        DateTime   @default(now()) @updatedAt
 
   outlet      Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
   menuItem    MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
@@ -2490,7 +2490,7 @@ model Meal {
 //* city/country are SNAPSHOTS of the listing's outlet at the time, so the
 //* record keeps its meaning if the outlet later moves; scoping reads use them.
 model MealEscalation {
-  id              String               @id @default(uuid())
+  id              String               @id @default(dbgenerated("(gen_random_uuid())::text"))
   mealId          String
   menuItemId      String
   outletId        String
@@ -2508,7 +2508,7 @@ model MealEscalation {
   resolvedAt      DateTime?
   resolutionNote  String?
   createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
+  updatedAt       DateTime             @default(now()) @updatedAt
 
   meal       Meal       @relation(fields: [mealId], references: [id], onDelete: Cascade)
   createdBy  AdminUser  @relation("MealEscalationCreatedBy", fields: [createdById], references: [id])
@@ -2544,7 +2544,7 @@ enum MealEscalationStatus {
 //* the original kept privately under menu-images/<merchantId>/, a re-encoded
 //* public WebP master under menus/; keys only, never URLs.
 model Menu {
-  id          String  @id @default(uuid())
+  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId    String
   name        String
   description String?
@@ -2557,7 +2557,7 @@ model Menu {
 
   merchantUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   outlet Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
   meals  MenuMeal[]
@@ -2614,7 +2614,7 @@ model MenuMeal {
 //*     on a Meal, and letting the option SET differ per outlet would mean the
 //*     dish is no longer one dish.
 model ModifierGroup {
-  id          String  @id @default(uuid())
+  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId    String
   name        String
   //* Shown under the group heading when the choice needs explaining
@@ -2643,7 +2643,7 @@ model ModifierGroup {
   deletedAt       DateTime?
   merchantUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   merchant    MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   options   ModifierOption[]
@@ -2656,7 +2656,7 @@ model ModifierGroup {
 
 //* One choice inside a group.
 model ModifierOption {
-  id      String @id @default(uuid())
+  id      String @id @default(dbgenerated("(gen_random_uuid())::text"))
   groupId String
   name    String
 
@@ -2677,7 +2677,7 @@ model ModifierOption {
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  updatedAt DateTime  @default(now()) @updatedAt
 
   group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
@@ -2732,7 +2732,7 @@ model MenuItemModifierGroup {
 //* never reaches the running state until they publish. That needs no extra
 //* column; it falls out of the derived state.
 model Discount {
-  id          String  @id @default(uuid())
+  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId    String
   //* The merchant's own label for it. Not customer-facing copy.
   name        String
@@ -2790,7 +2790,7 @@ model Discount {
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  updatedAt DateTime  @default(now()) @updatedAt
 
   merchant  MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   outlets DiscountOutlet[]
@@ -2831,7 +2831,7 @@ model DiscountMenuItem {
 }
 
 model MealPlan {
-  id                    String                 @id @default(uuid())
+  id                    String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId              String
   name                  String
   description           String?
@@ -2851,7 +2851,7 @@ model MealPlan {
   subscriptions         MealPlanSubscription[]
   merchantUpdatedAt       DateTime?
   createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
+  updatedAt             DateTime               @default(now()) @updatedAt
 
   outlet Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
   meals  MealPlanMeal[]
@@ -2879,7 +2879,7 @@ model MealPlanMeal {
 // This is the source of truth for batch zone computation.
 // batchZoneId is populated after the system computes zones post-window-close.
 model MealPlanSubscription {
-  id           String                     @id @default(uuid())
+  id           String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
   mealPlanId   String
   consumerId   String
   batchZoneId  String?
@@ -2891,7 +2891,7 @@ model MealPlanSubscription {
   subscribedAt DateTime                   @default(now())
   cancelledAt  DateTime?
   createdAt    DateTime                   @default(now())
-  updatedAt    DateTime                   @updatedAt
+  updatedAt    DateTime                   @default(now()) @updatedAt
 
   mealPlan MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
 
@@ -2905,7 +2905,7 @@ model MealPlanSubscription {
 //* ==================CUSTOMERS====================
 
 model ConsumerAccount {
-  id               String         @id @default(uuid())
+  id               String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* The identity provider's subject — see AdminUser.externalAuthId.
   externalAuthId   String         @unique
   email            String         @unique
@@ -2917,7 +2917,7 @@ model ConsumerAccount {
   suspensionReason String?
   deletedAt        DateTime?
   createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  updatedAt        DateTime       @default(now()) @updatedAt
 
   addresses ConsumerAddress[]
   markets   ConsumerMarket[]
@@ -2933,7 +2933,7 @@ model ConsumerAccount {
 //* several cities and several countries at once. ConsumerAccount.countryId is
 //* a first-address hint and is never delivery authority.
 model ConsumerAddress {
-  id                String   @id @default(uuid())
+  id                String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   consumerAccountId String
   label             String?
   addressLine1      String
@@ -2955,7 +2955,7 @@ model ConsumerAddress {
   latitude          Float
   longitude         Float
   createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime @default(now()) @updatedAt
 
   consumer          ConsumerAccount  @relation(fields: [consumerAccountId], references: [id], onDelete: Cascade)
   /// The markets that use this address as their default. Deleting the address
@@ -2981,14 +2981,14 @@ model ConsumerAddress {
 /// At most one per customer, enforced by a partial unique index
 /// (ConsumerMarket_one_default_per_customer) that Prisma cannot express.
 model ConsumerMarket {
-  id                String   @id @default(uuid())
+  id                String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   consumerAccountId String
   cityId            String
   isDefault         Boolean  @default(false)
   defaultAddressId  String?
   lastSelectedAt    DateTime @default(now())
   createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime @default(now()) @updatedAt
 
   consumer       ConsumerAccount  @relation(fields: [consumerAccountId], references: [id], onDelete: Cascade)
   city           City             @relation(fields: [cityId], references: [id], onDelete: Cascade)
@@ -3469,7 +3469,7 @@ enum MealPlanSubscriptionStatus {
 // a funding column, alongside whatever the payments module needs. Nothing
 // speculative is modelled now.
 model HeroPromotion {
-  id String @id @default(uuid())
+  id String @id @default(dbgenerated("(gen_random_uuid())::text"))
 
   //* WHERE this applies. The scope and the ids must agree — a CITY row with no
   //* city would never match, a GLOBAL row naming a country would match too
@@ -3520,7 +3520,7 @@ model HeroPromotion {
   createdByAdminId String?
   updatedByAdminId String?
   createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  updatedAt        DateTime  @default(now()) @updatedAt
   deletedAt        DateTime?
 
   //* Restrict, not Prisma's default SET NULL for an optional relation:
