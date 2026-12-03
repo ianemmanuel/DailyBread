@@ -14,7 +14,7 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
 | `apps/erp` | Next.js internal ERP (package `erp`, port 3002, Clerk). Was `apps/admin-dashboard` |
 | `apps/merchant-dashboard` | Next.js merchant app (port 3000, Clerk) |
 | `apps/customer-app` | Next.js storefront (port 3003, Clerk) |
-| `packages/database` | Prisma schema, migrations, seeds (`@repo/db`) |
+| `packages/database` | Prisma client, seeds, `create-super-admin` (`@repo/db`). The schema is **owned by `../backend`** (Atlas, ADR-0006); `prisma/migrations` is frozen and is deleted at the cutover |
 | `packages/types` | `domain/` · `backend/` (Express-dependent — never import in a frontend) · `frontend/` · `enums/`. Entry points `@repo/types/backend`, `/admin-app` (the ERP's; name kept to avoid a repo-wide import churn), `/merchant-app`, `/customer-app`, `/enums` |
 | `packages/ui` | **Styles only** — design tokens + semantic mapping. No components, no TS, no build |
 | `packages/geo` | Pure geometry + zone capabilities. No I/O, no `@repo/db` |
@@ -23,12 +23,17 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
 
 ## Verify
 
+- pnpm is pinned to `pnpm@9.0.0` (`packageManager`). If the global pnpm is newer, run `corepack pnpm …`, because pnpm 10 skips dependency build scripts (Prisma engines, sharp, esbuild). After moving the workspace folder, `corepack pnpm install --frozen-lockfile --config.confirmModulesPurge=false` re-links `node_modules`, whose links are absolute paths.
 - `pnpm check-types` — 5/5 tasks.
 - `npx vitest run` in `apps/backend` (1147), `apps/merchant-dashboard` (68), `apps/erp` (48). jsdom tests opt in per file with `// @vitest-environment jsdom`; React tests use `react-dom/client` + `act` (helpers in `apps/erp/test/dom.tsx`), no testing-library.
 - `pnpm turbo run lint --continue` fails today on 67 pre-existing warnings (`--max-warnings 0`; customer 13, merchant 16, ERP 38) — a change must not add any.
 - Prisma enums mirrored in `@repo/types/enums` are pinned at compile time by `apps/backend/src/lib/contracts/enumMirrors.ts`; a new mirror gets a line there.
 - Smoke scripts against the dev DB: `pnpm dlx tsx --env-file=.env scripts/smoke/<name>.ts` in `apps/backend`. Each builds its own fixtures, sweeps strays first, cleans up after.
-- Migrations: `npx prisma migrate deploy` in `packages/database` (`migrate dev` is non-interactive here). Generate with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`, then **read it**: a rename comes out as drop + add and must be hand-written as `RENAME COLUMN` (+ `RENAME CONSTRAINT`/`INDEX`). After deploying, `migrate diff` must be empty.
+- **Schema changes are not made in this repository** (ADR-0006).
+  - The structure lives in `../backend/db/schema/` and changes only through a reviewed Atlas migration.
+  - **Schema freeze until the cutover** (PROGRESS stage 6, step 7): no new Prisma migration, no `migrate dev`/`deploy`, no `db push`.
+  - After the cutover, `schema.prisma` is refreshed with `prisma db pull` **into the committed file (never `--force`)**, then `prisma generate`. Review its diff: a lost `@default(uuid())`, `@updatedAt`, relation name or comment means the pull was wrong.
+  - Renames are still hand-written `RENAME`s (ADR-0002), now in Atlas migrations.
 - **Never `next build` over a running `next dev`** — they share `.next`; the dev server then 404s every route. Check the port (`netstat -ano | grep LISTENING | grep :3002`); if busy, verify with `tsc` only. Fix a broken dev server: stop it, `rm -rf apps/<app>/.next`, restart. Stopping `pnpm dev` can leave the `next` child holding the port — kill by port.
 
 ---
@@ -245,7 +250,7 @@ R2 grants public access per BUCKET, so a public path in the private bucket would
 
 - Shipped: merchant onboarding/compliance/payouts, menus and meal-owned option groups, ERP meal moderation (dishes, listings, reasons, escalations), marketing heroes, cuisine catalogue, the customer market/location/discovery/storefront/meal pages (read-only), customer accounts and addresses, admin RBAC (effective permissions, single scope, delegation + recovery), and the ERP identity directory (scoped list + counts, one detail page, lifecycle dialogs, permission dialog, pending-setup queue).
 - **Vocabulary:** Merchant replaced Vendor everywhere on 2026-12-02 (ADR-0001, `docs/architecture/terminology.md`); schema, permissions (`merchants:*`, role `merchant_ops`), routes (`/merchant/v1`, `/admin/v1/merchants`) and env (`CLERK_MERCHANT_*`). "vendor" survives only for third-party suppliers and "vendored" code.
-- Latest **applied** migration: `20261202090000_merchant_terminology`. Written but **not yet applied** (awaiting approval): `20261202100000_derive_outlet_temporary_closure`, which drops the stored `Outlet.isTemporarilyClosed`. The code already derives closure from `temporarilyClosedUntil` (`lib/outlet/temporaryClosure.ts`) and never touches the column.
+- **Database ownership is moving to `../backend`** (ADR-0006; PROGRESS stage 6). The last Prisma migration is `20261202100000_derive_outlet_temporary_closure`. Whether it reached the dev DB no longer matters: the dev DB is rebuilt from the Atlas baseline at the cutover, and that baseline matches `schema.prisma`, which has no `Outlet.isTemporarilyClosed`. The code derives closure from `temporarilyClosedUntil` (`lib/outlet/temporaryClosure.ts`).
 - Modernization (Express → Go): read `docs/architecture/PROGRESS.md` first.
 - ERP and merchant pages are verified by build, typecheck and component tests, **not walked in a browser** (needs a real Clerk sign-in).
 - Dev data is entered by hand, not seeded beyond catalogues/permissions/geography. Nairobi's two zones do not tile the city.

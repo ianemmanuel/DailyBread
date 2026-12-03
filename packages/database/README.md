@@ -1,12 +1,15 @@
 # DailyBread Database Package
 
-This package owns the application's database layer.
+> **The database schema is owned by `../../../backend` (the Go repository), not by this package** (ADR-0006).
+> Structure changes go through `backend/db/schema/` and a reviewed Atlas migration.
+> **Schema freeze until the cutover:** do not run `db:migrate` or `db:deploy`, and do not add a migration here. At the cutover `prisma/migrations` is deleted, and `schema.prisma` is refreshed by `prisma db pull` into the committed file (never `--force`).
+
+This package is Express's **Prisma client** (`@repo/db`).
 
 Responsibilities:
 
-- Prisma schema
+- `schema.prisma` as a client description, refreshed from the live database by re-introspection
 - Prisma Client generation
-- Database migrations
 - Seed data
 - Database bootstrap scripts
 - Super Admin creation
@@ -39,21 +42,15 @@ pnpm db:generate
 
 ---
 
-## 3. Create Migration
+## 3. Create Migration — retired
 
-```bash
-pnpm db:migrate
-```
+Schema changes are made in `backend/` (Atlas). `pnpm db:migrate` is frozen and is removed at the cutover.
 
 ---
 
-## 4. Deploy Existing Migrations
+## 4. Deploy Existing Migrations — retired
 
-Used by CI/CD.
-
-```bash
-pnpm db:deploy
-```
+`atlas migrate apply` in `backend/` builds the database. `pnpm db:deploy` is frozen and is removed at the cutover.
 
 ---
 
@@ -102,11 +99,11 @@ docker:dev:up
 
 ↓
 
-db:generate
+atlas migrate apply   (in backend/)
 
 ↓
 
-db:migrate
+db:generate
 
 ↓
 
@@ -130,7 +127,7 @@ docker compose up
 
 ↓
 
-db:deploy
+atlas migrate apply   (in backend/)
 
 ↓
 
@@ -185,11 +182,9 @@ These should be managed through the Admin UI.
 
 # Database Ownership
 
-This package is the single source of truth for:
+The database **structure** belongs to `backend/` (ADR-0006). This package is the source of truth for:
 
-- Prisma Schema
-- Prisma Client
-- Migrations
+- Prisma Client (generated from the re-introspected `schema.prisma`)
 - Seed Data
 - Bootstrap Scripts
 ---
