@@ -1,5 +1,4 @@
 import { defineConfig } from "tsup";
-import { tsconfigPathsPlugin } from "esbuild-plugin-tsconfig-paths";
 
 export default defineConfig({
   entry: ["src/index.ts"],
@@ -30,5 +29,6 @@ export default defineConfig({
 
   shims: false,
 
-  esbuildPlugins: [tsconfigPathsPlugin()]
+  // tsconfig `paths` (@/*, @repo/types/*) are resolved by esbuild itself. Do not add
+  // esbuild-plugin-tsconfig-paths back: it ran ts.createProgram per file (451 s builds).
 });

@@ -127,9 +127,6 @@ importers:
       '@types/nodemailer':
         specifier: ^7.0.4
         version: 7.0.12
-      esbuild-plugin-tsconfig-paths:
-        specifier: ^1.0.2
-        version: 1.0.2
       pino-pretty:
         specifier: ^13.1.3
         version: 13.1.3
@@ -5252,9 +5249,6 @@ packages:
 
   es6-promisify@5.0.0:
     resolution: {integrity: sha512-C+d6UdsYDk0lMebHNR4S2NybQMMngAOnOwYBQjTOiv0MkoJMP0Myw2mgpDLBcpfCmRLxyFqYhS/CfOENq4SJhQ==}
-
-  esbuild-plugin-tsconfig-paths@1.0.2:
-    resolution: {integrity: sha512-bfFR+kbcBZ6Szzkwsv0SADab8WCNdkZOWnMRUjjefAUGq/o0i675XJvqw/pKn1kwLw04PaIHBT/rGVau9Hlfgg==}
 
   esbuild@0.27.3:
     resolution: {integrity: sha512-8VwMnyGCONIs6cWue2IdpHxHnAjzxnw2Zr7MkVxB2vjmQ2ivqGFb4LEG3SMnv0Gb2F/G/2yA8zUaiL1gywDCCg==}
@@ -13708,10 +13702,6 @@ snapshots:
   es6-promisify@5.0.0:
     dependencies:
       es6-promise: 4.2.8
-
-  esbuild-plugin-tsconfig-paths@1.0.2:
-    dependencies:
-      tsconfig-paths: 4.2.0
 
   esbuild@0.27.3:
     optionalDependencies:
