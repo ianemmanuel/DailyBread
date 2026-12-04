@@ -36,6 +36,7 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
   - `schema.prisma` is **hand-maintained** to match the database: comments kept, ids `@default(dbgenerated("(gen_random_uuid())::text"))`, `updatedAt` `@default(now()) @updatedAt`.
   - After any schema change, **`pnpm db:check` must exit 0**. It runs `prisma migrate diff` against `DATABASE_URL`, read-only. It ignores partial indexes and CHECKs, which Atlas owns.
   - Then run `prisma generate` and `pnpm check-types`.
+  - **Paired PRs.** A schema change is a Go backend migration PR plus a DailyBread PR here (`schema.prisma`, plus any Express change), each linking the other. **The Go PR merges first**; then re-run this PR's CI (it builds its database from Go `main`) and merge. CI here also runs nightly, on demand (`workflow_dispatch`) and when a migration lands on Go `main` (`repository_dispatch: go-schema-changed`), so a schema change without its pair turns `main` red within minutes.
 - **Never `next build` over a running `next dev`** — they share `.next`; the dev server then 404s every route. Check the port (`netstat -ano | grep LISTENING | grep :3002`); if busy, verify with `tsc` only. Fix a broken dev server: stop it, `rm -rf apps/<app>/.next`, restart. Stopping `pnpm dev` can leave the `next` child holding the port — kill by port.
 
 ---

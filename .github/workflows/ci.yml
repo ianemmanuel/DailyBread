@@ -8,6 +8,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The Go backend's main moves independently: check against it nightly,
+  # on demand, and within minutes of a migration landing there
+  # (dailybread-backend .github/workflows/dailybread-schema-check.yml).
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC
+  workflow_dispatch:
+  repository_dispatch:
+    types: [go-schema-changed]
 
 concurrency:
   group: ci-${{ github.ref }}
