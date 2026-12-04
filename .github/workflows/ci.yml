@@ -70,8 +70,39 @@ jobs:
         if: failure()
         run: cat reports/typecheck/*.txt || true
 
+      # src/env.ts validates the environment on import. These are placeholders,
+      # not secrets: the unit tests never call Clerk or R2.
       - name: Express backend tests (vitest)
         run: pnpm --filter backend test
+        env:
+          NODE_ENV: test
+          CLERK_ADMIN_ISSUER: https://ci-admin.clerk.accounts.dev
+          CLERK_ADMIN_JWKS_URL: https://ci-admin.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_ADMIN_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_ADMIN_SECRET_KEY: sk_test_ci
+          CLERK_ADMIN_WEBHOOK_SECRET: whsec_ci
+          CLERK_MERCHANT_ISSUER: https://ci-merchant.clerk.accounts.dev
+          CLERK_MERCHANT_JWKS_URL: https://ci-merchant.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_MERCHANT_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_MERCHANT_SECRET_KEY: sk_test_ci
+          CLERK_MERCHANT_WEBHOOK_SECRET: whsec_ci
+          CLERK_CUSTOMER_ISSUER: https://ci-customer.clerk.accounts.dev
+          CLERK_CUSTOMER_JWKS_URL: https://ci-customer.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_CUSTOMER_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_CUSTOMER_SECRET_KEY: sk_test_ci
+          CLERK_CUSTOMER_WEBHOOK_SECRET: whsec_ci
+          CLERK_COURIER_ISSUER: https://ci-courier.clerk.accounts.dev
+          CLERK_COURIER_JWKS_URL: https://ci-courier.clerk.accounts.dev/.well-known/jwks.json
+          R2_ACCOUNT_ID: ci
+          R2_ENDPOINT: https://ci.r2.example.test
+          R2_ACCESS_KEY_ID: ci
+          R2_SECRET_ACCESS_KEY: ci
+          R2_BUCKET_NAME: ci
+          R2_UPLOAD_EXPIRY_SECONDS: "300"
+          R2_VIEW_EXPIRY_SECONDS: "300"
+          R2_PUBLIC_ENDPOINT: ""
+          R2_PUBLIC_CDN_URL: ""
+          AUDIT_DELETION_ENABLED: "false"
 
       - name: db:check (schema.prisma describes the Atlas-built database)
         run: pnpm db:check
