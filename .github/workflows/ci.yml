@@ -1,0 +1,108 @@
+# CI for the Turborepo. Required on main (branch protection: check "ci").
+# The database is built the only way a database is built (ADR-0006): the Go
+# backend's Atlas migrations, from dailybread-backend at main. db:check then
+# proves schema.prisma describes it.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: dailybread
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dailybread
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dailybread" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      DATABASE_URL: postgres://dailybread:ci@localhost:5432/dailybread?search_path=public&sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout the Go backend (schema owner) at main
+        uses: actions/checkout@v4
+        with:
+          repository: ianemmanuel/dailybread-backend
+          ref: main
+          path: .go-backend
+
+      - uses: ariga/setup-atlas@v0
+        with:
+          version: v1.4.0
+
+      - name: Build the database from the Go backend's migrations
+        working-directory: .go-backend
+        run: atlas migrate apply --env local
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Prisma client
+        run: pnpm db:generate
+
+      - name: check-types
+        run: pnpm check-types
+
+      - name: Show type errors
+        if: failure()
+        run: cat reports/typecheck/*.txt || true
+
+      # src/env.ts validates the environment on import. These are placeholders,
+      # not secrets: the unit tests never call Clerk or R2.
+      - name: Express backend tests (vitest)
+        run: pnpm --filter backend test
+        env:
+          NODE_ENV: test
+          CLERK_ADMIN_ISSUER: https://ci-admin.clerk.accounts.dev
+          CLERK_ADMIN_JWKS_URL: https://ci-admin.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_ADMIN_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_ADMIN_SECRET_KEY: sk_test_ci
+          CLERK_ADMIN_WEBHOOK_SECRET: whsec_ci
+          CLERK_MERCHANT_ISSUER: https://ci-merchant.clerk.accounts.dev
+          CLERK_MERCHANT_JWKS_URL: https://ci-merchant.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_MERCHANT_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_MERCHANT_SECRET_KEY: sk_test_ci
+          CLERK_MERCHANT_WEBHOOK_SECRET: whsec_ci
+          CLERK_CUSTOMER_ISSUER: https://ci-customer.clerk.accounts.dev
+          CLERK_CUSTOMER_JWKS_URL: https://ci-customer.clerk.accounts.dev/.well-known/jwks.json
+          CLERK_CUSTOMER_PUBLISHABLE_KEY: pk_test_ci
+          CLERK_CUSTOMER_SECRET_KEY: sk_test_ci
+          CLERK_CUSTOMER_WEBHOOK_SECRET: whsec_ci
+          CLERK_COURIER_ISSUER: https://ci-courier.clerk.accounts.dev
+          CLERK_COURIER_JWKS_URL: https://ci-courier.clerk.accounts.dev/.well-known/jwks.json
+          R2_ACCOUNT_ID: ci
+          R2_ENDPOINT: https://ci.r2.example.test
+          R2_ACCESS_KEY_ID: ci
+          R2_SECRET_ACCESS_KEY: ci
+          R2_BUCKET_NAME: ci
+          R2_UPLOAD_EXPIRY_SECONDS: "300"
+          R2_VIEW_EXPIRY_SECONDS: "300"
+          R2_PUBLIC_ENDPOINT: ""
+          R2_PUBLIC_CDN_URL: ""
+          AUDIT_DELETION_ENABLED: "false"
+
+      - name: db:check (schema.prisma describes the Atlas-built database)
+        run: pnpm db:check
