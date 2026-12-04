@@ -22,24 +22,13 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8000),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 
-  //* Customer module — JWKS-verify for API auth, plus the Svix secret for the
-  //* signup webhook. No backend Clerk client: nothing server-side ever creates
-  //* or invites a customer, they self-register.
-  //*
-  //* The webhook secret is optional in dev and required in production, the same
-  //* treatment CLERK_ADMIN_INVITE_REDIRECT_URL gets below — the backend has to
-  //* keep booting for everyone working on another module while the Clerk
-  //* customer application is still being wired up. processCustomerClerkWebhook
-  //* throws a clear error if it is missing when a real event arrives, so an
-  //* unset secret fails loudly at the one place it matters rather than silently
-  //* accepting unverified payloads.
+  //* Customer module — JWKS-verify for API auth. The customer signup webhook
+  //* (and its Svix secret) is served by the Go backend since the 8E cutover.
   CLERK_CUSTOMER_ISSUER: issuerUrl(),
   CLERK_CUSTOMER_JWKS_URL: z.string().url(),
-  CLERK_CUSTOMER_WEBHOOK_SECRET: z.string().min(1).optional(),
   //* Needed only to ACT on a customer's identity — suspending one revokes
   //* their sessions at the provider, which a JWKS-verify-only setup cannot do.
-  //* Optional for the same reason the webhook secret is: nobody working on
-  //* another module should be blocked by it. `ClerkCustomerStateService`
+  //* Optional so nobody working on another module is blocked by it. `ClerkCustomerStateService`
   //* asserts it on the one path that needs it, so an unset key fails loudly
   //* there instead of silently leaving a suspended customer signed in.
   CLERK_CUSTOMER_SECRET_KEY: z.string().default(""),
@@ -49,7 +38,6 @@ const envSchema = z.object({
   CLERK_MERCHANT_JWKS_URL: z.string().url(),
   CLERK_MERCHANT_SECRET_KEY: z.string().min(1),
   CLERK_MERCHANT_PUBLISHABLE_KEY: z.string().min(1),
-  CLERK_MERCHANT_WEBHOOK_SECRET: z.string().min(1),
 
   //* Courier module — JWKS-verify only, no backend client needed
   CLERK_COURIER_ISSUER: issuerUrl(),
@@ -275,13 +263,6 @@ function loadEnv() {
 
   if (parsed.data.NODE_ENV === "production" && !parsed.data.CLERK_ADMIN_INVITE_REDIRECT_URL) {
     console.error("✗ CLERK_ADMIN_INVITE_REDIRECT_URL is required when NODE_ENV=production")
-    process.exit(1)
-  }
-
-  // In production an unset customer webhook secret means every customer signup
-  // silently fails to reach the database — a worse failure than not booting.
-  if (parsed.data.NODE_ENV === "production" && !parsed.data.CLERK_CUSTOMER_WEBHOOK_SECRET) {
-    console.error("✗ CLERK_CUSTOMER_WEBHOOK_SECRET is required when NODE_ENV=production")
     process.exit(1)
   }
 
