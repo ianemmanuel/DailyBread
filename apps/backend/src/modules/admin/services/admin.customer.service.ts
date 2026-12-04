@@ -85,6 +85,11 @@ async function syncProvider(
   }
 }
 
+/** The account changed between the read and the write (e.g. it was deleted). */
+function statusChanged() {
+  return new ApiError(HttpStatus.CONFLICT, "The customer's status changed; reload and try again", "STATUS_CHANGED")
+}
+
 export async function getCustomerAccount(customerId: string) {
   return findCustomerOr404(customerId)
 }
@@ -107,14 +112,18 @@ export async function suspendCustomer(
     throw new ApiError(HttpStatus.BAD_REQUEST, "Customer is already suspended", "ALREADY_SUSPENDED")
   }
 
-  await prisma.consumerAccount.update({
-    where: { id: customerId },
+  /* Conditional on the status just read: the Go backend's Clerk webhook may
+   * mark the account DELETED meanwhile, and that must not be overwritten
+   * (Go ADR-0002 §3.2c, column-disjoint writers). */
+  const suspended = await prisma.consumerAccount.updateMany({
+    where: { id: customerId, status: customer.status },
     data : {
       status          : ConsumerStatus.SUSPENDED,
       suspendedAt     : new Date(),
       suspensionReason: trimmed,
     },
   })
+  if (suspended.count === 0) throw statusChanged()
 
   const sessionsRevoked = await syncProvider("ban", customer.externalAuthId, customerId)
 
@@ -141,13 +150,14 @@ export async function reinstateCustomer(customerId: string, actorId: string) {
     throw new ApiError(HttpStatus.BAD_REQUEST, "Customer is not suspended", "NOT_SUSPENDED")
   }
 
-  await prisma.consumerAccount.update({
-    where: { id: customerId },
+  const reinstated = await prisma.consumerAccount.updateMany({
+    where: { id: customerId, status: ConsumerStatus.SUSPENDED },
     /* The reason is cleared, matching the City/MerchantAccount convention: it
      * describes the CURRENT suspension, and the audit log is what keeps the
      * history. */
     data : { status: ConsumerStatus.ACTIVE, suspendedAt: null, suspensionReason: null },
   })
+  if (reinstated.count === 0) throw statusChanged()
 
   const restored = await syncProvider("unban", customer.externalAuthId, customerId)
 

@@ -35,6 +35,8 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
    | `ConsumerMarket_one_default_per_customer` | partial unique index | one default market per customer |
    | `MenuItem_merchantId_name_live_key` | partial unique index | dish names unique among live (`deletedAt IS NULL`) rows |
    | `MenuSection_merchantId_name_live_key` | partial unique index | section names unique among live rows |
+   | `MerchantUser_email_active_key` | partial unique index | merchant user emails unique among non-deleted rows (`WHERE NOT "isDeleted"`); Go ADR-0002 §2.9, slice 8E |
+   | `ConsumerAccount_email_active_key` | partial unique index | customer emails unique among accounts that are not `DELETED`; Go ADR-0002 §2.9, slice 8E |
 
 7. **Seeds and `create-super-admin` stay in TypeScript** in `@repo/db` until IAM moves. They are data, not structure.
 8. **Dev data is dropped and rebuilt.** Old migrations are not marked as applied. Clerk dev users and the dev bucket are wiped by hand before the cutover.

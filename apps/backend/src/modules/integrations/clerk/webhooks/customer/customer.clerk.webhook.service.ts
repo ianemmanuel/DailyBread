@@ -133,8 +133,12 @@ async function adoptDeletedAccount(input: {
   phone   : string | null
   data    : ClerkUserCreatedData
 }): Promise<void> {
-  const existing = await prisma.consumerAccount.findUnique({
-    where : { email: input.email },
+  /* Email is unique only among accounts that are not DELETED (partial index
+   * ConsumerAccount_email_active_key), so the row the insert collided with is
+   * the live one. This handler is removed when the Go backend takes over the
+   * customer webhook (Go ADR-0002 §5, 8E). */
+  const existing = await prisma.consumerAccount.findFirst({
+    where : { email: input.email, status: { not: ConsumerStatus.DELETED } },
     select: { id: true, status: true, deletedAt: true, externalAuthId: true },
   })
 

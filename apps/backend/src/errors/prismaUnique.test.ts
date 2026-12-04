@@ -91,6 +91,13 @@ describe("isUniqueViolationOn", () => {
     expect(isUniqueViolationOn(err, "email")).toBe(true)
   })
 
+  it("matches email through the partial email indexes' names (ADR-0006 §6)", () => {
+    for (const name of ["MerchantUser_email_active_key", "ConsumerAccount_email_active_key"]) {
+      const err = p2002({ driverAdapterError: { cause: { constraint: name } } })
+      expect(isUniqueViolationOn(err, "email")).toBe(true)
+    }
+  })
+
   it("does not match a different column", () => {
     const err = p2002({ target: ["clerkId"] })
     expect(isUniqueViolationOn(err, "email")).toBe(false)

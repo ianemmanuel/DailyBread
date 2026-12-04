@@ -1373,12 +1373,17 @@ model MerchantUser {
   id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* The identity provider's subject — see AdminUser.externalAuthId.
   externalAuthId String    @unique
-  email          String    @unique
+  //* Unique among non-deleted users only: partial index
+  //* "MerchantUser_email_active_key" (Go backend, ADR-0006 §6), which Prisma
+  //* cannot express. A re-sign-up after deletion is a new MerchantUser.
+  email          String
   isActive       Boolean   @default(true)
   isDeleted      Boolean   @default(false)
   isBanned       Boolean   @default(false)
   banReason      String?
   bannedAt       DateTime?
+  //* Clerk's updated_at of the last webhook event applied (Go backend writes it).
+  clerkUpdatedAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
 
@@ -2908,7 +2913,9 @@ model ConsumerAccount {
   id               String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   //* The identity provider's subject — see AdminUser.externalAuthId.
   externalAuthId   String         @unique
-  email            String         @unique
+  //* Unique among accounts that are not DELETED: partial index
+  //* "ConsumerAccount_email_active_key" (Go backend, ADR-0006 §6).
+  email            String
   fullName         String?
   phone            String?
   countryId        String?
@@ -2916,6 +2923,8 @@ model ConsumerAccount {
   suspendedAt      DateTime?
   suspensionReason String?
   deletedAt        DateTime?
+  //* Clerk's updated_at of the last webhook event applied (Go backend writes it).
+  clerkUpdatedAt   DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @default(now()) @updatedAt
 
@@ -3548,4 +3557,32 @@ enum HeroPromotionStatus {
   DRAFT //* being written; never resolved to a visitor
   PUBLISHED //* eligible, subject to its run window
   ARCHIVED //* withdrawn, kept for history — the catalog pattern, no delete
+}
+
+//* Clerk webhook inbox, written only by the Go backend's IAM module (Go
+//* ADR-0002 §2.10). Express never reads or writes it; it is described here so
+//* the client matches the database (`pnpm db:check`).
+enum ClerkWebhookStatus {
+  received
+  processed
+  failed
+}
+
+model ClerkWebhookEvent {
+  svixId      String             @id
+  realm       String
+  type        String
+  clerkUserId String?
+  eventAt     DateTime?
+  payload     Json
+  status      ClerkWebhookStatus @default(received)
+  attempts    Int                @default(0)
+  lastError   String?
+  receivedAt  DateTime           @default(now())
+  processedAt DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @default(now()) @updatedAt
+
+  @@index([clerkUserId, type])
+  @@index([realm, receivedAt])
 }

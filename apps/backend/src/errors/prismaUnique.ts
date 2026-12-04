@@ -48,8 +48,10 @@ export function uniqueViolationFields(err: unknown): string[] {
 }
 
 /** Whether a P2002 names this specific column. Substring rather than equality
- *  so a constraint reported by index NAME ("ConsumerAccount_email_key") still
- *  matches the column it is on. */
+ *  so a constraint reported by index NAME still matches the column it is on:
+ *  the email keys are the partial "MerchantUser_email_active_key" and
+ *  "ConsumerAccount_email_active_key" (Go backend, ADR-0006 §6). Checked
+ *  against the pg adapter: a violation of either reports fields ["email"]. */
 export function isUniqueViolationOn(err: unknown, field: string): boolean {
   return uniqueViolationFields(err).some(
     (name) => name === field || name.includes(`_${field}_`) || name.endsWith(`_${field}`),
