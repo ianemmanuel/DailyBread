@@ -93,12 +93,10 @@ jobs:
           CLERK_MERCHANT_JWKS_URL: https://ci-merchant.clerk.accounts.dev/.well-known/jwks.json
           CLERK_MERCHANT_PUBLISHABLE_KEY: pk_test_ci
           CLERK_MERCHANT_SECRET_KEY: sk_test_ci
-          CLERK_MERCHANT_WEBHOOK_SECRET: whsec_ci
           CLERK_CUSTOMER_ISSUER: https://ci-customer.clerk.accounts.dev
           CLERK_CUSTOMER_JWKS_URL: https://ci-customer.clerk.accounts.dev/.well-known/jwks.json
           CLERK_CUSTOMER_PUBLISHABLE_KEY: pk_test_ci
           CLERK_CUSTOMER_SECRET_KEY: sk_test_ci
-          CLERK_CUSTOMER_WEBHOOK_SECRET: whsec_ci
           CLERK_COURIER_ISSUER: https://ci-courier.clerk.accounts.dev
           CLERK_COURIER_JWKS_URL: https://ci-courier.clerk.accounts.dev/.well-known/jwks.json
           R2_ACCOUNT_ID: ci

@@ -32,7 +32,7 @@ Resume here. Stage briefs came from the product owner. Decisions are in `adr/`, 
 - The admin seed is idempotent against the renamed data: 98 permissions, 7 roles, 24 reasons, no duplicates.
 - Typecheck 5/5. Tests: backend 1134, merchant app 68, ERP 48. Two sort-order expectations were updated.
 - **Found and fixed in passing:** the root `.gitignore` entry `coverage` was ignoring the source route `apps/merchant-dashboard/app/api/cities/[cityId]/coverage/route.ts`, so it had never been committed. The pattern is now anchored, and the file shows as untracked until committed.
-- **Manual action outstanding:** change the Clerk merchant app's webhook endpoint to `/webhooks/clerk/merchant`, and rename deployment env keys `CLERK_VENDOR_*` to `CLERK_MERCHANT_*` (local `apps/backend/.env` already done).
+- ~~**Manual action outstanding:** change the Clerk merchant app's webhook endpoint to `/webhooks/clerk/merchant`~~ (done; confirmed by the Go backend's Svix log, 2026-12-04), and rename deployment env keys `CLERK_VENDOR_*` to `CLERK_MERCHANT_*` (local `apps/backend/.env` already done).
 
 ## 4 — Stabilization
 What landed is in `assessment.md` §12, *Stage 4 outcome*.
@@ -49,7 +49,7 @@ Evidence (2026-12-03): applied to a scratch copy of the dev DB, all 19 smoke scr
 
 ## Before Stage 5 (status 2026-12-03)
 1. ~~Apply (or reject) the pending migration above.~~ Moot: the dev DB is rebuilt from the Atlas baseline at the stage-6 cutover.
-2. Change the Clerk merchant app's webhook endpoint to `/webhooks/clerk/merchant`. **Deferred with IAM.**
+2. ~~Change the Clerk merchant app's webhook endpoint to `/webhooks/clerk/merchant`.~~ Done; the Go backend serves it since 8E.
 3. ~~Commit this work, including the untracked `coverage/route.ts`.~~ Done (merged; `coverage/route.ts` is tracked).
 4. Decide merchant memberships (ADR-0005, Open). **Deferred with IAM.**
 5. Decide where the OpenAPI spec lives (ADR-0003, Open) and the CI runner. Open.
@@ -81,3 +81,17 @@ Outcome:
 - run `db:check` in CI;
 - the rest of the follow-up list is in `backend/docs/recon/03-cutover-report.md` §8;
 - `uuid` ids, which need id validation in Express first.
+
+## 8 — IAM in the Go backend (Go ADR-0002, `backend/docs/adr/0002-iam.md`)
+
+| Slice | Status |
+|---|---|
+| 8C IAM core (verification, principals, admin authority) | **Done** — Go #3 |
+| 8D Session endpoints behind the gateway | **Done** — Go #4; `task session-diff` 27/27 |
+| 8E Merchant + customer webhooks, inbox, provisioning, monitoring | **Done 2026-12-04** — Go #8 (schema) + DailyBread #56, Go #9, #10, cutover Go #11 + DailyBread (Express merchant/customer webhook code deleted) |
+| 8F Admin identity management, admin webhook, catalog | not started |
+
+8E as cut over:
+- The gateway sends every `/webhooks/*` to Go except `/webhooks/clerk/admin` and `/webhooks/flutterwave`. ngrok points at the gateway (`:8080`).
+- Go writes `MerchantUser`/`ConsumerAccount` on disjoint columns (ADR-0004 §2 exception, `backend/docs/table-ownership.md`) and appends system `AuditLog` entries when it releases an orphaned principal's email.
+- Verified live: Clerk dashboard test events (200, inbox rows), a fresh `+clerk_test` merchant and customer signed up and deleted end to end through Go, `session-diff` 27/27 through the gateway (the two unprovisioned cases now prove first-request provisioning).
