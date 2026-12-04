@@ -7,6 +7,7 @@ import { ClerkAdminStateService } from "@/lib/clerk"
 import {
   verifyWebhookRequest,
   extractPrimaryEmail,
+  isPrimaryEmailVerified,
   normalizeEmail,
   WEBHOOK_EVENTS,
   type ClerkUserCreatedData,
@@ -103,6 +104,31 @@ async function handleUserCreated(data: ClerkUserCreatedData): Promise<void> {
       email,
       adminUserId: adminUser.id,
       expiresAt  : adminUser.invitationExpiresAt,
+      outcome    : "clerk_user_deleted",
+    })
+
+    await safeDeleteClerkUser(clerkUserId, email)
+    return
+  }
+
+  //? Email not verified by Clerk. Activation binds a Clerk identity to the
+  //? invited row BY EMAIL, so the email is the whole proof: an unverified
+  //? address would let whoever created a Clerk user with the invited address
+  //? take the account. An invitation link verifies the address, so a real
+  //? invitee never lands here. Refused like the other ineligible signups; the
+  //? row stays invited and the invitation can be resent.
+  if (!isPrimaryEmailVerified(data)) {
+    webhookLog.warn(
+      { email, adminUserId: adminUser.id },
+      "user.created — primary email not verified by Clerk, deleting from Clerk",
+    )
+
+    auditService.security("security.unverified_email_activation_attempt", {
+      trigger    : "clerk_webhook",
+      event      : "user.created",
+      clerkUserId,
+      email,
+      adminUserId: adminUser.id,
       outcome    : "clerk_user_deleted",
     })
 
