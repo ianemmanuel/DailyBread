@@ -1,0 +1,77 @@
+# CI for the Turborepo. Required on main (branch protection: check "ci").
+# The database is built the only way a database is built (ADR-0006): the Go
+# backend's Atlas migrations, from dailybread-backend at main. db:check then
+# proves schema.prisma describes it.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: dailybread
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dailybread
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dailybread" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      DATABASE_URL: postgres://dailybread:ci@localhost:5432/dailybread?search_path=public&sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout the Go backend (schema owner) at main
+        uses: actions/checkout@v4
+        with:
+          repository: ianemmanuel/dailybread-backend
+          ref: main
+          path: .go-backend
+
+      - uses: ariga/setup-atlas@v0
+        with:
+          version: v1.4.0
+
+      - name: Build the database from the Go backend's migrations
+        working-directory: .go-backend
+        run: atlas migrate apply --env local
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Prisma client
+        run: pnpm db:generate
+
+      - name: check-types
+        run: pnpm check-types
+
+      - name: Show type errors
+        if: failure()
+        run: cat reports/typecheck/*.txt || true
+
+      - name: Express backend tests (vitest)
+        run: pnpm --filter backend test
+
+      - name: db:check (schema.prisma describes the Atlas-built database)
+        run: pnpm db:check
