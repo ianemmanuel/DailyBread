@@ -59,7 +59,7 @@ Evidence (2026-12-03): applied to a scratch copy of the dev DB, all 19 smoke scr
 
 The product owner's answers became **ADR-0006**:
 - keep `packages/database`;
-- keep the PascalCase/camelCase names, with snake_case decided before the first Go module writes SQL;
+- keep the PascalCase/camelCase names (later made permanent: no snake_case migration, Go ADR-0002 §3.6, 2026-12-04);
 - `id`/`updatedAt` get database defaults (`gen_random_uuid()::text`, `CURRENT_TIMESTAMP`), with no triggers;
 - seeds stay in TypeScript;
 - dev data is dropped, and Clerk dev users and the bucket are wiped by hand;
@@ -77,7 +77,7 @@ Outcome:
 
 **Follow-ups:**
 - `timestamptz` (high priority);
-- snake_case decision (before the first Go module's SQL);
+- ~~snake_case decision~~ decided 2026-12-04: quoted PascalCase tables and camelCase columns are permanent, for existing and new tables (Go ADR-0002 §3.6);
 - run `db:check` in CI;
 - the rest of the follow-up list is in `backend/docs/recon/03-cutover-report.md` §8;
 - `uuid` ids, which need id validation in Express first.

@@ -19,7 +19,7 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
    - Prisma's diff ignores partial indexes and CHECK constraints. That is fine: those belong to Atlas (§6).
    - `prisma/migrations` and the `migrate` scripts are retired (stage 6, step 6).
 4. **The baseline is a parity copy of today's schema.** Same quoted PascalCase tables and camelCase columns, enum types and value order, constraint and index names, `TEXT` ids and `TIMESTAMP(3)` columns.
-   - snake_case is decided before the first Go module writes SQL.
+   - These physical names are **permanent**, for existing and new tables: there is no snake_case migration (decided 2026-12-04, Go ADR-0002 §3.6).
    - `timestamptz` is a high-priority follow-up.
 5. **`id` and `updatedAt` have database defaults:** `DEFAULT (gen_random_uuid())::text` on the 66 uuid ids and `DEFAULT CURRENT_TIMESTAMP` (the same as `now()`) on the 46 `updatedAt` columns. There are no triggers.
    - `schema.prisma` mirrors them as `@default(dbgenerated("(gen_random_uuid())::text"))` and `@default(now()) @updatedAt`, so `db:check` stays green. Prisma therefore lets Postgres generate ids; both are uuid v4 `TEXT`.
