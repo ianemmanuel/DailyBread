@@ -46,7 +46,13 @@ export function LifecycleConfirmDialog({ action, targetName, pending, error, onC
               <Icon className="h-5 w-5" />
             </div>
             <AlertDialogTitle>{confirm.title(targetName)}</AlertDialogTitle>
-            <AlertDialogDescription>{confirm.description}</AlertDialogDescription>
+            {confirm.notice ? (
+              <AlertDialogDescription role="note" className="rounded-lg border border-warning/30 bg-warning-bg p-3 text-sm text-warning">
+                {confirm.description}
+              </AlertDialogDescription>
+            ) : (
+              <AlertDialogDescription>{confirm.description}</AlertDialogDescription>
+            )}
           </AlertDialogHeader>
 
           {confirm.reason && (

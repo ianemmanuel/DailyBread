@@ -40,6 +40,29 @@ describe("AccountActions", () => {
     expect(button("Resend invitation")).not.toBeNull()
   })
 
+  it("an invitation states the MFA exception and is sent only on confirmation", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse(200, { data: { success: true } }))
+    renderActions({ invite: true }, "pending")
+    await click(button("Send invitation"))
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(byText("Send an invitation to Ada Lovelace?")).not.toBeNull()
+    const notice = document.querySelector("[role=alertdialog] [role=note]")
+    expect(notice?.textContent).toContain("Multi-factor authentication is not yet required")
+    expect(notice?.textContent).toContain("ADR-0002 §2.5")
+    expect(document.querySelector("[role=alertdialog] textarea")).toBeNull()
+    await click([...document.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Send invitation")!)
+    expect(fetchSpy).toHaveBeenCalledWith("/api/identity/users/u-1/invite", expect.objectContaining({ method: "POST", body: undefined }))
+    expect(document.querySelector("[role=alertdialog]")).toBeNull()
+  })
+
+  it("cancelling the invitation dialog sends nothing", async () => {
+    renderActions({ invite: true }, "invited")
+    await click(button("Resend invitation"))
+    await click([...document.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === "Cancel")!)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(document.querySelector("[role=alertdialog]")).toBeNull()
+  })
+
   it("suspension asks for a reason before it can be confirmed", async () => {
     renderActions({ suspend: true })
     await click(button("Suspend"))

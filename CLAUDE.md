@@ -25,7 +25,7 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
 
 - pnpm is pinned to `pnpm@9.0.0` (`packageManager`). If the global pnpm is newer, run `corepack pnpm …`, because pnpm 10 skips dependency build scripts (Prisma engines, sharp, esbuild). After moving the workspace folder, `corepack pnpm install --frozen-lockfile --config.confirmModulesPurge=false` re-links `node_modules`, whose links are absolute paths.
 - `pnpm check-types` — 5/5 tasks.
-- `npx vitest run` in `apps/backend` (1147), `apps/merchant-dashboard` (68), `apps/erp` (48). jsdom tests opt in per file with `// @vitest-environment jsdom`; React tests use `react-dom/client` + `act` (helpers in `apps/erp/test/dom.tsx`), no testing-library.
+- `npx vitest run` in `apps/backend` (1147), `apps/merchant-dashboard` (68), `apps/erp` (50). jsdom tests opt in per file with `// @vitest-environment jsdom`; React tests use `react-dom/client` + `act` (helpers in `apps/erp/test/dom.tsx`), no testing-library.
 - `pnpm turbo run lint --continue` fails today on 67 pre-existing warnings (`--max-warnings 0`; customer 13, merchant 16, ERP 38) — a change must not add any.
 - Prisma enums mirrored in `@repo/types/enums` are pinned at compile time by `apps/backend/src/lib/contracts/enumMirrors.ts`; a new mirror gets a line there.
 - Smoke scripts against the dev DB: `pnpm dlx tsx --env-file=.env scripts/smoke/<name>.ts` in `apps/backend`. Each builds its own fixtures (never borrows hand-entered rows: the dev DB is rebuilt from seeds), sweeps strays first, cleans up after. A `DATABASE_URL` set in the shell beats `.env`.
