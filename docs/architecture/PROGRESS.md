@@ -89,9 +89,14 @@ Outcome:
 | 8C IAM core (verification, principals, admin authority) | **Done** — Go #3 |
 | 8D Session endpoints behind the gateway | **Done** — Go #4; `task session-diff` 27/27 |
 | 8E Merchant + customer webhooks, inbox, provisioning, monitoring | **Done 2026-12-04** — Go #8 (schema) + DailyBread #56, Go #9, #10, cutover Go #11 + DailyBread (Express merchant/customer webhook code deleted) |
-| 8F Admin identity management, admin webhook, catalog | not started |
+| 8F Admin identity management, admin webhook, catalog | **In progress** — plan Go #13 (`backend/docs/plans/8F-plan.md`); 8F-1 reads **done** — Go #14 |
 
 8E as cut over:
 - The gateway sends every `/webhooks/*` to Go except `/webhooks/clerk/admin` and `/webhooks/flutterwave`. ngrok points at the gateway (`:8080`).
 - Go writes `MerchantUser`/`ConsumerAccount` on disjoint columns (ADR-0004 §2 exception, `backend/docs/table-ownership.md`) and appends system `AuditLog` entries when it releases an orphaned principal's email.
 - Verified live: Clerk dashboard test events (200, inbox rows), a fresh `+clerk_test` merchant and customer signed up and deleted end to end through Go, `session-diff` 27/27 through the gateway (the two unprovisioned cases now prove first-request provisioning).
+
+8F-1 (the eight admin identity reads, plan §1.1 R1-R8):
+- The gateway sends **GET** `/api/admin/v1/users` and `/api/admin/v1/users/*` to the Go backend (`@goIdentityReads`). Every write under those paths, the admin webhook, the catalog sync and the CLI stay in the Express backend until 8F-2 to 8F-4.
+- Proof: `task session-diff` now covers 12 admin actors × 91 identity requests against 14 target admins (every status, setup state and lane; stale grants; paging edge cases). It was byte-equal at 1,092/1,092 in the final runs, with cleanup verified 0 rows / 0 Clerk users. The product owner then clicked through the ERP's Identity pages (list, detail, permission options, setup queue, delegable list) through the gateway, with shadow mode comparing each Go response against the Express backend: all matched (the list and detail except the caller's own `lastSeenAt`/`updatedAt`).
+- Found on the way: rows that tie on a list's sort key come back in heap order, which the Express backend's own per-request `lastSeenAt` write changes. Neither implementation orders ties stably; the harness fixtures avoid exact ties.
