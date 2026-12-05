@@ -2,9 +2,9 @@
 
 Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery marketplace (merchants, outlets, meals, meal plans, customers, delivery). Built to add countries without adding complexity.
 
-> Product-wide vocabulary, invariants and cross-repository rules live in the workspace file `../CLAUDE.md` (loaded automatically as an ancestor). This file holds the rules for this repository. Modernization progress: `docs/architecture/PROGRESS.md`.
+> Product-wide vocabulary, invariants and cross-repository rules live in the workspace file `../CLAUDE.md` (loaded automatically as an ancestor). This file holds the rules for this repository.
 >
-> **This file is a rulebook, not a changelog.** It holds decisions that are expensive to re-derive and traps that have already bitten. Narrative history lives in git (`git log -p CLAUDE.md` has every earlier, longer version). When you finish work, update the rules and *Current state* — never append a diary entry.
+> **This file is a rulebook, not a changelog.** Status, what shipped and what is next: `docs/architecture/PROGRESS.md`. Deliberately deferred work: `docs/architecture/deferred.md`. Decisions: `docs/architecture/adr/`. When you finish work, update the rules here and the status there — never append a diary entry.
 
 ## Layout
 
@@ -29,14 +29,8 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
 - `pnpm turbo run lint --continue` fails today on 67 pre-existing warnings (`--max-warnings 0`; customer 13, merchant 16, ERP 38) — a change must not add any.
 - Prisma enums mirrored in `@repo/types/enums` are pinned at compile time by `apps/backend/src/lib/contracts/enumMirrors.ts`; a new mirror gets a line there.
 - Smoke scripts against the dev DB: `pnpm dlx tsx --env-file=.env scripts/smoke/<name>.ts` in `apps/backend`. Each builds its own fixtures (never borrows hand-entered rows: the dev DB is rebuilt from seeds), sweeps strays first, cleans up after. A `DATABASE_URL` set in the shell beats `.env`.
-- **The dev database is `../backend/compose.yaml`** (Postgres 17.6, port 5432). This repo runs no Postgres of its own.
-- **Schema changes are not made in this repository** (ADR-0006).
-  - The structure lives in `../backend/db/schema/` and changes only through a reviewed Atlas migration.
-  - There is no `prisma migrate`, no `db push`, and **never `prisma db pull`**: on this schema it deletes every `//` comment and emits an invalid schema.
-  - `schema.prisma` is **hand-maintained** to match the database: comments kept, ids `@default(dbgenerated("(gen_random_uuid())::text"))`, `updatedAt` `@default(now()) @updatedAt`.
-  - After any schema change, **`pnpm db:check` must exit 0**. It runs `prisma migrate diff` against `DATABASE_URL`, read-only. It ignores partial indexes and CHECKs, which Atlas owns.
-  - Then run `prisma generate` and `pnpm check-types`.
-  - **Paired PRs.** A schema change is a Go backend migration PR plus a DailyBread PR here (`schema.prisma`, plus any Express change), each linking the other. **The Go PR merges first**; then re-run this PR's CI (it builds its database from Go `main`) and merge. CI here also runs nightly, on demand (`workflow_dispatch`) and when a migration lands on Go `main` (`repository_dispatch: go-schema-changed`), so a schema change without its pair turns `main` red within minutes.
+- **Schema changes are not made in this repository** (ADR-0006; the workspace `../CLAUDE.md` has the rules and the dev database). `schema.prisma` is hand-maintained: comments kept, ids `@default(dbgenerated("(gen_random_uuid())::text"))`, `updatedAt` `@default(now()) @updatedAt`. After any schema change: `pnpm db:check` exits 0 (read-only; ignores partial indexes and CHECKs), then `prisma generate` and `pnpm check-types`.
+- **Paired PRs.** A schema change is a Go backend migration PR plus a PR here, each linking the other. **The Go PR merges first**; then re-run this PR's CI (it builds its database from Go `main`) and merge. CI also runs nightly, on demand and on `repository_dispatch: go-schema-changed`, so an unpaired schema change turns `main` red within minutes.
 - **Never `next build` over a running `next dev`** — they share `.next`; the dev server then 404s every route. Check the port (`netstat -ano | grep LISTENING | grep :3002`); if busy, verify with `tsc` only. Fix a broken dev server: stop it, `rm -rf apps/<app>/.next`, restart. Stopping `pnpm dev` can leave the `next` child holding the port — kill by port.
 
 ---
@@ -85,7 +79,7 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
 
 ## Identity, authentication and RBAC
 
-**Clerk establishes identity; Postgres decides authority.** Four Clerk applications (customer · merchant · courier (reserved) · admin), each with its own issuer, JWKS and webhook secret. `verifyClerkJwt` matches `iss` against the four and every middleware asserts the audience, so a token from one app is useless on another's routes. Identity columns are `externalAuthId` (named for the role, not the vendor; code calling Clerk's API still says `clerkUserId`). Webhooks arrive at `/webhooks/clerk/{admin,merchant,customer}` through the local gateway (ngrok → `:8080`) — each path is registered in that Clerk app's dashboard. **Since the 8E cutover (2026-12-04) the merchant and customer webhooks, and first-request provisioning, are the Go backend's** (`../backend`, IAM); Express serves only the admin webhook (until 8F). A deleted principal is never revived: a re-sign-up is a new `MerchantUser`/`ConsumerAccount` (emails are unique among live rows only, partial `*_email_active_key`). Application state lives only in Postgres; nothing is mirrored into Clerk metadata. `CLERK_AUTHORIZED_PARTIES` is required in production. Admin activation (`user.created` binding an invited row by email) requires a **Clerk-verified primary email**; anything else is refused like an unauthorized signup (Clerk user deleted, security audit).
+**Clerk establishes identity; Postgres decides authority.** Four Clerk applications (customer · merchant · courier (reserved) · admin), each with its own issuer, JWKS and webhook secret. `verifyClerkJwt` matches `iss` against the four and every middleware asserts the audience, so a token from one app is useless on another's routes. Identity columns are `externalAuthId` (named for the role, not the vendor; code calling Clerk's API still says `clerkUserId`). Webhooks arrive at `/webhooks/clerk/{admin,merchant,customer}` through the local gateway (ngrok → `:8080`) — each path is registered in that Clerk app's dashboard. **Which backend serves which route is the gateway's `../backend/deploy/local/Caddyfile`** (status in `PROGRESS.md`); the merchant and customer webhooks and first-request provisioning are the Go backend's. A deleted principal is never revived: a re-sign-up is a new `MerchantUser`/`ConsumerAccount` (emails are unique among live rows only, partial `*_email_active_key`). Application state lives only in Postgres; nothing is mirrored into Clerk metadata. `CLERK_AUTHORIZED_PARTIES` is required in production. Admin activation (`user.created` binding an invited row by email) requires a **Clerk-verified primary email**; anything else is refused like an unauthorized signup (Clerk user deleted, security audit).
 
 ### Admin RBAC model
 
@@ -109,12 +103,11 @@ There is **no administrator hierarchy beyond scope containment**: same role / sa
 - Assignment writes take optimistic locks on BOTH actor and target `updatedAt` (`CONCURRENT_MODIFICATION`), audit rows written inside the transaction; assignment routes refuse each other's fields (`UNSUPPORTED_FIELD`).
 - **The ERP renders what the server computes**: `GET /users/:id` returns `capabilities` (via the mutation checks themselves) and `isSelf`; `GET /users/:id/permission-options` returns per-mode allowed + movable keys (`assignmentOptions`, pinned to the write by an agreement test); `GET /users/delegable` lists whom a lead may assign to.
 - Reads and writes share ONE geographic rule: `targetInScope`, SQL form `adminsInScopeWhere` (AND-combined). Out of scope is 404. `scripts/audit/verify-admin-scope-queries.ts` checks the two agree on real rows.
-- **Not built:** per-permission scope compatibility (a key invalid for CITY admins); referral/approval queues. `scripts/audit/admin-delegation-violations.sql` (read-only, not yet run) lists existing accounts today's rules would refuse.
 
 ### Identity directory (ERP `/identity`)
 
 - `GET /admin/v1/users` returns rows **and `statusCounts`**, both built on `adminsInScopeWhere(actorScope)`. `statusCounts` is the viewer's **whole scoped population** (ignores filters, so the summary is stable while the table narrows); `total` is their sum. Filters (`status`, `roleId`, `countryId`, `search`) only narrow inside scope; an unknown status is `400 INVALID_STATUS_FILTER`; malformed paging falls back. Invalid scope → no rows, all counts zero.
-- **`createdById` ≠ `invitationSentById`.** `createdById` is who created the record (renamed from the misleading `invitedById`, migration `20261013090000_admin_created_by_and_invitation_sender`). `invitationSentById` is who sent the **latest** invitation, set with `invitationSentAt` and cleared with it on reactivation; backfilled only from `admin_user.invited` audit rows. Never display the creator as the inviter; a sent invitation with no recorded sender reads "Not recorded" (e.g. the super-admin CLI).
+- **`createdById` ≠ `invitationSentById`.** `createdById` is who created the record. `invitationSentById` is who sent the **latest** invitation, set with `invitationSentAt` and cleared with it on reactivation; backfilled only from `admin_user.invited` audit rows. Never display the creator as the inviter; a sent invitation with no recorded sender reads "Not recorded" (e.g. the super-admin CLI).
 - ERP: the directory is `/identity` and one details page `/identity/[id]` serves every status. Every old `/identity/manage[/...]` URL (including `/[id]/review`) redirects through one catch-all, keeping list filters. **Account actions live only on the details page** — the table's row menu just links there. Lifecycle actions (`components/identity/lifecycle/`) share one config, hook and AlertDialog; a dialog closes only after the backend accepts. Permissions are edited in a Dialog on the details page (`permissions/PermissionEditor.tsx`). `/identity/permissions[/:id]` stays for department leads who hold `permissions:manage` but not `profiles:read`; `/identity` sends them (and create-only admins) to the page they can use.
 - **Pending permission setup** (`AdminPermissionSetup`, one row per account, PK `adminUserId`; ERP `/identity/setup`). Opened in the invitation's transaction only after Clerk accepted it and only if the account holds no grants (idempotent: `createMany skipDuplicates`); completed by the first non-empty grant; reopened when a role/scope change clears an invited account's grants; cancelled on deactivation; deleted on reactivation. Acceptance never touches it, and nothing is granted automatically. Transitions live in `admin.permissionSetup.lifecycle.ts`, always inside the causing write's transaction.
 - **Who sees a setup is never stored** — `lib/delegation/setup-audience.ts` (pure) classifies each pending row per viewer from live authority via `assignmentOptions`: `department` (same role + management key + placement: a GLOBAL target's GLOBAL leads; a COUNTRY/CITY target's COUNTRY leads in that country), `recovery`, `oversight` (reach without being the normal audience — a GLOBAL lead over lower tiers, super_admin). The nav count (`attention`) is department rows, plus recovery/super-admin rows only when no department delegate currently exists. CITY admins never see setups. The SQL pre-filter is `adminsInScopeWhere`, so nothing out of scope reaches rows or counts.
@@ -246,40 +239,6 @@ R2 grants public access per BUCKET, so a public path in the private bucket would
 - **Always use mapped utilities** (`text-muted-foreground`), never `text-[var(--…)]`.
 - Customer storefront: palette **sampled** from `public/design-reference/dark-theme.jpg` (cool blue-grey neutrals, one orange `#fd9a4c` in both themes; light theme is the mirror); structure from `design.png`. Playfair Display for display headings, Inter for everything else. Deliberate contrast choices — do not "correct": `--primary-foreground` is near-black; `--ring` is a deeper orange in light mode; `--muted-foreground` is tuned against `--surface-subtle`; `--color-input` maps to `--input-border`.
 - Brand: the app name is the logo (customer and merchant apps, rendered WebP wordmarks); the ERP keeps its own mark.
-
----
-
-## Current state
-
-- Shipped: merchant onboarding/compliance/payouts, menus and meal-owned option groups, ERP meal moderation (dishes, listings, reasons, escalations), marketing heroes, cuisine catalogue, the customer market/location/discovery/storefront/meal pages (read-only), customer accounts and addresses, admin RBAC (effective permissions, single scope, delegation + recovery), and the ERP identity directory (scoped list + counts, one detail page, lifecycle dialogs, permission dialog, pending-setup queue).
-- **Vocabulary:** Merchant replaced Vendor everywhere on 2026-12-02 (ADR-0001, `docs/architecture/terminology.md`); schema, permissions (`merchants:*`, role `merchant_ops`), routes (`/merchant/v1`, `/admin/v1/merchants`) and env (`CLERK_MERCHANT_*`). "vendor" survives only for third-party suppliers and "vendored" code.
-- **The database schema is owned by `../backend`** (ADR-0006; PROGRESS stage 6). The dev DB was rebuilt from the Atlas migrations on 2026-12-03, and the 96 Prisma migrations were deleted.
-  - Pre-cutover dumps are in `../db-backups/`.
-  - The rebuilt DB holds seed data only: no cities, merchants or customers until they are entered again.
-  - The seed leaves Kenya's `bankVerificationMode` as `PROVIDER`; the previous hand-entered dev data had `MANUAL`.
-  - Outlet closure is derived from `temporarilyClosedUntil` (`lib/outlet/temporaryClosure.ts`); there is no `isTemporarilyClosed` column.
-- Modernization (Express → Go): read `docs/architecture/PROGRESS.md` first.
-- ERP and merchant pages are verified by build, typecheck and component tests, **not walked in a browser** (needs a real Clerk sign-in).
-- Dev data is entered by hand, not seeded beyond catalogues/permissions/geography. Nairobi's two zones do not tile the city.
-
-### Next up
-1. **The `Order` model**, designed with the Payments boundary — blocks discount redemption/caps, commission, payouts, meal-plan readiness and the merchant order feed.
-2. **Payments module** (separate from tax and finance): intents, attempts, capture, refunds, webhook reconciliation.
-3. **Meal-plan cleanup before orders** — `MealPlan` is outlet-scoped while dishes are merchant-scoped, and `MealPlanMeal` has no day column. Fix `MealPlanMeal.meal` to `NoAction` there too.
-4. **The cart, with orders and not before** — recover from commit `30facf5`.
-5. **Meal-plan market read** to replace `lib/data/market/sample/`.
-6. **Delivery verdict on storefront and meal pages** (backend half done).
-7. Outlet logos (bounded design: `OUTLET_LOGO_PROFILE`, drop the dormant `Outlet.avatar/coverBanner/images`). Cap on "your cities".
-8. RBAC follow-ups: audit-session redesign; per-permission scope compatibility.
-
-## Deferred — with the reason, so it isn't re-litigated
-
-- **Merchant-funded featured placement** — its own system (inventory, pricing, billing, fair rotation).
-- **Merchant-created categories or dietary tags** — refused: a controlled vocabulary is what filters and analytics run on, and a dietary tag is a safety claim. A "request a tag" queue is the right shape.
-- **Keeping `ClerkProvider` off pages that don't need auth** — measured (~257 KB) and deferred as over-engineering.
-- **Reviews** (ratings displayed are all 0; nothing writes them) · **persisted cart** · **PostGIS** (in-memory distance over a bbox prefilter, capped at 2000) · **address geocoding** · nested modifiers / per-outlet option pricing / menu hours · BOGO, co-funded campaigns, promo codes, stacking · per-offer authoring timezone · sub-national tax · effective-dated commission · KYC/PEP/retention (blocked on legal) · admin image moderation and photo takedown · hard-delete integrity for dishes · orphaned image sweep.
-- **External-API pause points** (each one adapter behind an existing seam, waiting on keys): payment execution, email (`sendEmail`), content moderation (`ContentModerationProvider`), image moderation, document OCR.
-- **Out of scope for identity work unless asked:** Finance role/module changes, Merchant Ops beyond Meals, an HR platform, referral notifications / approval queues, the audit redesign.
 
 ---
 

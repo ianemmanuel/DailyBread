@@ -1,6 +1,12 @@
-# Modernization progress
+# Progress
 
-Resume here. Stage briefs came from the product owner. Decisions are in `adr/`, the system review is in `assessment.md`, and the rename inventory is in `terminology.md`.
+Resume here. Stage briefs came from the product owner. Decisions are in `adr/` (and the Go backend's `backend/docs/adr/`), the system review is in `assessment.md`, the rename inventory in `terminology.md`, and deliberately deferred work in `deferred.md`. The `CLAUDE.md` files hold rules only; status lives here.
+
+## Current status (2026-12-05)
+
+- **Modernization:** the Go backend serves the three session endpoints, the merchant and customer Clerk webhooks with first-request provisioning, and the eight admin identity reads (GET `/api/admin/v1/users*`). Express serves everything else, including every admin identity write and the admin Clerk webhook.
+- **Next: slice 8F-2** — every admin identity write (W1-W13), reviewer availability (A1-A3), the admin webhook, throttled `lastSeenAt`, the permission-catalog move with the system user, `cmd/superadmin` and the ERP MFA notice, built as five PRs merged unrouted (8F-2a … 8F-2e) and cut over in one step, then a 7-day soak with active use. Plan: `backend/docs/plans/8F-plan.md` (§2, §3.2, §7, §9).
+- **Product:** see *Product state* at the end.
 
 | Stage | Status |
 |---|---|
@@ -10,7 +16,8 @@ Resume here. Stage briefs came from the product owner. Decisions are in `adr/`, 
 | 4. Stabilization | **Done** 2026-12-02. Its pending migration is made moot by stage 6 (below) |
 | 5. Database recon | **Done** 2026-12-03 — `backend/docs/recon/01-database-recon.md` |
 | 6. Database ownership move | **Done** 2026-12-03 — `backend/docs/recon/02-parity-report.md`, `03-cutover-report.md` |
-| 7. Go foundation | not started — needs explicit instruction |
+| 7. Go foundation | **Done** — Go ADR-0001 (`backend/docs/adr/0001-go-modular-monolith-structure.md`) |
+| 8. IAM in the Go backend | **In progress** — 8C, 8D, 8E, realm separation, 8F-1 done; **8F-2 next** (below) |
 
 ## 1 — Workspace
 - The workspace is `Documents/dailybread/` (it was `dev/`). It holds `DailyBread/` (Git) and `backend/`, the Go repository (Git from stage 6; briefly named `dailybread-backend/`).
@@ -89,7 +96,9 @@ Outcome:
 | 8C IAM core (verification, principals, admin authority) | **Done** — Go #3 |
 | 8D Session endpoints behind the gateway | **Done** — Go #4; `task session-diff` 27/27 |
 | 8E Merchant + customer webhooks, inbox, provisioning, monitoring | **Done 2026-12-04** — Go #8 (schema) + DailyBread #56, Go #9, #10, cutover Go #11 + DailyBread (Express merchant/customer webhook code deleted) |
-| 8F Admin identity management, admin webhook, catalog | **In progress** — plan Go #13 (`backend/docs/plans/8F-plan.md`); 8F-1 reads **done** — Go #14 |
+| Realm separation (core + one package per realm, `TestRealmIsolation`) | **Done** — Go #12 |
+| 8F-1 Admin identity reads (R1-R8) | **Done** — plan Go #13 (`backend/docs/plans/8F-plan.md`), Go #14 |
+| 8F-2 Admin identity writes, admin webhook, catalog, super-admin CLI (one cutover) | **Next** — 8F-2a … 8F-2e merged unrouted, then cutover, then 7-day soak |
 
 8E as cut over:
 - The gateway sends every `/webhooks/*` to Go except `/webhooks/clerk/admin` and `/webhooks/flutterwave`. ngrok points at the gateway (`:8080`).
@@ -100,3 +109,34 @@ Outcome:
 - The gateway sends **GET** `/api/admin/v1/users` and `/api/admin/v1/users/*` to the Go backend (`@goIdentityReads`). Every write under those paths, the admin webhook, the catalog sync and the CLI stay in the Express backend until 8F-2 to 8F-4.
 - Proof: `task session-diff` now covers 12 admin actors × 91 identity requests against 14 target admins (every status, setup state and lane; stale grants; paging edge cases). It was byte-equal at 1,092/1,092 in the final runs, with cleanup verified 0 rows / 0 Clerk users. The product owner then clicked through the ERP's Identity pages (list, detail, permission options, setup queue, delegable list) through the gateway, with shadow mode comparing each Go response against the Express backend: all matched (the list and detail except the caller's own `lastSeenAt`/`updatedAt`).
 - Found on the way: rows that tie on a list's sort key come back in heap order, which the Express backend's own per-request `lastSeenAt` write changes. Neither implementation orders ties stably; the harness fixtures avoid exact ties.
+
+What each slice built in the Go backend (moved from `backend/CLAUDE.md`, 2026-12-05):
+- **8C** IAM core: per-realm Clerk token verification (stdlib RS256/JWKS), principal resolution with Express's exact error codes, admin scope and effective permissions, `iam.Permission`/`AnyPermission`/`SelfScoped` policies, the isolation matrix.
+- **8D** the three session endpoints, assembled by IAM from read-only contributors in `merchant`, `meals`, `geography` and `customer`; switched after `task session-diff` was byte-equal.
+- **8E** merchant and customer Clerk webhooks (per-realm Svix verification, the `ClerkWebhookEvent` inbox, out-of-order guard on `clerkUpdatedAt`), first-request provisioning from Clerk's Backend API, monitoring (unmatched-path error log, startup check, `iam.WebhookHealth`). Go's first writes: its inbox, plus IAM's columns of `MerchantUser` and `ConsumerAccount` under the column-disjoint exception.
+- **8F-1** the eight admin identity reads from `iam/internal/realms/admin/identity`: Prisma-shaped queries (same statements, same row order), the delegation policy and setup lanes ported with Express's codes, and the JavaScript rules the bytes depend on (`localeCompare`, `parseInt`, NaN as `null`) in `jsrules.go`.
+
+## Product state
+
+Moved from `DailyBread/CLAUDE.md` (2026-12-05).
+
+- Shipped: merchant onboarding/compliance/payouts, menus and meal-owned option groups, ERP meal moderation (dishes, listings, reasons, escalations), marketing heroes, cuisine catalogue, the customer market/location/discovery/storefront/meal pages (read-only), customer accounts and addresses, admin RBAC (effective permissions, single scope, delegation + recovery), and the ERP identity directory (scoped list + counts, one detail page, lifecycle dialogs, permission dialog, pending-setup queue).
+- **Vocabulary:** Merchant replaced Vendor everywhere on 2026-12-02 (ADR-0001, `docs/architecture/terminology.md`); schema, permissions (`merchants:*`, role `merchant_ops`), routes (`/merchant/v1`, `/admin/v1/merchants`) and env (`CLERK_MERCHANT_*`). "vendor" survives only for third-party suppliers and "vendored" code.
+- **The database schema is owned by `../backend`** (ADR-0006; PROGRESS stage 6). The dev DB was rebuilt from the Atlas migrations on 2026-12-03, and the 96 Prisma migrations were deleted.
+  - Pre-cutover dumps are in `../db-backups/`.
+  - The rebuilt DB holds seed data only: no cities, merchants or customers until they are entered again.
+  - The seed leaves Kenya's `bankVerificationMode` as `PROVIDER`; the previous hand-entered dev data had `MANUAL`.
+  - Outlet closure is derived from `temporarilyClosedUntil` (`lib/outlet/temporaryClosure.ts`); there is no `isTemporarilyClosed` column.
+- ERP and merchant pages are verified by build, typecheck and component tests, **not walked in a browser** (needs a real Clerk sign-in).
+- Dev data is entered by hand, not seeded beyond catalogues/permissions/geography. Nairobi's two zones do not tile the city.
+
+### Next up (product)
+1. **The `Order` model**, designed with the Payments boundary — blocks discount redemption/caps, commission, payouts, meal-plan readiness and the merchant order feed.
+2. **Payments module** (separate from tax and finance): intents, attempts, capture, refunds, webhook reconciliation.
+3. **Meal-plan cleanup before orders** — `MealPlan` is outlet-scoped while dishes are merchant-scoped, and `MealPlanMeal` has no day column. Fix `MealPlanMeal.meal` to `NoAction` there too.
+4. **The cart, with orders and not before** — recover from commit `30facf5`.
+5. **Meal-plan market read** to replace `lib/data/market/sample/`.
+6. **Delivery verdict on storefront and meal pages** (backend half done).
+7. Outlet logos (bounded design: `OUTLET_LOGO_PROFILE`, drop the dormant `Outlet.avatar/coverBanner/images`). Cap on "your cities".
+8. RBAC follow-ups: audit-session redesign; per-permission scope compatibility.
+
