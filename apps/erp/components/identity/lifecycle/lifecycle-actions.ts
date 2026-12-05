@@ -2,8 +2,11 @@ import { Ban, Mail, RefreshCw, UserCheck, UserX, type LucideIcon } from "lucide-
 
 export type LifecycleAction = "invite" | "suspend" | "reinstate" | "reactivate" | "deactivate"
 
-/** Actions that ask before they run. Sending an invitation does not. */
-export type ConfirmedAction = Exclude<LifecycleAction, "invite">
+/**
+ * Every action asks before it runs. Sending (or resending) an invitation asks
+ * too, to state the MFA exception (ADR-0002 §2.5) until MFA is enforced.
+ */
+export type ConfirmedAction = LifecycleAction
 
 interface ConfirmCopy {
   title       : (name: string) => string
@@ -12,6 +15,8 @@ interface ConfirmCopy {
   pendingLabel: string
   /** The backend requires `reason` in the body for these. */
   reason?     : { label: string; placeholder: string }
+  /** Show the description as a warning notice rather than plain text. */
+  notice?     : boolean
 }
 
 export interface LifecycleActionSpec {
@@ -39,6 +44,15 @@ export const LIFECYCLE_ACTIONS: Record<LifecycleAction, LifecycleActionSpec> = {
     icon   : Mail,
     variant: "outline",
     success: "Invitation sent",
+    //* ADR-0002 §2.5 launch checklist: removed by the PR that enables MFA in
+    //* Clerk and sets IAM_ADMIN_REQUIRE_MFA=true (the dialog itself can stay).
+    confirm: {
+      title       : (name) => `Send an invitation to ${name}?`,
+      description : "Multi-factor authentication is not yet required for ERP sign-in. Until it is turned on, this administrator will sign in with a password only. Inviting a second administrator before MFA is enforced is a known, accepted exception (ADR-0002 §2.5).",
+      confirmLabel: "Send invitation",
+      pendingLabel: "Sending…",
+      notice      : true,
+    },
   },
   suspend: {
     label  : "Suspend",

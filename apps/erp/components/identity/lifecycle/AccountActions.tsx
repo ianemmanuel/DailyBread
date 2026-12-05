@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { AdminUserCapabilities } from "@/types"
-import { LIFECYCLE_ACTIONS, SOLID_VARIANT, type ConfirmedAction, type LifecycleAction } from "./lifecycle-actions"
+import { LIFECYCLE_ACTIONS, SOLID_VARIANT, type LifecycleAction } from "./lifecycle-actions"
 import { LifecycleConfirmDialog } from "./LifecycleConfirmDialog"
 import { useLifecycleAction } from "./useLifecycleAction"
 
@@ -25,18 +25,17 @@ const ORDER: LifecycleAction[] = ["invite", "reinstate", "reactivate", "suspend"
  */
 export function AccountActions({ userId, targetName, status, capabilities }: Props) {
   const { run, pending, error, clearError } = useLifecycleAction(userId)
-  const [confirming, setConfirming] = useState<ConfirmedAction | null>(null)
+  const [confirming, setConfirming] = useState<LifecycleAction | null>(null)
 
   const available = ORDER.filter((a) => capabilities[a])
   if (available.length === 0) return null
 
   function start(action: LifecycleAction) {
     clearError()
-    if (action === "invite") void run("invite")
-    else setConfirming(action)
+    setConfirming(action)
   }
 
-  async function confirm(action: ConfirmedAction, reason?: string) {
+  async function confirm(action: LifecycleAction, reason?: string) {
     const ok = await run(action, reason ? { reason } : undefined)
     if (ok) setConfirming(null)
     return ok
