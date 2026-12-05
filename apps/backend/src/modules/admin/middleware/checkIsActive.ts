@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express"
-import { prisma, AdminUserStatus } from "@repo/db"
+import { AdminUserStatus } from "@repo/db"
 import type { AdminRequest } from "@repo/types/backend"
 
 import { ApiError } from "@/errors/ApiError"
@@ -11,7 +11,6 @@ const authLog = logger.child({ module: "auth:check-active" })
 /*
  * STEP 3 — Enforce that the admin account is in an active state.
  * Checks status enum for precise error messages per state.
- * Updates lastSeenAt fire-and-forget — never blocks the request.
  */
 export async function checkIsActive(req: Request, _res: Response, next: NextFunction) {
   const { adminUser } = req as AdminRequest
@@ -51,10 +50,7 @@ export async function checkIsActive(req: Request, _res: Response, next: NextFunc
       ))
   }
 
-  // Fire and forget — never blocks the request
-  void prisma.adminUser
-    .update({ where: { id: adminUser.id }, data: { lastSeenAt: new Date() } })
-    .catch((err) => authLog.warn({ err, adminUserId: adminUser.id }, "lastSeenAt update failed"))
-
+  // lastSeenAt is the Go backend's since the 8F-2 cutover (throttled, never
+  // bumps updatedAt; Go ADR-0002 §3.5). Express no longer writes it.
   next()
 }

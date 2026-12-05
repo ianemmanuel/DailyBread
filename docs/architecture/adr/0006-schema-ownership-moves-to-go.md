@@ -38,7 +38,7 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
    | `MerchantUser_email_active_key` | partial unique index | merchant user emails unique among non-deleted rows (`WHERE NOT "isDeleted"`); Go ADR-0002 §2.9, slice 8E |
    | `ConsumerAccount_email_active_key` | partial unique index | customer emails unique among accounts that are not `DELETED`; Go ADR-0002 §2.9, slice 8E |
 
-7. **Seeds and `create-super-admin` stay in TypeScript** in `@repo/db` until IAM moves. They are data, not structure.
+7. **Seeds and `create-super-admin` stay in TypeScript** in `@repo/db` until IAM moves. They are data, not structure. *(8F-2, 2026-12-05: IAM moved; the admin catalog, system user and super-admin bootstrap are now the Go backend's `admincatalog sync` and `cmd/superadmin`. The other seeds stay in TypeScript.)*
 8. **Dev data is dropped and rebuilt.** Old migrations are not marked as applied. Clerk dev users and the dev bucket are wiped by hand before the cutover.
 
 ## Transition
