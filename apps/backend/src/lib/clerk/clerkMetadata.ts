@@ -25,7 +25,9 @@ function getClerkClient(app: ClientAppType) {
     app === "customer" ? env.CLERK_CUSTOMER_SECRET_KEY :
                          env.CLERK_ADMIN_SECRET_KEY
 
-  const client = createClerkClient({ secretKey })
+  // apiUrl: undefined keeps the SDK default (real Clerk); only the dual-run
+  // harness sets CLERK_API_URL (env.ts).
+  const client = createClerkClient({ secretKey, apiUrl: env.CLERK_API_URL })
   _clerkClients.set(app, client)
   return client
 }

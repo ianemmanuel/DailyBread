@@ -51,6 +51,12 @@ if (missing.length > 0) {
 // the same page. Falls back to the local dev default if unset.
 const inviteRedirectUrl = process.env.CLERK_ADMIN_INVITE_REDIRECT_URL || "http://localhost:3002/sign-up"
 
+// Clerk Backend API base URL. Harness-only (8F plan §3.2): unset means the real
+// Clerk; the Go backend's dual-run harness points it at its recording fake.
+function clerkApiUrl(): string | undefined {
+  return process.env.CLERK_API_URL || undefined
+}
+
 console.log("✓ DATABASE_URL:", process.env.DATABASE_URL!.replace(/:([^:@]+)@/, ":****@"))
 console.log("✓ CLERK_ADMIN_SECRET_KEY: loaded")
 console.log("✓ Invite redirect URL:", inviteRedirectUrl, "\n")
@@ -161,7 +167,7 @@ async function resendExistingInvitation(existing: {
 
   console.log(`\n🔁 Resending invitation to: ${displayName} <${existing.email}>\n`)
 
-  const clerk = createClerkClient({ secretKey: process.env.CLERK_ADMIN_SECRET_KEY! })
+  const clerk = createClerkClient({ secretKey: process.env.CLERK_ADMIN_SECRET_KEY!, apiUrl: clerkApiUrl() })
 
   try {
     const invitation = await clerk.invitations.createInvitation({
@@ -338,7 +344,7 @@ async function main() {
   // 5. Send Clerk invitation
   console.log("  [2/3] Sending Clerk invitation...")
 
-  const clerk = createClerkClient({ secretKey: process.env.CLERK_ADMIN_SECRET_KEY! })
+  const clerk = createClerkClient({ secretKey: process.env.CLERK_ADMIN_SECRET_KEY!, apiUrl: clerkApiUrl() })
 
   try {
     const invitation = await clerk.invitations.createInvitation({
