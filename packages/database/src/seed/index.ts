@@ -15,25 +15,24 @@
  * Internal ordering within a module (e.g. roles before role-permissions)
  * is owned by that module's own index.ts:
  *
- *   1. System    — the reserved system actor (SYSTEM_USER_ID). Foundational:
- *      nothing else has a hard FK dependency on it yet, but future automated
- *      writes (audit entries from cron jobs, etc.) will, so it goes first.
- *   2. Geography — countries/cities/regions. Nothing else should seed
+ *   (The system actor SYSTEM_USER_ID and the admin permission catalog are
+ *   written by the Go backend's `admincatalog sync` since the 8F-2 cutover;
+ *   run it after `atlas migrate apply`, before this seed.)
+ *   1. Geography — countries/cities/regions. Nothing else should seed
  *      against a country/city that doesn't exist yet.
- *   3. Admin     — roles/permissions/action reasons. Independent of
+ *   2. Admin     — action reasons. Independent of
  *      geography for the data itself, but AdminUserScope rows reference
  *      Country/City, so keep it after geography once that module exists.
- *   4. Merchant    — merchant types + country/merchant-type joins. Depends on
+ *   3. Merchant    — merchant types + country/merchant-type joins. Depends on
  *      geography (MerchantTypeCountry) and optionally on admin document
  *      type configs.
- *   5. Finance   — payment-method catalog. Independent of everything
+ *   4. Finance   — payment-method catalog. Independent of everything
  *      above (it's a global catalog, same shape as merchant types); ordered
  *      last simply to keep reference-data seeding grouped together.
  */
 import 'dotenv/config'
 import { pathToFileURL } from 'node:url'
 import { prisma } from '../index'
-import { seedSystem } from './system'
 import { seedAdmin } from './admin'
 import { seedGeography } from './geography'
 import { seedMerchant } from './merchant'
@@ -41,10 +40,6 @@ import { seedFinance } from './finance'
 
 async function seed() {
   console.log("🌱 Seeding DailyBread database...\n")
-
-  console.log("── System ─────────────────────────────────")
-  await seedSystem()
-  console.log()
 
   console.log("── Geography ─────────────────────────────")
   await seedGeography()

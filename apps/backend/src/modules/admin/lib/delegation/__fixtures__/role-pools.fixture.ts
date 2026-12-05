@@ -1,6 +1,12 @@
-import { ALL_PERMISSION_KEYS, type PermissionKey } from './permissions.data'
+/**
+ * TEST FIXTURE (8F-2 cutover, 2026-12-05): a frozen copy of the TS permission
+ * catalog the delegation tests were written against. The catalog itself is the
+ * Go backend's (iam/internal/realms/admin/catalog, ADR-0002 §3.4); this file
+ * seeds nothing and goes with the Express identity code it tests.
+ */
+import { ALL_PERMISSION_KEYS, type PermissionKey } from './permissions.fixture'
 
-// Keys here should match ROLES[].name in roles.data.ts — validated at seed time,
+// Keys here matched ROLES[].name in the (deleted) roles.data.ts at the cutover,
 // not at the type level, since role names come from the DB-facing string union.
 export const ROLE_POOLS: Record<string, PermissionKey[]> = {
   super_admin: ALL_PERMISSION_KEYS,
