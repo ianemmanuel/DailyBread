@@ -5,7 +5,7 @@ Resume here. Stage briefs came from the product owner. Decisions are in `adr/` (
 ## Current status (2026-12-05)
 
 - **Modernization:** the Go backend serves the three session endpoints, the merchant and customer Clerk webhooks with first-request provisioning, and the eight admin identity reads (GET `/api/admin/v1/users*`). Express serves everything else, including every admin identity write and the admin Clerk webhook.
-- **Next: slice 8F-2** — every admin identity write (W1-W13), reviewer availability (A1-A3), the admin webhook, throttled `lastSeenAt`, the permission-catalog move with the system user, `cmd/superadmin` and the ERP MFA notice, built as five PRs merged unrouted (8F-2a … 8F-2e) and cut over in one step, then a 7-day soak with active use. Plan: `backend/docs/plans/8F-plan.md` (§2, §3.2, §7, §9).
+- **Now: slice 8F-2** (8F-2a merged unrouted; **8F-2b next**) — every admin identity write (W1-W13), reviewer availability (A1-A3), the admin webhook, throttled `lastSeenAt`, the permission-catalog move with the system user, `cmd/superadmin` and the ERP MFA notice, built as five PRs merged unrouted (8F-2a … 8F-2e) and cut over in one step, then a 7-day soak with active use. Plan: `backend/docs/plans/8F-plan.md` (§2, §3.2, §7, §9).
 - **Product:** see *Product state* at the end.
 
 | Stage | Status |
@@ -17,7 +17,7 @@ Resume here. Stage briefs came from the product owner. Decisions are in `adr/` (
 | 5. Database recon | **Done** 2026-12-03 — `backend/docs/recon/01-database-recon.md` |
 | 6. Database ownership move | **Done** 2026-12-03 — `backend/docs/recon/02-parity-report.md`, `03-cutover-report.md` |
 | 7. Go foundation | **Done** — Go ADR-0001 (`backend/docs/adr/0001-go-modular-monolith-structure.md`) |
-| 8. IAM in the Go backend | **In progress** — 8C, 8D, 8E, realm separation, 8F-1 done; **8F-2 next** (below) |
+| 8. IAM in the Go backend | **In progress** — 8C, 8D, 8E, realm separation, 8F-1 done; **8F-2 in progress** (8F-2a merged unrouted; below) |
 
 ## 1 — Workspace
 - The workspace is `Documents/dailybread/` (it was `dev/`). It holds `DailyBread/` (Git) and `backend/`, the Go repository (Git from stage 6; briefly named `dailybread-backend/`).
@@ -98,7 +98,7 @@ Outcome:
 | 8E Merchant + customer webhooks, inbox, provisioning, monitoring | **Done 2026-12-04** — Go #8 (schema) + DailyBread #56, Go #9, #10, cutover Go #11 + DailyBread (Express merchant/customer webhook code deleted) |
 | Realm separation (core + one package per realm, `TestRealmIsolation`) | **Done** — Go #12 |
 | 8F-1 Admin identity reads (R1-R8) | **Done** — plan Go #13 (`backend/docs/plans/8F-plan.md`), Go #14 |
-| 8F-2 Admin identity writes, admin webhook, catalog, super-admin CLI (one cutover) | **Next** — 8F-2a … 8F-2e merged unrouted, then cutover, then 7-day soak |
+| 8F-2 Admin identity writes, admin webhook, catalog, super-admin CLI (one cutover) | **In progress** — **8F-2a** merged unrouted: W1, W5-W8, W13 in Go, the dual-run harness `cmd/dualrun` (120 steps equal, twice) and Express `CLERK_API_URL` (harness-only). Next 8F-2b (grants); then 8F-2c … 8F-2e, cutover, 7-day soak |
 
 8E as cut over:
 - The gateway sends every `/webhooks/*` to Go except `/webhooks/clerk/admin` and `/webhooks/flutterwave`. ngrok points at the gateway (`:8080`).

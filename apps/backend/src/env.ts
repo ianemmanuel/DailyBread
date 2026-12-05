@@ -54,6 +54,12 @@ const envSchema = z.object({
   // Required in production (checked below), optional in dev so working
   // on another module doesn't require every module's env to be complete.
   CLERK_ADMIN_INVITE_REDIRECT_URL: z.string().url().optional(),
+  // Clerk Backend API base URL. HARNESS-ONLY: unset (the default) means the
+  // real Clerk (https://api.clerk.com). The Go backend's dual-run harness
+  // (backend/cmd/dualrun, 8F plan §3.2) sets it to its recording fake Clerk
+  // on 127.0.0.1, so invitations, bans and deletions are answered and
+  // compared instead of sent. Refused in production (checked below).
+  CLERK_API_URL: z.string().url().optional(),
 
   //* Object storage (Cloudflare R2)
   R2_ACCOUNT_ID: z.string().min(1),
@@ -261,6 +267,10 @@ function loadEnv() {
     process.exit(1)
   }
 
+  if (parsed.data.NODE_ENV === "production" && parsed.data.CLERK_API_URL) {
+    console.error("✗ CLERK_API_URL is a test-harness setting and must not be set when NODE_ENV=production")
+    process.exit(1)
+  }
   if (parsed.data.NODE_ENV === "production" && !parsed.data.CLERK_ADMIN_INVITE_REDIRECT_URL) {
     console.error("✗ CLERK_ADMIN_INVITE_REDIRECT_URL is required when NODE_ENV=production")
     process.exit(1)
