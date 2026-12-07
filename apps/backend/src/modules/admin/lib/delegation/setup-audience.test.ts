@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
-import { ROLE_POOLS } from "../../../../../../../packages/database/src/seed/admin/data/role-permissions.data"
-import { ALL_PERMISSION_KEYS } from "../../../../../../../packages/database/src/seed/admin/data/permissions.data"
+import { ROLE_POOLS } from "./__fixtures__/role-pools.fixture"
+import { ALL_PERMISSION_KEYS } from "./__fixtures__/permissions.fixture"
 import type { ActorAuthority, ResolvedScope, TargetSubject } from "./delegation-policy"
 import { classifySetup, departmentStaffed, isDepartmentPlacement, type DelegateCandidate } from "./setup-audience"
 

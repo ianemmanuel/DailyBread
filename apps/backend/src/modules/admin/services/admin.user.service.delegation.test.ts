@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest"
 import express from "express"
 import type { AddressInfo } from "node:net"
-import { ROLE_POOLS } from "../../../../../../packages/database/src/seed/admin/data/role-permissions.data"
-import { ALL_PERMISSION_KEYS } from "../../../../../../packages/database/src/seed/admin/data/permissions.data"
+import { ROLE_POOLS } from "../lib/delegation/__fixtures__/role-pools.fixture"
+import { ALL_PERMISSION_KEYS } from "../lib/delegation/__fixtures__/permissions.fixture"
 
 /*
  * RBAC Phase 1 / 1.1 — delegation and privilege-escalation boundaries, driven
