@@ -1,6 +1,5 @@
 import { Router } from "express"
 import authRouter from "./admin.auth.routes"
-import usersRouter from "./admin.user.routes"
 import merchantsRouter from "./admin.merchant.routes"
 import customersRouter from "./admin.customer.routes"
 import deliveryzoneRouter from "./admin.deliveryzone.routes"
@@ -14,7 +13,6 @@ import regionsRouter from "./admin.region.routes"
 import merchantTypesRouter from "./admin.merchantType.routes"
 import foodTagsRouter from "./admin.foodTag.routes"
 import documentTypesRouter from "./admin.documentType.routes"
-import reviewerAvailabilityRouter from "./admin.reviewerAvailability.routes"
 import actionReasonsRouter from "./admin.actionReason.routes"
 import auditRouter from "./admin.audit.routes"
 import notificationsRouter from "./admin.notification.routes"
@@ -33,7 +31,6 @@ import { mealsAdminRouter } from "@/modules/meals"
 export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Router]> = [
 
   ["/auth", authRouter],
-  ["/users", usersRouter],
 /*
  * Meal moderation — owned by the meals module, at the URL it always had. It
  * must be mounted BEFORE the merchants router: /merchants/meals would otherwise be
@@ -53,7 +50,6 @@ export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Rout
   ["/merchant-types", merchantTypesRouter],
   ["/food-tags", foodTagsRouter],
   ["/document-types", documentTypesRouter],
-  ["/merchant-reviewers", reviewerAvailabilityRouter],
   ["/action-reasons", actionReasonsRouter],
   ["/audit", auditRouter],
   ["/notifications", notificationsRouter],

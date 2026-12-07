@@ -3,7 +3,8 @@ import { createClerkClient } from "@clerk/backend"
 import { env } from "@/env"
 
 /*
- * Merchant, admin and customer have a Clerk backend client; courier stays
+ * Merchant and customer have a Clerk backend client; admin's moved with
+ * admin identity to the Go backend (8F-2), and courier stays
  * JWKS-verify-only by design (see env.ts). Narrowing the type here means
  * calling getClerkClient("courier") is a compile error, not a "missing env
  * var" surprise at runtime.
@@ -13,17 +14,14 @@ import { env } from "@/env"
  * ACTING on an identity needs a secret key, and a suspension that leaves the
  * person signed in until their token expires is not a suspension.
  */
-type ClientAppType = "merchant" | "admin" | "customer"
+type ClientAppType = "merchant" | "customer"
 
 const _clerkClients = new Map<ClientAppType, ReturnType<typeof createClerkClient>>()
 
 function getClerkClient(app: ClientAppType) {
   if (_clerkClients.has(app)) return _clerkClients.get(app)!
 
-  const secretKey =
-    app === "merchant"   ? env.CLERK_MERCHANT_SECRET_KEY   :
-    app === "customer" ? env.CLERK_CUSTOMER_SECRET_KEY :
-                         env.CLERK_ADMIN_SECRET_KEY
+  const secretKey = app === "merchant" ? env.CLERK_MERCHANT_SECRET_KEY : env.CLERK_CUSTOMER_SECRET_KEY
 
   // apiUrl: undefined keeps the SDK default (real Clerk); only the dual-run
   // harness sets CLERK_API_URL (env.ts).
@@ -60,94 +58,6 @@ export class ClerkMerchantStateService {
   }
 }
 
-// ── Admin-specific state ──────────────────────────────────────────────────────
-//
-// Every admin-Clerk mutation lives here — this is the ONLY place in the
-// codebase that should construct an admin Clerk client. admin.user.service.ts
-// and the admin Clerk webhook service both call into this instead of
-// building their own client, which is what happened before this consolidation
-// (three independent client constructions for the same Clerk instance).
-
-export class ClerkAdminStateService {
-  private static get client() {
-    return getClerkClient("admin")
-  }
-
-  /**
-   * Revoke all active sessions for an admin user without banning them
-   * — e.g. "force re-login everywhere" without blocking future sign-in.
-   * Note: banUser() already revokes all sessions as a side effect
-   * (confirmed via Clerk's own docs), so this is NOT needed as part
-   * of suspend/deactivate — those call banUser/deleteUser directly.
-   * This throws on failure — a failed revocation is security-relevant,
-   * not a cosmetic sync issue.
-   */
-  static async revokeAllSessions(clerkUserId: string) {
-    const sessions = await this.client.sessions.getSessionList({ userId: clerkUserId })
-    await Promise.all(
-      sessions.data
-        .filter((s) => s.status === "active")
-        .map((s) => this.client.sessions.revokeSession(s.id))
-    )
-  }
-
-  /**
-   * Bans the user — Clerk revokes all their active sessions as a
-   * side effect and blocks future sign-in. Used by suspendAdminUser.
-   */
-  static async banUser(clerkUserId: string) {
-    return this.client.users.banUser(clerkUserId)
-  }
-
-  /** Reverses banUser. Used by reinstateAdminUser. */
-  static async unbanUser(clerkUserId: string) {
-    return this.client.users.unbanUser(clerkUserId)
-  }
-
-  /**
-   * Permanently deletes the Clerk identity. Used by deactivateAdminUser
-   * (deliberate — deactivation is not reversible the way suspension is)
-   * and by the admin webhook service to clean up unauthorized/ineligible
-   * signups.
-   */
-  static async deleteUser(clerkUserId: string) {
-    return this.client.users.deleteUser(clerkUserId)
-  }
-
-  /**
-   * Used by sendAdminInvitation — a send AND a resend. Clerk refuses a second
-   * invitation while one is pending (duplicate_record), which made every
-   * resend fail, and it can also hold a pending record its list API does not
-   * return. So the new invitation is created with ignoreExisting, then every
-   * OTHER pending invitation for the same address is revoked: exactly one
-   * live link, the newest. A failed revoke is left for the old link's own
-   * expiry rather than failing a send that already went out.
-   */
-  static async createInvitation(params: {
-    emailAddress  : string
-    redirectUrl   : string
-    publicMetadata: Record<string, unknown>
-    expiresInDays : number
-  }) {
-    const invitation = await this.client.invitations.createInvitation({
-      emailAddress  : params.emailAddress,
-      redirectUrl   : params.redirectUrl,
-      publicMetadata: params.publicMetadata,
-      expiresInDays : params.expiresInDays,
-      notify        : true,
-      ignoreExisting: true,
-    })
-    const email = params.emailAddress.toLowerCase()
-    const { data: pending } = await this.client.invitations.getInvitationList({ status: "pending", query: email, limit: 100 })
-    await Promise.allSettled(
-      pending
-        .filter((i) => i.id !== invitation.id && i.emailAddress.toLowerCase() === email)
-        .map((i) => this.client.invitations.revokeInvitation(i.id)),
-    )
-    return invitation
-  }
-}
-
 //* Customer-specific identity actions
 
 /**
@@ -159,7 +69,7 @@ export class ClerkAdminStateService {
  * revocation — without it a suspended customer keeps a valid token until it
  * expires, and would keep browsing as though nothing had happened.
  *
- * Unlike the merchant and admin services, this one may be UNCONFIGURED: the
+ * Unlike the merchant service, this one may be UNCONFIGURED: the
  * customer secret key is optional so nobody is blocked by it. It therefore
  * says so loudly rather than pretending to have worked.
  */

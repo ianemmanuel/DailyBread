@@ -99,8 +99,6 @@ jobs:
           CLERK_ADMIN_ISSUER: https://ci-admin.clerk.accounts.dev
           CLERK_ADMIN_JWKS_URL: https://ci-admin.clerk.accounts.dev/.well-known/jwks.json
           CLERK_ADMIN_PUBLISHABLE_KEY: pk_test_ci
-          CLERK_ADMIN_SECRET_KEY: sk_test_ci
-          CLERK_ADMIN_WEBHOOK_SECRET: whsec_ci
           CLERK_MERCHANT_ISSUER: https://ci-merchant.clerk.accounts.dev
           CLERK_MERCHANT_JWKS_URL: https://ci-merchant.clerk.accounts.dev/.well-known/jwks.json
           CLERK_MERCHANT_PUBLISHABLE_KEY: pk_test_ci

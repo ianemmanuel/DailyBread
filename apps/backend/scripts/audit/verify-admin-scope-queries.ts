@@ -20,8 +20,7 @@
 import { prisma } from "@repo/db"
 import { effectivelyHoldsWhere, effectivePermissionKeys, resolveAdminScope, type PermissionSubject } from "@/lib/permissions/effective"
 import { deriveScopeContext } from "@/lib/permissions/single-scope"
-import { resolvedScopeFrom, targetInScope, type ResolvedScope } from "@/modules/admin/lib/delegation/delegation-policy"
-import { adminsInScopeWhere } from "@/modules/admin/services/admin.user.service"
+import { adminsInScopeWhere, resolvedScopeFrom, targetInScope, type ResolvedScope } from "@/modules/admin/lib/scope/admins-in-scope"
 import { SYSTEM_USER_ID } from "@/constants/system"
 
 let failures = 0

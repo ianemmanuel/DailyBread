@@ -9,7 +9,6 @@ import { identifyCaller } from "@/middleware/rateLimit/identifyCaller"
 import { env } from "@/env"
 import { errorHandler } from "@/middleware/error/error.middleware"
 import { requestLogger } from "@/middleware/logger/requestLogger"
-import clerkWebhookRouter from "@/modules/integrations/clerk/webhooks"
 import { flutterwaveWebhookRouter } from "@/modules/finance/webhooks/flutterwave.webhook.routes"
 import { healthRouter } from "@/routes/health"
 import router from "@/routes"
@@ -35,11 +34,7 @@ app.use(healthRouter)
 
 //* Webhooks — must be BEFORE express.json(): the signature/HMAC is over the
 //* exact received bytes, so these routes need the raw body, not parsed JSON.
-app.use(
-  "/webhooks/clerk",
-  express.raw({ type: "application/json" }),
-  clerkWebhookRouter,
-)
+//* Every Clerk webhook (/webhooks/clerk/*) is the Go backend's (8E, 8F-2).
 app.use(
   "/webhooks/flutterwave",
   express.raw({ type: "application/json" }),

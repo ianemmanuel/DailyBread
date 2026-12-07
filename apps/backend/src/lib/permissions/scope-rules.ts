@@ -2,8 +2,9 @@ import { ApiError } from "@/middleware/error"
 
 /*
  * SCOPE RULES PER ROLE — which scope TIER an administrator of each role may
- * hold. Enforced wherever a role or scope is assigned (admin.user.service.ts,
- * through lib/delegation/delegation-policy.ts).
+ * hold. Assignment is the Go backend's since 8F-2 (realms/admin/identity,
+ * which ports these rules); here they decide whether a stored pair is valid
+ * when permissions are resolved (effective.ts).
  *
  * Reconciled with the identity-provisioning policy (RBAC Phase 1): an
  * identity administrator may assign ANY assignable role at ANY tier their own

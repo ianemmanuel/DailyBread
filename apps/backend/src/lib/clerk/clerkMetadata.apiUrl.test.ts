@@ -20,7 +20,7 @@ vi.mock("@/lib/pino/logger", () => {
   return { logger: silent }
 })
 
-const env: Record<string, string | undefined> = { CLERK_ADMIN_SECRET_KEY: "sk_test_admin" }
+const env: Record<string, string | undefined> = { CLERK_MERCHANT_SECRET_KEY: "sk_test_merchant" }
 vi.mock("@/env", () => ({ env }))
 
 beforeEach(() => {
@@ -31,17 +31,17 @@ beforeEach(() => {
 describe("getClerkClient and CLERK_API_URL", () => {
   it("unset: no apiUrl, so the SDK talks to the real Clerk", async () => {
     env.CLERK_API_URL = undefined
-    const { ClerkAdminStateService } = await import("./clerkMetadata")
-    await ClerkAdminStateService.banUser("user_1")
+    const { ClerkMerchantStateService } = await import("./clerkMetadata")
+    await ClerkMerchantStateService.banUser("user_1")
     expect(created).toHaveLength(1)
-    expect(created[0]).toMatchObject({ secretKey: "sk_test_admin" })
+    expect(created[0]).toMatchObject({ secretKey: "sk_test_merchant" })
     expect(created[0].apiUrl).toBeUndefined()
   })
 
   it("set: the client is built against that URL", async () => {
     env.CLERK_API_URL = "http://127.0.0.1:8021"
-    const { ClerkAdminStateService } = await import("./clerkMetadata")
-    await ClerkAdminStateService.banUser("user_1")
-    expect(created[0]).toMatchObject({ secretKey: "sk_test_admin", apiUrl: "http://127.0.0.1:8021" })
+    const { ClerkMerchantStateService } = await import("./clerkMetadata")
+    await ClerkMerchantStateService.banUser("user_1")
+    expect(created[0]).toMatchObject({ secretKey: "sk_test_merchant", apiUrl: "http://127.0.0.1:8021" })
   })
 })

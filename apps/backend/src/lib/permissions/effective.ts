@@ -5,8 +5,8 @@ import { ROLE_SCOPE_RULES, isScopeAllowedForRole } from "./scope-rules"
 
 /*
  * EFFECTIVE PERMISSIONS — the ONE definition of what an administrator may do
- * (RBAC Phase 2). Used by the request chain (loadPermissions), by delegation
- * (admin.user.service.ts), and — as a Prisma where-clause — by every query
+ * (RBAC Phase 2). Used by the request chain (loadPermissions) and — as a
+ * Prisma where-clause — by every query
  * that picks administrators by capability (escalation targets, recipients,
  * notifications, background jobs).
  *
