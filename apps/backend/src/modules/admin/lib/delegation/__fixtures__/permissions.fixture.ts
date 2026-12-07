@@ -1,4 +1,10 @@
 /**
+ * TEST FIXTURE (8F-2 cutover, 2026-12-05): a frozen copy of the TS permission
+ * catalog the delegation tests were written against. The catalog itself is the
+ * Go backend's (iam/internal/realms/admin/catalog, ADR-0002 §3.4); this file
+ * seeds nothing and goes with the Express identity code it tests.
+ */
+/**
  * Permission naming convention:
  *   key    : "module:submodule:action"  (machine-readable, used in code)
  *   display: For the permission picker UI, the key is split on ":" and the
