@@ -20,7 +20,7 @@ The Go backend will be built while Express keeps running against the same databa
 4. **Hand-written constraints are part of the contract.** There are eight (one CHECK and seven partial unique indexes), listed in ADR-0006 §6. This section first listed only two. Go tests must exercise them, and adding one is a change to `backend/db/schema/` plus a line in ADR-0006.
 5. **Optimistic concurrency stays the house pattern.** Conditional `UPDATE … WHERE status = $expected` / `updatedAt = $expected`, with a 409 on zero rows, never last-write-wins.
 6. **Scheduled jobs are single-flight.** Every job takes a Postgres advisory lock for its tick (`apps/backend/src/jobs/singleFlight.ts`), so Express and Go, or two processes of either, never double-run a job during a cutover. Go must use the **same key**: `pg_try_advisory_xact_lock(hashtext('job:<name>'))`. Current names: `document-expiry`, `outlet-compliance`, `compliance-case-sync`, `merchant-ops-notifications`.
-7. ~~**Permissions remain seed data in `@repo/db`.** A permission key Go checks must exist in `permissions.data.ts` first.~~ **Superseded by Go ADR-0002 §3.4** at the 8F-2 cutover (2026-12-05): the catalog is the Go backend's (`admincatalog sync`); a key Go or Express checks is added to the Go catalog first, then used.
+7. **Permissions remain seed data in `@repo/db`.** A permission key Go checks must exist in `permissions.data.ts` first.
 
 ## Consequences
 - ~~The Go repository needs a schema snapshot … When Express is retired, schema ownership moves to Go in one planned step.~~ Superseded by ADR-0006: ownership moves now, and sqlc reads Go's own migrations, so no snapshot is needed.
