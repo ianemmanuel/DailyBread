@@ -67,7 +67,6 @@ const SELF_SCOPED: Record<string, string> = {
   "GET /notifications/unread-count"      : "the caller's own unread count",
   "PATCH /notifications/read-all"        : "marks the caller's own notifications",
   "PATCH /notifications/:id/read"        : "the caller's own notification — someone else's is a 404",
-  "PATCH /merchant-reviewers/me/availability": "the caller's own review availability",
 }
 
 const manifest = buildManifest()
@@ -103,18 +102,14 @@ describe("admin route manifest", () => {
     expect(unknown).toEqual([])
   })
 
-  it("admin-user management: no role-name guard — every route has its own admin_users / audit key; delegation and recovery are separate gates", () => {
-    const users = manifest.filter((e) => /^\w+ \/(users|audit)/.test(e.route))
-    for (const e of users) {
+  it("admin identity (/users, /merchant-reviewers) is the Go backend's since 8F-2; the audit log keeps its own key", () => {
+    expect(manifest.filter((e) => /^\w+ \/(users|merchant-reviewers)(\/|$)/.test(e.route)).map((e) => e.route)).toEqual([])
+    const audit = manifest.filter((e) => /^\w+ \/audit/.test(e.route))
+    expect(audit.length).toBeGreaterThan(0)
+    for (const e of audit) {
       expect(e.gates.length, e.route).toBe(1)
-      expect(e.gates[0]!.split("|").every((k) => k.startsWith("admin_users:") || k.startsWith("audit_logs:")), e.route).toBe(true)
+      expect(e.gates[0]!.split("|").every((k) => k.startsWith("audit_logs:")), e.route).toBe(true)
     }
-    const M = AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE
-    const R = AdminPermissions.ADMIN_USERS_PERMISSIONS_RECOVER
-    expect(byRoute.get("PUT /users/:id/permissions")?.gates).toEqual([M])
-    expect(byRoute.get("PUT /users/:id/permissions/recovery")?.gates).toEqual([R])
-    expect(byRoute.get("GET /users/delegable")?.gates).toEqual([[M, R].sort().join("|")])
-    expect(byRoute.get("GET /users/:id/permission-options")?.gates).toEqual([[M, R].sort().join("|")])
   })
 
   it("Meals: read, review, enforcement and reason authoring are separate gates (RBAC Meals C5)", () => {

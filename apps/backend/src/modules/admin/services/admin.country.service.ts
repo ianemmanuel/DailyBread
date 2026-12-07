@@ -233,9 +233,9 @@ export async function activateCountry(
 // effects across cities, merchants, outlets, customers, and admins scoped to
 // it. Foundation-only for now, per product direction — when this module is
 // worked on, admins scoped to this country should be DEACTIVATED (not
-// deleted) via deactivateAdminUser() in admin.user.service.ts, which
-// already deletes their Clerk account, strips permission grants, and
-// preserves the DB record for history/re-invite.
+// deleted) through the Go backend's deactivation (W12, admin identity moved
+// there in 8F-2), which deletes their Clerk account, strips permission
+// grants, and preserves the DB record for history/re-invite.
 export async function deactivateCountry(
     idOrSlug: string,
     actorId  : string,

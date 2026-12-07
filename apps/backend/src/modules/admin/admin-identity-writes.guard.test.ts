@@ -10,16 +10,9 @@ import { fileURLToPath } from "node:url"
  * through Prisma or raw SQL. Unit tests are exempt (they never reach a
  * database); dev smoke scripts live outside src.
  *
- * TEMPORARY_EXCEPTIONS are the Express identity services, still in the code
- * but unrouted (the gateway sends their paths to Go). They are deleted, with
- * this list, the same day the runbook's verification passes (§10).
+ * The Express identity services and the admin webhook were deleted on the
+ * day of the switch (runbook §10), so there is no exception.
  */
-const TEMPORARY_EXCEPTIONS = [
-  "apps/backend/src/modules/admin/services/admin.permissionSetup.lifecycle.ts",
-  "apps/backend/src/modules/admin/services/admin.reviewerAvailability.service.ts",
-  "apps/backend/src/modules/admin/services/admin.user.service.ts",
-  "apps/backend/src/modules/integrations/clerk/webhooks/admin/admin.clerk.webhook.service.ts",
-]
 
 const PRISMA_MODELS = [
   "adminUser", "adminUserScope", "adminUserPermission", "adminPermissionSetup",
@@ -67,15 +60,8 @@ describe("admin identity writes are the Go backend's (8F-2)", () => {
 
   it("no Express or packages/database source writes the admin identity tables or the catalog", () => {
     const offenders = files
-      .filter((f) => !TEMPORARY_EXCEPTIONS.includes(rel(f)))
       .flatMap((f) => writesIn(readFileSync(f, "utf8")).map((w) => `${rel(f)}: ${w}`))
     expect(offenders).toEqual([])
-  })
-
-  it("every temporary exception still exists and still writes (else drop it from the list)", () => {
-    for (const ex of TEMPORARY_EXCEPTIONS) {
-      expect(writesIn(readFileSync(join(repoRoot, ex), "utf8")).length, ex).toBeGreaterThan(0)
-    }
   })
 
   it("the patterns catch what they must and nothing else", () => {

@@ -2,13 +2,8 @@
  * Smoke test — ONE ADMIN → ONE SCOPE, against the DEV DATABASE.
  *
  *   1. the database refuses a second scope row and a malformed row
- *   2. assignment (create / update) takes exactly one scope, derives a CITY
- *      scope's country from the city, and checks the actor on UPDATE too
- *   2b. delegation (RBAC Phase 1): provisioning assigns role + scope and no
- *      grants; an identity admin cannot grant operational keys; super_admin
- *      can; a role change and a scope change each clear grants (the scope
- *      change's audit row commits in the same transaction); refusals write
- *      nothing
+ *   (2 and 2b, assignment and delegation, moved with admin identity to the
+ *   Go backend in 8F-2; its dual run and live check cover them)
  *   3. the scope the real middleware derives from real rows, applied to the
  *      Meals listing and dish services: CITY in its city only, never
  *      dish-wide; COUNTRY across its country only
@@ -25,9 +20,6 @@ import type { AdminScopeContext } from "@repo/types/backend"
 import { buildScopeContext } from "@/modules/admin/middleware/buildScopeContext"
 import { loadPermissions } from "@/modules/admin/middleware/loadPermissions"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
-import {
-  createAdminUser, updateAdminUserScopes, updateAdminUserPermissions, updateAdminUserRole,
-} from "@/modules/admin/services/admin.user.service"
 import { listListingsForAdmin, applyListingControl } from "@/modules/meals/services/listings.service"
 import { setMenuItemStatus } from "@/modules/meals/services/moderation.service"
 import { listMenusForAdmin, getMenuForAdmin } from "@/modules/meals/services/menus.service"
@@ -97,12 +89,10 @@ async function main() {
     appliesTo: [...MEAL_REASON_ACTIONS],
   } })
 
-  const [merchantOps, identityRole, financeRole, merchantType, superAdmin] = await Promise.all([
+  const [merchantOps, merchantType, superAdmin] = await Promise.all([
     prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
-    prisma.adminRole.findUniqueOrThrow({ where: { name: "identity_admin" } }),
-    prisma.adminRole.findUniqueOrThrow({ where: { name: "finance" } }),
     prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
-    // An ACTIVE one: the delegation checks re-read the actor and refuse an inactive account.
+    // An ACTIVE one: the Meals services' audit rows name a real actor.
     prisma.adminUser.findFirst({ where: { role: { name: "super_admin" }, status: "active" }, select: { id: true } }),
   ])
   if (!merchantType || !superAdmin) { console.error("  SKIPPED — needs an active merchant type and a super admin"); return }
@@ -143,108 +133,6 @@ async function main() {
     const malformed = await refusal(prisma.$executeRaw`
       UPDATE "AdminUserScope" SET "cityId" = ${cityA1.id} WHERE "adminUserId" = ${target.id}`)
     check("a COUNTRY row with a city is refused by the shape check", malformed !== "NO_ERROR", malformed)
-
-    // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 2. assignment takes exactly one scope\n")
-
-    // A real COUNTRY-A identity admin: the service now reads the actor's role,
-    // grants and scope from the database by id, so the actor must exist.
-    const identityA = await prisma.adminUser.create({
-      data: {
-        email: `${MARKER}-identity-a@example.test`, firstName: "Smoke", lastName: "identity-a", roleId: identityRole.id,
-        status: "active", isActive: true,
-        scopes     : { create: { scopeType: "COUNTRY", country: { connect: { id: countryA.id } } } },
-        permissions: { create: ["admin_users:roles:assign", "admin_users:accounts:create", "admin_users:permissions:manage"].map((key) => ({
-          permission: { connect: { key } }, grantedBy: { connect: { id: superAdmin.id } },
-        })) },
-      },
-    })
-    const upd = (scopes: unknown) => refusal(updateAdminUserScopes(
-      { adminUserId: target.id, scopes: scopes as never }, identityA.id))
-
-    check("two scopes are refused", await upd([
-      { scopeType: "COUNTRY", countryId: countryA.id }, { scopeType: "CITY", cityId: cityA1.id },
-    ]) === "SINGLE_SCOPE_REQUIRED")
-    check("a COUNTRY scope naming a city is refused",
-      await upd([{ scopeType: "COUNTRY", countryId: countryA.id, cityId: cityA1.id }]) === "INVALID_SCOPE_SHAPE")
-    check("a CITY scope with a country it is not in is refused (no forged country)",
-      await upd([{ scopeType: "CITY", cityId: cityB1.id, countryId: countryA.id }]) === "COUNTRY_MISMATCH")
-    check("a country admin cannot re-scope into another country's CITY (country derived from the city)",
-      await upd([{ scopeType: "CITY", cityId: cityB1.id }]) === "SCOPE_FORBIDDEN")
-    check("a country admin cannot re-scope into another COUNTRY (update now checks the actor)",
-      await upd([{ scopeType: "COUNTRY", countryId: countryB.id }]) === "SCOPE_FORBIDDEN")
-
-    check("one CITY scope in the actor's country is accepted", await upd([{ scopeType: "CITY", cityId: cityA2.id }]) === "NO_ERROR")
-    const stored = await prisma.adminUserScope.findMany({ where: { adminUserId: target.id } })
-    check("…stored as exactly one row, its country taken from the city",
-      stored.length === 1 && stored[0]!.cityId === cityA2.id && stored[0]!.countryId === countryA.id, stored)
-
-    const created = await refusal(createAdminUser(
-      {
-        firstName: "Smoke", lastName: "Create", email: `${MARKER}-create@example.test`, roleId: merchantOps.id,
-        scopes: [{ scopeType: "COUNTRY", countryId: countryA.id }, { scopeType: "CITY", cityId: cityA1.id }],
-      } as never,
-      identityA.id,
-    ))
-    check("creating an admin with two scopes is refused, and writes nothing",
-      created === "SINGLE_SCOPE_REQUIRED"
-      && (await prisma.adminUser.count({ where: { email: `${MARKER}-create@example.test` } })) === 0, created)
-
-    // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 2b. delegation (RBAC Phase 1) against real rows\n")
-
-    const provisioned = await createAdminUser(
-      { firstName: "Smoke", lastName: "Hire", email: `${MARKER}-hire@example.test`, roleId: merchantOps.id,
-        scopes: [{ scopeType: "CITY", cityId: cityA1.id }] },
-      identityA.id,
-    )
-    const hireScope  = await prisma.adminUserScope.findMany({ where: { adminUserId: provisioned.id } })
-    const hireGrants = await prisma.adminUserPermission.count({ where: { adminUserId: provisioned.id } })
-    check("a country identity admin provisions a CITY admin in its country: one scope row, no grants",
-      hireScope.length === 1 && hireScope[0]!.cityId === cityA1.id && hireScope[0]!.countryId === countryA.id && hireGrants === 0,
-      { hireScope, hireGrants })
-    check("…but not one in another country",
-      await refusal(createAdminUser({ firstName: "S", lastName: "X", email: `${MARKER}-hire-b@example.test`, roleId: merchantOps.id,
-        scopes: [{ scopeType: "CITY", cityId: cityB1.id }] }, identityA.id)) === "SCOPE_FORBIDDEN")
-    check("…and never with permissions attached",
-      await refusal(createAdminUser({ firstName: "S", lastName: "X", email: `${MARKER}-hire-c@example.test`, roleId: merchantOps.id,
-        permissionKeys: ["merchants:outlets:read"] }, identityA.id)) === "PERMISSIONS_NOT_GRANTABLE_AT_PROVISIONING")
-
-    const grantRefused = await refusal(updateAdminUserPermissions(
-      { adminUserId: provisioned.id, permissionKeys: ["merchants:outlets:read"] }, identityA.id))
-    check("the identity admin cannot grant it an operational permission, and nothing is written",
-      grantRefused === "ROLE_NOT_MANAGEABLE"
-      && (await prisma.adminUserPermission.count({ where: { adminUserId: provisioned.id } })) === 0, grantRefused)
-
-    const versionBefore = (await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id } })).updatedAt
-    await updateAdminUserPermissions({ adminUserId: provisioned.id, permissionKeys: ["merchants:outlets:read"] }, superAdmin.id)
-    const granted = await prisma.adminUserPermission.findMany({ where: { adminUserId: provisioned.id }, include: { permission: true } })
-    const versionAfter = (await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id } })).updatedAt
-    check("super_admin grants a pool key it holds; the optimistic version moved",
-      granted.length === 1 && granted[0]!.permission.key === "merchants:outlets:read" && granted[0]!.grantedById === superAdmin.id
-      && versionAfter.getTime() > versionBefore.getTime(), granted)
-
-    const roleRefused = await refusal(updateAdminUserRole({ adminUserId: provisioned.id, roleId: identityRole.id }, identityA.id))
-    const afterRole = await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id }, include: { permissions: true } })
-    check("an identity role cannot be placed on a CITY admin (scope first), and the grants survive the refusal",
-      roleRefused === "SCOPE_ROLE_MISMATCH" && afterRole.roleId === merchantOps.id && afterRole.permissions.length === 1, roleRefused)
-
-    await updateAdminUserRole({ adminUserId: provisioned.id, roleId: financeRole.id }, identityA.id)
-    const reRoled = await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id }, include: { permissions: true } })
-    check("a permitted role change clears every grant in the same transaction",
-      reRoled.roleId === financeRole.id && reRoled.permissions.length === 0, reRoled.permissions)
-
-    await updateAdminUserPermissions({ adminUserId: provisioned.id, permissionKeys: ["finance:reports:read"] }, superAdmin.id)
-    await updateAdminUserScopes({ adminUserId: provisioned.id, scopes: [{ scopeType: "CITY", cityId: cityA2.id }] }, identityA.id)
-    const moved = await prisma.adminUser.findUniqueOrThrow({ where: { id: provisioned.id }, include: { permissions: true, scopes: true } })
-    const scopeAudit = await prisma.auditLog.findFirst({
-      where: { action: "admin_user.scopes_updated", entityId: provisioned.id }, orderBy: { createdAt: "desc" },
-    })
-    check("a scope change keeps the role, replaces the scope, clears every grant — and its audit row is already committed",
-      moved.roleId === financeRole.id && moved.permissions.length === 0
-      && moved.scopes.length === 1 && moved.scopes[0]!.cityId === cityA2.id
-      && JSON.stringify(scopeAudit?.changes ?? {}).includes("finance:reports:read"),
-      { moved, scopeAudit })
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 3. the derived scope, applied to Meals\n")

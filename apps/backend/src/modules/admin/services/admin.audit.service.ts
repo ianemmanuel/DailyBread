@@ -1,6 +1,6 @@
 import { prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
-import { getManageableAdminUserIds } from "./admin.user.service"
+import { getManageableAdminUserIds } from "../lib/scope/admins-in-scope"
 import { toCsv } from "@/lib/csv"
 
 // Roadmap VM-P2-01 (CLAUDE.md) — CSV export safety cap. An audit trail can
@@ -48,10 +48,9 @@ async function resolveSearchAdminIds(search: string): Promise<string[]> {
  * generic, cross-module log; broader search stays a direct DB/export
  * concern, not this UI.
  *
- * Scoping mirrors listAdminUsers: a country-scoped actor only sees events
- * about admins they can actually manage. A full-access actor (super_admin,
- * or a globally-scoped identity_admin — see actorHasFullAccess in
- * admin.user.service.ts) sees everything.
+ * Scoping mirrors the admin directory (served by the Go backend since 8F-2):
+ * a country- or city-scoped actor only sees events about admins its scope
+ * reaches (lib/scope/admins-in-scope.ts); a GLOBAL actor sees everything.
  */
 async function buildAuditLogsWhere(filters: Pick<ListAuditLogsFilters, "action" | "search" | "dateFrom" | "dateTo">, actorScope: AdminScopeContext) {
   const { action, search, dateFrom, dateTo } = filters

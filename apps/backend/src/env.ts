@@ -47,13 +47,9 @@ const envSchema = z.object({
   CLERK_ADMIN_ISSUER: issuerUrl(),
   CLERK_ADMIN_JWKS_URL: z.string().url(),
   CLERK_ADMIN_PUBLISHABLE_KEY: z.string().min(1),
-  CLERK_ADMIN_SECRET_KEY: z.string().min(1),
-  CLERK_ADMIN_WEBHOOK_SECRET: z.string().min(1),
-  // Only consumed by admin.user.service.ts's sendAdminInvitation — an
-  // admin-only feature unrelated to merchant/customer/courier startup.
-  // Required in production (checked below), optional in dev so working
-  // on another module doesn't require every module's env to be complete.
-  CLERK_ADMIN_INVITE_REDIRECT_URL: z.string().url().optional(),
+  // The admin secret key, webhook secret and invite redirect URL are the Go
+  // backend's since 8F-2 (admin identity and the admin webhook moved there);
+  // Express only verifies admin tokens (issuer + JWKS).
   // Clerk Backend API base URL. HARNESS-ONLY: unset (the default) means the
   // real Clerk (https://api.clerk.com). The Go backend's dual-run harness
   // (backend/cmd/dualrun, 8F plan §3.2) sets it to its recording fake Clerk
@@ -269,10 +265,6 @@ function loadEnv() {
 
   if (parsed.data.NODE_ENV === "production" && parsed.data.CLERK_API_URL) {
     console.error("✗ CLERK_API_URL is a test-harness setting and must not be set when NODE_ENV=production")
-    process.exit(1)
-  }
-  if (parsed.data.NODE_ENV === "production" && !parsed.data.CLERK_ADMIN_INVITE_REDIRECT_URL) {
-    console.error("✗ CLERK_ADMIN_INVITE_REDIRECT_URL is required when NODE_ENV=production")
     process.exit(1)
   }
 
