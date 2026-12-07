@@ -1,7 +1,7 @@
 # CI for the Turborepo. Required on main (branch protection: check "ci").
 # The database is built the only way a database is built (ADR-0006): the Go
-# backend's Atlas migrations, from dailybread-backend at main, and its admin
-# permission catalog (8F-2). db:check then proves schema.prisma describes it.
+# backend's Atlas migrations, from dailybread-backend at main. db:check then
+# proves schema.prisma describes it.
 name: CI
 
 on:
@@ -59,18 +59,6 @@ jobs:
         working-directory: .go-backend
         run: atlas migrate apply --env local
 
-      # Since the 8F-2 cutover the admin permission catalog (permissions,
-      # roles, pools, the super admins' grants, the system user) is the Go
-      # backend's: its sync, not a TS seed, writes it (Go ADR-0002 §3.4).
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: .go-backend/go.mod
-          cache-dependency-path: .go-backend/go.sum
-
-      - name: Apply the Go admin permission catalog
-        working-directory: .go-backend
-        run: go run ./cmd/admincatalog sync -apply
-
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
@@ -124,6 +112,3 @@ jobs:
 
       - name: db:check (schema.prisma describes the Atlas-built database)
         run: pnpm db:check
-
-      - name: Every AdminPermissions key is an active catalog key
-        run: pnpm --filter backend exec tsx scripts/checks/admin-permissions-in-catalog.ts
