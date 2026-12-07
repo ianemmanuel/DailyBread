@@ -3586,3 +3586,24 @@ model ClerkWebhookEvent {
   @@index([clerkUserId, type])
   @@index([realm, receivedAt])
 }
+
+/// Transactional outbox (Go recon 05 PR B): side effects on other systems
+/// (Clerk bans, deletes, invitation revokes), recorded in the transaction of
+/// the change and delivered with retries by the Go backend's platform/outbox.
+/// Pending = neither processedAt nor failedAt. Written only by the Go backend.
+model OutboxMessage {
+  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  topic         String
+  key           String?
+  payload       Json
+  attempts      Int       @default(0)
+  lastError     String?
+  nextAttemptAt DateTime  @default(now())
+  processedAt   DateTime?
+  failedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@index([nextAttemptAt])
+  @@index([topic, key])
+}
