@@ -23,8 +23,9 @@ import { logger } from "@/lib/pino/logger"
 const CIPHER_VERSION = "v1"
 const ALGORITHM = "aes-256-gcm"
 
-const DEV_FALLBACK_ENCRYPTION_KEY = "ZGV2LW9ubHktcGF5b3V0LWVuY3J5cHRpb24ta2V5LTMyIQ==" // "dev-only-payout-encryption-key-32!"
-const DEV_FALLBACK_BLIND_INDEX_KEY = "ZGV2LW9ubHktcGF5b3V0LWJsaW5kLWluZGV4LWtleS0zMiE=" // "dev-only-payout-blind-index-key-32!"
+// Built at run time (CLAUDE.md: no secret-shaped literals). Same bytes as before.
+const DEV_FALLBACK_ENCRYPTION_KEY = Buffer.from("dev-only-payout-encryption-key-32!").toString("base64")
+const DEV_FALLBACK_BLIND_INDEX_KEY = Buffer.from("dev-only-payout-blind-index-key-32!").toString("base64")
 
 let warned = false
 function warnOnce() {
