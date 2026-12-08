@@ -122,36 +122,7 @@ export async function getCity(idOrSlug: string, scope: AdminScopeContext) {
   const city = await getCityOrThrow(idOrSlug)
   assertCountryInScope(city.countryId, scope)
 
-  // Re-fetch with full relations now that we have the confirmed id
-  const full = await prisma.city.findUnique({
-    where  : { id: city.id },
-    include: {
-      serviceAreas: {
-        orderBy: [{ mode: "asc" }, { name: "asc" }],
-        select : {
-          id        : true,
-          name      : true,
-          mode      : true,
-          boundaries: true,
-          status    : true,
-          createdAt : true,
-          updatedAt : true,
-        },
-      },
-      deliveryZones: {
-        orderBy: { name: "asc" },
-        select : {
-          id             : true,
-          name           : true,
-          boundaries     : true,
-          status         : true,
-          maxCourierCount: true,
-          createdAt      : true,
-          updatedAt      : true,
-        },
-      },
-    },
-  })
+  const full = await prisma.city.findUnique({ where: { id: city.id } })
 
   if (!full) throw new ApiError(404, "City not found", "NOT_FOUND")
   return full
@@ -522,15 +493,6 @@ export async function clearCityBoundary(
     const city = await getCityOrThrow(idOrSlug)
     assertCountryInScope(city.countryId, scope)
     if (!city.boundary) throw new ApiError(400, "City has no boundary to clear", "NO_BOUNDARY")
-
-    const serviceAreaCount = await prisma.serviceArea.count({ where: { cityId: city.id } })
-    if (serviceAreaCount > 0) {
-        throw new ApiError(
-            409,
-            `Delete all ${serviceAreaCount} service area(s) before clearing the city boundary.`,
-            "HAS_SERVICE_AREAS",
-        )
-    }
 
     const zoneCount = await prisma.zone.count({ where: { cityId: city.id } })
     if (zoneCount > 0) {

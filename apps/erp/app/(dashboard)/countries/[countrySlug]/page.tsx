@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { redirect, notFound } from "next/navigation"
 import { BackButton } from "@/components/shared/BackButton"
-import { Flag, Building2, Store, Coins, Globe2, MapPinned } from "lucide-react"
+import { Flag, Building2, Store, Coins, Globe2 } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { getMockCountryRevenue } from "@/lib/mock/country-revenue"
@@ -103,9 +103,6 @@ export default async function CountryDetailPage({ params }: Props) {
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1"><Globe2 className="h-3.5 w-3.5" />{country.code} · {country.phoneCode}</span>
             <span className="inline-flex items-center gap-1"><Coins className="h-3.5 w-3.5" />{country.currency}{country.currencySymbol ? ` (${country.currencySymbol})` : ""}</span>
-            {country.region && (
-              <span className="inline-flex items-center gap-1"><MapPinned className="h-3.5 w-3.5" />{country.region.name}</span>
-            )}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">

@@ -48,8 +48,8 @@ function StatusBadge({ status }: { status: string }) {
 export function CountriesTable({ countries, canWrite = false, isGlobal = false, readOnly = false, variant = "default", pagination }: Props) {
   const isQueue = variant === "queue"
   // The plain read-only table (the /countries home page — always active
-  // countries only) doesn't need Region/Merchants/Status columns: status is
-  // implied (every row is active), and merchants/region belong on the
+  // countries only) doesn't need Merchants/Status columns: status is
+  // implied (every row is active), and merchants belong on the
   // country's own detail page, one click away via "View details."
   const isHome = !isQueue && readOnly
   if (countries.length === 0) {
@@ -77,7 +77,6 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
               ) : (
                 <>
                   <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Currency</TableHead>
-                  {!isHome && <TableHead className="hidden text-xs uppercase tracking-wide md:table-cell">Region</TableHead>}
                 </>
               )}
               <TableHead className="text-xs uppercase tracking-wide">Cities</TableHead>
@@ -122,11 +121,6 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
                       {country.currency}
                     </TableCell>
-                    {!isHome && (
-                      <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                        {country.region?.name ?? "—"}
-                      </TableCell>
-                    )}
                   </>
                 )}
                 <TableCell>

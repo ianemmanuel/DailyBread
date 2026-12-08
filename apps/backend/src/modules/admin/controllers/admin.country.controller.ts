@@ -4,7 +4,6 @@ import type { AdminRequest } from "@repo/types/backend"
 import { sendSuccess } from "@/helpers/api-response/response"
 import {
     activateCountry,
-    assignCountryToRegion,
     deactivateCountry,
     getCountriesByStatus,
     getCountry,
@@ -13,7 +12,6 @@ import {
     getCityOutletLeaderboard,
     listCitiesForCountry,
     listCountriesForScope,
-    removeCountryFromRegion,
     setMerchantOnboardingReadiness,
     setCustomerOperationsReadiness,
     setOutletInspectionPolicy,
@@ -125,33 +123,6 @@ export const handleGetCountriesByStatus: RequestHandler = async (req, res, next)
     return sendSuccess(res, data, "Countries fetched")
   } catch (err) { next(err) }
 }
-
-export const handleAssignCountryToRegion: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const { regionId } = req.body as { regionId?: string }
-
-    if (!regionId?.trim()) throw new ApiError(400, "regionId is required", "MISSING_FIELDS")
-
-    await assignCountryToRegion(countryRef, regionId, adminUser.id, adminScope)
-
-    return sendSuccess(res, null, "Country assigned to region")
-  } catch (err) { next(err) }
-}
-
-export const handleRemoveCountryFromRegion: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope }  = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-
-    await removeCountryFromRegion(countryRef, adminUser.id, adminScope)
-
-    return sendSuccess(res, null, "Country removed from region")
-  } catch (err) { next(err) }
-}
-
-
 
 export const handleListCities: RequestHandler = async (req, res, next) => {
     try {

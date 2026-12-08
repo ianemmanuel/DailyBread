@@ -11,8 +11,6 @@ import {
     handleGetCountryMerchantSnapshot,
     handleGetMerchantOnboardingLeaderboard,
     handleGetCityOutletLeaderboard,
-    handleAssignCountryToRegion,
-    handleRemoveCountryFromRegion,
     handleSetReadyForMerchants,
     handleSetNotReadyForMerchants,
     handleSetReadyForCustomers,
@@ -54,8 +52,6 @@ countryRouter.get ("/:countryRef/cities", READ, handleListCities)
 countryRouter.get ("/:countryRef/cities/leaderboard", READ, handleGetCityOutletLeaderboard)
 countryRouter.post ("/:countryRef/cities", WRITE, handleCreateCity)
 countryRouter.get("/:countryRef/merchants", READ, handleGetCountryMerchantSnapshot)
-countryRouter.patch("/:countryRef/region",  WRITE, handleAssignCountryToRegion)
-countryRouter.delete("/:countryRef/region", WRITE, handleRemoveCountryFromRegion)
 
 // Merchant types available in this country (MerchantTypeCountry) — :countryRef
 // is UUID-or-slug, resolved in admin.merchantType.service.ts, same convention

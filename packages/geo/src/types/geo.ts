@@ -27,21 +27,11 @@ export interface GeoJsonMultiPolygon {
   coordinates: [number, number][][][]
 }
 
-export type CityBoundary        = GeoJsonPolygon | GeoJsonMultiPolygon
-export type ServiceAreaBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
-export type DeliveryZoneBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
-
-// The four explicit service area modes. No UNZONED — anything not covered
-// by a polygon but inside the city boundary resolves to WAITLIST.
-export type ServiceAreaMode =
-  | "FULL_SERVICE"
-  | "SELF_DELIVERY"
-  | "WAITLIST"
-  | "EXCLUDED"
+export type CityBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
+export type ZoneBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
 
 // ─── Operational zones ────────────────────────────────────────────────────────
-// The Zone model replaces ServiceArea/ServiceAreaMode as the capability
-// container. Mirrors of the Prisma ZoneLevel / ZoneOperationalStatus enums —
+// The Zone model is the capability container. Mirrors of the Prisma ZoneLevel / ZoneOperationalStatus enums —
 // imported from here so the pure resolver takes no dependency on @repo/db.
 
 // Ordered least → most capable. Monotonic: each level allows everything the
@@ -73,7 +63,7 @@ export interface ZoneCapabilityFlags {
 export interface ZoneResolutionInput {
   id               : string
   name             : string
-  boundaries       : ServiceAreaBoundary
+  boundaries       : ZoneBoundary
   level            : ZoneLevel
   operationalStatus: ZoneOperationalStatus
   status           : string
@@ -99,21 +89,6 @@ export interface ResolvedZoneCapabilities extends ZoneCapabilityFlags {
   canAcceptOnDemandOrders : boolean
   canAcceptMealPlanOrders : boolean
   reason : string
-}
-
-// Everything needed to resolve a point's service mode
-export interface CityGeoConfig {
-  id          : string
-  countryId   : string
-  status      : string
-  boundary    : CityBoundary | null
-  boundingBox : BoundingBox  | null
-  serviceAreas: Array<{
-    id        : string
-    name      : string
-    mode      : ServiceAreaMode
-    boundaries: ServiceAreaBoundary
-  }>
 }
 
 // Returned by the OSM boundary search endpoint — preview only, not yet persisted

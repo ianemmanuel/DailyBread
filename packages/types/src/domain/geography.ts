@@ -1,7 +1,6 @@
 import {
   BoundarySource,
   GeoStatus,
-  ServiceAreaMode,
   ZoneLevel,
   ZoneOperationalStatus,
   MarketSignalType,
@@ -31,70 +30,6 @@ export interface BoundingBox {
 export interface GeoPoint {
   latitude : number
   longitude: number
-}
-
-
-//* Service Area
-
-export type ServiceAreaBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
-
-export interface ServiceArea {
-  id : string
-  cityId : string
-  name : string
-  mode : ServiceAreaMode
-  boundaries: ServiceAreaBoundary
-  status : GeoStatus
-  createdByAdminId: string | null
-  createdAt : string
-  updatedAt : string
-}
-
-export interface ListServiceAreasParams {
-  cityId? : string
-  status? : GeoStatus
-}
-
-export type ServiceAreaListItem = ServiceArea
-
-
-export interface CreateServiceAreaRequest {
-  name    : string
-  mode    : ServiceAreaMode
-  boundary: ServiceAreaBoundary
-}
-
-export interface UpdateServiceAreaRequest {
-  name?    : string
-  mode?    : ServiceAreaMode
-  boundary?: ServiceAreaBoundary
-}
-
-
-//* Delivery zone
-export interface DeliveryZone {
-  id : string
-  cityId : string
-  name : string
-  boundaries : DeliveryZoneBoundary
-  status : GeoStatus
-  maxCourierCount: number | null
-  createdAt : string
-  updatedAt : string
-}
-
-export type DeliveryZoneBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
-
-export interface CreateDeliveryZoneRequest {
-  name           : string
-  boundary       : DeliveryZoneBoundary
-  maxCourierCount?: number
-}
-
-export interface UpdateDeliveryZoneRequest {
-  name?          : string
-  boundary?      : DeliveryZoneBoundary
-  maxCourierCount?: number
 }
 
 

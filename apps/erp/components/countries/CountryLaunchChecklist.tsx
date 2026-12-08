@@ -21,7 +21,7 @@ interface Props {
  * real country sub-pages (Countries + Finance IA restructuring fixed the
  * merchant-types/document-types rows, which previously pointed at `#` anchor
  * placeholders). The city row is deliberately just presence, not
- * boundary/service-area configuration — that's ongoing operational map
+ * boundary configuration — that's ongoing operational map
  * work, not a launch gate (see admin.country.service.ts's comment).
  *
  * Currency is shown separately, below the four-item grid, not as a fifth

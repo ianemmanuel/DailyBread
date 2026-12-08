@@ -18,7 +18,7 @@
  *   (The system actor SYSTEM_USER_ID and the admin permission catalog are
  *   written by the Go backend's `admincatalog sync` since the 8F-2 cutover;
  *   run it after `atlas migrate apply`, before this seed.)
- *   1. Geography — countries/cities/regions. Nothing else should seed
+ *   1. Geography — countries/cities. Nothing else should seed
  *      against a country/city that doesn't exist yet.
  *   2. Admin     — action reasons. Independent of
  *      geography for the data itself, but AdminUserScope rows reference

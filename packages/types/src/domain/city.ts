@@ -1,11 +1,9 @@
-import { BoundarySource, GeoStatus, ServiceAreaMode } from "../enums/geography"
+import { BoundarySource, GeoStatus } from "../enums/geography"
 import { Country } from "./country"
 import {    
     BoundingBox, 
-    DeliveryZone, 
     GeoJsonMultiPolygon, 
-    GeoJsonPolygon, 
-    ServiceArea 
+    GeoJsonPolygon
 } from "./geography"
 
 
@@ -29,14 +27,8 @@ export interface City {
     deactivatedAt?        : string | null
     deactivationReason?   : string | null
     outletCount?          : number
-    _count? : { serviceAreas: number; deliveryZones: number }
     createdAt : string
     updatedAt : string
-}
-
-export interface CityDetail extends City {
-    serviceAreas : ServiceArea[]
-    deliveryZones: DeliveryZone[]
 }
 
 export interface OsmPreviewResult {

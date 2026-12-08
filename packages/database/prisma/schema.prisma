@@ -328,23 +328,6 @@ model DashboardStat {
 
 //* =========GEOGRAPHY & CONFIGURATION=============
 
-model Region {
-  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  name             String    @unique // "East Africa", "West Africa"
-  slug             String    @unique // "east-africa", "west-africa"
-  code             String    @unique // "EAF", "WAF", "SAF" — short display code
-  description      String?
-  status           GeoStatus @default(ACTIVE)
-  createdByAdminId String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @default(now()) @updatedAt
-
-  countries Country[]
-
-  @@index([status])
-  @@index([slug])
-}
-
 model Country {
   id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   name             String    @unique
@@ -362,11 +345,10 @@ model Country {
   currencyRef      Currency? @relation(fields: [currencyCode], references: [code])
   phoneCode        String
   timezones        String[]
-  regionId         String?
-  region           Region?   @relation(fields: [regionId], references: [id])
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   //* Go-live milestones, independent of `status`. Being ACTIVE means "we
   //* operate here" — it does NOT mean merchants can onboard or that customers
@@ -405,7 +387,6 @@ model Country {
 
   @@index([status])
   @@index([slug])
-  @@index([regionId])
   @@index([currencyCode])
 }
 
@@ -441,8 +422,6 @@ model City {
   documentTypes   DocumentTypeConfig[]
   zones           Zone[]
   marketSignals   MarketSignal[]
-  serviceAreas    ServiceArea[]
-  deliveryZones   DeliveryZone[]
   adminScopes     AdminUserScope[]
   heroPromotions  HeroPromotion[]
   consumerMarkets ConsumerMarket[]
@@ -473,23 +452,11 @@ model City {
 //                           orders/deliveries WITHOUT touching `level`;
 //                           capability is preserved and restored by setting it
 //                           back to ACTIVE.
-// `status` (GeoStatus) is a third, structural axis matching ServiceArea/
-// DeliveryZone/City: INACTIVE = the zone row has been retired/superseded and
+// `status` (GeoStatus) is a third, structural axis matching City:
+// INACTIVE = the zone row has been retired/superseded and
 // is excluded from point resolution entirely.
 //
-// Relationship to the legacy ServiceArea/ServiceAreaMode model below: Zone is
-// its replacement, and Outlet has now fully moved across — Outlet.zoneId is
-// the only geography an outlet carries. Outlet.serviceMode / isUnzoned and the
-// OutletServiceArea join were dropped (2026-09-09) because nothing ever wrote
-// them: every outlet sat at the INACTIVE default forever, so any code that had
-// read them would have been reading a lie.
-// ServiceArea itself is NOT dead and stays: DeliveryZone is validated against
-// FULL_SERVICE areas, clearing a city boundary is blocked while any exist, and
-// the country checklist counts them. Folding it into Zone is a real
-// architectural decision about the courier layer, not a cleanup.
-// DeliveryZone likewise stays — a distinct courier-capacity layer, not a
-// capability container (a future rename to CourierZone is noted in the review
-// doc, not done here).
+// Outlet.zoneId is the only geography an outlet carries.
 
 model Zone {
   id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
@@ -521,7 +488,7 @@ model Zone {
   operationalStatusChangedById String?
   pausedUntil                  DateTime?
 
-  //* Record lifecycle (mirrors ServiceArea/DeliveryZone/City).
+  //* Record lifecycle (mirrors City).
   status GeoStatus @default(ACTIVE)
 
   createdByAdminId String?
@@ -584,57 +551,6 @@ model MarketSignal {
   @@index([status])
 }
 
-// Added: mode ServiceAreaMode — what level of service applies in this polygon.
-//
-// All four modes are stored as distinct ServiceArea records.
-// The admin draws a polygon and assigns it a mode — all on the same page.
-// EXCLUDED areas are stored but never returned by merchant/customer APIs.
-//
-// Any outlet location inside the city boundary but not covered by any
-// ServiceArea polygon is treated as WAITLIST by the resolver (not UNZONED).
-
-model ServiceArea {
-  id               String          @id @default(dbgenerated("(gen_random_uuid())::text"))
-  cityId           String
-  name             String
-  boundaries       Json // GeoJSON Polygon | MultiPolygon
-  mode             ServiceAreaMode @default(WAITLIST)
-  status           GeoStatus       @default(ACTIVE)
-  createdByAdminId String?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @default(now()) @updatedAt
-
-  city City @relation(fields: [cityId], references: [id], onDelete: Cascade)
-
-  @@unique([cityId, name])
-  @@index([cityId])
-  @@index([status])
-  @@index([mode])
-}
-
-// Permanent logistics zones — drawn by courier_ops on a SEPARATE admin page.
-// Only valid inside FULL_SERVICE areas.
-// No overlaps allowed within a city (backend warns, does not block).
-
-model DeliveryZone {
-  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  cityId           String
-  name             String
-  boundaries       Json // GeoJSON Polygon | MultiPolygon
-  status           GeoStatus @default(ACTIVE)
-  maxCourierCount  Int?
-  createdByAdminId String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @default(now()) @updatedAt
-
-  city       City                @relation(fields: [cityId], references: [id], onDelete: Cascade)
-  batchZones MealPlanBatchZone[]
-
-  @@unique([cityId, name])
-  @@index([cityId])
-  @@index([status])
-}
-
 // Ephemeral zone — computed ONCE after subscription window closes.
 // Groups geographically close subscribers of a single meal plan.
 // The same courier covers this zone for the ENTIRE meal plan lifecycle,
@@ -644,7 +560,6 @@ model MealPlanBatchZone {
   id              String          @id @default(dbgenerated("(gen_random_uuid())::text"))
   code            String          @unique // auto-generated: "MP-{planId[:8]}-Z{n}"
   mealPlanId      String
-  deliveryZoneId  String? // nearest permanent zone — nullable, reference only
   cityId          String // denormalised for queries
   boundaries      Json // GeoJSON Polygon — convex hull of subscriber cluster
   windowStart     String // "18:00" HH:MM — same every delivery day
@@ -658,10 +573,8 @@ model MealPlanBatchZone {
   updatedAt       DateTime        @default(now()) @updatedAt
 
   mealPlan     MealPlan      @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
-  deliveryZone DeliveryZone? @relation(fields: [deliveryZoneId], references: [id])
 
   @@index([mealPlanId])
-  @@index([deliveryZoneId])
   @@index([cityId])
   @@index([status])
 }
@@ -3439,13 +3352,6 @@ enum OutletReviewStatus {
   FLAGGED // Failed one or more coded checks — in admin queue
   MANUALLY_APPROVED // Admin reviewed and approved
   MANUALLY_REJECTED // Admin reviewed and rejected
-}
-
-enum ServiceAreaMode {
-  FULL_SERVICE // platform dispatches couriers
-  SELF_DELIVERY // merchant handles own delivery
-  WAITLIST // pre-onboarding; not yet live
-  EXCLUDED // not serviceable — never surfaced to merchants or customers
 }
 
 enum BatchZoneStatus {

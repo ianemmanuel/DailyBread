@@ -58,10 +58,10 @@ async function getCountryChecklistCounts(countryId: string) {
     // Same tier as merchantTypeCount/documentTypeCount/outboundPaymentMethodCount
     // below — a country with zero cities has nowhere for a merchant to
     // register an outlet, same "nothing to actually do X with" reasoning.
-    // Deliberately just presence, not boundary/service-area configuration —
+    // Deliberately just presence, not boundary configuration —
     // that's ongoing operational map work (still deferred), not a launch
     // gate, same way Uber Eats/Bolt Food add cities to a live market
-    // incrementally rather than mapping every service area before launch.
+    // incrementally rather than mapping every area before launch.
     prisma.city.count({ where: { countryId, status: GeoStatus.ACTIVE } }),
     // Finance Phase 1B — DailyBread will not activate a country it cannot
     // operate financially in (collect from customers AND pay merchants). The
@@ -111,9 +111,6 @@ export async function getCountriesByStatus(
         timezones: true,
         status   : true,
         createdAt: true,
-        region: {
-          select: { id: true, name: true, code: true },
-        },
         readyForMerchantOnboarding  : true,
         readyForCustomerOperations: true,
         _count: {
@@ -142,7 +139,6 @@ export async function getCountry(
   const country = await prisma.country.findUnique({
     where  : { id: countryId },
     include: {
-      region: { select: { id: true, name: true, code: true } },
       cities: {
         where  : cityScopeFilter,
         orderBy: { name: "asc" },
@@ -159,7 +155,6 @@ export async function getCountry(
           boundarySource: true,
           boundarySetAt : true,
           boundingBox   : true,
-          _count        : { select: { serviceAreas: true, deliveryZones: true } },
         },
       },
     },
@@ -288,67 +283,6 @@ export async function deactivateCountry(
     return { success: true, activeMerchantCount }
 }
 
-//*REGIONS
-export async function assignCountryToRegion( 
-  idOrSlug  : string, 
-  regionId  : string, 
-  adminId   : string, 
-  scope     : AdminScopeContext,
-) {
-
-  if (!scope.isGlobal) {
-    throw new ApiError(403, "Operation beyond your current scope", "SCOPE_FORBIDDEN")
-  }
-
-  const countryId = await resolveCountryId(idOrSlug)
-
-  await prisma.country.update({
-    where: { id: countryId },
-    data:  { regionId },
-  })
-
-  serviceLog.info({ countryId: countryId, adminId }, "Country updated")
-  auditService.log({
-    adminUserId: adminId,
-    action     : "country.updated",
-    entityType : "Country",
-    entityId   :  countryId,
-    changes    : { after: { regionId } },
-  })
-
-  return { success: true }
-}
-
-export async function removeCountryFromRegion( 
-  idOrSlug  : string,  
-  adminId   : string, 
-  scope     : AdminScopeContext,
-) {
-
-  if (!scope.isGlobal) {
-    throw new ApiError(403, "Operation beyond your current scope", "SCOPE_FORBIDDEN")
-  }
-
-  const countryId = await resolveCountryId(idOrSlug)
-
-  await prisma.country.update({
-    where: { id: countryId },
-    data:  { regionId: null },
-  })
-
-  serviceLog.info({ countryId: countryId, adminId }, "Country updated")
-  auditService.log({
-    adminUserId: adminId,
-    action     : "country.updated",
-    entityType : "Country",
-    entityId   :  countryId,
-    changes    : { after: { regionId: null } },
-  })
-
-  return { success: true }
-}
-
-
 export async function listCountriesForScope(
     actorCountryIds: string[],
     isGlobal       : boolean,
@@ -436,7 +370,6 @@ export async function listCitiesForCountry(
       deactivatedByAdminId: true,
       deactivatedAt       : true,
       deactivationReason  : true,
-      _count              : { select: { serviceAreas: true, deliveryZones: true } },
     },
   })
 

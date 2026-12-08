@@ -14,7 +14,6 @@ export interface Country {
   timezones : string[]
   cities : City[]
   status : GeoStatus
-  region?: { id: string; name: string; code: string } | null
   readyForMerchantOnboarding   : boolean
   merchantOnboardingReadyAt    : string | null
   readyForCustomerOperations : boolean
@@ -56,11 +55,6 @@ export interface CountrySummaryResult {
   timezones: string[]
   status: string
   createdAt: Date
-  region?: {
-    id: string
-    name: string
-    code: string
-  } | null
   readyForMerchantOnboarding  : boolean
   readyForCustomerOperations: boolean
   _count: {

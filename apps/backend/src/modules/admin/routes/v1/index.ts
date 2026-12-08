@@ -2,14 +2,11 @@ import { Router } from "express"
 import authRouter from "./admin.auth.routes"
 import merchantsRouter from "./admin.merchant.routes"
 import customersRouter from "./admin.customer.routes"
-import deliveryzoneRouter from "./admin.deliveryzone.routes"
-import serviceAreaRouter from "./admin.servicearea.routes"
 import zoneRouter from "./admin.zone.routes"
 import marketSignalRouter from "./admin.marketSignal.routes"
 import citiesRouter from "./admin.city.routes"
 import countriesRouter from "./admin.country.routes"
 import kpiRouter from "./admin.kpi.routes"
-import regionsRouter from "./admin.region.routes"
 import merchantTypesRouter from "./admin.merchantType.routes"
 import foodTagsRouter from "./admin.foodTag.routes"
 import documentTypesRouter from "./admin.documentType.routes"
@@ -40,13 +37,10 @@ export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Rout
   ["/merchants/meals", mealsAdminRouter],
   ["/merchants", merchantsRouter],
   ["/customers", customersRouter],
-  ["/delivery-zones", deliveryzoneRouter],
-  ["/service-areas", serviceAreaRouter],
   ["/zones", zoneRouter],
   ["/market-signals", marketSignalRouter],
   ["/cities", citiesRouter],
   ["/countries", countriesRouter],
-  ["/regions", regionsRouter],
   ["/merchant-types", merchantTypesRouter],
   ["/food-tags", foodTagsRouter],
   ["/document-types", documentTypesRouter],
