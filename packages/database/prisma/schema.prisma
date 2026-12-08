@@ -384,6 +384,7 @@ model Country {
   taxRates         CountryTaxRate[]
   taxConfig        CountryTaxConfig?
   heroPromotions   HeroPromotion[]
+  marketplaceAreas MarketplaceArea[]
 
   @@index([status])
   @@index([slug])
@@ -3512,4 +3513,57 @@ model OutboxMessage {
 
   @@index([nextAttemptAt])
   @@index([topic, key])
+}
+
+//* ─── Geography slice 5: marketplace areas (Go ADR-0003 §2.4) ────────────────
+//* Written ONLY by the Go backend (geography module); Express never writes
+//* these tables (marketplace-area-writes.guard.test.ts) and does not read
+//* them yet. Described here so Prisma's view of the database stays complete
+//* (`pnpm db:check`). The schema is owned by ../backend (Atlas).
+//*
+//* The market a customer browses. Lifecycle is derived: DRAFT (authorizedAt
+//* and retiredAt null), AUTHORIZED, RETIRED. `boundaries` (GeoJSON) is the one
+//* writable copy; `geom` is generated from it by the database. Name and slug
+//* are unique among non-retired areas (partial unique indexes, which
+//* db:check ignores); non-overlap is enforced by Go in the write transaction.
+model MarketplaceArea {
+  id                              String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  countryId                       String
+  country                         Country   @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  name                            String
+  publicName                      String
+  slug                            String
+  timezone                        String
+  boundaries                      Json?
+  geom                            Unsupported("geometry(MultiPolygon, 4326)")? @default(dbgenerated("extensions.st_multi(extensions.st_setsrid(extensions.st_geomfromgeojson(boundaries), 4326))"))
+  outletRegistrationEnabled       Boolean   @default(false)
+  externalPlatformDeliveryEnabled Boolean   @default(true)
+  externalMerchantDeliveryEnabled Boolean   @default(true)
+  authorizedAt                    DateTime?
+  authorizedById                  String?
+  retiredAt                       DateTime?
+  retiredById                     String?
+  createdById                     String?
+  createdAt                       DateTime  @default(now())
+  updatedAt                       DateTime  @default(now()) @updatedAt
+
+  @@index([countryId])
+  @@index([geom], type: Gist)
+}
+
+//* Append-only history of marketplace areas, operational zones and
+//* restrictions (Go ADR-0003 §2.7): the row after each change, GeoJSON
+//* included. entityType is MARKETPLACE_AREA | OPERATIONAL_ZONE | RESTRICTION
+//* (a CHECK). No FK on entityId: a deleted draft keeps its history.
+model GeographyRevision {
+  id           String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  entityType   String
+  entityId     String
+  action       String
+  snapshot     Json
+  reason       String?
+  actorAdminId String
+  createdAt    DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
 }
