@@ -4,8 +4,10 @@
  *
  * Activating a country and linking merchant types to it are live
  * business/regulatory decisions in production — normally done through the
- * admin endpoints (PATCH /admin/v1/countries/:id/activate,
- * POST /admin/v1/countries/:id/merchant-types), not baked into a seed file.
+ * admin endpoints (PATCH /admin/v1/countries/:id/activate, served by the Go
+ * backend; POST /admin/v1/countries/:id/merchant-types), not baked into a
+ * seed file. The country must already be ACTIVE (activate it in the ERP);
+ * this script only links merchant types.
  * See seed/geography/index.ts and seed/merchant/index.ts for that reasoning.
  *
  * This script exists purely so the onboarding flow can be exercised
@@ -31,15 +33,13 @@ async function run() {
     throw new Error(`Country ${KENYA_COUNTRY_ID} not found — check the id`)
   }
 
+  // The Go backend is Country's only writer (geography slice 4): this script
+  // no longer activates the country. Activate it in the ERP (it checks the
+  // launch checklist and both readiness milestones, and audits).
   if (country.status !== GeoStatus.ACTIVE) {
-    await prisma.country.update({
-      where: { id: KENYA_COUNTRY_ID },
-      data: { status: GeoStatus.ACTIVE },
-    })
-    console.log(`✓ Activated country: ${country.name}`)
-  } else {
-    console.log(`  Country already active: ${country.name}`)
+    throw new Error(`${country.name} is not ACTIVE — activate it in the ERP first (/countries/${country.slug})`)
   }
+  console.log(`  Country active: ${country.name}`)
 
   const merchantTypes = await prisma.merchantType.findMany({
     where: { id: { in: MERCHANT_TYPE_IDS } },

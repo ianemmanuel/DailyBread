@@ -3,82 +3,12 @@ import { RequestHandler }  from "express"
 import type { AdminRequest } from "@repo/types/backend"
 import { sendSuccess } from "@/helpers/api-response/response"
 import {
-    activateCountry,
-    deactivateCountry,
     getCountryMerchantSnapshot,
     getMerchantOnboardingLeaderboard,
     getCityOutletLeaderboard,
     listCitiesForCountry,
-    setMerchantOnboardingReadiness,
-    setCustomerOperationsReadiness,
-    setOutletInspectionPolicy,
 } from "../services/admin.country.service"
 import { ApiError } from "@/middleware/error"
-
-export const handleActivateCountry: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const data = await activateCountry(countryRef, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country activated")
-  } catch (err) { next(err) }
-}
-
-export const handleDeactivateCountry: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef }  = req.params as { countryRef: string }
-    const data = await deactivateCountry(countryRef, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country deactivated")
-  } catch (err) { next(err) }
-}
-
-export const handleSetReadyForMerchants: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const data = await setMerchantOnboardingReadiness(countryRef, true, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country marked ready for merchant onboarding")
-  } catch (err) { next(err) }
-}
-
-export const handleSetNotReadyForMerchants: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const data = await setMerchantOnboardingReadiness(countryRef, false, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country marked not ready for merchant onboarding")
-  } catch (err) { next(err) }
-}
-
-export const handleSetReadyForCustomers: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const data = await setCustomerOperationsReadiness(countryRef, true, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country marked ready for customer operations")
-  } catch (err) { next(err) }
-}
-
-export const handleSetNotReadyForCustomers: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const data = await setCustomerOperationsReadiness(countryRef, false, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Country marked not ready for customer operations")
-  } catch (err) { next(err) }
-}
-
-export const handleSetOutletInspectionPolicy: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const { policy } = req.body as { policy?: string }
-    if (!policy) throw new ApiError(400, "policy is required", "MISSING_FIELDS")
-    const data = await setOutletInspectionPolicy(countryRef, policy, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Inspection policy updated")
-  } catch (err) { next(err) }
-}
 
 export const handleListCities: RequestHandler = async (req, res, next) => {
     try {
