@@ -1,5 +1,6 @@
 import {
   ClipboardList,
+  MapPinned,
   KeyRound,
   ListChecks,
   Megaphone,
@@ -184,6 +185,17 @@ export const navSections: NavSection[] = [
       { label: "Launch Queue", href: "/countries/activation",  icon: Power,      requiresGlobalTier: true, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_WRITE },
       // Revenue moved to its own "Finance" section below (CLAUDE.md) —
       // /countries/revenue still redirects there.
+    ],
+  },
+  {
+    // Marketplace areas (geography slice 5, served by the Go backend): the
+    // markets customers browse. Read-gated so a COUNTRY-scoped admin sees
+    // their own country's areas; the backend narrows by scope (a CITY scope
+    // sees none until the MARKET scope, slice 13) and every action on the
+    // pages comes from the server's `actions`.
+    title: "Markets",
+    items: [
+      { label: "Marketplace areas", href: "/geography/markets", icon: MapPinned, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
     ],
   },
   {

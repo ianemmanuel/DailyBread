@@ -259,3 +259,21 @@ export interface HeroPromotionPresignResponse {
   uploadUrl: string
   storageKey: string
 }
+
+//* Marketplace areas (geography slice 5; served by the Go backend)
+export type {
+    MarketplaceArea,
+    MarketplaceAreaState,
+    MarketplaceAreaBoundary,
+    MarketplaceAreaActions,
+    MarketplaceAreaList,
+    MarketplaceAreaRevision,
+    MarketplaceAreaRevisionAction,
+    CreateMarketplaceAreaRequest,
+    UpdateMarketplaceAreaRequest,
+    SetMarketplaceAreaBoundaryRequest,
+    SetMarketplaceAreaPolicyRequest,
+    MarketplaceAreaTransitionRequest,
+    MarketplaceAreaOsmPreview,
+    MarketplaceAreaErrorCode,
+} from "../domain/marketplace-area"
