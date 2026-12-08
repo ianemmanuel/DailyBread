@@ -106,13 +106,13 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
                     <TableCell className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                         <Tag className="h-3.5 w-3.5 text-muted-foreground" />
-                        {country._count.merchantTypes}
+                        {country._count?.merchantTypes ?? "—"}
                       </span>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                         <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-                        {country._count.documentTypes}
+                        {country._count?.documentTypes ?? "—"}
                       </span>
                     </TableCell>
                   </>
@@ -126,14 +126,14 @@ export function CountriesTable({ countries, canWrite = false, isGlobal = false, 
                 <TableCell>
                   <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                     <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                    {country._count.cities}
+                    {country._count?.cities ?? "—"}
                   </span>
                 </TableCell>
                 {!isQueue && !isHome && (
                   <TableCell className="hidden sm:table-cell">
                     <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                       <Store className="h-3.5 w-3.5 text-muted-foreground" />
-                      {country._count.merchants}
+                      {country._count?.merchants ?? "—"}
                     </span>
                   </TableCell>
                 )}

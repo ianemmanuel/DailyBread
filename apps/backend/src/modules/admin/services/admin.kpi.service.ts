@@ -23,10 +23,10 @@ import {
   currentMonthStart,
   previousMonthStart,
 } from "../helpers/kpi.helper"
-import { getCountriesByStatus, getCountryMerchantSnapshot } from "./admin.country.service"
+import { getCountryMerchantSnapshot } from "./admin.country.service"
 
 // Re-export the geography helpers so existing callers don't break
-export { getCountriesByStatus, getCountryMerchantSnapshot }
+export { getCountryMerchantSnapshot }
 
 /* ── Scope filter builders ───────────────────────────────────
    Centralise the scope → Prisma where clause derivation so each

@@ -57,7 +57,11 @@ export interface CountrySummaryResult {
   createdAt: Date
   readyForMerchantOnboarding  : boolean
   readyForCustomerOperations: boolean
-  _count: {
+  /**
+   * Country-wide counts. Absent for a CITY-scoped admin, who sees its own
+   * city only (Go ADR-0003 decision 9); every reader must cope without it.
+   */
+  _count?: {
     cities:        number
     merchants:       number
     merchantTypes:   number

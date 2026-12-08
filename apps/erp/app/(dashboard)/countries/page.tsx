@@ -57,8 +57,8 @@ export default async function CountriesPage({ searchParams }: PageProps) {
   const activeCountries: CountrySummaryResult[] = activeResult?.countries ?? []
   const tableCountries                          = tableResult?.countries ?? []
 
-  const totalCities  = activeCountries.reduce((sum, c) => sum + c._count.cities, 0)
-  const totalMerchants = activeCountries.reduce((sum, c) => sum + c._count.merchants, 0)
+  const totalCities  = activeCountries.reduce((sum, c) => sum + (c._count?.cities ?? 0), 0)
+  const totalMerchants = activeCountries.reduce((sum, c) => sum + (c._count?.merchants ?? 0), 0)
   const liveForCustomers = activeCountries.filter((c) => c.readyForCustomerOperations).length
 
   return (

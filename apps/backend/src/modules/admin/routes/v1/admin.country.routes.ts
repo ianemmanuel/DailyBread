@@ -5,9 +5,7 @@ import { requirePermission } from "@/modules/admin/middleware"
 import {
     handleActivateCountry,
     handleDeactivateCountry,
-    handleGetCountry,
     handleListCities,
-    handleGetCountriesByStatus,
     handleGetCountryMerchantSnapshot,
     handleGetMerchantOnboardingLeaderboard,
     handleGetCityOutletLeaderboard,
@@ -35,12 +33,9 @@ const WRITE  = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
 const GLOBAL = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
 
 
-countryRouter.get("/", READ, handleGetCountriesByStatus)
-// Registered before /:countryRef for readability — Express wouldn't
-// actually confuse the two (this is two path segments), but grouping the
-// fixed insights routes above the param routes keeps the file scannable.
+// GET / and GET /:countryRef (the country list and detail) are the Go
+// backend's since geography slice 3: the gateway sends it those GETs only.
 countryRouter.get("/insights/onboarding", READ, handleGetMerchantOnboardingLeaderboard)
-countryRouter.get("/:countryRef", READ, handleGetCountry)
 countryRouter.patch("/:countryRef/activate", GLOBAL, handleActivateCountry)
 countryRouter.patch("/:countryRef/deactivate", GLOBAL, handleDeactivateCountry)
 countryRouter.patch("/:countryRef/ready-for-merchants", GLOBAL, handleSetReadyForMerchants)
