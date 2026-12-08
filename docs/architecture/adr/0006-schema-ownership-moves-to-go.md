@@ -11,6 +11,7 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
    - `atlas migrate diff` generates versioned migrations into `backend/db/migrations/`. Each one is read before commit, and an applied migration is never edited.
    - `atlas migrate apply` is the only thing that changes a database.
    - We use the standard Atlas binary on the free plan; no Atlas Pro features (triggers, functions, views, extensions, sequences, domains).
+   - *Amended 2026-12-08 (Go ADR-0004, `backend/docs/adr/0004-postgis-adoption.md`):* one extension, **PostGIS**, is allowed. It is created **outside Atlas**, in schema `extensions`, by the database image's init script (by hand on an older volume); `backend/db/schema/` uses its types and functions schema-qualified and never describes the extension.
 2. **Go reads and writes with sqlc + pgx.** sqlc reads `backend/db/migrations/`.
 3. **Express keeps `@repo/db` (`packages/database`) as a Prisma *client* only.**
    - **`schema.prisma` is maintained by hand**, and its comments are kept. A Go migration that touches a table Express uses comes with the matching hand edit.
