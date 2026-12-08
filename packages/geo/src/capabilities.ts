@@ -24,7 +24,7 @@ import type {
   ZoneLevel,
   ZoneResolutionInput,
 } from "./types"
-import { isPointInCityBoundary, isPointInServiceArea } from "./point-in-polygon"
+import { isPointInCityBoundary, isPointInBoundary } from "./point-in-polygon"
 
 // ─── Level ordering ───────────────────────────────────────────────────────────
 
@@ -192,7 +192,7 @@ function matchZone(
   zones: ZoneResolutionInput[],
 ): ZoneResolutionInput | null {
   const matches = zones
-    .filter((z) => z.status === "ACTIVE" && isPointInServiceArea(point, z.boundaries))
+    .filter((z) => z.status === "ACTIVE" && isPointInBoundary(point, z.boundaries))
     .sort(
       (a, b) =>
         zoneLevelRank(a.level) - zoneLevelRank(b.level) || a.name.localeCompare(b.name),

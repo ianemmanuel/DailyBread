@@ -22,33 +22,3 @@ export const saveBoundarySchema = z.object({
 })
 
 export type SaveBoundaryFormValues = z.infer<typeof saveBoundarySchema>
-
-//* Create / update service area
-
-export const createServiceAreaSchema = z.object({
-  name: z
-    .string()
-    .min(2, "Name must be at least 2 characters")
-    .max(80, "Name must be under 80 characters"),
-  mode: z.enum(["FULL_SERVICE", "SELF_DELIVERY", "WAITLIST", "EXCLUDED"], {
-    required_error: "Select a service mode",
-  }),
-})
-
-export type CreateServiceAreaFormValues = z.infer<typeof createServiceAreaSchema>
-
-//* Create / update delivery zone
-
-export const createDeliveryZoneSchema = z.object({
-  name: z
-    .string()
-    .min(2, "Name must be at least 2 characters")
-    .max(80, "Name must be under 80 characters"),
-  maxCourierCount: z
-    .number({ invalid_type_error: "Must be a number" })
-    .int("Must be a whole number")
-    .min(1, "Must be at least 1")
-    .optional(),
-})
-
-export type CreateDeliveryZoneFormValues = z.infer<typeof createDeliveryZoneSchema>

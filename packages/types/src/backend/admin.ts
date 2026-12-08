@@ -85,7 +85,6 @@ export type {
   UpdateCityRequest,
   City,
   CityBoundaryData,
-  CityDetail,
   OsmPreviewResult,
   CityWithCountry,
   SaveCityBoundaryRequest,
@@ -95,20 +94,10 @@ export type {
 } from "../domain/city"
 
 export type { 
-  ServiceAreaBoundary, 
-  DeliveryZoneBoundary, 
   BoundingBox,
   GeoJsonPolygon,
   GeoJsonMultiPolygon,
   GeoPoint,
-  ServiceArea,
-  ListServiceAreasParams,
-  ServiceAreaListItem,
-  CreateServiceAreaRequest,
-  UpdateServiceAreaRequest,
-  UpdateDeliveryZoneRequest,
-  DeliveryZone,
-  CreateDeliveryZoneRequest,
   ZoneBoundary,
   Zone,
   ZoneListItem,
@@ -144,18 +133,9 @@ export type {
   CountryOnboardingLeaderboardEntry,
 } from "../domain/country"
 
-export type {
-  RegionBreakdown,
-  RegionBreakdownItem,
-  RegionSummaryResult,
-  RegionWithCountries,
-  CreateRegionRequest,
- UpdateRegionRequest,
-} from "../domain/region"
-
 export type { AuditLogInput } from "../domain/audit"
 
-export type { ServiceAreaMode, ZoneLevel, ZoneOperationalStatus, MarketSignalType, MarketSignalStatus } from "../enums/geography"
+export type { ZoneLevel, ZoneOperationalStatus, MarketSignalType, MarketSignalStatus } from "../enums/geography"
 
 
 export interface AuthenticatedAdminRequest extends Request {

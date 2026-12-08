@@ -7,7 +7,7 @@ import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { CityActions } from "@/components/cities/CityActions"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { CityDetail, CityOutletSnapshot } from "@repo/types/admin-app"
+import type { City, CityOutletSnapshot } from "@repo/types/admin-app"
 import type { CityCountryLite } from "@/types/city.types"
 
 export const metadata: Metadata = { title: "City" }
@@ -36,9 +36,9 @@ export default async function CityDetailPage({ params }: Props) {
     session.permissions.includes(AdminPermissions.SETTINGS_ZONES_READ) ||
     session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
 
-  let city: CityDetail
+  let city: City
   try {
-    city = await adminFetch<CityDetail>(`/admin/v1/cities/${citySlug}`, {
+    city = await adminFetch<City>(`/admin/v1/cities/${citySlug}`, {
       next: { revalidate: 60, tags: [`city-${citySlug}`] },
     })
   } catch (err) {

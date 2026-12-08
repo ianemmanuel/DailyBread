@@ -5,7 +5,7 @@ import { Map as MapIcon } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { CityDetail, Zone, CityMarketSignalSummary } from "@repo/types/admin-app"
+import type { City, Zone, CityMarketSignalSummary } from "@repo/types/admin-app"
 import { CityGeographyWorkspace } from "@/components/cities/geography/CityGeographyWorkspace"
 import { CityLaunchSignalsPanel } from "@/components/cities/geography/CityLaunchSignalsPanel"
 
@@ -41,9 +41,9 @@ export default async function CityGeographyPage({ params }: Props) {
 
   if (!canReadZones && !canWriteBoundary) redirect("/overview")
 
-  let city: CityDetail
+  let city: City
   try {
-    city = await adminFetch<CityDetail>(`/admin/v1/cities/${citySlug}`, {
+    city = await adminFetch<City>(`/admin/v1/cities/${citySlug}`, {
       next: { revalidate: 60, tags: [`city-${citySlug}`] },
     })
   } catch (err) {

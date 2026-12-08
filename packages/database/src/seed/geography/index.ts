@@ -2,12 +2,8 @@
  * GEOGRAPHY REFERENCE DATA SEED
  * Idempotent — safe to run multiple times.
  *
- * Seeds the canonical country dataset only. Regions and cities are
- * deliberately NOT seeded here:
- *   - Regions are optional grouping (Country.regionId is nullable) and
- *     assigning a country to one is an ongoing admin decision, not
- *     reference data.
- *   - Cities are created per-country by an admin via the existing
+ * Seeds the canonical country dataset only. Cities are
+ * deliberately NOT seeded here: they are created per-country by an admin via the existing
  *     createCity() operation once a country is activated — there is no
  *     canonical "starter" city list the way there is for countries.
  *

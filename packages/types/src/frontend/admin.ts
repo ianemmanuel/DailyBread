@@ -24,8 +24,6 @@ export type {
     KPIResult
 } from "../domain/kpi"
 
-export type { RegionBreakdown, RegionSummaryResult } from "../domain/region"
-
 //* Merchant applications — review workflow (Merchant Applications vertical slice)
 export type {
     AdminActionReason,
@@ -52,7 +50,6 @@ export type { HeroPromotionPriorityTier } from "../enums/marketing"
 export { MerchantApplicationStatus } from "../enums/merchant"
 export { DocumentStatus } from "../enums/document"
 
-export type { ServiceAreaMode } from "../enums/geography"
 export type { GeoStatus } from "../enums/geography"
 export type { BoundarySource } from "../enums/geography"
 export type { ZoneLevel } from "../enums/geography"
@@ -96,7 +93,6 @@ export type {
 export type { MerchantTypeStatus } from "../enums/merchant"
 export type {
     City,
-    CityDetail,
     CityBoundaryData,
     CityBoundary,
     OsmPreviewResult,
@@ -106,8 +102,6 @@ export type {
     CityOutletLeaderboardEntry,
 } from "../domain/city"
 
-export type { ServiceArea } from "../domain/geography"
-export type { DeliveryZone } from "../domain/geography"
 export type { Zone } from "../domain/geography"
 export type { ZoneListItem } from "../domain/geography"
 export type { ZoneBoundary } from "../domain/geography"
@@ -124,8 +118,6 @@ export type {
   CreateMarketSignalRequest, UpdateMarketSignalStatusRequest,
 } from "../domain/geography"
 
-export type { ServiceAreaBoundary } from "../domain/geography"
-export type { DeliveryZoneBoundary } from "../domain/geography" 
 export type { BoundingBox } from "../domain/geography"
 export type { GeoPoint } from "../domain/geography"
 

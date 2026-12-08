@@ -39,7 +39,6 @@ export const ENUM_MIRRORS_AGREE: {
   PaymentEnvironment          : Agrees<Db.PaymentEnvironment, Mirror.PaymentEnvironment>
   PaymentProviderCapability   : Agrees<Db.PaymentProviderCapability, Mirror.PaymentProviderCapability>
   ProviderWebhookEventStatus  : Agrees<Db.ProviderWebhookEventStatus, Mirror.ProviderWebhookEventStatus>
-  ServiceAreaMode             : Agrees<Db.ServiceAreaMode, Mirror.ServiceAreaMode>
   ZoneLevel                   : Agrees<Db.ZoneLevel, Mirror.ZoneLevel>
   ZoneOperationalStatus       : Agrees<Db.ZoneOperationalStatus, Mirror.ZoneOperationalStatus>
 } = {
@@ -63,7 +62,6 @@ export const ENUM_MIRRORS_AGREE: {
   PaymentEnvironment          : true,
   PaymentProviderCapability   : true,
   ProviderWebhookEventStatus  : true,
-  ServiceAreaMode             : true,
   ZoneLevel                   : true,
   ZoneOperationalStatus       : true,
 }

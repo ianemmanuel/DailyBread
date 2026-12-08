@@ -16,8 +16,6 @@ import {
     handlePreviewOsmBoundary, 
     handleSaveCityBoundary 
 } from "../../controllers/admin.city.controller"
-import { handleListServiceAreas, handleCreateServiceArea, } from "../../controllers/admin.servicearea.controller"
-import { handleListDeliveryZones, handleCreateDeliveryZone } from "../../controllers/admin.deliveryzone.controller"
 import { handleListZones, handleCreateZone } from "../../controllers/admin.zone.controller"
 import {
     handleGetMarketSignalSummary,
@@ -46,11 +44,6 @@ cityRouter.delete("/:cityRef/boundary", WRITE, handleClearCityBoundary)
 
 // OSM preview — read-only, no DB write
 cityRouter.get("/:cityRef/boundary/osm-preview", READ,  handlePreviewOsmBoundary)
-
-cityRouter.get("/:cityRef/service-areas", READ, handleListServiceAreas)
-cityRouter.post("/:cityRef/service-areas", WRITE, handleCreateServiceArea)
-cityRouter.get("/:cityRef/delivery-zones", READ, handleListDeliveryZones)
-cityRouter.post("/:cityRef/delivery-zones", WRITE, handleCreateDeliveryZone)
 
 // Operational zones — gated on settings:zones:* (city-scoped-friendly),
 // not settings:geography:* (see admin.zone.service.ts / the review doc).

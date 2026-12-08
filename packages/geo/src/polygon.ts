@@ -3,8 +3,7 @@
  *
  * Pure functions — no I/O, no side-effects, no external deps.
  *
- * These are VERTEX-BASED approximations, matching the existing crude checks in
- * admin.deliveryzone.service.ts. They catch every realistic hand-drawn case
+ * These are VERTEX-BASED approximations. They catch every realistic hand-drawn case
  * (a zone poking outside the city, two zones plainly overlapping) but miss
  * pathological constructions where two polygons intersect with no vertex of
  * either inside the other. Exact `ST_Within` / `ST_Overlaps` arrives with the
@@ -13,7 +12,7 @@
  */
 
 import type { GeoJsonPolygon, GeoJsonMultiPolygon, GeoPoint } from "./types"
-import { isPointInCityBoundary, isPointInServiceArea } from "./point-in-polygon"
+import { isPointInCityBoundary, isPointInBoundary } from "./point-in-polygon"
 
 type AnyPolygon = GeoJsonPolygon | GeoJsonMultiPolygon
 
@@ -53,7 +52,7 @@ export function polygonWithinBoundary(inner: AnyPolygon, container: AnyPolygon):
  */
 export function polygonsOverlapApprox(a: AnyPolygon, b: AnyPolygon): boolean {
   return (
-    outerVertices(a).some((v) => isPointInServiceArea(v, b)) ||
-    outerVertices(b).some((v) => isPointInServiceArea(v, a))
+    outerVertices(a).some((v) => isPointInBoundary(v, b)) ||
+    outerVertices(b).some((v) => isPointInBoundary(v, a))
   )
 }

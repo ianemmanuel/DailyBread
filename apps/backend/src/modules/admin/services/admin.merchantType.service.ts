@@ -41,8 +41,8 @@ async function ensureUniqueSlug(base: string, excludeId?: string): Promise<strin
 }
 
 /*
- * UUID-or-slug resolution — same convention as resolveCountryId/
- * resolveRegionId elsewhere in the admin module. The detail page URL now
+ * UUID-or-slug resolution — same convention as resolveCountryId and
+ * its siblings elsewhere in the admin module. The detail page URL now
  * uses the slug, but existing callers/links passing a raw id keep working.
  */
 async function resolveMerchantTypeId(idOrSlug: string): Promise<string> {

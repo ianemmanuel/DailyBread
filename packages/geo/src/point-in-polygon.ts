@@ -2,12 +2,6 @@
  * Polygon containment — ray-casting algorithm.
  *
  * Pure functions — no I/O, no side-effects.
- *
- * `isPointInServiceArea` is the generic "is this point inside this polygon"
- * primitive despite its name: Zone matching (capabilities.ts) and the
- * draw-time overlap checks (polygon.ts) both call it. It predates Zone and
- * keeps the old name only because renaming it touches every caller for no
- * behavioural gain.
  */
 
 import type {
@@ -15,7 +9,7 @@ import type {
   GeoJsonPolygon,
   GeoJsonMultiPolygon,
   CityBoundary,
-  ServiceAreaBoundary,
+  ZoneBoundary,
 } from "./types"
 
 // ─── Core ray-casting ─────────────────────────────────────────────────────────
@@ -64,10 +58,10 @@ export function isPointInCityBoundary(point: GeoPoint, boundary: CityBoundary): 
 }
 
 /**
- * Service area containment check.
+ * Generic containment check (zone matching and the draw-time overlap checks).
  * Works for both Polygon and MultiPolygon boundaries.
  */
-export function isPointInServiceArea(point: GeoPoint, boundary: ServiceAreaBoundary): boolean {
+export function isPointInBoundary(point: GeoPoint, boundary: ZoneBoundary): boolean {
   return boundary.type === "Polygon"
     ? pointInPolygon(point, boundary)
     : pointInMultiPolygon(point, boundary)

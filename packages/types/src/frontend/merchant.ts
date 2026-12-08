@@ -111,7 +111,7 @@ export type MerchantApplicationDetail = Omit<MerchantApplicationWithDetails, "as
 
 //* Represents a country for onboarding dropdowns — the exact shape of
 //* GET /meta/v1/onboarding/countries. Not domain/country.ts's Country,
-//* which carries cities/region/audit fields that endpoint never selects.
+//* which carries cities/audit fields that endpoint never selects.
 export interface Country {
   id: string
   name: string
