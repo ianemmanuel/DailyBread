@@ -2,6 +2,7 @@
 # The database is built the only way a database is built (ADR-0006): the Go
 # backend's Atlas migrations, from dailybread-backend at main, and its admin
 # permission catalog (8F-2). db:check then proves schema.prisma describes it.
+# The image is the Go backend's Postgres + PostGIS one (Go ADR-0004).
 name: CI
 
 on:
@@ -31,14 +32,14 @@ jobs:
     timeout-minutes: 25
     services:
       db:
-        image: postgres:17.6
+        image: ghcr.io/ianemmanuel/dailybread-postgres:17.12-postgis3.7.0-r1@sha256:1c246066032bb2edda552b1bc587f0badea07512d59f12ffb6213a3925259bfd
         env:
           POSTGRES_USER: dailybread
           POSTGRES_PASSWORD: ci
           POSTGRES_DB: dailybread
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U dailybread" --health-interval 2s --health-timeout 5s --health-retries 30
+          --health-cmd "pg_isready -h 127.0.0.1 -U dailybread" --health-interval 2s --health-timeout 5s --health-retries 30
     env:
       DATABASE_URL: postgres://dailybread:ci@localhost:5432/dailybread?search_path=public&sslmode=disable
     steps:
