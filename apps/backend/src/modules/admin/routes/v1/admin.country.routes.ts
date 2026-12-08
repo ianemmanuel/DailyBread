@@ -3,17 +3,10 @@ import { Router } from "express"
 import { AdminPermissions } from "@repo/types/enums"
 import { requirePermission } from "@/modules/admin/middleware"
 import {
-    handleActivateCountry,
-    handleDeactivateCountry,
     handleListCities,
     handleGetCountryMerchantSnapshot,
     handleGetMerchantOnboardingLeaderboard,
     handleGetCityOutletLeaderboard,
-    handleSetReadyForMerchants,
-    handleSetNotReadyForMerchants,
-    handleSetReadyForCustomers,
-    handleSetNotReadyForCustomers,
-    handleSetOutletInspectionPolicy,
 } from "../../controllers/admin.country.controller"
 import { handleCreateCity } from "../../controllers/admin.city.controller"
 import {
@@ -27,22 +20,14 @@ const countryRouter: Router = Router()
 
 const READ   = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_READ)
 const WRITE  = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
-// Activate/deactivate additionally require scope.isGlobal, enforced in
-// admin.country.service.ts — this permission gate is WRITE, same as any
-// other country mutation, not a separate tier.
-const GLOBAL = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
 
 
 // GET / and GET /:countryRef (the country list and detail) are the Go
-// backend's since geography slice 3: the gateway sends it those GETs only.
+// backend's since geography slice 3, and the seven country writes (PATCH
+// /:countryRef/activate, deactivate, [not-]ready-for-merchants,
+// [not-]ready-for-customers, inspection-policy) since slice 4: the gateway
+// sends it exactly those. The routes below stay here.
 countryRouter.get("/insights/onboarding", READ, handleGetMerchantOnboardingLeaderboard)
-countryRouter.patch("/:countryRef/activate", GLOBAL, handleActivateCountry)
-countryRouter.patch("/:countryRef/deactivate", GLOBAL, handleDeactivateCountry)
-countryRouter.patch("/:countryRef/ready-for-merchants", GLOBAL, handleSetReadyForMerchants)
-countryRouter.patch("/:countryRef/not-ready-for-merchants", GLOBAL, handleSetNotReadyForMerchants)
-countryRouter.patch("/:countryRef/ready-for-customers", GLOBAL, handleSetReadyForCustomers)
-countryRouter.patch("/:countryRef/not-ready-for-customers", GLOBAL, handleSetNotReadyForCustomers)
-countryRouter.patch("/:countryRef/inspection-policy", GLOBAL, handleSetOutletInspectionPolicy)
 countryRouter.get ("/:countryRef/cities", READ, handleListCities)
 countryRouter.get ("/:countryRef/cities/leaderboard", READ, handleGetCityOutletLeaderboard)
 countryRouter.post ("/:countryRef/cities", WRITE, handleCreateCity)
