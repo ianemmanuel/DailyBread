@@ -5,35 +5,15 @@ import { sendSuccess } from "@/helpers/api-response/response"
 import {
     activateCountry,
     deactivateCountry,
-    getCountriesByStatus,
-    getCountry,
     getCountryMerchantSnapshot,
     getMerchantOnboardingLeaderboard,
     getCityOutletLeaderboard,
     listCitiesForCountry,
-    listCountriesForScope,
     setMerchantOnboardingReadiness,
     setCustomerOperationsReadiness,
     setOutletInspectionPolicy,
 } from "../services/admin.country.service"
 import { ApiError } from "@/middleware/error"
-
-export const handleListCountries: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope } = req as unknown as AdminRequest
-    const data = await listCountriesForScope(adminScope.countryIds, adminScope.isGlobal)
-    return sendSuccess(res, data, "Countries fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleGetCountry: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }   // UUID or slug
-    const data = await getCountry(countryRef, adminScope)
-    return sendSuccess(res, data, "Country fetched")
-  } catch (err) { next(err) }
-}
 
 export const handleActivateCountry: RequestHandler = async (req, res, next) => {
   try {
@@ -97,30 +77,6 @@ export const handleSetOutletInspectionPolicy: RequestHandler = async (req, res, 
     if (!policy) throw new ApiError(400, "policy is required", "MISSING_FIELDS")
     const data = await setOutletInspectionPolicy(countryRef, policy, adminUser.id, adminScope)
     return sendSuccess(res, data, "Inspection policy updated")
-  } catch (err) { next(err) }
-}
-
-export const handleGetCountriesByStatus: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope } = req as unknown as AdminRequest
-    const { status, page, pageSize, search } = req.query as {
-      status?: string; page?: string; pageSize?: string; search?: string
-    }
-
-    if (status && status !== "ACTIVE" && status !== "INACTIVE") {
-      throw new ApiError(400, "status must be 'ACTIVE' or 'INACTIVE'", "INVALID_STATUS")
-    }
-
-    const data = await getCountriesByStatus(
-      adminScope,
-      status as "ACTIVE" | "INACTIVE" | undefined,
-      {
-        page    : page     ? parseInt(page) : undefined,
-        pageSize: pageSize  ? parseInt(pageSize) : undefined,
-        search,
-      },
-    )
-    return sendSuccess(res, data, "Countries fetched")
   } catch (err) { next(err) }
 }
 

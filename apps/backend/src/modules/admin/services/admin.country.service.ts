@@ -1,6 +1,6 @@
 
 import type { AdminScopeContext } from "@repo/types/backend"
-import type { CountrySummaryResult, CountryListResult, CountryMerchantSnapshot, CountryOnboardingLeaderboardEntry } from "@repo/types/backend"
+import type { CountryMerchantSnapshot, CountryOnboardingLeaderboardEntry } from "@repo/types/backend"
 import type { CityOutletLeaderboardEntry } from "@repo/types/backend"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { prisma, GeoStatus, DocumentTypeStatus, PaymentDirection, CountryPaymentMethodStatus } from "@repo/db"
@@ -37,8 +37,10 @@ function assertCountryInScope(countryId: string, scope: AdminScopeContext): void
  * Launch checklist — a country can only go ACTIVE once it has at least one
  * merchant type and one document type attached, otherwise a merchant could
  * select it during onboarding and then have nothing to actually apply
- * with. Shared by getCountry (surfaced to the UI) and activateCountry
- * (enforced server-side).
+ * with. Enforced server-side by activateCountry and the readiness
+ * transitions. The Go backend serves the read (GET /countries/:ref, geography
+ * slice 3) from the same rule; the two must agree until slice 4 moves these
+ * writes too.
  */
 /*
  * Roadmap "Payment gateway infrastructure" (CLAUDE.md, 2026-08-26) —
@@ -77,93 +79,6 @@ async function getCountryChecklistCounts(countryId: string) {
     readyToActivate:
       merchantTypeCount > 0 && documentTypeCount > 0 && outboundPaymentMethodCount > 0 && cityCount > 0 && financiallyReady,
   }
-}
-
-export async function getCountriesByStatus(
-  scope:   AdminScopeContext,
-  status?: "ACTIVE" | "INACTIVE",
-  params: { page?: number; pageSize?: number; search?: string } = {},
-): Promise<CountryListResult> {
-  const { page = 1, pageSize = 10, search } = params
-  const skip = (page - 1) * pageSize
-
-  const statusFilter = status ? { status } : {}
-  const searchFilter = search ? { name: { contains: search, mode: "insensitive" as const } } : {}
-  const scopeFilter  = scope.isGlobal
-    ? { ...statusFilter, ...searchFilter }
-    : { ...statusFilter, ...searchFilter, id: { in: scope.countryIds } }
-
-  const [countries, total] = await Promise.all([
-    prisma.country.findMany({
-      where  : scopeFilter,
-      skip,
-      take   : pageSize,
-      orderBy: { name: "asc" },
-      select : {
-        id       : true,
-        name     : true,
-        slug     : true,
-        code     : true,
-        currency : true,
-        phoneCode: true,
-        //* Powers the city timezone picker's narrowing (see lib/time/timezone.ts).
-        //* A tiny string[] already on the row — cheaper than a second fetch.
-        timezones: true,
-        status   : true,
-        createdAt: true,
-        readyForMerchantOnboarding  : true,
-        readyForCustomerOperations: true,
-        _count: {
-          select: { cities: true, merchants: true, merchantTypes: true, documentTypes: true },
-        },
-      },
-    }) as Promise<CountrySummaryResult[]>,
-    prisma.country.count({ where: scopeFilter }),
-  ])
-
-  return { countries, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }
-}
-
-export async function getCountry(
-    idOrSlug: string, 
-    scope: AdminScopeContext
-) {
-  const countryId = await resolveCountryId(idOrSlug)
-  assertCountryInScope(countryId, scope)
-
-  // Same city-scope narrowing as listCitiesForCountry — a city-scoped
-  // admin's countryIds includes this country incidentally (from
-  // buildScopeContext), but they should only see their own city/cities.
-  const cityScopeFilter = scope.cityIds.length > 0 ? { id: { in: scope.cityIds } } : {}
-
-  const country = await prisma.country.findUnique({
-    where  : { id: countryId },
-    include: {
-      cities: {
-        where  : cityScopeFilter,
-        orderBy: { name: "asc" },
-        select : {
-          id            : true,
-          name          : true,
-          slug          : true,
-          code          : true,
-          timezone      : true,
-          status        : true,
-          latitude      : true,
-          longitude     : true,
-          osmId         : true,
-          boundarySource: true,
-          boundarySetAt : true,
-          boundingBox   : true,
-        },
-      },
-    },
-  })
-
-  if (!country) throw new ApiError(404, "Country not found", "NOT_FOUND")
-
-  const checklist = await getCountryChecklistCounts(countryId)
-  return { ...country, checklist }
 }
 
 export async function activateCountry(
@@ -281,37 +196,6 @@ export async function deactivateCountry(
     })
 
     return { success: true, activeMerchantCount }
-}
-
-export async function listCountriesForScope(
-    actorCountryIds: string[],
-    isGlobal       : boolean,
-){
-    const select = {
-        id : true,
-        name : true,
-        slug : true,
-        code : true,
-        currency : true,
-        currencySymbol: true,
-        phoneCode : true,
-        timezones : true,
-        status : true,
-        createdAt : true,
-    }
-
-    if (isGlobal) {
-        return prisma.country.findMany({
-            orderBy: { name: "asc" },
-            select : { ...select, _count: { select: { cities: true, merchants: true } } },
-        })
-    }
-
-    return prisma.country.findMany({
-        where  : { id: { in: actorCountryIds }, status: "ACTIVE" },
-        orderBy: { name: "asc" },
-        select : { ...select, _count: { select: { cities: true } } },
-    })
 }
 
 export async function listCitiesForCountry(
