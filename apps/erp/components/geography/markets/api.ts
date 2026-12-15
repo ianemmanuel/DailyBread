@@ -16,6 +16,11 @@ export function zoneRequest<T>(path: string, init: { method: string; body?: unkn
   return geographyRequest<T>(`/api/geography/operational-zones${path}`, init)
 }
 
+/** The same for the geographic restriction proxies (slice 7). */
+export function restrictionRequest<T>(path: string, init: { method: string; body?: unknown }): Promise<T> {
+  return geographyRequest<T>(`/api/geography/restrictions${path}`, init)
+}
+
 async function geographyRequest<T>(url: string, init: { method: string; body?: unknown }): Promise<T> {
   const res = await fetch(url, {
     method : init.method,

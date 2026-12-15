@@ -1,6 +1,7 @@
 import {
   ClipboardList,
   MapPinned,
+  OctagonX,
   KeyRound,
   ListChecks,
   Megaphone,
@@ -196,6 +197,8 @@ export const navSections: NavSection[] = [
     title: "Markets",
     items: [
       { label: "Marketplace areas", href: "/geography/markets", icon: MapPinned, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
+      // Geographic restrictions (geography slice 7, Go): where activities are restricted.
+      { label: "Restrictions", href: "/geography/restrictions", icon: OctagonX, requiredPermission: AdminPermissions.SETTINGS_RESTRICTIONS_READ },
     ],
   },
   {
