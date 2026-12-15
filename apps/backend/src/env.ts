@@ -16,6 +16,9 @@ export function canonicalIssuer(value: string): string {
   return value.trim().replace(/\/+$/, "")
 }
 
+/** `NAME=` in a .env file is unset, not an empty value to validate. */
+const emptyAsUnset = (value: unknown) => (value === "" ? undefined : value)
+
 const issuerUrl = () => z.string().url().transform(canonicalIssuer)
 
 const envSchema = z.object({
@@ -200,6 +203,18 @@ const envSchema = z.object({
    */
   INTERNAL_PROXY_SECRET: z.string().min(32).optional(),
   /*
+   * The Go backend's internal routes (Go ADR-0003 §6, geography slice 8):
+   * Express asks Go for geography decisions (lib/geography/client.ts) while
+   * both backends run. GO_INTERNAL_URL is Go's own address, never the gateway
+   * (the gateway does not route /internal). INTERNAL_API_SECRET is sent as
+   * `X-Internal-Secret` and must equal the Go backend's copy; it must differ
+   * from INTERNAL_PROXY_SECRET. Optional while nothing calls the client: with
+   * either unset, every call fails with GeographyUnavailableError (fail
+   * closed), never an allowed decision.
+   */
+  GO_INTERNAL_URL: z.preprocess(emptyAsUnset, z.string().url().optional()),
+  INTERNAL_API_SECRET: z.preprocess(emptyAsUnset, z.string().min(32).optional()),
+  /*
    * Clerk's `azp` check (manual verification checklist): EVERY browser origin
    * a Clerk session for one of our instances can be minted on — the customer
    * app, the merchant dashboard and the ERP, plus any custom/www/preview domain
@@ -270,6 +285,11 @@ function loadEnv() {
 
   if (parsed.data.NODE_ENV === "production" && (!parsed.data.PAYOUT_ENCRYPTION_KEY || !parsed.data.PAYOUT_BLIND_INDEX_KEY)) {
     console.error("✗ PAYOUT_ENCRYPTION_KEY and PAYOUT_BLIND_INDEX_KEY are required when NODE_ENV=production")
+    process.exit(1)
+  }
+
+  if (parsed.data.INTERNAL_API_SECRET && parsed.data.INTERNAL_API_SECRET === parsed.data.INTERNAL_PROXY_SECRET) {
+    console.error("✗ INTERNAL_API_SECRET must differ from INTERNAL_PROXY_SECRET")
     process.exit(1)
   }
 
