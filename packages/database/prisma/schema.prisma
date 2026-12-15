@@ -3547,7 +3547,48 @@ model MarketplaceArea {
   createdAt                       DateTime  @default(now())
   updatedAt                       DateTime  @default(now()) @updatedAt
 
+  operationalZones OperationalZone[]
+
   @@index([countryId])
+  @@index([geom], type: Gist)
+}
+
+//* ─── Geography slice 6: operational zones (Go ADR-0003 §2.5) ─────────────────
+//* Written ONLY by the Go backend (geography module); Express never writes
+//* this table (operational-zone-writes.guard.test.ts) and does not read it
+//* yet. The old `Zone` is a different table and stays Express's until the
+//* merchant and customer cutovers. Schema owned by ../backend (Atlas).
+//*
+//* The smallest independently launchable unit, inside one marketplace area.
+//* Lifecycle is derived: DRAFT (activatedAt and retiredAt null), ACTIVE,
+//* RETIRED. The five operating capabilities are configuration; "effective" is
+//* derived at evaluation time. `boundaries` (GeoJSON) is the one writable
+//* copy; `geom` is generated from it. Name is unique per area among
+//* non-retired zones (a partial unique index, which db:check ignores);
+//* coverage by the area and sibling non-overlap are enforced by Go in the
+//* write transaction.
+model OperationalZone {
+  id                      String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  marketplaceAreaId       String
+  marketplaceArea         MarketplaceArea @relation(fields: [marketplaceAreaId], references: [id], onDelete: Restrict)
+  name                    String
+  publicName              String
+  boundaries              Json?
+  geom                    Unsupported("geometry(MultiPolygon, 4326)")? @default(dbgenerated("extensions.st_multi(extensions.st_setsrid(extensions.st_geomfromgeojson(boundaries), 4326))"))
+  orderingEnabled         Boolean         @default(false)
+  platformDeliveryEnabled Boolean         @default(false)
+  merchantDeliveryEnabled Boolean         @default(false)
+  pickupEnabled           Boolean         @default(false)
+  mealPlansEnabled        Boolean         @default(false)
+  activatedAt             DateTime?
+  activatedById           String?
+  retiredAt               DateTime?
+  retiredById             String?
+  createdById             String?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @default(now()) @updatedAt
+
+  @@index([marketplaceAreaId])
   @@index([geom], type: Gist)
 }
 
