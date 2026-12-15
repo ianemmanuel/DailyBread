@@ -277,3 +277,20 @@ export type {
     MarketplaceAreaOsmPreview,
     MarketplaceAreaErrorCode,
 } from "../domain/marketplace-area"
+
+//* Operational zones (geography slice 6; served by the Go backend)
+export type {
+    OperationalZone,
+    OperationalZoneState,
+    OperationalZoneActions,
+    OperationalZoneCapabilities,
+    OperationalZoneList,
+    OperationalZoneRevision,
+    OperationalZoneRevisionAction,
+    CreateOperationalZoneRequest,
+    UpdateOperationalZoneRequest,
+    SetOperationalZoneBoundaryRequest,
+    SetOperationalZoneCapabilitiesRequest,
+    OperationalZoneTransitionRequest,
+    OperationalZoneErrorCode,
+} from "../domain/operational-zone"
