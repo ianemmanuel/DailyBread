@@ -43,6 +43,10 @@ interface Props {
   draftVersion? : number
   onDraftChange?: (geom: MarketplaceAreaBoundary | null) => void
   onSelectArea? : (id: string) => void
+  /** Point mode (location check, slice 8): any click on the map reports its point. */
+  onPickPoint?  : (p: { latitude: number; longitude: number }) => void
+  /** A pin at this point. */
+  marker?       : { latitude: number; longitude: number } | null
   className?    : string
 }
 
@@ -92,6 +96,9 @@ export function AreaMap(props: Props) {
   onDraftRef.current = onDraftChange
   const onSelectRef = useRef(onSelectArea)
   onSelectRef.current = onSelectArea
+  const onPickRef = useRef(props.onPickPoint)
+  onPickRef.current = props.onPickPoint
+  const markerRef = useRef<mapboxgl.Marker | null>(null)
 
   // Init once.
   useEffect(() => {
@@ -128,6 +135,9 @@ export function AreaMap(props: Props) {
       const id = e.features?.[0]?.properties?.["id"]
       if (typeof id === "string") onSelectRestrictionRef.current?.(id)
     })
+    map.on("click", (e) => {
+      onPickRef.current?.({ latitude: e.lngLat.lat, longitude: e.lngLat.lng })
+    })
     map.on("click", "context-fill", (e) => {
       const id = e.features?.[0]?.properties?.["id"]
       if (typeof id === "string") onSelectRef.current?.(id)
@@ -141,6 +151,7 @@ export function AreaMap(props: Props) {
     ro.observe(containerRef.current)
     return () => {
       ro.disconnect()
+      markerRef.current = null
       map.remove()
       mapRef.current = null
       drawRef.current = null
@@ -157,6 +168,21 @@ export function AreaMap(props: Props) {
     ;(map.getSource("restrictions") as mapboxgl.GeoJSONSource).setData(
       fc((restrictions ?? []).map((r) => ({ id: r.id, props: { id: r.id, name: r.name, state: r.state }, geom: r.geometry }))))
   }, [context, restrictions, current, editing, ready])
+
+  // The pin.
+  const markerLat = props.marker?.latitude
+  const markerLng = props.marker?.longitude
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    if (markerLat === undefined || markerLng === undefined) {
+      markerRef.current?.remove()
+      markerRef.current = null
+      return
+    }
+    if (!markerRef.current) markerRef.current = new mapboxgl.Marker({ color: "#4338ca" })
+    markerRef.current.setLngLat([markerLng, markerLat]).addTo(map)
+  }, [markerLat, markerLng, ready])
 
   // Fit once the map is ready: the current shape, else every context area.
   useEffect(() => {

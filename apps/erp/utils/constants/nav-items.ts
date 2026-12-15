@@ -2,6 +2,7 @@ import {
   ClipboardList,
   MapPinned,
   OctagonX,
+  LocateFixed,
   KeyRound,
   ListChecks,
   Megaphone,
@@ -199,6 +200,8 @@ export const navSections: NavSection[] = [
       { label: "Marketplace areas", href: "/geography/markets", icon: MapPinned, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
       // Geographic restrictions (geography slice 7, Go): where activities are restricted.
       { label: "Restrictions", href: "/geography/restrictions", icon: OctagonX, requiredPermission: AdminPermissions.SETTINGS_RESTRICTIONS_READ },
+      // The location check (geography slice 8, Go): what is decided at a point.
+      { label: "Check a location", href: "/geography/check", icon: LocateFixed, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
     ],
   },
   {

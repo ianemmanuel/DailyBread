@@ -156,3 +156,7 @@ export interface AdminRequest extends AuthenticatedAdminRequest {
 export type AuthOk<T extends object>  = { ok: true } & T
 export type AuthFail = { ok: false; status: number; message: string }
 export type AuthResult<T extends object> = AuthOk<T> | AuthFail
+//* Geography evaluation (geography slice 8): the reason codes and capabilities
+//* the Go backend's internal routes answer with (lib/geography/client.ts).
+export type { GeographyReasonCode, GeographyDecision, GeographyCapability } from "../domain/geography-evaluation"
+export { GEOGRAPHY_REASON_CODES, GEOGRAPHY_CAPABILITIES } from "../domain/geography-evaluation"

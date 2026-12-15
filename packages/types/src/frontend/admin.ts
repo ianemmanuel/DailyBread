@@ -312,3 +312,17 @@ export type {
     GeographicRestrictionErrorCode,
 } from "../domain/geographic-restriction"
 export { GEOGRAPHIC_RESTRICTION_CATEGORIES } from "../domain/geographic-restriction"
+
+//* Geography evaluation: the admin location check (geography slice 8)
+export type {
+    GeographyReasonCode,
+    GeographyDecision,
+    GeographyCapability,
+    GeographyCheckCountry,
+    GeographyCheckArea,
+    GeographyCheckZone,
+    GeographyCheckRestriction,
+    GeographyCheckOutcome,
+    GeographyCheckResult,
+} from "../domain/geography-evaluation"
+export { GEOGRAPHY_REASON_CODES, GEOGRAPHY_CAPABILITIES } from "../domain/geography-evaluation"
