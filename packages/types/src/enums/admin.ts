@@ -277,6 +277,13 @@ export const AdminPermissions = {
   // capability level changed. Dedicated receive-alert permission, same
   // pattern as MERCHANTS_COMPLIANCE_RECEIVE_STALE_ALERT.
   SETTINGS_ZONES_RECEIVE_ALERT : "settings:zones:receive_alert",
+  // Geography slice 5 (Go ADR-0003 §7, decision 14): zone activation and
+  // capability switches (replaces SET_LEVEL with the old zone routes), and
+  // geographic restrictions. In the catalog now; their routes come in
+  // geography slices 6 and 7.
+  SETTINGS_ZONES_SET_CAPABILITIES: "settings:zones:set_capabilities",
+  SETTINGS_RESTRICTIONS_READ     : "settings:restrictions:read",
+  SETTINGS_RESTRICTIONS_WRITE    : "settings:restrictions:write",
 } as const
 
 export type AdminPermissionKey = typeof AdminPermissions[keyof typeof AdminPermissions]
