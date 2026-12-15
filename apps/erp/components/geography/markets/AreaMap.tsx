@@ -23,8 +23,19 @@ export interface ContextArea {
   boundaries: MarketplaceAreaBoundary | null
 }
 
+/** A restriction drawn over the map (slice 7): its state colours it. */
+export interface RestrictionLayerItem {
+  id      : string
+  name    : string
+  state   : "SCHEDULED" | "ACTIVE" | "EXPIRED" | "LIFTED"
+  geometry: MarketplaceAreaBoundary | null
+}
+
 interface Props {
   context       : ContextArea[]
+  /** The restriction layer: red while active, amber while scheduled, grey once over. */
+  restrictions? : RestrictionLayerItem[]
+  onSelectRestriction?: (id: string) => void
   current?      : MarketplaceAreaBoundary | null
   editing?      : boolean
   /** Pushed into Draw whenever draftVersion changes (start editing, an OSM preview). */
@@ -70,7 +81,9 @@ function collect(draw: MapboxDraw): MarketplaceAreaBoundary | null {
 }
 
 export function AreaMap(props: Props) {
-  const { context, current, editing = false, draft, draftVersion = 0, onDraftChange, onSelectArea, className } = props
+  const { context, restrictions, current, editing = false, draft, draftVersion = 0, onDraftChange, onSelectArea, className } = props
+  const onSelectRestrictionRef = useRef(props.onSelectRestriction)
+  onSelectRestrictionRef.current = props.onSelectRestriction
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const drawRef = useRef<MapboxDraw | null>(null)
@@ -95,6 +108,7 @@ export function AreaMap(props: Props) {
     map.on("load", () => {
       map.addSource("context", { type: "geojson", data: fc([]) })
       map.addSource("current", { type: "geojson", data: fc([]) })
+      map.addSource("restrictions", { type: "geojson", data: fc([]) })
       map.addLayer({ id: "context-fill", type: "fill", source: "context",
         paint: { "fill-color": ["match", ["get", "state"], "AUTHORIZED", "#0d9488", "#94a3b8"], "fill-opacity": 0.15 } })
       map.addLayer({ id: "context-line", type: "line", source: "context",
@@ -102,9 +116,17 @@ export function AreaMap(props: Props) {
       map.addLayer({ id: "context-label", type: "symbol", source: "context",
         layout: { "text-field": ["get", "name"], "text-size": 12, "text-font": ["Open Sans Regular", "Arial Unicode MS Regular"] },
         paint: { "text-color": "#0f172a", "text-halo-color": "#ffffff", "text-halo-width": 1.5 } })
+      map.addLayer({ id: "restriction-fill", type: "fill", source: "restrictions",
+        paint: { "fill-color": ["match", ["get", "state"], "ACTIVE", "#dc2626", "SCHEDULED", "#d97706", "#94a3b8"], "fill-opacity": 0.3 } })
+      map.addLayer({ id: "restriction-line", type: "line", source: "restrictions",
+        paint: { "line-color": ["match", ["get", "state"], "ACTIVE", "#b91c1c", "SCHEDULED", "#b45309", "#64748b"], "line-width": 2, "line-dasharray": [2, 1] } })
       map.addLayer({ id: "current-fill", type: "fill", source: "current", paint: { "fill-color": "#4f46e5", "fill-opacity": 0.15 } })
       map.addLayer({ id: "current-line", type: "line", source: "current", paint: { "line-color": "#4338ca", "line-width": 2.5 } })
       setReady(true)
+    })
+    map.on("click", "restriction-fill", (e) => {
+      const id = e.features?.[0]?.properties?.["id"]
+      if (typeof id === "string") onSelectRestrictionRef.current?.(id)
     })
     map.on("click", "context-fill", (e) => {
       const id = e.features?.[0]?.properties?.["id"]
@@ -132,13 +154,15 @@ export function AreaMap(props: Props) {
     ;(map.getSource("context") as mapboxgl.GeoJSONSource).setData(
       fc(context.map((a) => ({ id: a.id, props: { id: a.id, name: a.name, state: a.state }, geom: a.boundaries }))))
     ;(map.getSource("current") as mapboxgl.GeoJSONSource).setData(fc(editing ? [] : [{ geom: current }]))
-  }, [context, current, editing, ready])
+    ;(map.getSource("restrictions") as mapboxgl.GeoJSONSource).setData(
+      fc((restrictions ?? []).map((r) => ({ id: r.id, props: { id: r.id, name: r.name, state: r.state }, geom: r.geometry }))))
+  }, [context, restrictions, current, editing, ready])
 
   // Fit once the map is ready: the current shape, else every context area.
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
-    const b = boundsOf(current ? [current] : context.map((a) => a.boundaries))
+    const b = boundsOf(current ? [current] : [...context.map((a) => a.boundaries), ...(restrictions ?? []).map((r) => r.geometry)])
     if (b) map.fitBounds(b, { padding: 48, duration: 0, maxZoom: 13 })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- first fit only
   }, [ready])

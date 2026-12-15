@@ -294,3 +294,21 @@ export type {
     OperationalZoneTransitionRequest,
     OperationalZoneErrorCode,
 } from "../domain/operational-zone"
+
+//* Geographic restrictions (geography slice 7; served by the Go backend)
+export type {
+    GeographicRestriction,
+    GeographicRestrictionState,
+    GeographicRestrictionTargetKind,
+    GeographicRestrictionCategory,
+    GeographicRestrictionEffects,
+    GeographicRestrictionActions,
+    GeographicRestrictionList,
+    GeographicRestrictionRevision,
+    GeographicRestrictionRevisionAction,
+    CreateGeographicRestrictionRequest,
+    ModifyGeographicRestrictionRequest,
+    LiftGeographicRestrictionRequest,
+    GeographicRestrictionErrorCode,
+} from "../domain/geographic-restriction"
+export { GEOGRAPHIC_RESTRICTION_CATEGORIES } from "../domain/geographic-restriction"

@@ -385,6 +385,7 @@ model Country {
   taxConfig        CountryTaxConfig?
   heroPromotions   HeroPromotion[]
   marketplaceAreas MarketplaceArea[]
+  geographicRestrictions GeographicRestriction[]
 
   @@index([status])
   @@index([slug])
@@ -3548,6 +3549,7 @@ model MarketplaceArea {
   updatedAt                       DateTime  @default(now()) @updatedAt
 
   operationalZones OperationalZone[]
+  restrictions     GeographicRestriction[]
 
   @@index([countryId])
   @@index([geom], type: Gist)
@@ -3588,7 +3590,55 @@ model OperationalZone {
   createdAt               DateTime        @default(now())
   updatedAt               DateTime        @default(now()) @updatedAt
 
+  restrictions GeographicRestriction[]
+
   @@index([marketplaceAreaId])
+  @@index([geom], type: Gist)
+}
+
+//* ─── Geography slice 7: geographic restrictions (Go ADR-0003 §2.6) ────────────
+//* Written ONLY by the Go backend (geography module); Express never writes
+//* this table (geographic-restriction-writes.guard.test.ts) and does not read
+//* it yet. Schema owned by ../backend (Atlas).
+//*
+//* Where activities are restricted. Exactly one target: its own `boundaries`
+//* (GeoJSON, `geom` generated from it), a marketplace area or an operational
+//* zone; an area or zone target uses that row's geometry when evaluated, so
+//* none is copied. At least one `blocks*` effect. State is DERIVED from the
+//* clock (SCHEDULED / ACTIVE / EXPIRED / LIFTED); there is no status column
+//* and rows are never deleted. `countryId` is the admin scope of the row.
+//* The CHECKs (one target, one effect, endsAt > startsAt, lift columns
+//* together, category set, valid geometry) are hand-written objects db:check
+//* ignores; Go tests them by name.
+model GeographicRestriction {
+  id                     String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  countryId              String
+  country                Country          @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  boundaries             Json?
+  geom                   Unsupported("geometry(MultiPolygon, 4326)")? @default(dbgenerated("extensions.st_multi(extensions.st_setsrid(extensions.st_geomfromgeojson(boundaries), 4326))"))
+  marketplaceAreaId      String?
+  marketplaceArea        MarketplaceArea? @relation(fields: [marketplaceAreaId], references: [id], onDelete: Restrict)
+  operationalZoneId      String?
+  operationalZone        OperationalZone? @relation(fields: [operationalZoneId], references: [id], onDelete: Restrict)
+  category               String
+  reason                 String
+  blocksRegistration     Boolean          @default(false)
+  blocksOrdering         Boolean          @default(false)
+  blocksPlatformDelivery Boolean          @default(false)
+  blocksMerchantDelivery Boolean          @default(false)
+  blocksPickup           Boolean          @default(false)
+  startsAt               DateTime
+  endsAt                 DateTime?
+  liftedAt               DateTime?
+  liftedById             String?
+  liftReason             String?
+  createdById            String?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @default(now()) @updatedAt
+
+  @@index([countryId])
+  @@index([marketplaceAreaId])
+  @@index([operationalZoneId])
   @@index([geom], type: Gist)
 }
 
