@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ClerkLoading, Show, SignInButton } from "@clerk/nextjs"
 import { AlertCircle, ArrowRight, BookmarkPlus, Check, Loader2, MapPin } from "lucide-react"
-import type { CustomerAddress, Serviceability } from "@repo/types/customer-app"
+import type { CustomerAddress } from "@repo/types/customer-app"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { clientFetch } from "@/lib/api/client"
 import { customerErrorMessage } from "@/lib/api/error-copy"
+import type { PointPlace } from "@/lib/location/place"
 import { addressFormSchema, type AddressFormValues } from "@/lib/validation/address"
 
 /*
@@ -58,12 +59,13 @@ type Phase =
 
 export function SaveAddressPanel({
   point,
-  serviceability,
+  place,
   cityName,
   citySlug,
 }: {
   point         : Point
-  serviceability: Serviceability
+  /** Where Geography placed the confirmed pin. */
+  place         : PointPlace
   /** The market being browsed — only a default for the printed city line,
    *  which the customer can correct. It decides nothing. */
   cityName      : string
@@ -83,7 +85,7 @@ export function SaveAddressPanel({
       addressLine2: "",
       /* The resolved city, not the browsed one, when the backend knows it —
        * the pin may well be in a different city than the page. */
-      city        : serviceability.cityName ?? cityName,
+      city        : place.marketName ?? cityName,
       postalCode  : "",
     },
   })
@@ -145,7 +147,7 @@ export function SaveAddressPanel({
 
         <div className="flex flex-wrap gap-2">
           <Button asChild className="h-10 rounded-full px-5">
-            <Link href={`/city/${serviceability.citySlug ?? citySlug}/discover`}>
+            <Link href={`/city/${place.marketSlug ?? citySlug}/discover`}>
               See what can reach it
               <ArrowRight aria-hidden className="size-4" />
             </Link>
@@ -158,7 +160,7 @@ export function SaveAddressPanel({
             onClick={() => {
               form.reset({
                 label: "", addressLine1: "", addressLine2: "",
-                city: serviceability.cityName ?? cityName, postalCode: "",
+                city: place.marketName ?? cityName, postalCode: "",
               })
               setPhase({ step: "idle" })
             }}

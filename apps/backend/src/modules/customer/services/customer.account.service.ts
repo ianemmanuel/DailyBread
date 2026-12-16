@@ -24,8 +24,8 @@ import { loadAddressBook } from "./customer.address.service"
  * left to a second round trip before the first screen can render.
  */
 export async function getCustomerSession(customer: CustomerAccount): Promise<CustomerSessionData> {
-  const { addresses, markets, defaultCitySlug, defaultAddressId } = await loadAddressBook(customer.id)
-  return { customer, addresses, markets, defaultCitySlug, defaultAddressId }
+  const { addresses, markets, defaultMarketSlug, defaultAddressId } = await loadAddressBook(customer.id)
+  return { customer, addresses, markets, defaultMarketSlug, defaultAddressId }
 }
 
 export interface UpdateCustomerProfileInput {

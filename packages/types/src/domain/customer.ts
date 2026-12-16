@@ -25,71 +25,90 @@ export interface CustomerAccount {
 export interface CustomerSessionData {
   customer : CustomerAccount
   addresses: CustomerAddress[]
-  /** "Your cities": every operating city the customer chose or holds an
-   *  address in. The default city first, then most recently selected. */
+  /** "Your cities": every listed market the customer chose or holds an
+   *  address in. The default market first, then most recently selected. */
   markets  : CustomerMarket[]
-  /** Where signing in lands. Explicit choice, else the most recently selected
-   *  city, else the newest address's city. Null for a brand-new customer. */
-  defaultCitySlug : string | null
-  /** The DEFAULT CITY's default address. Anything scoped to one market must
+  /** Where signing in lands: a market slug (`/city/[slug]`). Explicit
+   *  choice, else the most recently selected market, else the newest
+   *  address's market. Null for a brand-new customer. */
+  defaultMarketSlug: string | null
+  /** The DEFAULT MARKET's default address. Anything scoped to one market must
    *  read that market's `defaultAddressId` instead. */
   defaultAddressId: string | null
 }
 
 /**
- * One of the customer's cities, with its defaults already resolved by the
- * backend (customer.markets.ts). The frontend never re-derives any of it.
+ * One of the customer's markets ("Your cities" in the app), with its defaults
+ * already resolved by the backend (customer.markets.ts). The frontend never
+ * re-derives any of it. A market is a listed MarketplaceArea (Go ADR-0003
+ * decision 1), never a City: `slug` is the `/city/[slug]` segment and the key
+ * of the delivery cookie.
  */
 export interface CustomerMarket {
-  cityId          : string
-  citySlug        : string
-  cityName        : string
-  countryId       : string
-  /** The customer's default city — exactly one market has it whenever the
+  marketplaceAreaId: string
+  slug             : string
+  /** The market's public name. */
+  name             : string
+  countryId        : string
+  /** The customer's default market — exactly one market has it whenever the
    *  list is non-empty. */
-  isDefault       : boolean
-  /** This city's default delivery address, validated against where each pin
-   *  resolves today. Null only when the city holds no address. */
-  defaultAddressId: string | null
-  addressCount    : number
-  /** When the customer last chose this city. Null for a city known only
-   *  because an address resolves into it. */
-  lastSelectedAt  : string | null
+  isDefault        : boolean
+  /** This market's default delivery address, validated against where each
+   *  pin is placed today. Null only when the market holds no address. */
+  defaultAddressId : string | null
+  addressCount     : number
+  /** When the customer last chose this market. Null for a market known only
+   *  because an address is placed in it. */
+  lastSelectedAt   : string | null
 }
 
 export interface SelectCustomerMarketRequest {
-  /** Also make this the default city. Never implied by selecting. */
+  /** Also make this the default market. Never implied by selecting. */
   isDefault?: boolean
 }
 
 export interface CustomerMarketsResult {
-  markets        : CustomerMarket[]
-  defaultCitySlug: string | null
+  markets          : CustomerMarket[]
+  defaultMarketSlug: string | null
 }
 
 // ─── Addresses ───────────────────────────────────────────────────────────────
+
+/**
+ * The listed market (MarketplaceArea) Geography places a saved pin in: the
+ * market whose default address this address can be. Null when the pin is in
+ * no listed market.
+ */
+export interface CustomerAddressMarket {
+  id  : string
+  slug: string
+  name: string
+}
 
 export interface CustomerAddress {
   id          : string
   label       : string | null
   addressLine1: string
   addressLine2: string | null
-  /** As the customer typed it, for printing. The city that DECIDES anything is
-   *  `serviceability.cityName`, resolved from the pin. */
+  /** As the customer typed it, for printing. It decides nothing: the market
+   *  is `serviceability.marketName`, resolved from the pin. */
   city        : string
   postalCode  : string | null
   /** Derived from the pin by the server, never echoed back from the request. */
   countryId   : string
   latitude    : number
   longitude   : number
-  /** The default address FOR THE CITY this pin resolves into. Defaults are
-   *  per city — one in Nairobi, another in Mombasa. */
+  /** The default address FOR THE MARKET (`market`) this pin is placed in.
+   *  Defaults are per market — one in Nairobi, another in Mombasa. */
   isDefault   : boolean
   createdAt   : string
-  /** Resolved on every READ, never stored: coverage changes when an admin
-   *  edits a zone, so a saved verdict would go quietly stale. Always present,
-   *  because an address without a pin can no longer be saved. */
+  /** Resolved on every READ, never stored: geography changes when an admin
+   *  edits an area, a zone or a restriction, so a saved verdict would go
+   *  quietly stale. Always present, because an address without a pin can no
+   *  longer be saved. */
   serviceability: Serviceability
+  /** See CustomerAddressMarket. */
+  market        : CustomerAddressMarket | null
 }
 
 export interface UpsertCustomerAddressRequest {
@@ -109,35 +128,51 @@ export interface UpsertCustomerAddressRequest {
 
 // ─── Serviceability ──────────────────────────────────────────────────────────
 
+/**
+ * The GEOGRAPHIC context of a point, as Customer Management presents it: which
+ * market (MarketplaceArea) and active zone hold it, and Geography's
+ * destination policy there (ADR-0003 decision 5), copied, never re-derived.
+ *
+ * It is not a delivery or order decision. Whether an outlet delivers to the
+ * point is that outlet's answer (`deliversHere`, the located feeds); whether
+ * an order may be placed is checkout's.
+ */
 export interface Serviceability {
-  status              : ServiceabilityStatus
-  isServiceable       : boolean
-  zoneId              : string | null
-  zoneName            : string | null
-  platformDelivers    : boolean
-  merchantMaySelfDeliver: boolean
-  /** Which of the platform's cities the point resolved into. Null when it fell
-   *  outside every operating city. */
-  cityId              : string | null
-  cityName            : string | null
-  /** The city's URL slug, so a resolved point can be sent straight to that
-   *  city's page without a second lookup. */
-  citySlug            : string | null
-  /** The country the resolved city belongs to. Needed by the storefront to ask
-   *  for a COUNTRY-scoped hero promotion: without it, country scoping is
-   *  unreachable from the frontend no matter how well it is modelled. */
-  countryId           : string | null
+  /** ELIGIBLE, or Geography's strongest reason, or OUTSIDE_MARKETPLACE_AREA. */
+  status           : ServiceabilityStatus
+  /** Geography allows ordering to this point. */
+  isEligible       : boolean
+  /** The market holding the point; null outside every authorized area. */
+  marketplaceAreaId: string | null
+  /** The market's public name. */
+  marketName       : string | null
+  /** The public name of the ACTIVE zone holding the point, for orientation. */
+  zoneName         : string | null
+  /** The market's country. */
+  countryId        : string | null
 }
 
-export interface CheckServiceabilityRequest {
-  latitude : number
-  longitude: number
+/**
+ * GET /api/customer/v1/geo/locate (Geography). Where a point falls, for a
+ * visitor: the LISTED market and active zone holding it, and Geography's
+ * destination policy there. All null where no listed market holds the point.
+ * Never an outlet, delivery or order answer.
+ */
+export interface LocatedPoint {
+  market     : { id: string; name: string; slug: string; timezone: string; countryId: string } | null
+  zone       : { name: string } | null
+  destination: { allowed: boolean; reasons: ServiceabilityStatus[] } | null
 }
 
 // ─── Markets ─────────────────────────────────────────────────────────────────
 
 /*
- * Where the platform operates, as a visitor is allowed to see it.
+ * Where the platform operates, as a visitor is allowed to see it (Geography,
+ * GET /api/customer/v1/geo/markets).
+ *
+ * Each entry of `cities` is a MARKET — a MarketplaceArea, by its public name
+ * and slug — not a municipality. "City" stays the customer-facing word for a
+ * market and `/city/[slug]` its URL (Go ADR-0003 §6, decision 1).
  *
  * This is the MARKET dimension — coarse, cacheable, and identical for everyone.
  * It drives merchandising (which promotion, which city page) and the city
@@ -165,7 +200,8 @@ export interface MarketsResult {
 }
 
 /**
- * One city, with the named areas the platform operates in.
+ * One market (GET /api/customer/v1/geo/markets/{slug}), with the public names
+ * of the zones it operates in: active zones with ordering configured.
  *
  * `areas` is NAMES ONLY, and that is a boundary rather than a shortcut. It
  * deliberately carries no zone level, no operational status, no geometry and
@@ -313,9 +349,10 @@ export interface DiscoveryOutlet {
   /** The best offer running on this outlet right now, for the feed badge.
    *  Null when nothing applies this minute. */
   offer       : DiscoveryOffer | null
-  /** True when the platform carries the food; false when the merchant does.
-   *  NULL while browsing city-wide: it is the CUSTOMER's zone that decides,
-   *  and without a point there is no zone to ask. */
+  /** True when DailyBread couriers may carry the food to this point; false
+   *  when only the merchant may. From this outlet's delivery answer for the
+   *  point (Geography's delivery policy: the outlet's own zone decides the
+   *  arrangement, decision 5). NULL while browsing city-wide: no point. */
   platformDelivers: boolean | null
 }
 
@@ -486,13 +523,12 @@ export interface Storefront {
 
 /**
  * Whether this outlet delivers to the location the request carried. The
- * verdict is the SAME test the located feeds apply — the customer's own zone,
- * then this outlet's city, zone and radius — so a storefront can never claim
- * to deliver somewhere the feed would not list it.
+ * verdict is the SAME test the located feeds apply — the outlet's radius,
+ * then Geography's delivery policy for the outlet and the point — so a
+ * storefront can never claim to deliver somewhere the feed would not list it.
  */
 export interface StorefrontDelivery {
-  /** The customer's point, resolved: which city and zone, and whether we
-   *  serve it at all. */
+  /** The customer's point: its geographic context (see Serviceability). */
   serviceability: Serviceability
   deliversHere  : boolean
 }

@@ -249,6 +249,7 @@ exports[`admin route manifest > matches the pinned route → permission manifest
   "GET /marketing/hero-promotions  marketing:promotions:read",
   "POST /marketing/hero-promotions  marketing:promotions:manage",
   "POST /marketing/hero-promotions/image/presign  marketing:promotions:manage",
+  "GET /marketing/hero-promotions/markets  marketing:promotions:manage",
   "GET /marketing/hero-promotions/:promotionId  marketing:promotions:read",
   "PATCH /marketing/hero-promotions/:promotionId  marketing:promotions:manage",
   "POST /marketing/hero-promotions/:promotionId/publish  marketing:promotions:publish",

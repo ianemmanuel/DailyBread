@@ -1,35 +1,51 @@
 /*
- * Smoke test — marketing hero promotions, against the DEV DATABASE.
+ * Smoke test — marketing hero promotions, against the DEV DATABASE and the
+ * running Go backend (Geography's listed markets, `GO_INTERNAL_URL`).
  *
- * Exercises every new Prisma query the module makes: the scoped list, the
- * scoped read, create, update, publish, archive, and the CITY -> COUNTRY ->
- * GLOBAL resolver. Asserts on the REASON a call failed, not merely that it
- * did — a test that passes because an unrelated error leaked proves nothing.
+ * Exercises every Prisma query the module makes: the list (and its filters),
+ * the read, create, update, publish, archive, the MARKET -> COUNTRY -> GLOBAL
+ * resolver, and the placement picker's market list. Asserts on the REASON a
+ * call failed, not merely that it did — a test that passes because an
+ * unrelated error leaked proves nothing.
+ *
+ * A MARKET promotion names a Geography MarketplaceArea (Go ADR-0003 §15). The
+ * markets here are Go-owned areas built with raw SQL (geographyFixtures.ts),
+ * with uuid-shaped ids so the customer controller's uuid check is exercised
+ * too. Interim admin rule until market scopes exist: GLOBAL any market,
+ * COUNTRY its own country's, CITY tier none.
  *
  * Cleans up after itself, and sweeps strays from an aborted earlier run before
  * it starts. Image processing is NOT exercised here: it needs the public
  * bucket, which is provisioned by hand. `lib/images/transform.test.ts` covers
  * the pipeline itself.
  *
- *   npx tsx scripts/smoke/marketing.heroPromotion.smoke.ts
+ *   pnpm dlx tsx --env-file=.env scripts/smoke/marketing.heroPromotion.smoke.ts
  */
-import { HeroPromotionScope, HeroPromotionStatus, prisma } from "@repo/db"
+import type { Request, Response } from "express"
+import { prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 
 import { ApiError } from "@/errors/ApiError"
+import { handleGetHeroPromotion as handleCustomerHero } from "@/modules/customer/controllers/customer.marketing.controller"
+import { handleListPromotableMarkets } from "@/modules/marketing/controllers/heroPromotion.controller"
 import {
   archiveHeroPromotion,
   createHeroPromotion,
   getHeroPromotion,
   listHeroPromotions,
+  listPromotableMarkets,
   publishHeroPromotion,
   resolveHeroPromotionFor,
   updateHeroPromotion,
 } from "@/modules/marketing/services/heroPromotion.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 
 const MARKER = "[smoke] hero promotion"
-/** Slug prefix of the throwaway country and cities this script creates. */
+/** Slug prefix of the throwaway countries and City this script creates. */
 const FIXTURE = "zz-smoke-hero"
+/** Id prefix of the throwaway markets: uuid-shaped, so `UUID_RE` accepts them. */
+const AREA = "5eed0000-0000-4000-8000-0000000000"
+const TZ = "Pacific/Pitcairn"
 
 const GLOBAL_SCOPE: AdminScopeContext = {
   isGlobal: true,
@@ -62,11 +78,26 @@ async function expectFailure(label: string, code: string, run: () => Promise<unk
   }
 }
 
-/** Promotions first: they reference the fixture cities and country. */
+/** Runs an Express handler with a fake request; returns what it sent. */
+async function callHandler(
+  handler: (req: Request, res: Response, next: (err?: unknown) => void) => unknown,
+  req: Partial<Request> & Record<string, unknown>,
+): Promise<{ status: number; body: any; error: unknown }> {
+  const out = { status: 0, body: undefined as any, error: undefined as unknown }
+  const res = {
+    status(code: number) { out.status = code; return this },
+    json(body: unknown) { out.body = body; return this },
+  } as unknown as Response
+  await handler(req as Request, res, (err) => { out.error = err })
+  return out
+}
+
+/** Promotions first: they reference the fixture markets and countries. */
 async function deleteFixtures() {
   const promotions = await prisma.heroPromotion.deleteMany({
     where: { headline: { startsWith: MARKER } },
   })
+  await sweepGeography(AREA)
   const cities = await prisma.city.deleteMany({ where: { slug: { startsWith: FIXTURE } } })
   const countries = await prisma.country.deleteMany({ where: { slug: { startsWith: FIXTURE } } })
   return promotions.count + cities.count + countries.count
@@ -91,35 +122,56 @@ async function main() {
   }
   const ACTOR = admin.id
 
-  /* Own fixtures, like every other smoke script: a freshly built database has
-   * countries (seeded) but no cities, and borrowing hand-entered rows made this
-   * the one script that failed on an empty dev DB. Two cities, so the
-   * "another city" scope case always runs. */
+  /* Own fixtures, like every other smoke script. Two customer-ready
+   * countries; the first holds two listed markets (A, B) and a draft (D), the
+   * second one listed market (C). A City in the first country, whose slug
+   * must never be accepted as a market. */
   const country = await prisma.country.create({
     data: {
       name: "ZZ Hero Country", code: "ZZH", slug: `${FIXTURE}-country`,
-      currency: "KES", phoneCode: "+9994", timezones: ["Africa/Nairobi"], status: "ACTIVE",
+      currency: "KES", phoneCode: "+9994", timezones: [TZ], status: "ACTIVE",
+      readyForCustomerOperations: true,
+    },
+    select: { id: true, slug: true },
+  })
+  const otherCountry = await prisma.country.create({
+    data: {
+      name: "ZZ Hero Other Country", code: "ZZI", slug: `${FIXTURE}-other-country`,
+      currency: "KES", phoneCode: "+9995", timezones: [TZ], status: "ACTIVE",
+      readyForCustomerOperations: true,
     },
     select: { id: true, slug: true },
   })
   const city = await prisma.city.create({
     data: {
       countryId: country.id, name: "ZZ Hero City", slug: `${FIXTURE}-city`,
-      timezone: "Africa/Nairobi", status: "ACTIVE",
-    },
-    select: { id: true, slug: true, countryId: true },
-  })
-  const otherCity = await prisma.city.create({
-    data: {
-      countryId: country.id, name: "ZZ Hero Other City", slug: `${FIXTURE}-other-city`,
-      timezone: "Africa/Nairobi", status: "ACTIVE",
+      timezone: TZ, status: "ACTIVE",
     },
     select: { id: true, slug: true },
   })
-  /* The city's OWN country: a city-tier admin has their country folded into
-   * countryIds, so this is the case where only the TIER separates them from a
-   * country admin. Using a different country would 404 on scope instead, and
-   * never reach the guard being tested. (Here it is the fixture country.) */
+  const marketA = await insertMarket({ id: `${AREA}a1`, countryId: country.id, publicName: "ZZ Hero Alpha",
+    timezone: TZ, boundary: rect(-161, -160.5, -51, -50.5), zones: [] })
+  const marketB = await insertMarket({ id: `${AREA}b2`, countryId: country.id, publicName: "ZZ Hero Beta",
+    timezone: TZ, boundary: rect(-160.4, -160, -51, -50.5), zones: [] })
+  const marketC = await insertMarket({ id: `${AREA}c3`, countryId: otherCountry.id, publicName: "ZZ Hero Gamma",
+    timezone: TZ, boundary: rect(-159.9, -159.5, -51, -50.5), zones: [] })
+  const draftD = await insertMarket({ id: `${AREA}d4`, countryId: country.id, publicName: "ZZ Hero Draft",
+    timezone: TZ, boundary: rect(-159.4, -159, -51, -50.5), zones: [], draft: true })
+
+  /* A city-tier admin has their city's country folded into countryIds, so
+   * only the TIER separates them from a country admin. */
+  const cityTier: AdminScopeContext = {
+    isGlobal: false,
+    countryIds: [country.id],
+    cityIds: [city.id],
+    tier: "CITY",
+  }
+  const countryTier: AdminScopeContext = {
+    isGlobal: false,
+    countryIds: [country.id],
+    cityIds: [],
+    tier: "COUNTRY",
+  }
   const ownCountry = { slug: country.slug }
 
   const created: string[] = []
@@ -134,6 +186,7 @@ async function main() {
     created.push(globalPromo.id)
     check("creates a global promotion as DRAFT", globalPromo.status === "DRAFT")
     check("a new promotion has no image", globalPromo.image === null)
+    check("a global promotion names no market", globalPromo.market === null)
 
     const countryPromo = await createHeroPromotion(
       { scope: "COUNTRY", countryRef: country.slug, headline: `${MARKER} country` },
@@ -143,17 +196,54 @@ async function main() {
     created.push(countryPromo.id)
     check("resolves a country by slug", countryPromo.countryId === country.id)
 
-    const cityPromo = await createHeroPromotion(
-      { scope: "CITY", cityRef: city.slug, headline: `${MARKER} city` },
+    const marketPromo = await createHeroPromotion(
+      { scope: "MARKET", marketRef: marketA.slug, headline: `${MARKER} market` },
       ACTOR,
       GLOBAL_SCOPE,
     )
-    created.push(cityPromo.id)
-    check("a city promotion carries its country too", cityPromo.countryId === city.countryId)
+    created.push(marketPromo.id)
+    check("a market promotion stores the market's id", marketPromo.marketplaceAreaId === marketA.id)
+    check("a market promotion carries its country too", marketPromo.countryId === country.id)
+    check(
+      "the market is named by Geography (id, slug, public name)",
+      JSON.stringify(marketPromo.market) ===
+        JSON.stringify({ id: marketA.id, name: "ZZ Hero Alpha", slug: marketA.slug }),
+      marketPromo.market,
+    )
+    check("the scope is MARKET", marketPromo.scope === "MARKET")
 
-    /* ── shape and window rules ─────────────────────────────────────────── */
-    await expectFailure("city promotion with no city", "MISSING_FIELDS", () =>
-      createHeroPromotion({ scope: "CITY", headline: `${MARKER} bad` }, ACTOR, GLOBAL_SCOPE),
+    const byId = await createHeroPromotion(
+      { scope: "MARKET", marketRef: marketB.id, headline: `${MARKER} market b` },
+      ACTOR,
+      GLOBAL_SCOPE,
+    )
+    created.push(byId.id)
+    check("a market can be named by its id", byId.marketplaceAreaId === marketB.id)
+
+    /* ── shape, reference and window rules ──────────────────────────────── */
+    await expectFailure("market promotion with no market", "MISSING_FIELDS", () =>
+      createHeroPromotion({ scope: "MARKET", headline: `${MARKER} bad` }, ACTOR, GLOBAL_SCOPE),
+    )
+    await expectFailure("an unknown market", "MARKET_NOT_FOUND", () =>
+      createHeroPromotion(
+        { scope: "MARKET", marketRef: `${FIXTURE}-nowhere`, headline: `${MARKER} bad` },
+        ACTOR,
+        GLOBAL_SCOPE,
+      ),
+    )
+    await expectFailure("a City's slug is not a market", "MARKET_NOT_FOUND", () =>
+      createHeroPromotion(
+        { scope: "MARKET", marketRef: city.slug, headline: `${MARKER} bad` },
+        ACTOR,
+        GLOBAL_SCOPE,
+      ),
+    )
+    await expectFailure("a draft area is not a market", "MARKET_NOT_FOUND", () =>
+      createHeroPromotion(
+        { scope: "MARKET", marketRef: draftD.slug, headline: `${MARKER} bad` },
+        ACTOR,
+        GLOBAL_SCOPE,
+      ),
     )
     await expectFailure("global promotion naming a country", "INVALID_SCOPE", () =>
       createHeroPromotion(
@@ -162,13 +252,20 @@ async function main() {
         GLOBAL_SCOPE,
       ),
     )
-    /* The country IS stored on a city row, but it is derived from the city —
-     * so sending one was previously accepted and then ignored. */
-    await expectFailure("city promotion naming a country", "INVALID_SCOPE", () =>
+    await expectFailure("global promotion naming a market", "INVALID_SCOPE", () =>
+      createHeroPromotion(
+        { scope: "GLOBAL", marketRef: marketA.slug, headline: `${MARKER} bad` },
+        ACTOR,
+        GLOBAL_SCOPE,
+      ),
+    )
+    /* The country IS stored on a market row, but it is derived from the
+     * market — so sending one is refused rather than ignored. */
+    await expectFailure("market promotion naming a country", "INVALID_SCOPE", () =>
       createHeroPromotion(
         {
-          scope: "CITY",
-          cityRef: city.slug,
+          scope: "MARKET",
+          marketRef: marketA.slug,
           countryRef: country.slug,
           headline: `${MARKER} bad`,
         },
@@ -176,12 +273,12 @@ async function main() {
         GLOBAL_SCOPE,
       ),
     )
-    await expectFailure("country promotion naming a city", "INVALID_SCOPE", () =>
+    await expectFailure("country promotion naming a market", "INVALID_SCOPE", () =>
       createHeroPromotion(
         {
           scope: "COUNTRY",
           countryRef: country.slug,
-          cityRef: city.slug,
+          marketRef: marketA.slug,
           headline: `${MARKER} bad`,
         },
         ACTOR,
@@ -199,6 +296,10 @@ async function main() {
         ACTOR,
         GLOBAL_SCOPE,
       ),
+    )
+    check(
+      "no refused write left a row",
+      (await prisma.heroPromotion.count({ where: { headline: `${MARKER} bad` } })) === 0,
     )
 
     /* ── publish requires an image ──────────────────────────────────────── */
@@ -227,13 +328,16 @@ async function main() {
     check("updates copy", renamed.headline.endsWith("renamed"))
     check("an untouched promotion stays STANDARD", renamed.priorityTier === "STANDARD")
 
+    const moved = await updateHeroPromotion(
+      byId.id,
+      { scope: "MARKET", marketRef: marketA.slug },
+      ACTOR,
+      GLOBAL_SCOPE,
+    )
+    check("moving a promotion to another market re-resolves it", moved.marketplaceAreaId === marketA.id)
+    await updateHeroPromotion(byId.id, { scope: "MARKET", marketRef: marketB.slug }, ACTOR, GLOBAL_SCOPE)
+
     /* ── scope enforcement ──────────────────────────────────────────────── */
-    const cityTier: AdminScopeContext = {
-      isGlobal: false,
-      countryIds: [city.countryId],
-      cityIds: [city.id],
-      tier: "CITY",
-    }
     await expectFailure("city admin writing a GLOBAL promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
       createHeroPromotion({ scope: "GLOBAL", headline: `${MARKER} bad` }, ACTOR, cityTier),
     )
@@ -247,43 +351,105 @@ async function main() {
           cityTier,
         ),
     )
-    if (otherCity) {
-      await expectFailure("city admin reaching another city", "NOT_FOUND", () =>
+    /* Interim rule: a City is not a market, so a city-tier admin places no
+     * market promotion — not even in their own country. */
+    await expectFailure(
+      "city admin placing a market promotion in their own country",
+      "MARKETING_SCOPE_FORBIDDEN",
+      () =>
         createHeroPromotion(
-          { scope: "CITY", cityRef: otherCity.slug, headline: `${MARKER} bad` },
+          { scope: "MARKET", marketRef: marketA.slug, headline: `${MARKER} bad` },
           ACTOR,
           cityTier,
         ),
-      )
-    }
+    )
+    await expectFailure("city admin editing a market promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
+      updateHeroPromotion(marketPromo.id, { headline: `${MARKER} hijack` }, ACTOR, cityTier),
+    )
+
+    const countryAdminPromo = await createHeroPromotion(
+      { scope: "MARKET", marketRef: marketB.slug, headline: `${MARKER} country admin market` },
+      ACTOR,
+      countryTier,
+    )
+    created.push(countryAdminPromo.id)
+    check("a country admin may place a market promotion in their country", countryAdminPromo.canManage)
+    await expectFailure(
+      "a country admin naming another country's market",
+      "MARKET_NOT_FOUND",
+      () =>
+        createHeroPromotion(
+          { scope: "MARKET", marketRef: marketC.slug, headline: `${MARKER} bad` },
+          ACTOR,
+          countryTier,
+        ),
+    )
+    const edited = await updateHeroPromotion(
+      marketPromo.id,
+      { subheadline: "edited by the country admin" },
+      ACTOR,
+      countryTier,
+    )
+    check("a country admin may edit their country's market promotion", edited.subheadline !== null)
 
     /* READING IS OPEN across every scope — a marketing admin anywhere may look
      * at what any market is running. What they may not do is WRITE it, and
      * `canManage` is how the ERP knows which is which. */
     const foreignScope: AdminScopeContext = {
       isGlobal: false,
-      countryIds: ["00000000-0000-0000-0000-000000000000"],
+      countryIds: [otherCountry.id],
       cityIds: [],
       tier: "COUNTRY",
     }
-    const foreignRead = await getHeroPromotion(cityPromo.id, foreignScope)
-    check("an out-of-scope admin can READ any promotion", foreignRead.id === cityPromo.id)
+    const foreignRead = await getHeroPromotion(marketPromo.id, foreignScope)
+    check("an out-of-scope admin can READ any promotion", foreignRead.id === marketPromo.id)
     check("...but is told they cannot manage it", foreignRead.canManage === false)
+    check("...and the read names the market", foreignRead.market?.name === "ZZ Hero Alpha")
 
-    const ownRead = await getHeroPromotion(cityPromo.id, GLOBAL_SCOPE)
+    const ownRead = await getHeroPromotion(marketPromo.id, GLOBAL_SCOPE)
     check("a global admin is told they CAN manage it", ownRead.canManage === true)
 
-    /* The write is still refused — and now with 403 rather than a pretend 404,
-     * because the row's existence stopped being a secret. */
+    /* The write is still refused — and with 403 rather than a pretend 404,
+     * because the row's existence is not a secret. */
     await expectFailure(
       "an out-of-scope admin still cannot edit it",
       "MARKETING_SCOPE_FORBIDDEN",
-      () => updateHeroPromotion(cityPromo.id, { headline: `${MARKER} hijack` }, ACTOR, foreignScope),
+      () => updateHeroPromotion(marketPromo.id, { headline: `${MARKER} hijack` }, ACTOR, foreignScope),
     )
     await expectFailure(
       "an out-of-scope admin still cannot archive it",
       "MARKETING_SCOPE_FORBIDDEN",
-      () => archiveHeroPromotion(cityPromo.id, ACTOR, foreignScope),
+      () => archiveHeroPromotion(marketPromo.id, ACTOR, foreignScope),
+    )
+
+    /* ── the placement picker's markets ─────────────────────────────────── */
+    const picker = await listPromotableMarkets(country.slug, GLOBAL_SCOPE)
+    check(
+      "the picker lists the country's listed markets by name, never a draft or another country's",
+      JSON.stringify(picker.markets) ===
+        JSON.stringify([
+          { id: marketA.id, name: "ZZ Hero Alpha", slug: marketA.slug },
+          { id: marketB.id, name: "ZZ Hero Beta", slug: marketB.slug },
+        ]),
+      picker.markets,
+    )
+    const countryPicker = await listPromotableMarkets(country.slug, countryTier)
+    check("a country admin gets their own country's markets", countryPicker.markets.length === 2)
+    await expectFailure("a country admin asking for another country's markets", "COUNTRY_NOT_FOUND", () =>
+      listPromotableMarkets(otherCountry.slug, countryTier),
+    )
+    await expectFailure("a city admin asking for markets", "MARKETING_SCOPE_FORBIDDEN", () =>
+      listPromotableMarkets(country.slug, cityTier),
+    )
+    const viaController = await callHandler(handleListPromotableMarkets, {
+      query: { countryRef: country.slug },
+      adminUser: { id: ACTOR },
+      adminScope: GLOBAL_SCOPE,
+    } as never)
+    check(
+      "the picker route maps ?countryRef= through its controller",
+      viaController.status === 200 && viaController.body?.data?.markets?.length === 2,
+      viaController.error ?? viaController.body,
     )
 
     /* ── list ───────────────────────────────────────────────────────────── */
@@ -295,16 +461,39 @@ async function main() {
       "lists the drafts it created",
       created.every((id) => listed.items.some((item) => item.id === id)),
     )
+    check(
+      "every listed market promotion carries its market's name",
+      listed.items
+        .filter((item) => created.includes(item.id) && item.scope === "MARKET")
+        .every((item) => typeof item.market?.name === "string"),
+    )
 
     const cityScoped = await listHeroPromotions({ page: 1, pageSize: 100 }, cityTier)
     check(
-      "a city admin sees every promotion, including ones they cannot write",
+      "a city admin sees every promotion",
       created.every((id) => cityScoped.items.some((item) => item.id === id)),
     )
     check(
-      "...and each carries whether THEY may manage it",
-      cityScoped.items.some((item) => item.canManage) &&
-        cityScoped.items.some((item) => !item.canManage),
+      "...and is told they may manage none of them",
+      cityScoped.items.filter((item) => created.includes(item.id)).every((item) => !item.canManage),
+    )
+    const countryScoped = await listHeroPromotions({ page: 1, pageSize: 100 }, countryTier)
+    check(
+      "...while each row tells a country admin whether THEY may manage it",
+      countryScoped.items.some((item) => item.canManage) &&
+        countryScoped.items.some((item) => !item.canManage),
+    )
+
+    const byMarket = await listHeroPromotions(
+      { page: 1, pageSize: 100, marketRef: marketA.slug },
+      GLOBAL_SCOPE,
+    )
+    check(
+      "the market filter shows only that market's promotions",
+      byMarket.items.length > 0 && byMarket.items.every((item) => item.marketplaceAreaId === marketA.id),
+    )
+    await expectFailure("filtering by an unknown market", "MARKET_NOT_FOUND", () =>
+      listHeroPromotions({ page: 1, pageSize: 100, marketRef: `${FIXTURE}-nowhere` }, GLOBAL_SCOPE),
     )
 
     /* ── priority tiers and the campaign window ─────────────────────────── */
@@ -350,8 +539,8 @@ async function main() {
     )
 
     const endsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    /* Deliberately aimed at the CITY'S OWN country. Getting that wrong makes
-     * the campaign inapplicable in the city and the ranking assertion below
+    /* Deliberately aimed at the MARKET'S OWN country. Getting that wrong makes
+     * the campaign inapplicable in the market and the ranking assertion below
      * vacuous. */
     const campaign = await createHeroPromotion(
       {
@@ -377,39 +566,53 @@ async function main() {
     /* ── publish and resolve ────────────────────────────────────────────── */
     await publishHeroPromotion(globalPromo.id, {}, ACTOR, GLOBAL_SCOPE)
     await publishHeroPromotion(countryPromo.id, {}, ACTOR, GLOBAL_SCOPE)
-    await publishHeroPromotion(cityPromo.id, {}, ACTOR, GLOBAL_SCOPE)
+    await publishHeroPromotion(marketPromo.id, {}, ACTOR, GLOBAL_SCOPE)
 
-    const inCity = await resolveHeroPromotionFor({ cityId: city.id, countryId: city.countryId })
+    const inMarket = await resolveHeroPromotionFor({
+      marketplaceAreaId: marketA.id,
+      countryId: country.id,
+    })
     check(
-      "a visitor in the city gets the city promotion",
-      inCity?.headline === cityPromo.headline,
+      "a visitor in the market gets the market promotion",
+      inMarket?.headline === marketPromo.headline,
     )
 
     /* THE CASE THE TIERS EXIST FOR. Under specificity-first ranking a national
-     * campaign could never reach a city that had any promotion of its own — so
-     * the busiest markets were the only ones to miss it. */
+     * campaign could never reach a market that had any promotion of its own. */
     await publishHeroPromotion(campaign.id, {}, ACTOR, GLOBAL_SCOPE)
     const duringCampaign = await resolveHeroPromotionFor({
-      cityId: city.id,
-      countryId: city.countryId,
+      marketplaceAreaId: marketA.id,
+      countryId: country.id,
     })
     check(
-      "a FEATURED country campaign reaches a city that has its own promotion",
+      "a FEATURED country campaign reaches a market that has its own promotion",
       duringCampaign?.headline === campaign.headline,
     )
 
-    /* And withdrawing it hands the city straight back to its own promotion. */
+    /* And withdrawing it hands the market straight back to its own promotion. */
     await archiveHeroPromotion(campaign.id, ACTOR, GLOBAL_SCOPE)
     const afterCampaign = await resolveHeroPromotionFor({
-      cityId: city.id,
-      countryId: city.countryId,
+      marketplaceAreaId: marketA.id,
+      countryId: country.id,
     })
     check(
-      "once the campaign ends, the city promotion wins again",
-      afterCampaign?.headline === cityPromo.headline,
+      "once the campaign ends, the market promotion wins again",
+      afterCampaign?.headline === marketPromo.headline,
     )
 
-    const inCountry = await resolveHeroPromotionFor({ cityId: null, countryId: country.id })
+    /* Market B's own promotions are still drafts, so a visitor there falls
+     * through to the country: market A's promotion never appears in B. */
+    const inOtherMarket = await resolveHeroPromotionFor({
+      marketplaceAreaId: marketB.id,
+      countryId: country.id,
+    })
+    check(
+      "a promotion for another market does not appear (the country's does)",
+      inOtherMarket?.headline === countryPromo.headline,
+      inOtherMarket?.headline,
+    )
+
+    const inCountry = await resolveHeroPromotionFor({ marketplaceAreaId: null, countryId: country.id })
     check(
       "elsewhere in the country, the country promotion",
       inCountry?.headline === countryPromo.headline,
@@ -418,7 +621,7 @@ async function main() {
     /* Compared by HEADLINE, because the public payload carries no id — and
      * against `renamed`, not `globalPromo`, whose captured headline went stale
      * the moment the update above changed it. */
-    const unknown = await resolveHeroPromotionFor({ cityId: null, countryId: null })
+    const unknown = await resolveHeroPromotionFor({ marketplaceAreaId: null, countryId: null })
     /* The public payload is an allowlist, not the admin record. Asserted by
      * KEY SET so that a column added to the table later fails here rather than
      * being published to anonymous visitors unnoticed. */
@@ -436,29 +639,46 @@ async function main() {
       unknown?.headline === renamed.headline,
     )
 
-    if (otherCity) {
-      const elsewhere = await resolveHeroPromotionFor({
-        cityId: otherCity.id,
-        countryId: "00000000-0000-0000-0000-000000000000",
-      })
-      check(
-        "another city never sees this city's promotion",
-        elsewhere?.headline === renamed.headline,
-      )
-    }
+    const elsewhere = await resolveHeroPromotionFor({
+      marketplaceAreaId: marketC.id,
+      countryId: otherCountry.id,
+    })
+    check(
+      "a market in another country never sees this market's promotion",
+      elsewhere?.headline === renamed.headline,
+    )
+
+    /* Through the storefront's controller: the market page sends its market
+     * id as `marketplaceAreaId`; the old `cityId` parameter means nothing. */
+    const viaStorefront = await callHandler(handleCustomerHero, {
+      query: { marketplaceAreaId: marketA.id, countryId: country.id },
+    })
+    check(
+      "the storefront route resolves the market promotion from ?marketplaceAreaId=",
+      viaStorefront.body?.data?.promotion?.headline === marketPromo.headline,
+      viaStorefront.error ?? viaStorefront.body,
+    )
+    const oldParam = await callHandler(handleCustomerHero, {
+      query: { cityId: marketA.id },
+    })
+    check(
+      "the retired ?cityId= parameter matches no market",
+      oldParam.body?.data?.promotion?.headline === renamed.headline,
+      oldParam.body?.data?.promotion?.headline,
+    )
 
     /* A run window that has not opened yet must not resolve. */
     await prisma.heroPromotion.update({
-      where: { id: cityPromo.id },
+      where: { id: marketPromo.id },
       data: { startsAt: new Date(Date.now() + 86_400_000) },
     })
     const beforeWindow = await resolveHeroPromotionFor({
-      cityId: city.id,
-      countryId: city.countryId,
+      marketplaceAreaId: marketA.id,
+      countryId: country.id,
     })
     check(
       "a promotion whose window has not opened does not show",
-      beforeWindow?.headline !== cityPromo.headline,
+      beforeWindow?.headline !== marketPromo.headline,
     )
 
     /* ── archive ────────────────────────────────────────────────────────── */
@@ -468,14 +688,15 @@ async function main() {
       "the archived row is still there",
       (await prisma.heroPromotion.count({ where: { id: countryPromo.id } })) === 1,
     )
-    const afterArchive = await resolveHeroPromotionFor({ cityId: null, countryId: country.id })
+    const afterArchive = await resolveHeroPromotionFor({ marketplaceAreaId: null, countryId: country.id })
     check(
       "an archived promotion stops resolving",
       afterArchive?.headline !== countryPromo.headline,
     )
   } finally {
     const count = await deleteFixtures()
-    console.log(`\n  cleaned up ${count} row(s)`)
+    const left = await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "MarketplaceArea" WHERE "id" LIKE ${AREA + "%"}`
+    console.log(`\n  cleaned up ${count} row(s); markets left: ${Number(left[0]!.n)}`)
     await prisma.$disconnect()
   }
 

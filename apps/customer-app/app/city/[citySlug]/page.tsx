@@ -68,10 +68,11 @@ export default async function CityPage({
 
   return (
     <>
-      {/* The promotion the backend ranks highest for THIS city. The actions
-          under it are the market's own, never the promotion's. */}
+      {/* The promotion the backend ranks highest for THIS market (`city` is
+          the market: a Geography MarketplaceArea, by its customer word). The
+          actions under it are the market's own, never the promotion's. */}
       <Hero
-        location={{ cityId: city.id, countryId: country.id }}
+        location={{ marketplaceAreaId: city.id, countryId: country.id }}
         actions={
           <>
             <Button asChild size="lg" className="h-12 rounded-full px-7 text-base">

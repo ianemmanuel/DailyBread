@@ -1,7 +1,6 @@
 import { Router } from "express"
 import { attachCustomerContext } from "../../middlewares"
 import {
-  handleCheckServiceability,
   handleDiscoverOutlets,
   handleDiscoverCityOutlets,
   handleGetStorefront,
@@ -29,9 +28,8 @@ const discoveryRouter: Router = Router()
 
 discoveryRouter.use(attachCustomerContext)
 
-//* Does the platform deliver to this point at all? Answered on its own so the
-//* app can say "we are not here yet" without pretending to search.
-discoveryRouter.get("/discovery/serviceability", handleCheckServiceability)
+//* Where a point falls (market, zone, destination policy) is Geography's
+//* GET /geo/locate, served by the Go backend since geography slice 10.
 
 //* The feed, resolved from a POINT.
 discoveryRouter.get("/discovery/outlets", handleDiscoverOutlets)

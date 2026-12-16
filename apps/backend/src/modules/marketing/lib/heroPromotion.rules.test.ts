@@ -17,7 +17,7 @@ import {
 } from "./heroPromotion.rules"
 
 const candidate = (over: Partial<ScopedCandidate> & Pick<ScopedCandidate, "scope">): ScopedCandidate => ({
-  cityId: null,
+  marketplaceAreaId: null,
   countryId: null,
   priority: 0,
   publishedAt: null,
@@ -70,21 +70,21 @@ describe("storage keys", () => {
 })
 
 describe("resolveHeroPromotion", () => {
-  const perth = { cityId: "perth", countryId: "au" }
+  const perth = { marketplaceAreaId: "perth", countryId: "au" }
 
-  it("prefers the city over the country and the global default", () => {
+  it("prefers the market over the country and the global default", () => {
     const winner = resolveHeroPromotion(
       [
         candidate({ scope: "GLOBAL" }),
         candidate({ scope: "COUNTRY", countryId: "au" }),
-        candidate({ scope: "CITY", cityId: "perth" }),
+        candidate({ scope: "MARKET", marketplaceAreaId: "perth" }),
       ],
       perth,
     )
-    expect(winner?.scope).toBe("CITY")
+    expect(winner?.scope).toBe("MARKET")
   })
 
-  it("falls back to the country when the city has none", () => {
+  it("falls back to the country when the market has none", () => {
     const winner = resolveHeroPromotion(
       [candidate({ scope: "GLOBAL" }), candidate({ scope: "COUNTRY", countryId: "au" })],
       perth,
@@ -92,23 +92,23 @@ describe("resolveHeroPromotion", () => {
     expect(winner?.scope).toBe("COUNTRY")
   })
 
-  it("falls back to global when neither city nor country has one", () => {
+  it("falls back to global when neither market nor country has one", () => {
     expect(resolveHeroPromotion([candidate({ scope: "GLOBAL" })], perth)?.scope).toBe("GLOBAL")
   })
 
   it("returns null when nothing applies", () => {
-    expect(resolveHeroPromotion([candidate({ scope: "CITY", cityId: "berlin" })], perth)).toBeNull()
+    expect(resolveHeroPromotion([candidate({ scope: "MARKET", marketplaceAreaId: "berlin" })], perth)).toBeNull()
   })
 
   /* The requirement in one test: Perth must never see Berlin's promotion, and
    * two cities in one country can differ. */
-  it("never leaks another city's promotion", () => {
-    const berlin = candidate({ scope: "CITY", cityId: "berlin" })
-    const sydney = candidate({ scope: "CITY", cityId: "sydney" })
+  it("never leaks another market's promotion", () => {
+    const berlin = candidate({ scope: "MARKET", marketplaceAreaId: "berlin" })
+    const sydney = candidate({ scope: "MARKET", marketplaceAreaId: "sydney" })
     const au = candidate({ scope: "COUNTRY", countryId: "au" })
 
     expect(resolveHeroPromotion([berlin, sydney, au], perth)?.scope).toBe("COUNTRY")
-    expect(resolveHeroPromotion([berlin, sydney, au], { cityId: "sydney", countryId: "au" })).toBe(
+    expect(resolveHeroPromotion([berlin, sydney, au], { marketplaceAreaId: "sydney", countryId: "au" })).toBe(
       sydney,
     )
   })
@@ -118,10 +118,10 @@ describe("resolveHeroPromotion", () => {
     expect(resolveHeroPromotion([de], perth)).toBeNull()
   })
 
-  it("matches nothing city-scoped when the visitor's city is unknown", () => {
+  it("matches nothing market-scoped when the visitor's market is unknown", () => {
     const winner = resolveHeroPromotion(
-      [candidate({ scope: "CITY", cityId: "perth" }), candidate({ scope: "GLOBAL" })],
-      { cityId: null, countryId: null },
+      [candidate({ scope: "MARKET", marketplaceAreaId: "perth" }), candidate({ scope: "GLOBAL" })],
+      { marketplaceAreaId: null, countryId: null },
     )
     expect(winner?.scope).toBe("GLOBAL")
   })
@@ -142,10 +142,10 @@ describe("resolveHeroPromotion", () => {
    * a national campaign could never reach a city that had any promotion of its
    * own, so the busiest markets were the only ones to miss it.
    */
-  it("lets a FEATURED country campaign beat an ordinary city promotion", () => {
+  it("lets a FEATURED country campaign beat an ordinary market promotion", () => {
     const city = candidate({
-      scope: "CITY",
-      cityId: "perth",
+      scope: "MARKET",
+      marketplaceAreaId: "perth",
       priority: HeroPromotionPriority.STANDARD,
     })
     const campaign = candidate({
@@ -157,7 +157,7 @@ describe("resolveHeroPromotion", () => {
   })
 
   it("lets a GLOBAL takeover beat both", () => {
-    const city = candidate({ scope: "CITY", cityId: "perth", priority: HeroPromotionPriority.STANDARD })
+    const city = candidate({ scope: "MARKET", marketplaceAreaId: "perth", priority: HeroPromotionPriority.STANDARD })
     const country = candidate({
       scope: "COUNTRY",
       countryId: "au",
@@ -167,11 +167,11 @@ describe("resolveHeroPromotion", () => {
     expect(resolveHeroPromotion([city, country, takeover], perth)).toBe(takeover)
   })
 
-  it("lets a city out-rank a global takeover by matching its tier", () => {
+  it("lets a market out-rank a global takeover by matching its tier", () => {
     const takeover = candidate({ scope: "GLOBAL", priority: HeroPromotionPriority.TAKEOVER })
     const cityTakeover = candidate({
-      scope: "CITY",
-      cityId: "perth",
+      scope: "MARKET",
+      marketplaceAreaId: "perth",
       priority: HeroPromotionPriority.TAKEOVER,
     })
     /* Equal priority falls through to specificity, so the local one wins —
@@ -179,8 +179,8 @@ describe("resolveHeroPromotion", () => {
     expect(resolveHeroPromotion([takeover, cityTakeover], perth)).toBe(cityTakeover)
   })
 
-  it("still prefers the city when everything is STANDARD", () => {
-    const city = candidate({ scope: "CITY", cityId: "perth", priority: HeroPromotionPriority.STANDARD })
+  it("still prefers the market when everything is STANDARD", () => {
+    const city = candidate({ scope: "MARKET", marketplaceAreaId: "perth", priority: HeroPromotionPriority.STANDARD })
     const country = candidate({
       scope: "COUNTRY",
       countryId: "au",
@@ -196,8 +196,8 @@ describe("resolveHeroPromotion", () => {
     /* Ranking only ever chooses among promotions that already apply here. A
      * takeover aimed at Berlin must not reach Perth at any priority. */
     const berlin = candidate({
-      scope: "CITY",
-      cityId: "berlin",
+      scope: "MARKET",
+      marketplaceAreaId: "berlin",
       priority: HeroPromotionPriority.TAKEOVER,
     })
     const global = candidate({ scope: "GLOBAL", priority: HeroPromotionPriority.STANDARD })
@@ -244,27 +244,27 @@ describe("assertWindowNotElapsed", () => {
 
 describe("assertScopeShape", () => {
   it("accepts a coherent scope", () => {
-    expect(() => assertScopeShape("CITY", { cityId: "perth", countryId: "au" })).not.toThrow()
-    expect(() => assertScopeShape("COUNTRY", { cityId: null, countryId: "au" })).not.toThrow()
-    expect(() => assertScopeShape("GLOBAL", { cityId: null, countryId: null })).not.toThrow()
+    expect(() => assertScopeShape("MARKET", { marketplaceAreaId: "perth", countryId: "au" })).not.toThrow()
+    expect(() => assertScopeShape("COUNTRY", { marketplaceAreaId: null, countryId: "au" })).not.toThrow()
+    expect(() => assertScopeShape("GLOBAL", { marketplaceAreaId: null, countryId: null })).not.toThrow()
   })
 
   /* Each of these would produce a row that resolution silently never matches,
    * or matches far too widely. */
-  it("refuses a city promotion with no city", () => {
-    expect(() => assertScopeShape("CITY", { cityId: null, countryId: "au" })).toThrowError()
+  it("refuses a market promotion with no market", () => {
+    expect(() => assertScopeShape("MARKET", { marketplaceAreaId: null, countryId: "au" })).toThrowError()
   })
 
   it("refuses a country promotion with no country", () => {
-    expect(() => assertScopeShape("COUNTRY", { cityId: null, countryId: null })).toThrowError()
+    expect(() => assertScopeShape("COUNTRY", { marketplaceAreaId: null, countryId: null })).toThrowError()
   })
 
-  it("refuses a country promotion that also names a city", () => {
-    expect(() => assertScopeShape("COUNTRY", { cityId: "perth", countryId: "au" })).toThrowError()
+  it("refuses a country promotion that also names a market", () => {
+    expect(() => assertScopeShape("COUNTRY", { marketplaceAreaId: "perth", countryId: "au" })).toThrowError()
   })
 
   it("refuses a global promotion that names anywhere", () => {
-    expect(() => assertScopeShape("GLOBAL", { cityId: null, countryId: "au" })).toThrowError()
-    expect(() => assertScopeShape("GLOBAL", { cityId: "perth", countryId: null })).toThrowError()
+    expect(() => assertScopeShape("GLOBAL", { marketplaceAreaId: null, countryId: "au" })).toThrowError()
+    expect(() => assertScopeShape("GLOBAL", { marketplaceAreaId: "perth", countryId: null })).toThrowError()
   })
 })

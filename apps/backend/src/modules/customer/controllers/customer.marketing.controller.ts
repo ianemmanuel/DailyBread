@@ -9,10 +9,11 @@ import { resolveHeroPromotionFor } from "@/modules/marketing"
  *
  * Resolution happens on the SERVER and returns at most ONE promotion — the
  * client renders what it is handed and never chooses between candidates
- * (principle 1). The CITY -> COUNTRY -> GLOBAL rule lives in the marketing
+ * (principle 1). The MARKET -> COUNTRY -> GLOBAL rule lives in the marketing
  * module, reached through its barrel, which exports resolution only.
  *
- * Reads `cityId` / `countryId` from the query rather than from an identity:
+ * Reads `marketplaceAreaId` (the page's market, a Geography MarketplaceArea
+ * id) and `countryId` from the query rather than from an identity:
  * the hero is the same for every visitor standing in the same place, signed in
  * or not. That is what makes the response cacheable per location instead of
  * per person.
@@ -30,7 +31,7 @@ function uuidParam(value: unknown): string | null {
 export const handleGetHeroPromotion: RequestHandler = async (req, res, next) => {
   try {
     const promotion = await resolveHeroPromotionFor({
-      cityId: uuidParam(req.query.cityId),
+      marketplaceAreaId: uuidParam(req.query.marketplaceAreaId),
       countryId: uuidParam(req.query.countryId),
     })
 

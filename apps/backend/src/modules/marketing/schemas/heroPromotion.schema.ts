@@ -17,7 +17,7 @@ import { ALLOWED_UPLOAD_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/images/transf
  * the layout.
  */
 
-const HERO_SCOPE = z.enum(["CITY", "COUNTRY", "GLOBAL"])
+const HERO_SCOPE = z.enum(["MARKET", "COUNTRY", "GLOBAL"])
 
 /** A relative path inside the storefront. An absolute URL is refused: a
  *  promotion is platform-authored, and an off-site link in it would be an open
@@ -37,9 +37,9 @@ const copy = {
 
 const placement = {
   scope: HERO_SCOPE,
-  /* Accepted as a UUID or a slug and resolved server-side, the same as every
-   * other admin endpoint that takes a country or city reference. */
-  cityRef: z.string().trim().min(1).nullish(),
+  /* Accepted as a UUID or a slug and resolved server-side: a country by the
+   * shared country resolver, a market through Geography's listed markets. */
+  marketRef: z.string().trim().min(1).nullish(),
   countryRef: z.string().trim().min(1).nullish(),
 }
 
@@ -81,11 +81,16 @@ export const listHeroPromotionsSchema = z
     scope: HERO_SCOPE.optional(),
     priorityTier: z.enum(HERO_PRIORITY_TIERS).optional(),
     status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
-    cityRef: z.string().trim().min(1).optional(),
+    marketRef: z.string().trim().min(1).optional(),
     countryRef: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   })
+  .strict()
+
+/** The ERP placement picker: the markets of one country this admin may use. */
+export const listPromotableMarketsSchema = z
+  .object({ countryRef: z.string().trim().min(1) })
   .strict()
 
 export const presignHeroImageSchema = z

@@ -184,7 +184,8 @@ export type { FinancialReadinessReason, NormalizedWebhookEventType } from "../en
 
 import type { HeroPromotionPriorityTier } from "../enums/marketing"
 
-export type HeroPromotionScope = "CITY" | "COUNTRY" | "GLOBAL"
+/** MARKET = one market (a Geography MarketplaceArea); it replaced CITY. */
+export type HeroPromotionScope = "MARKET" | "COUNTRY" | "GLOBAL"
 export type HeroPromotionStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED"
 
 export interface HeroPromotionImage {
@@ -198,7 +199,7 @@ export interface HeroPromotionImage {
 export interface HeroPromotion {
   id: string
   scope: HeroPromotionScope
-  cityId: string | null
+  marketplaceAreaId: string | null
   countryId: string | null
   eyebrow: string | null
   headline: string
@@ -230,7 +231,11 @@ export interface HeroPromotion {
   publishedAt: string | null
   createdAt: string
   updatedAt: string
-  city: { id: string; name: string; slug: string } | null
+  /**
+   * A MARKET promotion's market, named by Geography when the promotion is
+   * read. `name` and `slug` are null when that market is no longer listed.
+   */
+  market: { id: string; name: string | null; slug: string | null } | null
   country: { id: string; name: string; slug: string } | null
 }
 

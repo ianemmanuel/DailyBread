@@ -29,7 +29,7 @@ const TIER_STYLES: Partial<Record<HeroPromotionPriorityTier, { label: string; cl
 }
 
 function reachLabel(promotion: HeroPromotion): string {
-  if (promotion.scope === "CITY") return promotion.city?.name ?? "City"
+  if (promotion.scope === "MARKET") return promotion.market?.name ?? "Market (no longer listed)"
   if (promotion.scope === "COUNTRY") return promotion.country?.name ?? "Country"
   return "Global"
 }

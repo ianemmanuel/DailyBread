@@ -4,6 +4,9 @@
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.menus.smoke.ts
  *
+ * Needs the Go backend (geography slice 10): every customer read asks it where
+ * the outlets trade. Its geography rows are fixtures (geographyFixtures.ts).
+ *
  * Pins: create/read/update with the logo on the meal-photo pipeline; a menu
  * lists only its own outlet's meals (refused in the service AND by the
  * database); another merchant cannot read, write, attach meals to, or use
@@ -26,7 +29,7 @@ import { errorHandler } from "@/middleware/error"
 import { drainAuditQueue } from "@/services/audit"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
 import { discoverCityOutlets } from "@/modules/customer/services/customer.discovery.service"
-import { clearOperatingCityCache } from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { R2Service } from "@/lib/r2/r2.service"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
@@ -103,7 +106,7 @@ async function sweep() {
   await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -123,10 +126,10 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, name: string) {
   return prisma.outlet.create({
     data: {
-      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -178,16 +181,19 @@ async function main() {
   const cityB = await prisma.city.create({
     data: { countryId: countryB.id, name: "ZZ Menus City B", slug: `${MARKER}-city-b`, timezone: TZ, status: "ACTIVE", latitude: 0, longitude: 0 },
   })
-  const zone = await prisma.zone.create({
-    data: { cityId: city.id, name: "ZZ-MENUS", publicName: "ZZ Menus", boundaries: square(-150, -149), level: "MARKETPLACE", status: "ACTIVE" },
+  // Geography's fixture rows (Go-owned; geography slice 10): one market over
+  // the city, one zone taking orders. Customer reads ask the Go backend.
+  const market = await insertMarket({
+    id: `${MARKER}-area`, countryId: countryA.id, publicName: "ZZ Menus", timezone: TZ, boundary: rect(-150, -149),
+    zones: [{ publicName: "ZZ Menus", boundary: rect(-150, -149) }],
   })
 
   const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
   const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
-  const o1 = await makeOutlet(merchantA.id, city.id, zone.id, "One")
-  const o2 = await makeOutlet(merchantA.id, city.id, zone.id, "Two")
-  const oB = await makeOutlet(merchantB.id, cityB.id, null, "B")
-  clearOperatingCityCache(); clearCurrencyCache()
+  const o1 = await makeOutlet(merchantA.id, city.id, "One")
+  const o2 = await makeOutlet(merchantA.id, city.id, "Two")
+  const oB = await makeOutlet(merchantB.id, cityB.id, "B")
+  clearCurrencyCache()
 
   const server = app.listen(0)
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -355,7 +361,7 @@ async function main() {
     console.log("\n  ── 6. customers\n")
     const storefront = await getStorefront(o1.id, null, null)
     const detail = await getMealDetail(mealAt(plate, o1.id))
-    const browse = await discoverCityOutlets(city.slug, {})
+    const browse = await discoverCityOutlets(market.slug, {})
     const exposed = JSON.stringify([storefront, detail, browse])
     check("no customer read carries a menu's id, name or logo",
       !exposed.includes(menu.id) && !exposed.includes("Breakfast") && !exposed.includes(rowAfter.imageKey))

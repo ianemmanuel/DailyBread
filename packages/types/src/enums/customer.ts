@@ -20,12 +20,19 @@ export type ConsumerStatus = (typeof ConsumerStatus)[keyof typeof ConsumerStatus
  * customer app owns the wording, the same split MerchantGoLiveBlocker makes.
  */
 export const ServiceabilityStatus = {
-  SERVICEABLE        : "SERVICEABLE",
-  OUTSIDE_COVERAGE   : "OUTSIDE_COVERAGE",
-  AREA_NOT_LAUNCHED  : "AREA_NOT_LAUNCHED",
-  AREA_PAUSED        : "AREA_PAUSED",
-  CITY_INACTIVE      : "CITY_INACTIVE",
-  AREA_NOT_CONFIGURED: "AREA_NOT_CONFIGURED",
+  /** Geography allows ordering to this point (decision 5). Not a promise that
+   *  any outlet delivers here: that is each outlet's delivery answer. */
+  ELIGIBLE                : "ELIGIBLE",
+  /** No authorized marketplace area holds the point. */
+  OUTSIDE_MARKETPLACE_AREA: "OUTSIDE_MARKETPLACE_AREA",
+  /** The point's country is not open to customers. */
+  COUNTRY_NOT_OPEN        : "COUNTRY_NOT_OPEN",
+  /** A geographic restriction covers the point. Generic by design (decision
+   *  16): a restriction's category and reason are never sent. */
+  LOCATION_RESTRICTED     : "LOCATION_RESTRICTED",
+  /** The zone holding the point does not take orders (not activated, or
+   *  ordering off). */
+  DESTINATION_NOT_OPEN    : "DESTINATION_NOT_OPEN",
 } as const
 export type ServiceabilityStatus = (typeof ServiceabilityStatus)[keyof typeof ServiceabilityStatus]
 

@@ -5,7 +5,8 @@
  * every rule it now rests on is one a type cannot catch:
  *
  *   - a pin is REQUIRED, and both halves of it together;
- *   - the CITY and COUNTRY are resolved from that pin, never taken from the
+ *   - the MARKET and COUNTRY are Geography's answer for that pin (geography
+ *     slice 10: the Go backend, which must be running), never taken from the
  *     request — the typed city is print copy and nothing more;
  *   - a supplied country that contradicts the pin is REFUSED, not corrected;
  *   - one customer may keep addresses in several cities and several countries,
@@ -13,14 +14,25 @@
  *   - a SELECTED address is authoritative: it beats any coordinates sent
  *     alongside it, and an address that cannot be used is an ERROR rather than
  *     a quiet fall back to a different location;
- *   - defaults are PER CITY: each city holding addresses has exactly one
- *     default address, and changing one city's never touches another's;
- *   - "your cities" (ConsumerMarket) records chosen cities, and the default
- *     CITY is only ever set on request — selecting a city never implies it;
+ *   - defaults are PER MARKET: each market holding addresses has exactly one
+ *     default address, and changing one market's never touches another's;
+ *   - "your cities" (ConsumerMarket) records chosen MARKETS — listed
+ *     MarketplaceAreas, by area id and slug, never a City — and the default
+ *     market is only ever set on request; selecting one never implies it;
  *   - the default (durable preference) and the currently selected address
  *     (per-device) are separate things;
- *   - a country that is not readyForCustomerOperations resolves to no city;
- *   - customer-facing serviceability names a zone by its publicName.
+ *   - a country that is not readyForCustomerOperations: COUNTRY_NOT_OPEN, and
+ *     no new address saved there;
+ *   - customer-facing serviceability copies Geography's answer: a zone named by
+ *     its publicName only when active, and a restriction as the generic
+ *     LOCATION_RESTRICTED (decision 16) with nothing of its category or reason.
+ *
+ * Every square here is a MarketplaceArea (the address's `serviceability` and
+ * its `market`); the areas, zones and restriction are Go-owned fixture rows
+ * (geographyFixtures.ts). Each square also has a City with a DIFFERENT slug:
+ * Cities play no part in the customer's markets any more, and the checks
+ * prove it (a City slug is not a market; a pin outside every City still
+ * joins its market).
  *
  * Builds its own throwaway geography and customers rather than leaning on seed
  * data. Cleans up after itself, and sweeps strays from an aborted earlier run
@@ -42,11 +54,7 @@ import { resolveDiscoveryLocation } from "@/modules/customer/services/customer.d
 import { loadAddressBook } from "@/modules/customer/services/customer.address.service"
 import { selectMarket } from "@/modules/customer/services/customer.market.service"
 import { handleSelectMarket } from "@/modules/customer/controllers/customer.account.controller"
-import {
-  clearOperatingCityCache,
-  getCityDetail,
-  resolveCustomerLocation,
-} from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, insertOrderingRestriction, rect, sweepGeography } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-address"
 
@@ -74,29 +82,21 @@ const CITY_B = square(-148, -30) // country 1, a second market
 const CITY_C = square(-146, -30) // country 2
 
 /*
- * A city whose zone covers only its EASTERN half, and whose stored centroid
- * sits in the WESTERN half — outside every zone. That is not a contrived
- * shape: the dev database's Nairobi zones do not tile the city either, which
- * is exactly why the centroid is a map viewport and never a delivery point.
+ * A market where Geography refuses orders on both halves, for two different
+ * reasons:
  *
- *   west half  → inside the city, in NO zone   → AREA_NOT_LAUNCHED
- *   east half  → inside the city, PAUSED zone  → AREA_PAUSED
+ *   west half  → a restriction blocks ordering → LOCATION_RESTRICTED
+ *   east half  → a zone not yet activated      → DESTINATION_NOT_OPEN
  *
  * Both are Case B: geography we know, operations we cannot currently offer.
+ * The city's stored centroid sits in the west half — a map viewport, never a
+ * delivery point.
  */
 const CITY_D = square(-144, -30)
-const CITY_D_CENTROID = { latitude: -29.5, longitude: -143.75 } // west half, no zone
-const CITY_D_PAUSED   = { latitude: -29.5, longitude: -143.25 } // east half, paused zone
-const CITY_D_EAST_HALF = {
-  type       : "Polygon",
-  coordinates: [[
-    [-143.5, -30.0],
-    [-143.0, -30.0],
-    [-143.0, -29.0],
-    [-143.5, -29.0],
-    [-143.5, -30.0],
-  ]],
-}
+const CITY_D_CENTROID = { latitude: -29.5, longitude: -143.75 } // west half, restricted
+const CITY_D_PAUSED   = { latitude: -29.5, longitude: -143.25 } // east half, draft zone
+const AREA = (tag: string) => `${MARKER}-area-${tag}`
+const RESTRICTION_REASON = "ZZ-INTERNAL-RESTRICTION-REASON"
 
 let passed = 0
 let failed = 0
@@ -128,12 +128,12 @@ async function sweep() {
     where: { consumer: { email: { startsWith: MARKER } } },
   })
   const accounts = await prisma.consumerAccount.deleteMany({ where: { email: { startsWith: MARKER } } })
-  const zones = await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   const cities = await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   const countries = await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
-  if (addresses.count || accounts.count || zones.count || cities.count || countries.count) {
+  if (addresses.count || accounts.count || cities.count || countries.count) {
     console.log(
-      `  swept ${countries.count} country / ${cities.count} city / ${zones.count} zone / ` +
+      `  swept ${countries.count} country / ${cities.count} city / ` +
       `${accounts.count} customer / ${addresses.count} address row(s) from an earlier run`,
     )
   }
@@ -191,22 +191,21 @@ async function main() {
     },
   })
 
-  /* The two names differ on purpose: an assertion that reads the right one
-   * must not be able to pass by accident. */
-  await prisma.zone.create({
-    data: {
-      cityId: cityA.id, name: "ZZ-OPS-CITYA-CENTRAL-01", publicName: "ZZ City A Central",
-      boundaries: CITY_A.boundary, level: "MARKETPLACE", status: "ACTIVE",
-    },
-  })
-
-  await prisma.zone.create({
-    data: {
-      cityId: cityD.id, name: "ZZ-OPS-CITYD-EAST-01", publicName: "ZZ City D East",
-      boundaries: CITY_D_EAST_HALF, level: "MARKETPLACE",
-      status: "ACTIVE", operationalStatus: "SUSPENDED",
-    },
-  })
+  /* Geography (Go-owned fixture rows): one market per city square. A has one
+   * active zone; B and C have none (inside an area, in no zone: restrictions
+   * only, decision 5); D is restricted in the west and has a DRAFT zone in the
+   * east. Zone ids and names differ from public names on purpose: an assertion
+   * that reads the right one must not be able to pass by accident. */
+  const sq = (c: typeof CITY_A) => c.boundary as ReturnType<typeof rect>
+  await insertMarket({ id: AREA("a"), countryId: countryOne.id, publicName: "ZZ Market A", timezone: "Pacific/Pitcairn",
+    boundary: sq(CITY_A), zones: [{ publicName: "ZZ City A Central", boundary: sq(CITY_A) }] })
+  await insertMarket({ id: AREA("b"), countryId: countryOne.id, publicName: "ZZ Market B", timezone: "Pacific/Pitcairn",
+    boundary: sq(CITY_B), zones: [] })
+  await insertMarket({ id: AREA("c"), countryId: countryTwo.id, publicName: "ZZ Market C", timezone: "Pacific/Pitcairn",
+    boundary: sq(CITY_C), zones: [] })
+  await insertMarket({ id: AREA("d"), countryId: countryOne.id, publicName: "ZZ Market D", timezone: "Pacific/Pitcairn",
+    boundary: sq(CITY_D), zones: [{ publicName: "ZZ City D East", boundary: rect(-143.5, -143, -30, -29), active: false }] })
+  await insertOrderingRestriction(`${MARKER}-restriction-d`, countryOne.id, rect(-144, -143.5, -30, -29))
 
   const customer = await prisma.consumerAccount.create({
     data: { externalAuthId: `${MARKER}-auth-1`, email: `${MARKER}-one@example.test`, fullName: "ZZ Smoke One" },
@@ -214,8 +213,6 @@ async function main() {
   const stranger = await prisma.consumerAccount.create({
     data: { externalAuthId: `${MARKER}-auth-2`, email: `${MARKER}-two@example.test`, fullName: "ZZ Smoke Two" },
   })
-
-  clearOperatingCityCache()
 
   try {
     // ── 1. A pin is required, and required as a PAIR ──────────────────────
@@ -236,13 +233,13 @@ async function main() {
       } as never),
     )
 
-    /* CASE C — outside every known city. Refused, and nothing is written:
+    /* CASE C — outside every market. Refused, and nothing is written:
      * there is no Country row to point at, so the row could not even be typed
      * honestly, and persistence of points outside our geography waits for the
      * account work. */
     const beforeOutside = await prisma.consumerAddress.count()
     await rejects(
-      "a pin outside every operating city is refused",
+      "a pin outside every market is refused",
       "OUTSIDE_COVERAGE",
       () => createAddress(customer.id, {
         addressLine1: "1 Ocean Road", city: "Atlantis",
@@ -264,12 +261,22 @@ async function main() {
 
     check("the typed city is stored verbatim for printing", home.city === "Atlantis")
     check(
-      "but the RESOLVED city comes from the coordinates",
-      home.serviceability.cityName === "ZZ Address City A",
+      "but the MARKET comes from the coordinates (Geography's)",
+      home.serviceability.marketplaceAreaId === AREA("a") && home.serviceability.marketName === "ZZ Market A",
       home.serviceability,
     )
-    check("the country is derived from the pin", home.countryId === countryOne.id)
-    check("the address is serviceable in a MARKETPLACE zone", home.serviceability.isServiceable)
+    check("…and so does the customer's market: the area, by its own slug and public name",
+      home.market?.id === AREA("a") && home.market.slug === AREA("a") && home.market.name === "ZZ Market A", home.market)
+    check("…never the City on the same ground", home.market?.slug !== cityA.slug, home.market)
+    check("the country is derived from the pin", home.countryId === countryOne.id && home.serviceability.countryId === countryOne.id)
+    check("Geography allows ordering in a zone that takes orders",
+      home.serviceability.isEligible && home.serviceability.status === "ELIGIBLE", home.serviceability)
+    check("serviceability keys, in the order Go's session serves them",
+      Object.keys(home.serviceability).join() === "status,isEligible,marketplaceAreaId,marketName,zoneName,countryId",
+      Object.keys(home.serviceability))
+    check("market follows serviceability, as in Go's session",
+      Object.keys(home).slice(-2).join() === "serviceability,market", Object.keys(home))
+    check("…with exactly the keys Go serves", Object.keys(home.market ?? {}).join() === "id,slug,name", home.market)
 
     // ── 3. Customer-facing zone label ─────────────────────────────────────
     check(
@@ -303,14 +310,18 @@ async function main() {
       label: "Work", addressLine1: "1 City B Street", city: "City B",
       latitude: CITY_B.inside.latitude, longitude: CITY_B.inside.longitude,
     } as never)
-    check("a second address in ANOTHER CITY saves", work.serviceability.cityId === cityB.id)
+    check("a second address in ANOTHER CITY saves",
+      work.market?.id === AREA("b") && work.serviceability.marketplaceAreaId === AREA("b"), work)
+    check("inside a market but in no zone: eligible, and no zone named (decision 5)",
+      work.serviceability.status === "ELIGIBLE" && work.serviceability.zoneName === null, work.serviceability)
 
     const abroad = await createAddress(customer.id, {
       label: "Mum's place", addressLine1: "1 City C Street", city: "City C",
       latitude: CITY_C.inside.latitude, longitude: CITY_C.inside.longitude,
     } as never)
     check("a third address in ANOTHER COUNTRY saves", abroad.countryId === countryTwo.id)
-    check("and resolves to that country's city", abroad.serviceability.cityId === cityC.id)
+    check("and resolves to that country's market",
+      abroad.serviceability.marketplaceAreaId === AREA("c") && abroad.market?.id === AREA("c"), abroad)
 
     const account = await prisma.consumerAccount.findUnique({
       where : { id: customer.id },
@@ -335,33 +346,14 @@ async function main() {
      * The first is a delivery address we can store, and a demand signal in a
      * place we might open next. The second has no country to belong to.
      */
-    const viewport = (await getCityDetail(`${MARKER}-city-d`))?.viewport
+    /* The city's own centroid is restricted ground here: a centroid is a map
+     * viewport, never a delivery point. */
+    const atCentroid = await resolveDiscoveryLocation(CITY_D_CENTROID, null)
+    check("the city centroid falls in its own market", atCentroid.serviceability.marketplaceAreaId === AREA("d"))
     check(
-      "a city exposes its stored centroid as a map VIEWPORT",
-      viewport?.center?.latitude === CITY_D_CENTROID.latitude &&
-      viewport?.center?.longitude === CITY_D_CENTROID.longitude,
-      viewport?.center,
-    )
-    check(
-      "and the boundary's box, for fitting the initial view",
-      viewport?.bounds?.north === CITY_D.box.north && viewport?.bounds?.west === CITY_D.box.west,
-      viewport?.bounds,
-    )
-
-    /* THE REASON THE CENTROID IS NEVER A DELIVERY POINT: this city's own
-     * centroid is inside its boundary and inside no zone at all. Handing it to
-     * a customer as their location would report a city we serve as unavailable
-     * — or, worse, quote a fee measured from a place nobody lives. */
-    const atCentroid = await resolveCustomerLocation(CITY_D_CENTROID)
-    check("the city centroid resolves to its own city", atCentroid.city?.id === cityD.id)
-    check(
-      "but is NOT serviceable — it lies outside every zone",
-      atCentroid.serviceability.isServiceable === false,
-    )
-    check(
-      "and says so as AREA_NOT_LAUNCHED, not as unknown geography",
-      atCentroid.serviceability.status === "AREA_NOT_LAUNCHED",
-      atCentroid.serviceability.status,
+      "but Geography refuses ordering there, generically: LOCATION_RESTRICTED",
+      atCentroid.serviceability.isEligible === false && atCentroid.serviceability.status === "LOCATION_RESTRICTED",
+      atCentroid.serviceability,
     )
 
     const unlaunched = await createAddress(customer.id, {
@@ -369,8 +361,8 @@ async function main() {
       latitude: CITY_D_CENTROID.latitude, longitude: CITY_D_CENTROID.longitude,
     } as never)
     check(
-      "an address inside a known city but in NO zone is still saved",
-      unlaunched.serviceability.cityId === cityD.id,
+      "an address on restricted ground inside a known market is still saved",
+      unlaunched.serviceability.marketplaceAreaId === AREA("d") && unlaunched.market?.id === AREA("d"),
     )
     check(
       "its coordinates are stored exactly as given — nothing snaps to a centroid or a zone",
@@ -378,10 +370,16 @@ async function main() {
       unlaunched.longitude === CITY_D_CENTROID.longitude,
     )
     check(
-      "and it is reported honestly as not currently serviceable",
-      unlaunched.serviceability.isServiceable === false &&
-      unlaunched.serviceability.status === "AREA_NOT_LAUNCHED",
+      "and it is reported honestly as LOCATION_RESTRICTED",
+      unlaunched.serviceability.isEligible === false &&
+      unlaunched.serviceability.status === "LOCATION_RESTRICTED",
       unlaunched.serviceability.status,
+    )
+    const exposed = JSON.stringify(unlaunched)
+    check(
+      "…and nothing of the restriction leaks: no category, no reason, no id (decision 16)",
+      !exposed.includes("SECURITY") && !exposed.includes(RESTRICTION_REASON) && !exposed.includes("restriction"),
+      exposed,
     )
 
     const paused = await createAddress(customer.id, {
@@ -389,18 +387,18 @@ async function main() {
       latitude: CITY_D_PAUSED.latitude, longitude: CITY_D_PAUSED.longitude,
     } as never)
     check(
-      "an address in a PAUSED zone is saved too — a pause is temporary, the address is not",
-      paused.serviceability.cityId === cityD.id,
+      "an address in a zone not yet open is saved too — the zone opening is temporary, the address is not",
+      paused.serviceability.marketplaceAreaId === AREA("d"),
     )
     check(
-      "and reports the pause rather than pretending to be deliverable",
-      paused.serviceability.status === "AREA_PAUSED" &&
-      paused.serviceability.isServiceable === false,
+      "and reports DESTINATION_NOT_OPEN rather than pretending to be deliverable",
+      paused.serviceability.status === "DESTINATION_NOT_OPEN" &&
+      paused.serviceability.isEligible === false,
       paused.serviceability.status,
     )
     check(
-      "a paused zone is still named by its publicName",
-      paused.serviceability.zoneName === "ZZ City D East",
+      "a draft zone is never named to a customer",
+      paused.serviceability.zoneName === null,
       paused.serviceability.zoneName,
     )
 
@@ -413,107 +411,125 @@ async function main() {
     )
     const isDefault = async (id: string) =>
       (await listAddresses(customer.id)).find((a) => a.id === id)?.isDefault === true
-    check("the first address in city A became A's default", await isDefault(home.id))
-    check("the first address in city B became B's default — A's did not move", await isDefault(work.id))
-    check("and the first in city C became C's", await isDefault(abroad.id))
+    check("the first address in market A became A's default", await isDefault(home.id))
+    check("the first address in market B became B's default — A's did not move", await isDefault(work.id))
+    check("and the first in market C became C's", await isDefault(abroad.id))
 
-    const perCity = new Map<string, number>()
+    const perMarket = new Map<string, number>()
     for (const a of await listAddresses(customer.id)) {
-      const key = a.serviceability.cityId ?? "none"
-      if (a.isDefault) perCity.set(key, (perCity.get(key) ?? 0) + 1)
+      const key = a.market?.id ?? "none"
+      if (a.isDefault) perMarket.set(key, (perMarket.get(key) ?? 0) + 1)
     }
     check(
-      "no city ever holds more than one default",
-      [...perCity.values()].every((n) => n === 1),
-      Object.fromEntries(perCity),
+      "no market ever holds more than one default",
+      [...perMarket.values()].every((n) => n === 1),
+      Object.fromEntries(perMarket),
     )
 
     const secondA = await createAddress(customer.id, {
       label: "Gym", addressLine1: "2 City A Street", city: "A",
       latitude: CITY_A.inside.latitude + 0.01, longitude: CITY_A.inside.longitude + 0.01,
     } as never)
-    check("a second address in a city is not its default", secondA.isDefault === false)
+    check("a second address in a market is not its default", secondA.isDefault === false)
 
     /* A customer ordering to their Work address has NOT changed their default.
      * The selection is per-device state elsewhere; nothing here records it. */
     const selectedWork = await resolveDiscoveryLocation({ addressId: work.id }, customer.id)
     check(
       "a non-default address can be used as the delivery location",
-      selectedWork.city?.id === cityB.id,
+      selectedWork.serviceability.marketplaceAreaId === AREA("b"),
     )
     check("and using it does not change any default", await isDefault(home.id) && await isDefault(work.id))
 
     const promoted = await setDefaultAddress(customer.id, secondA.id)
-    check("setting a default moves it within its city", promoted.isDefault === true)
-    check("the city's previous default lost it", !(await isDefault(home.id)))
-    check("and another city's default was untouched", await isDefault(work.id))
+    check("setting a default moves it within its market", promoted.isDefault === true)
+    check("the market's previous default lost it", !(await isDefault(home.id)))
+    check("and another market's default was untouched", await isDefault(work.id))
     await setDefaultAddress(customer.id, home.id)
 
-    // ── 6b. Your cities, and the default city ─────────────────────────────
+    // ── 6b. Your cities (markets), and the default market ─────────────────
+    /* The slice 10 regression: a pin outside every City boundary still
+     * belongs to the market (area) holding it. City B goes; work stays in B. */
+    await prisma.city.delete({ where: { id: cityB.id } })
     let session = await loadAddressBook(customer.id)
     check(
-      "every city holding an address is one of the customer's markets",
-      [cityA.id, cityB.id, cityC.id].every((id) => session.markets.some((m) => m.cityId === id)),
-      session.markets.map((m) => m.citySlug),
+      "every market holding an address is one of the customer's markets — by area, City or no City",
+      [AREA("a"), AREA("b"), AREA("c")].every((id) => session.markets.some((m) => m.marketplaceAreaId === id)),
+      session.markets.map((m) => m.slug),
     )
     check(
-      "exactly one market is the default city",
+      "each market is named by its area's slug and public name, never a City's",
+      session.markets.every((m) => m.slug === m.marketplaceAreaId && m.name.startsWith("ZZ Market ")),
+      session.markets,
+    )
+    check(
+      "exactly one market is the default market",
       session.markets.filter((m) => m.isDefault).length === 1,
     )
     check(
       "each market reports its own default address",
-      session.markets.find((m) => m.cityId === cityA.id)?.defaultAddressId === home.id
-        && session.markets.find((m) => m.cityId === cityB.id)?.defaultAddressId === work.id,
+      session.markets.find((m) => m.marketplaceAreaId === AREA("a"))?.defaultAddressId === home.id
+        && session.markets.find((m) => m.marketplaceAreaId === AREA("b"))?.defaultAddressId === work.id,
+    )
+    check(
+      "each address carries the market whose default it can be (address grouping)",
+      session.addresses.filter((a) => a.market?.id === AREA("a")).map((a) => a.label).sort().join()
+        === ["Agrees", "Gym", "Home"].join()
+        && session.addresses.filter((a) => a.market?.id === AREA("b")).map((a) => a.id).join() === work.id
+        && session.addresses.filter((a) => a.market?.id === AREA("d")).length === 2,
+      session.addresses.map((a) => [a.label, a.market?.slug]),
     )
 
-    await selectMarket(customer.id, cityB.slug, { isDefault: false })
+    await selectMarket(customer.id, AREA("b"), { isDefault: false })
     session = await loadAddressBook(customer.id)
     check(
-      "with no explicit default city, the most recently selected city is the default",
-      session.defaultCitySlug === cityB.slug,
-      session.defaultCitySlug,
+      "with no explicit default market, the most recently selected market is the default",
+      session.defaultMarketSlug === AREA("b"),
+      session.defaultMarketSlug,
     )
 
-    const chosen = await selectMarket(customer.id, cityA.slug, { isDefault: true })
-    check("asking for a default city sets it", chosen.defaultCitySlug === cityA.slug)
-    await selectMarket(customer.id, cityC.slug, { isDefault: false })
+    const chosen = await selectMarket(customer.id, AREA("a"), { isDefault: true })
+    check("asking for a default market sets it (by the area slug the app sends)", chosen.defaultMarketSlug === AREA("a"))
+    await selectMarket(customer.id, AREA("c"), { isDefault: false })
     session = await loadAddressBook(customer.id)
     check(
       "and a later plain selection does NOT displace it",
-      session.defaultCitySlug === cityA.slug,
-      session.defaultCitySlug,
+      session.defaultMarketSlug === AREA("a"),
+      session.defaultMarketSlug,
     )
-    check("the default city is listed first", session.markets[0]?.cityId === cityA.id)
+    check("the default market is listed first", session.markets[0]?.marketplaceAreaId === AREA("a"))
     check(
-      "the session's defaultAddressId is the DEFAULT CITY's default address",
+      "the session's defaultAddressId is the DEFAULT MARKET's default address",
       session.defaultAddressId === home.id,
     )
     const dbDefaults = await prisma.consumerMarket.count({
       where: { consumerAccountId: customer.id, isDefault: true },
     })
-    check("the database holds exactly one default-city row", dbDefaults === 1, dbDefaults)
+    check("the database holds exactly one default-market row", dbDefaults === 1, dbDefaults)
 
-    await rejects("an unknown city cannot be selected", "CITY_NOT_FOUND", () =>
+    await rejects("an unknown market cannot be selected", "MARKET_NOT_FOUND", () =>
       selectMarket(customer.id, `${MARKER}-nowhere`, { isDefault: false }))
+    await rejects("a City's slug is not a market slug", "MARKET_NOT_FOUND", () =>
+      selectMarket(customer.id, cityA.slug, { isDefault: true }))
 
     /* Through the REAL controller, not a copy of its mapper (bug class #1): a
      * body's isDefault must reach the service, and nothing else may. */
-    const viaController = async (citySlug: string, body: unknown) => {
+    const viaController = async (slug: string, body: unknown) => {
       let data: unknown = null
       let error: unknown = null
-      const req = { params: { citySlug }, body, customer } as never
+      const req = { params: { slug }, body, customer } as never
       const res = {
         status() { return this },
         json(payload: { data?: unknown }) { data = payload?.data ?? null; return this },
       } as never
       await handleSelectMarket(req, res, ((err: unknown) => { error = err }) as never)
       if (error) throw error
-      return data as { defaultCitySlug: string | null }
+      return data as { defaultMarketSlug: string | null }
     }
-    const routed = await viaController(cityB.slug, { isDefault: true, lastSelectedAt: "1999-01-01" })
-    check("isDefault in a request body reaches the service", routed.defaultCitySlug === cityB.slug, routed)
+    const routed = await viaController(AREA("b"), { isDefault: true, lastSelectedAt: "1999-01-01" })
+    check("isDefault in a request body reaches the service", routed.defaultMarketSlug === AREA("b"), routed)
     const stamped = await prisma.consumerMarket.findFirst({
-      where : { consumerAccountId: customer.id, cityId: cityB.id },
+      where : { consumerAccountId: customer.id, marketplaceAreaId: AREA("b") },
       select: { lastSelectedAt: true },
     })
     check(
@@ -521,7 +537,7 @@ async function main() {
       (stamped?.lastSelectedAt.getUTCFullYear() ?? 0) > 2000,
       stamped?.lastSelectedAt,
     )
-    await viaController(cityA.slug, { isDefault: true })
+    await viaController(AREA("a"), { isDefault: true })
 
     // ── 7. A SELECTED address is authoritative ────────────────────────────
     const conflicting = await resolveDiscoveryLocation(
@@ -536,8 +552,8 @@ async function main() {
     )
     check(
       "the address wins over coordinates sent with it",
-      conflicting.city?.id === cityA.id,
-      conflicting.city?.name,
+      conflicting.serviceability.marketplaceAreaId === AREA("a"),
+      conflicting.serviceability,
     )
 
     await rejects(
@@ -570,20 +586,14 @@ async function main() {
       { latitude: CITY_B.inside.latitude, longitude: CITY_B.inside.longitude },
       null,
     )
-    check("a bare point still resolves for an anonymous visitor", anonymous.city?.id === cityB.id)
-    /* City B has no zone at all, which is the "inside a city, covered by
-     * nothing" floor. It is a real verdict and not an error — and note that an
-     * address there SAVED perfectly well above: being inside a city we know is
-     * what makes a destination storable, while whether we can cook for it today
-     * is re-answered on every read. */
+    check("a bare point still resolves for an anonymous visitor", anonymous.serviceability.marketplaceAreaId === AREA("b"))
+    /* Market B has no zone at all: inside an authorized area, only
+     * restrictions decide (decision 5), and there are none. Whether any
+     * kitchen reaches the point is the feed's answer, not this one. */
     check(
-      "a point inside a city but in no zone is not serviceable",
-      anonymous.serviceability.isServiceable === false,
-    )
-    check(
-      "and says why — not launched here, rather than outside coverage",
-      anonymous.serviceability.status === "AREA_NOT_LAUNCHED",
-      anonymous.serviceability.status,
+      "a point inside a market but in no zone is eligible",
+      anonymous.serviceability.isEligible === true && anonymous.serviceability.status === "ELIGIBLE",
+      anonymous.serviceability,
     )
     check(
       "a zoneless point names no zone",
@@ -596,54 +606,52 @@ async function main() {
       latitude: CITY_C.inside.latitude, longitude: CITY_C.inside.longitude,
     } as never)
     check("moving an address's pin moves its country too", moved.countryId === countryTwo.id)
-    check("and its resolved city", moved.serviceability.cityId === cityC.id)
+    check("and its market", moved.serviceability.marketplaceAreaId === AREA("c") && moved.market?.id === AREA("c"), moved)
     check("while the typed city is left exactly as written", moved.city === "City B")
 
-    // ── 10. Country readiness gates POINT RESOLUTION, not just the list ───
+    // ── 10. Country readiness: Geography's COUNTRY_NOT_OPEN ──────────────
     await prisma.country.update({
       where: { id: countryOne.id },
       data : { readyForCustomerOperations: false },
     })
-    clearOperatingCityCache()
 
-    const closed = await resolveCustomerLocation(CITY_A.inside)
+    const closed = await resolveDiscoveryLocation(CITY_A.inside, null)
     check(
-      "a point in a country not open to customers resolves to NO city",
-      closed.city === null,
-      closed.city?.name,
+      "a point in a country not open to customers is not eligible, with the honest reason",
+      closed.serviceability.isEligible === false && closed.serviceability.status === "COUNTRY_NOT_OPEN",
+      closed.serviceability,
     )
-    check("and is not serviceable", closed.serviceability.isServiceable === false)
-    check("with the honest reason", closed.serviceability.status === "OUTSIDE_COVERAGE")
+    await rejects("and no new address is saved there", "OUTSIDE_COVERAGE", () => createAddress(customer.id, {
+      addressLine1: "9 Closed Road", city: "A", latitude: CITY_A.inside.latitude, longitude: CITY_A.inside.longitude,
+    } as never))
     check(
-      "a city in a country that IS open still resolves",
-      (await resolveCustomerLocation(CITY_C.inside)).city?.id === cityC.id,
+      "a market in a country that IS open still resolves",
+      (await resolveDiscoveryLocation(CITY_C.inside, null)).serviceability.status === "ELIGIBLE",
     )
 
     await prisma.country.update({
       where: { id: countryOne.id },
       data : { readyForCustomerOperations: true },
     })
-    clearOperatingCityCache()
 
-    // ── 11. Deleting tidies the book without stranding a city's default ──
+    // ── 11. Deleting tidies the book without stranding a market's default ──
     await deleteAddress(customer.id, home.id)
     const remaining = await listAddresses(customer.id)
     check("the deleted address is gone", !remaining.some((a) => a.id === home.id))
     check(
-      "and city A's default falls to its remaining address",
+      "and market A's default falls to its remaining address",
       remaining.find((a) => a.id === secondA.id)?.isDefault === true,
     )
     check(
-      "while city C's default is untouched",
+      "while market C's default is untouched",
       remaining.find((a) => a.id === abroad.id)?.isDefault === true,
     )
   } finally {
     await prisma.consumerAddress.deleteMany({ where: { consumer: { email: { startsWith: MARKER } } } })
     await prisma.consumerAccount.deleteMany({ where: { email: { startsWith: MARKER } } })
-    await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+    await sweepGeography(MARKER)
     await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
     await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
-    clearOperatingCityCache()
     console.log("  cleaned up")
   }
 

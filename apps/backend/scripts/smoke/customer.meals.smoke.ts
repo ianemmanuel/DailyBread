@@ -13,7 +13,9 @@
  *     on the storefront and detail; removed, archived, deleted and moderation-
  *     hidden meals appear nowhere;
  *   - geography: the meal feeds read the SAME eligible outlets as places —
- *     city, the outlet's own zone, and (with a point) the outlet's radius;
+ *     the market Geography places each outlet in and whether it may take
+ *     orders there, and (with a point) the outlet's radius and Geography's
+ *     delivery answer for the point;
  *   - pricing: a feed row, the storefront, the detail and the cart agree on
  *     price, was-price, offer and label for every case Phase 6 defined;
  *   - facets count MEALS by the dish's own cuisines, never outlets or the
@@ -27,10 +29,14 @@
  * cases call the REAL controller handlers with `req.customer` set — the mapper
  * under test is the real one either way.
  *
- * Builds its own country, cities, zones, merchant, outlets, dishes, offers and
- * customers; cleans up after itself and sweeps strays from an aborted run.
+ * Builds its own country, cities, markets, zones, merchant, outlets, dishes,
+ * offers and customers; cleans up after itself and sweeps strays from an
+ * aborted run.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/customer.meals.smoke.ts
+ *
+ * Needs the Go backend (geography slice 10): every geographic answer is
+ * Geography's. Its rows are fixtures (geographyFixtures.ts).
  */
 import express, { type RequestHandler } from "express"
 import type { AddressInfo } from "node:net"
@@ -44,23 +50,22 @@ import {
 } from "@/modules/customer/controllers/customer.discovery.controller"
 import { discoverCityOutlets, discoverOutlets } from "@/modules/customer/services/customer.discovery.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { clearOperatingCityCache } from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
 
 const MARKER = "zz-smoke-cmeals"
 const TZ = "Pacific/Kiritimati"
 
-/* A square in the empty Pacific: west half trades, east half is
- * registration-only. A second city sits beside it. */
-const square = (w: number, e: number) => ({
-  type       : "Polygon",
-  coordinates: [[[w, -40], [e, -40], [e, -39], [w, -39], [w, -40]]],
-})
+/* A square in the empty Pacific (market A): west zone takes orders, east
+ * zone does not. A second market sits beside it. */
+const square = (w: number, e: number) => rect(w, e, -40, -39)
+const MARKET = `${MARKER}-area`
+const OTHER_MARKET = `${MARKER}-other-area`
 const P      = { latitude: -39.5,  longitude: -169.75 } // the customer; west zone
 const EDGE   = { latitude: -39.55, longitude: -169.75 } // ~5.5 km from P
-const EAST   = { latitude: -39.5,  longitude: -169.25 } // registration-only zone
-const OTHER  = { latitude: -39.5,  longitude: -171.5 }  // the second city
+const EAST   = { latitude: -39.5,  longitude: -169.25 } // zone taking no orders
+const OTHER  = { latitude: -39.5,  longitude: -171.5 }  // the second market
 
 // ─── Reporting ───────────────────────────────────────────────────────────────
 
@@ -124,7 +129,7 @@ async function sweep() {
   /* After the menu, which holds Restrict links to both. */
   await prisma.cuisine.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.dietaryTag.deleteMany({ where: { slug: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -153,25 +158,27 @@ async function main() {
   const city = await prisma.city.create({
     data: {
       countryId: country.id, name: "ZZ CMeals City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-170, -169), boundingBox: { north: -39, south: -40, east: -169, west: -170 },
       latitude: P.latitude, longitude: P.longitude,
     },
   })
   const otherCity = await prisma.city.create({
     data: {
       countryId: country.id, name: "ZZ CMeals Other", slug: `${MARKER}-other`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-172, -171), boundingBox: { north: -39, south: -40, east: -171, west: -172 },
       latitude: OTHER.latitude, longitude: OTHER.longitude,
     },
   })
-  const trading = await prisma.zone.create({
-    data: { cityId: city.id, name: "ZZ-CM-WEST", publicName: "ZZ West", boundaries: square(-170, -169.5), level: "MARKETPLACE", status: "ACTIVE" },
+  /* Outlet.cityId is still a required column; Cities decide nothing any
+   * more. The markets are Geography's (Go-owned fixture rows). */
+  await insertMarket({
+    id: MARKET, countryId: country.id, publicName: "ZZ CMeals City", timezone: TZ, boundary: square(-170, -169),
+    zones: [
+      { publicName: "ZZ West", boundary: square(-170, -169.5) },
+      { publicName: "ZZ East", boundary: square(-169.5, -169), ordering: false, platformDelivery: false, merchantDelivery: false, pickup: false, mealPlans: false },
+    ],
   })
-  const dormant = await prisma.zone.create({
-    data: { cityId: city.id, name: "ZZ-CM-EAST", publicName: "ZZ East", boundaries: square(-169.5, -169), level: "REGISTRATION_ONLY", status: "ACTIVE" },
-  })
-  const otherZone = await prisma.zone.create({
-    data: { cityId: otherCity.id, name: "ZZ-CM-OTHER", publicName: "ZZ Other", boundaries: square(-172, -171), level: "MARKETPLACE", status: "ACTIVE" },
+  await insertMarket({
+    id: OTHER_MARKET, countryId: country.id, publicName: "ZZ CMeals Other", timezone: TZ, boundary: square(-172, -171),
+    zones: [{ publicName: "ZZ Other", boundary: square(-172, -171) }],
   })
 
   // ── Taxonomy: C1 on dishes, C2 on the soup only, C3 on the PROFILE only ──
@@ -204,19 +211,19 @@ async function main() {
     },
   })
 
-  const outlet = (name: string, at: typeof P, cityId: string, zoneId: string, radiusKm: number, fee: number | null = null) =>
+  const outlet = (name: string, at: typeof P, cityId: string, radiusKm: number, fee: number | null = null) =>
     prisma.outlet.create({
       data: {
-        merchantId: merchant.id, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+        merchantId: merchant.id, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
         latitude: at.latitude, longitude: at.longitude, deliveryRadius: radiusKm, deliveryFeeMinor: fee,
         adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
       },
     })
-  const oNear    = await outlet("Near Kitchen", P, city.id, trading.id, 5, 1500)
-  const oFar     = await outlet("Far Kitchen", EDGE, city.id, trading.id, 1)
-  const oClosed  = await outlet("Closed Kitchen", P, city.id, trading.id, 5)
-  const oDormant = await outlet("Dormant Kitchen", EAST, city.id, dormant.id, 30)
-  const oOther   = await outlet("Other City Kitchen", OTHER, otherCity.id, otherZone.id, 5)
+  const oNear    = await outlet("Near Kitchen", P, city.id, 5, 1500)
+  const oFar     = await outlet("Far Kitchen", EDGE, city.id, 1)
+  const oClosed  = await outlet("Closed Kitchen", P, city.id, 5)
+  const oDormant = await outlet("Dormant Kitchen", EAST, city.id, 30)
+  const oOther   = await outlet("Other City Kitchen", OTHER, otherCity.id, 5)
   await prisma.outletOperatingHours.createMany({
     data: (["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const)
       .map((dayOfWeek) => ({ outletId: oClosed.id, dayOfWeek, openTime: "00:00", closeTime: "00:00", isClosed: true })),
@@ -309,7 +316,6 @@ async function main() {
   const home = await address(customer.id, P)
   const theirs = await address(stranger.id, P)
 
-  clearOperatingCityCache()
   clearCurrencyCache()
 
   const server = app.listen(0)
@@ -322,7 +328,7 @@ async function main() {
   })
 
   const cityMeals = async (query = "pageSize=50") =>
-    (await get(`/discovery/cities/${MARKER}-city/meals?${query}`)).json.data as Json
+    (await get(`/discovery/cities/${MARKET}/meals?${query}`)).json.data as Json
   const pointMeals = async (query = "pageSize=50") =>
     (await get(`/discovery/meals?latitude=${P.latitude}&longitude=${P.longitude}&${query}`)).json.data as Json
   const mealIds = (r: Json | null | undefined) => ((r?.meals ?? []) as Json[]).map((m) => m.mealId as string)
@@ -383,21 +389,21 @@ async function main() {
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 3. geography\n")
 
-    const places = await discoverCityOutlets(`${MARKER}-city`, { pageSize: 50 })
+    const places = await discoverCityOutlets(MARKET, { pageSize: 50 })
     const mealOutlets = outletSet((all.meals as Json[]).map((m) => m.outletId))
     check("city-wide meals come from EXACTLY the outlets city-wide places lists",
       mealOutlets === outletSet((places?.outlets ?? []).map((o) => o.outletId)),
       { meals: mealOutlets, places: places?.outlets.map((o) => o.name) })
-    check("zone restriction: nothing from an outlet whose zone may not trade", !listed.has(mRemote.id))
-    check("city restriction: nothing from another city", !listed.has(mOther.id))
+    check("Geography: nothing from an outlet whose zone takes no orders", !listed.has(mRemote.id))
+    check("market: nothing from another market", !listed.has(mOther.id))
     check("…which has its own list", mealIds(await (async () =>
-      (await get(`/discovery/cities/${MARKER}-other/meals`)).json.data)()).includes(mOther.id))
+      (await get(`/discovery/cities/${OTHER_MARKET}/meals`)).json.data)()).includes(mOther.id))
     check("city-wide rows make no delivery claim", (all.meals as Json[]).every((m) => m.delivery === null))
     check("an unknown city is a 404", (await get("/discovery/cities/zz-no-such-city/meals")).status === 404)
 
     const near = await pointMeals()
     const nearIds = new Set(mealIds(near))
-    check("located: the point is serviceable", near?.serviceability?.isServiceable === true, near?.serviceability)
+    check("located: Geography allows ordering at the point", near?.serviceability?.isEligible === true && near?.serviceability?.status === "ELIGIBLE", near?.serviceability)
     check("located: an outlet whose radius reaches the point is listed", nearIds.has(mPlateNear.id) && nearIds.has(mSoup.id))
     check("located: an outlet 5 km away with a 1 km radius is NOT", !nearIds.has(mPlateFar.id))
     const nearPlaces = await discoverOutlets(P, { pageSize: 50 }, null)
@@ -409,8 +415,8 @@ async function main() {
       nearPlate?.delivery?.distanceMeters === 0 && typeof nearPlate?.delivery?.eta?.maxMinutes === "number"
         && nearPlate?.delivery?.deliveryFeeMinor === 1500, nearPlate?.delivery)
     const unserved = (await get(`/discovery/meals?latitude=${EAST.latitude}&longitude=${EAST.longitude}`)).json.data as Json
-    check("a point in a zone that cannot trade: not serviceable, and no meals",
-      unserved?.serviceability?.isServiceable === false && unserved?.meals?.length === 0, unserved?.serviceability)
+    check("a point in a zone that takes no orders: DESTINATION_NOT_OPEN, and no meals",
+      unserved?.serviceability?.status === "DESTINATION_NOT_OPEN" && unserved?.meals?.length === 0, unserved?.serviceability)
     const noPoint = await get("/discovery/meals")
     check("the located feed without a location is refused, not guessed", noPoint.status === 400 && noPoint.json.code === "LOCATION_REQUIRED", noPoint.json)
     const sorted = await pointMeals("sort=DISTANCE&pageSize=50")
@@ -531,7 +537,7 @@ async function main() {
     check("detail carries the rest of the dish",
       detail?.description === "A plate" && detail?.portionSize === "Large" && detail?.prepTimeMinutes === 20
         && detail?.cuisines?.[0]?.id === c1.id && detail?.dietaryTags?.[0]?.id === t1.id
-        && detail?.city?.slug === `${MARKER}-city` && detail?.outlet?.outletId === oNear.id && detail?.section === null, detail)
+        && detail?.city?.slug === MARKET && detail?.outlet?.outletId === oNear.id && detail?.section === null, detail)
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 7. the contract (pinned key sets)\n")
@@ -552,23 +558,23 @@ async function main() {
     console.log("\n  ── 8. storefront location\n")
 
     check("anonymous storefront with no location: menu, city, and no delivery verdict",
-      store?.city?.slug === `${MARKER}-city` && store?.delivery === null && store?.distanceMeters === null && storeItems.length > 0, store?.city)
+      store?.city?.slug === MARKET && store?.delivery === null && store?.distanceMeters === null && storeItems.length > 0, store?.city)
     const byPoint = (await get(`/outlets/${oNear.id}?latitude=${P.latitude}&longitude=${P.longitude}`)).json.data as Json
-    check("anonymous point: serviceable and delivers here",
-      byPoint?.delivery?.deliversHere === true && byPoint?.delivery?.serviceability?.isServiceable === true && byPoint?.distanceMeters === 0, byPoint?.delivery)
+    check("anonymous point: eligible and delivers here",
+      byPoint?.delivery?.deliversHere === true && byPoint?.delivery?.serviceability?.isEligible === true && byPoint?.distanceMeters === 0, byPoint?.delivery)
     const anonAddress = await get(`/outlets/${oNear.id}?addressId=${home.id}`)
     check("an addressId without a signed-in customer is refused", anonAddress.status === 401 && anonAddress.json.code === "AUTH_REQUIRED", anonAddress.json)
 
     const mine = await asCustomer(handleGetStorefront, customer.id, { outletId: oNear.id }, { addressId: home.id })
     check("signed in, own addressId: resolved, delivers here", mine.data?.delivery?.deliversHere === true, mine)
     const mineFar = await asCustomer(handleGetStorefront, customer.id, { outletId: oFar.id }, { addressId: home.id })
-    check("…the same address at an outlet whose radius misses it: serviceable, but does NOT deliver here",
-      mineFar.data?.delivery?.serviceability?.isServiceable === true && mineFar.data?.delivery?.deliversHere === false, mineFar.data?.delivery)
+    check("…the same address at an outlet whose radius misses it: eligible, but does NOT deliver here",
+      mineFar.data?.delivery?.serviceability?.isEligible === true && mineFar.data?.delivery?.deliversHere === false, mineFar.data?.delivery)
     const notMine = await asCustomer(handleGetStorefront, customer.id, { outletId: oNear.id }, { addressId: theirs.id })
     check("someone else's addressId is not found", notMine.code === "ADDRESS_NOT_FOUND" && notMine.data === null, notMine)
     const eastStore = (await get(`/outlets/${oNear.id}?latitude=${EAST.latitude}&longitude=${EAST.longitude}`)).json.data as Json
-    check("a point in a zone that cannot trade: not serviceable, does not deliver here",
-      eastStore?.delivery?.serviceability?.isServiceable === false && eastStore?.delivery?.deliversHere === false, eastStore?.delivery)
+    check("a point in a zone that takes no orders: not eligible, does not deliver here",
+      eastStore?.delivery?.serviceability?.isEligible === false && eastStore?.delivery?.deliversHere === false, eastStore?.delivery)
     check("storefront delivery keys", keys(byPoint?.delivery) === "deliversHere,serviceability", keys(byPoint?.delivery))
 
     const mealsByAddress = await asCustomer(handleDiscoverMeals, customer.id, {}, { addressId: home.id, pageSize: "50" })
@@ -582,7 +588,6 @@ async function main() {
   } finally {
     server.close()
     await sweep()
-    clearOperatingCityCache()
     console.log("\n  cleaned up")
   }
 

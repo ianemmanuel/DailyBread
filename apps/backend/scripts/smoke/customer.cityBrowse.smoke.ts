@@ -8,11 +8,16 @@
  *   - it returns the SAME outlets the located feed would consider sellable,
  *     minus the distance filter — so a kitchen 40 km away is city inventory
  *     even though no address near the centre could order from it;
- *   - an outlet whose OWN zone may not trade is excluded, because nobody may
- *     buy from it from any address at all;
+ *   - an outlet Geography does not let take orders at its own point (its
+ *     zone takes no orders) is excluded, because nobody may buy from it from
+ *     any address at all;
  *   - distance, ETA and platformDelivers come back NULL, never invented;
- *   - an unknown, boundary-less or not-customer-ready city is `null`, so the
- *     route can 404 exactly as that city's pages do.
+ *   - an unknown, unauthorized or not-customer-ready market is `null`, so the
+ *     route can 404 exactly as that market's pages do.
+ *
+ * Since geography slice 10 the market is Geography's MarketplaceArea and every
+ * answer about it comes from the Go backend, which must be running. Its rows
+ * are fixtures (geographyFixtures.ts).
  *
  * Builds its own throwaway geography, merchant and outlets, then cleans up and
  * sweeps strays from an aborted earlier run first.
@@ -26,24 +31,16 @@ import {
   discoverCityOutlets,
   discoverOutlets,
 } from "@/modules/customer/services/customer.discovery.service"
-import { clearOperatingCityCache } from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-browse"
 
 /* A square in the empty Pacific. The two zones split it down the middle: the
- * west half may trade, the east half is registration-only. */
+ * west half takes orders, the east half does not. */
 const WEST = { latitude: -29.5, longitude: -159.75 }
 const EAST = { latitude: -29.5, longitude: -159.25 }
 
-const square = (w: number, e: number) => ({
-  type       : "Polygon",
-  coordinates: [[[w, -30], [e, -30], [e, -29], [w, -29], [w, -30]]],
-})
-
-const CITY_BOUNDARY = square(-160, -159)
-const CITY_BOX = { north: -29, south: -30, east: -159, west: -160 }
-const WEST_ZONE = square(-160, -159.5)
-const EAST_ZONE = square(-159.5, -159)
+const MARKET_SLUG = `${MARKER}-area`
 
 let passed = 0
 let failed = 0
@@ -54,15 +51,17 @@ function check(label: string, condition: boolean, detail?: unknown) {
 }
 
 /*
- * The fixture borrows an EXISTING merchant rather than building one.
- *
- * A MerchantAccount requires an application, a merchant type and a dozen business
- * fields; none of that is what this test is about, and fabricating it would
- * make the smoke a test of merchant onboarding. What IS created here — the city,
- * its zones, the outlets and their meals — is exactly what the rules under
- * test read, and all of it is marker-named and removed afterwards.
+ * The fixture builds its own merchant in the market's country: market browsing
+ * selects candidates by the merchant's country (geography slice 10), so a
+ * borrowed merchant from another country could never appear. Everything here —
+ * the market, its zones, the merchant, the outlets and their meals — is
+ * marker-named and removed afterwards.
  */
 async function sweep() {
+  /* The merchant cascades its profile, outlets → meals and menu items. */
+  await prisma.merchantAccount.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.meal.deleteMany({ where: { outlet: { name: { startsWith: MARKER } } } })
   await prisma.outlet.deleteMany({ where: { name: { startsWith: MARKER } } })
   await prisma.menuItem.deleteMany({ where: { name: { startsWith: MARKER } } })
@@ -70,7 +69,7 @@ async function sweep() {
    * Cuisine is onDelete: Restrict, so an ordering mistake here fails loudly
    * rather than leaving a stray. */
   await prisma.cuisine.deleteMany({ where: { slug: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -87,45 +86,50 @@ async function main() {
     },
   })
 
+  /* Outlet.cityId is still a required column; the City decides nothing any
+   * more (no boundary). */
   const city = await prisma.city.create({
     data: {
       countryId: country.id, name: "ZZ Browse City", slug: `${MARKER}-city`,
       timezone: "Pacific/Pitcairn", status: "ACTIVE",
-      boundary: CITY_BOUNDARY, boundingBox: CITY_BOX,
       latitude: WEST.latitude, longitude: WEST.longitude,
     },
   })
 
-  const tradingZone = await prisma.zone.create({
-    data: {
-      cityId: city.id, name: "ZZ-OPS-WEST", publicName: "ZZ West",
-      boundaries: WEST_ZONE, level: "MARKETPLACE", status: "ACTIVE",
-    },
-  })
-  const dormantZone = await prisma.zone.create({
-    data: {
-      cityId: city.id, name: "ZZ-OPS-EAST", publicName: "ZZ East",
-      boundaries: EAST_ZONE, level: "REGISTRATION_ONLY", status: "ACTIVE",
-    },
+  /* Geography's market (Go-owned fixture rows): west zone takes orders, east
+   * zone does not. */
+  const market = await insertMarket({
+    id: MARKET_SLUG, countryId: country.id, publicName: "ZZ Browse", timezone: "Pacific/Pitcairn",
+    boundary: rect(-160, -159, -30, -29),
+    zones: [
+      { publicName: "ZZ West", boundary: rect(-160, -159.5, -30, -29) },
+      { publicName: "ZZ East", boundary: rect(-159.5, -159, -30, -29), ordering: false, platformDelivery: false, merchantDelivery: false, pickup: false, mealPlans: false },
+    ],
   })
 
-  /* A merchant that is already VISIBLE to customers — the outlet rules under
-   * test all sit downstream of that, so borrowing one keeps this smoke about
-   * geography instead of onboarding. */
-  const merchant = await prisma.merchantAccount.findFirst({
-    where : {
-      deletedAt: null, status: "ACTIVE",
-      merchantProfile: { isPublished: true, reviewStatus: { in: ["AUTO_APPROVED", "MANUALLY_APPROVED"] } },
-    },
-    select: { id: true },
-  })
-
-  if (!merchant) {
-    console.error("  SKIPPED — no published merchant in this database to attach fixture outlets to")
+  /* A merchant VISIBLE to customers — the outlet rules under test all sit
+   * downstream of that. */
+  const merchantType = await prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } })
+  if (!merchantType) {
+    console.error("  SKIPPED — needs an active merchant type")
     await sweep()
     await prisma.$disconnect()
     return
   }
+  const email = `${MARKER}-merchant@example.test`
+  const merchantUser = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-merchant`, email } })
+  const application = await prisma.merchantApplication.create({
+    data: { userId: merchantUser.id, countryId: country.id, merchantTypeId: merchantType.id, businessEmail: email },
+  })
+  const merchant = await prisma.merchantAccount.create({
+    data: {
+      userId: merchantUser.id, merchantTypeId: merchantType.id, countryId: country.id, applicationId: application.id,
+      legalBusinessName: `${MARKER} Kitchen`, businessEmail: email, businessPhone: "+99930000000",
+      ownerFirstName: "Smoke", ownerLastName: "Browse", businessAddress: "1 Test Road", status: "ACTIVE",
+      merchantProfile: { create: { displayName: `${MARKER} Kitchen`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+    },
+    select: { id: true },
+  })
 
   /*
    * A cuisine tagged on the DISH and deliberately not on the merchant's profile.
@@ -149,12 +153,12 @@ async function main() {
 
   /** An outlet that can sell, with one dish, so sellableOutletWhere passes. */
   async function makeOutlet(
-    name: string, at: typeof WEST, zoneId: string, radiusKm: number,
+    name: string, at: typeof WEST, radiusKm: number,
     deliveryFeeMinor: number | null = null,
   ) {
     const outlet = await prisma.outlet.create({
       data: {
-        merchantId: merchant.id, cityId: city.id, zoneId,
+        merchantId: merchant.id, cityId: city.id,
         name, addressLine1: "1 Test Road",
         latitude: at.latitude, longitude: at.longitude,
         deliveryRadius: radiusKm, deliveryFeeMinor,
@@ -168,7 +172,7 @@ async function main() {
   }
 
   /* Near: a tiny radius, so a point across the city is OUTSIDE it.
-   * Far:  sits in the dormant zone, so it may not trade at all. */
+   * Far:  sits in the zone that takes no orders, so it may not trade at all. */
   /*
    * A SECOND dish in the same cuisine, sold by ONE of the two outlets. It is
    * what makes the facet's count meaningful: counting join rows would score
@@ -183,14 +187,12 @@ async function main() {
     },
   })
 
-  const near = await makeOutlet(`${MARKER} Near`, WEST, tradingZone.id, 1, 0)
+  const near = await makeOutlet(`${MARKER} Near`, WEST, 1, 0)
   await prisma.meal.create({
     data: { outletId: near.id, menuItemId: secondDish.id, isAvailable: true },
   })
-  const paid = await makeOutlet(`${MARKER} Paid`, WEST, tradingZone.id, 1, 30000)
-  const dormant = await makeOutlet(`${MARKER} Dormant`, EAST, dormantZone.id, 30)
-
-  clearOperatingCityCache()
+  const paid = await makeOutlet(`${MARKER} Paid`, WEST, 1, 30000)
+  const dormant = await makeOutlet(`${MARKER} Dormant`, EAST, 30)
 
   /**
    * Drive the real Express handler with a minimal req/res/next.
@@ -204,7 +206,7 @@ async function main() {
     let body: unknown = null
     let error: unknown = null
 
-    const req = { params: { citySlug: `${MARKER}-city` }, query } as never
+    const req = { params: { citySlug: MARKET_SLUG }, query } as never
     const res = {
       status() { return this },
       json(payload: { data?: unknown }) { body = payload?.data ?? null; return this },
@@ -217,11 +219,12 @@ async function main() {
 
   try {
     // ── 1. City inventory ────────────────────────────────────────────────
-    const browse = await discoverCityOutlets(`${MARKER}-city`, {})
+    const browse = await discoverCityOutlets(MARKET_SLUG, {})
     const ids = (browse?.outlets ?? []).map((o) => o.outletId)
 
-    check("a city resolves by slug", browse?.city.slug === `${MARKER}-city`)
-    check("an outlet in a TRADING zone is city inventory", ids.includes(near.id))
+    check("a market resolves by slug, as Geography names it",
+      browse?.city.slug === market.slug && browse?.city.id === market.id && browse?.city.name === "ZZ Browse", browse?.city)
+    check("an outlet in a zone taking orders is market inventory", ids.includes(near.id))
     check(
       "an outlet in a zone that may not trade is NOT — nobody could buy from it",
       !ids.includes(dormant.id),
@@ -234,7 +237,7 @@ async function main() {
     check("distance is null without a point", card?.distanceMeters === null, card?.distanceMeters)
     check("ETA is null without a point", card?.eta === null, card?.eta)
     check(
-      "platformDelivers is null — it is the CUSTOMER's zone that decides",
+      "platformDelivers is null — without a point there is no delivery answer",
       card?.platformDelivers === null,
       card?.platformDelivers,
     )
@@ -260,11 +263,11 @@ async function main() {
     )
     check(
       "…and the card shows it too, so the two cannot disagree",
-      card?.cuisines.some((c) => c.id === cuisine.id),
+      card?.cuisines.some((c) => c.id === cuisine.id) === true,
       card?.cuisines,
     )
 
-    const byCuisine = await discoverCityOutlets(`${MARKER}-city`, { cuisineIds: [cuisine.id] })
+    const byCuisine = await discoverCityOutlets(MARKET_SLUG, { cuisineIds: [cuisine.id] })
     check(
       "…and clicking the chip actually returns that outlet",
       (byCuisine?.outlets ?? []).some((o) => o.outletId === near.id),
@@ -272,13 +275,13 @@ async function main() {
     )
 
     // ── 3. City inventory is WIDER than deliverable inventory ────────────
-    /* The point sits in the trading zone but far outside the near outlet's
+    /* The point sits in the ordering zone but far outside the near outlet's
      * 1 km radius, so the located feed finds nothing — while the city plainly
      * has something. That gap is the whole reason this read exists. */
     const located = await discoverOutlets({ latitude: -29.9, longitude: -159.6 }, {}, null)
     check(
-      "the located feed is serviceable at that point",
-      located.serviceability.isServiceable,
+      "Geography allows ordering at that point",
+      located.serviceability.isEligible,
       located.serviceability.status,
     )
     check(
@@ -292,7 +295,7 @@ async function main() {
     )
 
     // ── 4. Filters that need a point are refused entry, not faked ────────
-    const openOnly = await discoverCityOutlets(`${MARKER}-city`, { openNow: true })
+    const openOnly = await discoverCityOutlets(MARKET_SLUG, { openNow: true })
     check(
       "an open-now filter still applies — it needs a clock, not a point",
       Array.isArray(openOnly?.outlets),
@@ -304,7 +307,7 @@ async function main() {
      * ZERO, never null: null means the outlet has not set a fee, which is not
      * a promise that delivery is free.
      */
-    const free = await discoverCityOutlets(`${MARKER}-city`, { freeDelivery: true })
+    const free = await discoverCityOutlets(MARKET_SLUG, { freeDelivery: true })
     const freeIds = (free?.outlets ?? []).map((o) => o.outletId)
     check("a free-delivery filter keeps the zero-fee outlet", freeIds.includes(near.id), freeIds)
     check("…and drops the one that charges", !freeIds.includes(paid.id), freeIds)
@@ -332,28 +335,25 @@ async function main() {
       (unfiltered?.outlets ?? []).length > (routed?.outlets ?? []).length,
     )
 
-    // ── 5. The same city gate as the city pages ──────────────────────────
+    // ── 5. The same market gate as the market pages (Geography's) ───────
     check("an unknown slug is null", (await discoverCityOutlets("zz-no-such-city", {})) === null)
 
-    await prisma.city.update({ where: { id: city.id }, data: { boundary: null } })
-    clearOperatingCityCache()
+    await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "authorizedAt" = NULL, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${market.id}`
     check(
-      "a city with no boundary is null — a market nothing can resolve into",
-      (await discoverCityOutlets(`${MARKER}-city`, {})) === null,
+      "an area not authorized is null — not a market",
+      (await discoverCityOutlets(MARKET_SLUG, {})) === null,
     )
 
-    await prisma.city.update({ where: { id: city.id }, data: { boundary: CITY_BOUNDARY } })
+    await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "authorizedAt" = now(), "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${market.id}`
     await prisma.country.update({
       where: { id: country.id }, data: { readyForCustomerOperations: false },
     })
-    clearOperatingCityCache()
     check(
       "a country not open to customers is null",
-      (await discoverCityOutlets(`${MARKER}-city`, {})) === null,
+      (await discoverCityOutlets(MARKET_SLUG, {})) === null,
     )
   } finally {
     await sweep()
-    clearOperatingCityCache()
     console.log("  cleaned up")
   }
 

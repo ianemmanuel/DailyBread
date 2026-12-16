@@ -14,6 +14,9 @@
  * up after itself and sweeps strays from an aborted earlier run first.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.listings.smoke.ts
+ *
+ * Needs the Go backend (geography slice 10): every customer read asks it where
+ * the outlets trade. Its geography rows are fixtures (geographyFixtures.ts).
  */
 import express from "express"
 import type { AddressInfo } from "node:net"
@@ -25,7 +28,7 @@ import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { clearOperatingCityCache } from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { SELLABLE_MEAL_WHERE } from "@/modules/meals"
 import { listingFiltersFrom } from "@/modules/meals/controllers/meals.admin.controller"
@@ -112,7 +115,7 @@ async function sweep() {
   await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -136,10 +139,10 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, name: string) {
   return prisma.outlet.create({
     data: {
-      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -202,17 +205,19 @@ async function main() {
   const cityB = await prisma.city.create({
     data: { countryId: countryB.id, name: "ZZ Listings City B", slug: `${MARKER}-b1`, timezone: TZ, status: "ACTIVE", latitude: 0, longitude: 0 },
   })
-  const zone = await prisma.zone.create({
-    data: { cityId: cityA1.id, name: "ZZ-LISTINGS", publicName: "ZZ Listings Area", boundaries: square(-150, -149), level: "MARKETPLACE", status: "ACTIVE" },
+  // Geography's fixture rows (Go-owned; geography slice 10): one market over
+  // the city, one zone taking orders. Customer reads ask the Go backend.
+  await insertMarket({
+    id: `${MARKER}-area`, countryId: countryA.id, publicName: "ZZ Listings Area", timezone: TZ, boundary: rect(-150, -149),
+    zones: [{ publicName: "ZZ Listings Area", boundary: rect(-150, -149) }],
   })
 
   const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
   const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
-  const o1 = await makeOutlet(merchantA.id, cityA1.id, zone.id, "Langata")
-  const o2 = await makeOutlet(merchantA.id, cityA2.id, null, "Westlands")
-  const oB = await makeOutlet(merchantB.id, cityB.id, null, "Kampala Road")
+  const o1 = await makeOutlet(merchantA.id, cityA1.id, "Langata")
+  const o2 = await makeOutlet(merchantA.id, cityA2.id, "Westlands")
+  const oB = await makeOutlet(merchantB.id, cityB.id, "Kampala Road")
 
-  clearOperatingCityCache()
   clearCurrencyCache()
 
   const server = app.listen(0)
@@ -294,9 +299,15 @@ async function main() {
     check("detail names outlet, merchant byline, city and country",
       d1.outlet.name === `${MARKER} Langata` && d1.merchant.displayName === `${MARKER} a Foods`
       && d1.outlet.cityName === cityA1.name && d1.country.name === countryA.name, d1)
-    check("detail carries content: description, options, area name",
-      d1.dish.description === "Twelve wings, glazed." && d1.dish.modifierGroups[0]?.options.length === 2
-      && d1.outlet.areaName === "ZZ Listings Area")
+    check("detail carries content: description, options",
+      d1.dish.description === "Twelve wings, glazed." && d1.dish.modifierGroups[0]?.options.length === 2)
+    /* `outlet.areaName` is the LEGACY Zone's public name, read through the
+     * obsolete Outlet.zoneId, which nothing has written since geography slice
+     * 9: for an outlet with no legacy zone it is null and the ERP subtitle
+     * omits it. This pins today's behaviour; it changes when the listing
+     * detail reads the outlet's area from Geography (Meals, with slice 12). */
+    check("detail area name is null for an outlet with no legacy zone",
+      d1.outlet.areaName === null, d1.outlet.areaName)
     check("o1 uses the dish price", d1.listPriceMinor === 70000 && d1.priceSource === "dish")
     const d2 = (await call("GET", `${L}/${w2}`)).json.data as Json
     check("o2 uses its own price", d2.listPriceMinor === 75000 && d2.priceSource === "outlet")

@@ -18,6 +18,9 @@
  * itself and sweeps strays from an aborted earlier run first. Needs no R2.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.adminModeration.smoke.ts
+ *
+ * Needs the Go backend (geography slice 10): every customer read asks it where
+ * the outlets trade. Its geography rows are fixtures (geographyFixtures.ts).
  */
 import express from "express"
 import type { AddressInfo } from "node:net"
@@ -29,7 +32,7 @@ import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { clearOperatingCityCache } from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { hasFlaggedMealsForCountries } from "@/modules/meals"
 
@@ -135,7 +138,7 @@ async function sweep() {
   await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -159,10 +162,10 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, name: string) {
   return prisma.outlet.create({
     data: {
-      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -228,16 +231,18 @@ async function main() {
       latitude: 0, longitude: 0,
     },
   })
-  const zone = await prisma.zone.create({
-    data: { cityId: cityA.id, name: "ZZ-MEALMOD", publicName: "ZZ Mod", boundaries: square(-150, -149), level: "MARKETPLACE", status: "ACTIVE" },
+  // Geography's fixture rows (Go-owned; geography slice 10): one market over
+  // the city, one zone taking orders. Customer reads ask the Go backend.
+  await insertMarket({
+    id: `${MARKER}-area`, countryId: countryA.id, publicName: "ZZ Mod", timezone: TZ, boundary: rect(-150, -149),
+    zones: [{ publicName: "ZZ Mod", boundary: rect(-150, -149) }],
   })
 
   const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
   const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
-  const o1 = await makeOutlet(merchantA.id, cityA.id, zone.id, "Outlet One")
-  const oB = await makeOutlet(merchantB.id, cityB.id, null, "Outlet B")
+  const o1 = await makeOutlet(merchantA.id, cityA.id, "Outlet One")
+  const oB = await makeOutlet(merchantB.id, cityB.id, "Outlet B")
 
-  clearOperatingCityCache()
   clearCurrencyCache()
 
   const server = app.listen(0)

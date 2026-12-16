@@ -1,46 +1,41 @@
 import type { ServiceabilityStatus } from "@repo/types/customer-app"
 
 /*
- * What each coverage verdict means, in words a customer reads.
+ * What each geography answer means, in words a customer reads.
  *
- * The backend returns a CODE and the storefront owns the wording — the same
- * split MerchantGoLiveBlocker makes on the merchant side. One code, one meaning,
- * and the copy can be rewritten without touching a service.
+ * The backend returns a CODE (Geography's, ADR-0003) and the storefront owns
+ * the wording — the same split MerchantGoLiveBlocker makes on the merchant
+ * side. One code, one meaning, and the copy can be rewritten without touching
+ * a service.
  *
- * The distinctions here are worth keeping, because they lead to genuinely
- * different next steps: "we are not in your area" is permanent-ish and worth
- * an email signup, "the area is paused" is temporary and worth trying later,
- * and "not configured" is OUR bug rather than the customer's problem and must
- * never be phrased as though we do not cover the address.
+ * LOCATION_RESTRICTED is deliberately generic (decision 16): a restriction's
+ * category or reason is never sent, so the copy never guesses at one.
+ * "Eligible" is Geography allowing orders to the point, not a promise that a
+ * kitchen reaches it — the feed is that answer, so the copy says "kitchens
+ * nearby", not "we deliver here".
  */
 export const SERVICEABILITY_COPY: Record<
   ServiceabilityStatus,
   { title: string; body: string }
 > = {
-  SERVICEABLE: {
-    title: "We deliver here",
-    body : "Kitchens near this address are ready to cook for you.",
+  ELIGIBLE: {
+    title: "This spot is in our area",
+    body : "You can order here. We'll show you the kitchens that can reach it.",
   },
-  OUTSIDE_COVERAGE: {
+  OUTSIDE_MARKETPLACE_AREA: {
     title: "We are not here yet",
-    body : "This address is outside every city we currently deliver to. Pick a city below to see where we do operate.",
+    body : "This spot is outside every city we currently operate in. Pick a city below to see where we do.",
   },
-  AREA_NOT_LAUNCHED: {
+  COUNTRY_NOT_OPEN: {
+    title: "Not open in this country yet",
+    body : "We are not taking orders in this country at the moment. It is worth checking again soon.",
+  },
+  LOCATION_RESTRICTED: {
+    title: "Ordering isn't available at this location",
+    body : "We can't take orders for this exact spot right now. Try a nearby address.",
+  },
+  DESTINATION_NOT_OPEN: {
     title: "Not open in this area yet",
-    body : "We operate in this city, but this particular area has not opened for orders. It is worth checking again soon.",
-  },
-  AREA_PAUSED: {
-    title: "Paused right now",
-    body : "Deliveries around this address are temporarily on hold. This is usually short — try again a little later.",
-  },
-  CITY_INACTIVE: {
-    title: "This city is closed",
-    body : "We are not taking orders in this city at the moment.",
-  },
-  AREA_NOT_CONFIGURED: {
-    /* Our configuration gap, not the customer's address. Saying "we do not
-     * deliver here" would be a lie, and would train someone to stop checking. */
-    title: "We could not check this address",
-    body : "Something on our side is not set up for this area yet. Try picking your city instead.",
+    body : "We operate in this city, but this particular area is not taking orders yet. It is worth checking again soon.",
   },
 }

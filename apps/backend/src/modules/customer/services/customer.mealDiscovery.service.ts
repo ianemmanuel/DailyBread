@@ -8,11 +8,12 @@ import {
   SELLABLE_MEAL_WHERE, MEAL_IMAGE_SELECT, presentMealImage,
   offerAppliesNow, priceAtOutlet, type OfferRow,
 } from "@/modules/meals"
-import { getCurrencyForCountry } from "@/modules/finance"
 import { sortOutlets, type DiscoverySort } from "./customer.discovery"
-import { getOperatingCities, type OperatingCity } from "./customer.geo.service"
-import { loadRunningOffers, resolveDiscoveryLocation, type DiscoveryLocationInput } from "./customer.discovery.service"
-import { eligibleCityOutlets, eligibleOutletsNear, type CandidateOutlet } from "./customer.eligibleOutlets"
+import {
+  currenciesFor, loadRunningOffers, marketRefOf, resolveDiscoveryLocation, type DiscoveryLocationInput,
+} from "./customer.discovery.service"
+import { eligibleMarketOutlets, eligibleOutletsNear, type CandidateOutlet, type MarketRef } from "./customer.eligibleOutlets"
+import { marketBySlug } from "./customer.geography"
 import { signKey } from "./customer.presentation"
 
 /*
@@ -28,7 +29,7 @@ import { signKey } from "./customer.presentation"
  *             left out here (their storefront still shows them greyed);
  *   price     priceAtOutlet (meals module) — effective list price, then the one
  *             best offer applying at that outlet on its own clock;
- *   currency  Finance, once per market.
+ *   currency  Finance, once per country on the page.
  *
  * Two stages, like the places feed:
  *   1. a narrow scan of every matching meal at the eligible outlets — ids,
@@ -52,23 +53,26 @@ type Cuisine = { id: string; name: string; slug: string }
 interface OutletFacts {
   outlet   : CandidateOutlet
   isOpenNow: boolean
+  /** Where the outlet trades: its clock and its currency's country. */
+  market   : MarketRef
   delivery : { distanceMeters: number; eta: DeliveryEstimate } | null
 }
 
 // ─── Entry points ────────────────────────────────────────────────────────────
 
-/** Meals sold anywhere in a city — anonymous, no point, no distance claims.
- *  Null for a city we do not operate in (the controller's 404). */
+/** Meals sold anywhere in a market — anonymous, no point, no distance claims.
+ *  Null for a market Geography does not list (the controller's 404). */
 export async function discoverCityMeals(
   citySlug: string,
   filters : MealDiscoveryFilters,
   now     : Date = new Date(),
 ): Promise<CityMealDiscoveryResult | null> {
-  /* The same gate as the city's places: operating, and with a boundary. */
-  const city = (await getOperatingCities()).find((c) => c.slug === citySlug && c.boundary !== null)
-  if (!city) return null
+  /* The same market, and the same eligible set, as the market's places. */
+  const found = await marketBySlug(citySlug)
+  if (!found) return null
+  const market = marketRefOf(found)
 
-  const eligible = await eligibleCityOutlets(city, {}, now)
+  const eligible = await eligibleMarketOutlets(market, {}, now)
   /* No point, so no distance-derived ordering: open first, then featured,
    * then rating, then name — the city places list's own order. */
   const ranked = [...eligible].sort((a, b) =>
@@ -80,9 +84,9 @@ export async function discoverCityMeals(
   )
 
   const page = await discoverMealsAt(
-    city, ranked.map(({ outlet, isOpenNow }) => ({ outlet, isOpenNow, delivery: null })), filters, now,
+    ranked.map(({ outlet, isOpenNow }) => ({ outlet, isOpenNow, market, delivery: null })), filters, now,
   )
-  return { city: { id: city.id, name: city.name, slug: city.slug, timezone: city.timezone }, ...page }
+  return { city: found.city, ...page }
 }
 
 /** Meals whose outlet can reach the customer's point — a saved address
@@ -94,17 +98,8 @@ export async function discoverMeals(
   now       : Date = new Date(),
 ): Promise<MealDiscoveryResult> {
   const resolved = await resolveDiscoveryLocation(location, customerId)
-  const pageSize = clampPageSize(filters.pageSize)
-
-  if (!resolved.city || !resolved.serviceability.isServiceable) {
-    return {
-      serviceability: resolved.serviceability,
-      meals: [], total: 0, page: Math.max(1, filters.page ?? 1), pageSize, availableCuisines: [],
-    }
-  }
-
-  const city = resolved.city
-  const eligible = await eligibleOutletsNear(city, resolved.point, {}, now)
+  /* The places feed's eligible set for this point (see discoverOutlets). */
+  const eligible = await eligibleOutletsNear(resolved.point, {}, now)
 
   /* The places feed's own ranking of these outlets, so "nearest" means the
    * same thing in both rows. */
@@ -122,10 +117,10 @@ export async function discoverMeals(
   )
 
   const page = await discoverMealsAt(
-    city,
     ranked.map(({ entry }) => ({
       outlet   : entry.outlet,
       isOpenNow: entry.isOpenNow,
+      market   : entry.market,
       delivery : { distanceMeters: entry.distanceMeters, eta: entry.eta },
     })),
     filters,
@@ -137,7 +132,6 @@ export async function discoverMeals(
 // ─── The shared body ─────────────────────────────────────────────────────────
 
 async function discoverMealsAt(
-  city   : OperatingCity,
   outlets: OutletFacts[],
   filters: MealDiscoveryFilters,
   now    : Date,
@@ -151,7 +145,7 @@ async function discoverMealsAt(
   const outletRank = new Map(outlets.map((o, i) => [o.outlet.id, i]))
 
   // ── Stage 1: every matching meal, narrowly ──
-  const [candidates, offersByMerchant, currency] = await Promise.all([
+  const [candidates, offersByMerchant, currencies] = await Promise.all([
     prisma.meal.findMany({
       where : {
         AND: [
@@ -174,34 +168,39 @@ async function discoverMealsAt(
       take   : MAX_MEAL_SCAN + 1,
     }),
     loadRunningOffers(outlets.map((o) => o.outlet.merchantId)),
-    getCurrencyForCountry(city.countryId),
+    currenciesFor(outlets.map((o) => o.market.countryId)),
   ])
 
   if (candidates.length > MAX_MEAL_SCAN) {
-    log.warn({ cityId: city.id, count: candidates.length }, "Meal discovery scan cap hit — this market wants PostGIS and SQL paging")
+    log.warn({ count: candidates.length }, "Meal discovery scan cap hit — this market wants PostGIS and SQL paging")
   }
 
   /* Live offers per OUTLET, each judged on the outlet's own clock — computed
    * once per outlet, not per meal. */
   const liveOffers = new Map<string, OfferRow[]>()
-  for (const { outlet } of outlets) {
+  for (const { outlet, market } of outlets) {
     liveOffers.set(outlet.id, (offersByMerchant.get(outlet.merchantId) ?? [])
-      .filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone)))
+      .filter((o) => offerAppliesNow(o, outlet.id, true, now, market.timezone)))
   }
 
-  const priced = candidates.slice(0, MAX_MEAL_SCAN).map((meal) => ({
-    meal,
-    price: priceAtOutlet({
-      menuItemId        : meal.menuItemId,
-      basePriceMinor    : meal.menuItem.basePriceMinor,
-      priceMinorOverride: meal.priceMinorOverride,
-      outlet            : { id: meal.outletId, timeZone: city.timezone },
-      offers            : liveOffers.get(meal.outletId) ?? [],
-      merchantIsLive      : true,
-      now,
+  const priced = candidates.slice(0, MAX_MEAL_SCAN).map((meal) => {
+    const market = factsById.get(meal.outletId)!.market
+    const currency = currencies.get(market.countryId)!
+    return {
+      meal,
       currency,
-    }),
-  }))
+      price: priceAtOutlet({
+        menuItemId        : meal.menuItemId,
+        basePriceMinor    : meal.menuItem.basePriceMinor,
+        priceMinorOverride: meal.priceMinorOverride,
+        outlet            : { id: meal.outletId, timeZone: market.timezone },
+        offers            : liveOffers.get(meal.outletId) ?? [],
+        merchantIsLive      : true,
+        now,
+        currency,
+      }),
+    }
+  })
 
   const matched = filters.hasOffer ? priced.filter((p) => p.price.offer !== null) : priced
 
@@ -222,7 +221,7 @@ async function discoverMealsAt(
   const slice = keyed.slice((page - 1) * pageSize, page * pageSize).map((k) => k.row)
 
   return {
-    meals            : await hydratePage(slice, factsById, currency),
+    meals            : await hydratePage(slice, factsById),
     total            : matched.length,
     page,
     pageSize,
@@ -233,9 +232,12 @@ async function discoverMealsAt(
 // ─── Stage 2: one page, in full ──────────────────────────────────────────────
 
 async function hydratePage(
-  rows     : ReadonlyArray<{ meal: { id: string; outletId: string; menuItemId: string }; price: ReturnType<typeof priceAtOutlet> }>,
+  rows     : ReadonlyArray<{
+    meal    : { id: string; outletId: string; menuItemId: string }
+    price   : ReturnType<typeof priceAtOutlet>
+    currency: CustomerCurrency
+  }>,
   factsById: Map<string, OutletFacts>,
-  currency : CustomerCurrency,
 ): Promise<DiscoveryMeal[]> {
   if (rows.length === 0) return []
 
@@ -263,7 +265,7 @@ async function hydratePage(
   const byId = new Map(details.map((d) => [d.id, d]))
 
   /* Signing is local (no network), and only for the page. */
-  return Promise.all(rows.map(async ({ meal, price }): Promise<DiscoveryMeal> => {
+  return Promise.all(rows.map(async ({ meal, price, currency }): Promise<DiscoveryMeal> => {
     const detail = byId.get(meal.id)!
     const facts = factsById.get(meal.outletId)!
     const profile = detail.outlet.merchant.merchantProfile

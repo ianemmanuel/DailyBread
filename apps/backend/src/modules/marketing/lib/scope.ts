@@ -17,10 +17,17 @@ import type { HeroScope } from "./heroPromotion.rules"
  * The rule follows how far the promotion REACHES:
  *
  *   GLOBAL  — every customer in every market sees it.       GLOBAL scope only.
- *   COUNTRY — every city in one country.                    Own country, and
+ *   COUNTRY — every market in one country.                  Own country, and
  *                                                           NOT city tier.
- *   CITY    — one city.                                     That city, or its
- *                                                           country, or global.
+ *   MARKET  — one market (a Geography MarketplaceArea).     Its country's
+ *                                                           admins, or global.
+ *
+ * MARKET is deliberately NOT reachable by a CITY-tier admin. An admin's CITY
+ * scope names a City, and a City is not a market (Go ADR-0003 decision 1):
+ * reading "Nairobi city" as "the Nairobi market" would be a guess about who
+ * runs which market. Until admin MARKET scopes exist (geography slice 13), the
+ * interim rule is GLOBAL any market, COUNTRY the markets of its own country,
+ * CITY none.
  */
 
 export function assertGlobalPromotionScope(scope: AdminScopeContext): void {
@@ -59,33 +66,38 @@ export function assertCountryPromotionScope(
   }
 }
 
-/** A city promotion is reachable by that city's admin, by its country's admin,
- *  and by a global admin. */
-export function assertCityPromotionScope(
+/** A market promotion is reachable by a global admin, and by a COUNTRY-tier
+ *  admin of the market's own country. Never by a CITY-tier admin (above). */
+export function assertMarketPromotionScope(
   scope: AdminScopeContext,
-  cityId: string,
   countryId: string,
 ): void {
   if (scope.isGlobal) return
-  if (scope.cityIds.includes(cityId)) return
+  if (scope.tier === "CITY") {
+    throw new ApiError(
+      403,
+      "City-scoped admins cannot place market promotions",
+      "MARKETING_SCOPE_FORBIDDEN",
+    )
+  }
   if (scope.tier === "COUNTRY" && scope.countryIds.includes(countryId)) return
 
-  throw new ApiError(403, "This city is outside your scope", "MARKETING_SCOPE_FORBIDDEN")
+  throw new ApiError(403, "This market is outside your scope", "MARKETING_SCOPE_FORBIDDEN")
 }
 
 /** The one entry point: dispatches on the promotion's own reach. */
 export function assertPromotionScope(
   scope: AdminScopeContext,
   promotionScope: HeroScope,
-  target: { cityId: string | null; countryId: string | null },
+  target: { marketplaceAreaId: string | null; countryId: string | null },
 ): void {
   switch (promotionScope) {
     case "GLOBAL":
       return assertGlobalPromotionScope(scope)
     case "COUNTRY":
       return assertCountryPromotionScope(scope, target.countryId ?? "")
-    case "CITY":
-      return assertCityPromotionScope(scope, target.cityId ?? "", target.countryId ?? "")
+    case "MARKET":
+      return assertMarketPromotionScope(scope, target.countryId ?? "")
   }
 }
 
@@ -105,7 +117,7 @@ export function assertPromotionScope(
 export function canManagePromotion(
   scope: AdminScopeContext,
   promotionScope: HeroScope,
-  target: { cityId: string | null; countryId: string | null },
+  target: { marketplaceAreaId: string | null; countryId: string | null },
 ): boolean {
   try {
     assertPromotionScope(scope, promotionScope, target)

@@ -6,11 +6,11 @@ const secret  = "t".repeat(40)
 const baseUrl = "http://go.test/"
 
 const placement = {
-  countryId: "c1", marketplaceAreaId: "a1", areaPublicName: "Area", timezone: "Africa/Nairobi",
+  countryId: "c1", marketplaceAreaId: "a1", areaPublicName: "Area", areaSlug: "area", timezone: "Africa/Nairobi",
   operationalZoneId: "z1", zonePublicName: "Zone", zoneState: "ACTIVE",
 }
 const nowhere = {
-  countryId: null, marketplaceAreaId: null, areaPublicName: null, timezone: null,
+  countryId: null, marketplaceAreaId: null, areaPublicName: null, areaSlug: null, timezone: null,
   operationalZoneId: null, zonePublicName: null, zoneState: null,
 }
 const cap = (effective: boolean) => ({
@@ -69,6 +69,37 @@ describe("geography client: requests", () => {
     ] }))
     const d = await dp.c.deliveryPolicy({ destination: point, outlets: [{ ref: "o1", point }, { ref: "o2", point }] })
     expect(d.map((x) => [x.ref, x.pickup.allowed])).toEqual([["o1", true], ["o2", false]])
+  })
+
+  it("reads one market by slug, or null (slice 10)", async () => {
+    const market = {
+      city    : { id: "a1", name: "Nairobi", slug: "nairobi-ke", timezone: "Africa/Nairobi" },
+      country : { id: "c1", name: "Kenya", slug: "kenya", code: "KE" },
+      areas   : ["Westlands"],
+      viewport: { center: { latitude: -1.28, longitude: 36.82 }, bounds: { north: -1, south: -1.5, east: 37, west: 36.5 } },
+    }
+    const found = client(() => ok({ market }))
+    expect(await found.c.market({ slug: "nairobi-ke" })).toEqual(market)
+    const [url, init] = found.fetch.mock.calls[0]!
+    expect(url).toBe("http://go.test/internal/v1/geography/market")
+    expect(JSON.parse(init!.body as string)).toEqual({ slug: "nairobi-ke" })
+
+    expect(await client(() => ok({ market: null })).c.market({ slug: "nope" })).toBeNull()
+    await unavailable(client(() => ok({ market: { ...market, boundary: {} } })).c.market({ slug: "x" }), "MALFORMED_RESPONSE")
+  })
+
+  it("reads every listed market (the ConsumerMarket migration)", async () => {
+    const listed = [{ id: "a1", slug: "nairobi-central", name: "Nairobi Central", countryId: "c1" }]
+    const found = client(() => ok({ markets: listed }))
+    expect(await found.c.markets()).toEqual(listed)
+    const [url, init] = found.fetch.mock.calls[0]!
+    expect(url).toBe("http://go.test/internal/v1/geography/markets")
+    expect(JSON.parse(init!.body as string)).toEqual({})
+
+    expect(await client(() => ok({ markets: [] })).c.markets()).toEqual([])
+    /* Strict: a City-shaped or extended answer is outside the contract. */
+    await unavailable(client(() => ok({ markets: [{ ...listed[0], cityId: "x" }] })).c.markets(), "MALFORMED_RESPONSE")
+    await unavailable(client(() => ok({ markets: null })).c.markets(), "MALFORMED_RESPONSE")
   })
 })
 

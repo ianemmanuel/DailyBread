@@ -53,7 +53,7 @@ export async function priceCustomerCart(
   request: PriceCartRequest,
   now    : Date = new Date(),
 ): Promise<PricedCart> {
-  const { outlet, city } = await assertSellableOutlet(request.outletId, now)
+  const { outlet, market } = await assertSellableOutlet(request.outletId, now)
 
   const [currency, taxProfile, merchant] = await Promise.all([
     getCurrencyForCountry(outlet.countryId),
@@ -79,7 +79,7 @@ export async function priceCustomerCart(
     where : { outletId: outlet.id, isActive: true, validFrom: null },
     select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
   })
-  const isOpenNow = isOpenAt(hours as TradingDay[], now, city.timezone)
+  const isOpenNow = isOpenAt(hours as TradingDay[], now, market.timezone)
   if (!isOpenNow) {
     problems.push({
       code   : "OUTLET_CLOSED",
@@ -92,7 +92,7 @@ export async function priceCustomerCart(
   const itemsById = new Map(items.map((item) => [item.id, item]))
 
   const offers = await loadMerchantOffers(outlet.merchantId)
-  const liveOffers = offers.filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone))
+  const liveOffers = offers.filter((o) => offerAppliesNow(o, outlet.id, true, now, market.timezone))
 
   // ─── Resolve every line ─────────────────────────────────────────────────────
 

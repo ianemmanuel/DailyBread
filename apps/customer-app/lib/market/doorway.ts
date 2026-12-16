@@ -25,6 +25,6 @@ export async function resolveDoorwayCity(): Promise<string | null> {
   if (last && operating.has(last.slug)) return last.slug
 
   const account = await getAccountIfSignedIn()
-  const slug = account.kind === "ok" ? account.session.defaultCitySlug : null
+  const slug = account.kind === "ok" ? account.session.defaultMarketSlug : null
   return slug && operating.has(slug) ? slug : null
 }

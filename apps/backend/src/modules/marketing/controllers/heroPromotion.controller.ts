@@ -7,6 +7,7 @@ import {
   createHeroPromotion,
   getHeroPromotion,
   listHeroPromotions,
+  listPromotableMarkets,
   presignHeroImageUpload,
   publishHeroPromotion,
   updateHeroPromotion,
@@ -14,6 +15,7 @@ import {
 import {
   createHeroPromotionSchema,
   listHeroPromotionsSchema,
+  listPromotableMarketsSchema,
   presignHeroImageSchema,
   publishHeroPromotionSchema,
   updateHeroPromotionSchema,
@@ -41,6 +43,18 @@ export const handleListHeroPromotions: RequestHandler = async (req, res, next) =
     const filters = listHeroPromotionsSchema.parse(req.query)
     const data = await listHeroPromotions(filters, scope)
     return sendSuccess(res, data, "Hero promotions fetched")
+  } catch (err) {
+    next(err)
+  }
+}
+
+/** The placement picker's markets for one country (`?countryRef=`). */
+export const handleListPromotableMarkets: RequestHandler = async (req, res, next) => {
+  try {
+    const { scope } = ctx(req)
+    const { countryRef } = listPromotableMarketsSchema.parse(req.query)
+    const data = await listPromotableMarkets(countryRef, scope)
+    return sendSuccess(res, data, "Markets fetched")
   } catch (err) {
     next(err)
   }

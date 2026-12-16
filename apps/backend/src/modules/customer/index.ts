@@ -8,8 +8,9 @@
  * to the merchant module, tax rates to the tax module, and this module only ever
  * resolves and presents what they own. It has no admin surface of its own.
  *
- * Shipped: Clerk signup sync, the address book, serviceability, the discovery
- * feed, storefronts and stateless cart pricing.
+ * Shipped: Clerk signup sync, the address book, the discovery feed,
+ * storefronts and stateless cart pricing. Every geographic answer they use is
+ * the Go backend's Geography module's (customer.geography.ts, slice 10).
  *
  * Not yet: orders, checkout, payment, persisted carts, reviews, meal plans,
  * order tracking, redemption of discount caps. Each waits on the order model.
@@ -18,11 +19,7 @@
 export { default as customerRouter } from "./routes"
 
 /*
- * The PUBLIC surface for other modules.
- *
- * Deliberately narrow. Nothing in here is a write, and no other module should
- * be reaching into customer internals — an order, when it exists, will read the
- * consumer through its own relation rather than through this.
+ * The PUBLIC surface for other modules: none beyond the router. No other
+ * module reads customer internals; an order, when it exists, will read the
+ * consumer through its own relation.
  */
-export { resolveCustomerLocation, getOperatingCities } from "./services/customer.geo.service"
-export type { CustomerServiceability } from "./services/customer.geo.service"

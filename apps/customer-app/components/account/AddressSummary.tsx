@@ -16,8 +16,9 @@ import { SERVICEABILITY_COPY } from "@/lib/location/serviceability-copy"
  * ── It names the city the PIN resolved to ──────────────────────────────────
  *
  * Not the typed one. `address.city` is what the customer wrote for the courier
- * to read; `serviceability.cityName` is where the point actually is, and when
- * they disagree the second is the one that decides anything.
+ * to read; `serviceability.marketName` is where the point actually is, and
+ * when they disagree the second is the one that decides anything. Defaults are
+ * per market of the customer's own (`market`, the area the pin is placed in).
  */
 export function AddressSummary({
   addresses,
@@ -39,8 +40,8 @@ export function AddressSummary({
           <li key={address.id}>
             <AddressLine
               address={address}
-              defaultLabel={address.serviceability.cityName
-                ? `Default for ${address.serviceability.cityName}`
+              defaultLabel={address.market
+                ? `Default for ${address.market.name}`
                 : "Default"}
             />
           </li>
@@ -70,7 +71,7 @@ export function AddressLine({
 }) {
   const isDefault = address.isDefault
   const copy = SERVICEABILITY_COPY[address.serviceability.status]
-  const servable = address.serviceability.isServiceable
+  const servable = address.serviceability.isEligible
 
   return (
     <div className="surface flex h-full flex-col gap-3 p-4">
@@ -106,12 +107,12 @@ export function AddressLine({
           : <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />}
         <span>
           {copy.title}
-          {address.serviceability.cityName && (
+          {address.serviceability.marketName && (
             <span className="text-muted-foreground">
               {" · "}
               {address.serviceability.zoneName
-                ? `${address.serviceability.zoneName}, ${address.serviceability.cityName}`
-                : address.serviceability.cityName}
+                ? `${address.serviceability.zoneName}, ${address.serviceability.marketName}`
+                : address.serviceability.marketName}
             </span>
           )}
         </span>

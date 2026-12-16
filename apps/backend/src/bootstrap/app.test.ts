@@ -44,8 +44,11 @@ describe("bootstrap/app — the shipped middleware order", () => {
   })
 
   it("a public storefront route needs no sign-in", async () => {
-    const res = await call("/api/customer/v1/geo/markets")
-    expect([401, 403, 429]).not.toContain(res.status)
+    // The located meals feed without a location: refused 400 before any I/O,
+    // so the answer proves only that no sign-in stood in front of it. (The
+    // markets list moved to the Go backend in geography slice 10.)
+    const res = await call("/api/customer/v1/discovery/meals")
+    expect(res.status).toBe(400)
   })
 
   it("an expensive route is metered by the expensive store (limit 60) on top of the general one", async () => {

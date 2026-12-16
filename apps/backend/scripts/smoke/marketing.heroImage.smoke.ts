@@ -191,7 +191,7 @@ async function main() {
 
     /* ── 5. and the storefront resolves it ──────────────────────────────── */
     await publishHeroPromotion(promotion.id, {}, admin.id, GLOBAL_SCOPE)
-    const resolved = await resolveHeroPromotionFor({ cityId: null, countryId: null })
+    const resolved = await resolveHeroPromotionFor({ marketplaceAreaId: null, countryId: null })
     check(
       "a visitor with no location resolves this promotion",
       resolved?.headline === promotion.headline,
