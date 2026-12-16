@@ -40,7 +40,7 @@ const OutletLocationPicker = dynamic(
 )
 import { updateOutletSchema } from "@/lib/validations/update-outlet"
 import type { Outlet } from "@/types/outlet"
-import type { OutletPlacement } from "@repo/types/merchant-app"
+import type { MerchantPlacement } from "@repo/types/merchant-app"
 import { majorToMinor, minorToMajor } from "@/lib/menu/money"
 import { useMerchantCurrency } from "@/lib/queries/menu"
 
@@ -181,8 +181,8 @@ export function UpdateOutletForm({ outlet }: Props) {
   /* Same contract as the create form: the backend's verdict for the current
    * pin, used only to stop a save updateOutlet would refuse anyway. An outlet
    * cannot change city, so the picker is always locked to its own. */
-  const [placement, setPlacement] = useState<OutletPlacement | null>(null)
-  const outsideCoverage = placement != null && !placement.canRegister
+  const [placement, setPlacement] = useState<MerchantPlacement | null>(null)
+  const outsideCoverage = placement != null && !placement.allowed
 
   /* The map only mounts when the merchant says they want to move the pin. */
   const [movingPin, setMovingPin] = useState(false)
@@ -429,8 +429,8 @@ export function UpdateOutletForm({ outlet }: Props) {
 
         {/* The same picker the create form uses, locked to this outlet's own
             city — an outlet never moves between cities, so there is no city
-            control here. Moving the pin re-resolves the operational zone
-            server-side on save (updateOutlet), exactly as creating one does.
+            control here. Moving the pin is re-checked by Geography on save
+            (updateOutlet), exactly as creating one is.
             It only mounts once the merchant asks to move the pin, which is also
             when its chunk is fetched. */}
         <form.Subscribe selector={(s) => [s.values.latitude, s.values.longitude] as const}>
@@ -586,8 +586,8 @@ export function UpdateOutletForm({ outlet }: Props) {
             </Button>
             {outsideCoverage && (
               <p className="text-center text-xs text-[var(--destructive)]">
-                Move your pin inside the highlighted area to save — we can&apos;t keep an outlet outside the area
-                we cover in this city.
+                Move your pin to an area open for new outlets to save — outlets can&apos;t be moved to this
+                location.
               </p>
             )}
           </div>

@@ -54,14 +54,54 @@ const BLOCKER_COPY: Record<OutletGoLiveBlocker, BlockerCopy> = {
     detail: "Finish setting up your public profile and publish it — that turns on every outlet at once.",
     action: { label: "Go to Public profile", href: "/settings/profile" },
   },
-  ZONE_LEVEL_TOO_LOW: {
-    title : "We're still setting up operations in this area",
+  /*
+   * Geography's reasons (Go backend, geography slice 9) for ordering not being
+   * available at the outlet's location. All on our side. Generic on purpose:
+   * never a restriction's reason or how an area is configured (decision 16).
+   */
+  OUTSIDE_MARKETPLACE_AREA: {
+    title : "This location is outside the areas we currently serve",
+    detail: "Ordering isn't available at this outlet's location. Contact support if you think this is wrong.",
+    platform: true,
+  },
+  OTHER_MARKETPLACE_AREA: {
+    title : "This location is outside the areas we currently serve",
+    detail: "Ordering isn't available at this outlet's location. Contact support if you think this is wrong.",
+    platform: true,
+  },
+  COUNTRY_NOT_OPEN: {
+    title : "Ordering isn't open in your country yet",
+    detail: "Your outlet is registered. We'll let you know when customers can order.",
+    platform: true,
+  },
+  ARRANGEMENT_NOT_AVAILABLE: {
+    title : "Ordering isn't open in this area yet",
     detail: "Your outlet is registered, but ordering isn't open here yet. We'll let you know when it is.",
     platform: true,
   },
-  ZONE_NOT_OPERATIONAL: {
-    title : "Ordering is paused in this area",
-    detail: "Operations here are temporarily on hold. This is on our side — nothing for you to do.",
+  LOCATION_RESTRICTED: {
+    title : "Ordering isn't available at this location right now",
+    detail: "This is on our side — nothing for you to do. Contact support if it continues.",
+    platform: true,
+  },
+  DESTINATION_NOT_OPEN: {
+    title : "Ordering isn't available at this location right now",
+    detail: "This is on our side — nothing for you to do.",
+    platform: true,
+  },
+  REGISTRATION_CLOSED: {
+    title : "Ordering isn't available at this location right now",
+    detail: "This is on our side — nothing for you to do.",
+    platform: true,
+  },
+  EXTERNAL_DELIVERY_DISABLED: {
+    title : "Ordering isn't available at this location right now",
+    detail: "This is on our side — nothing for you to do.",
+    platform: true,
+  },
+  GEOGRAPHY_UNAVAILABLE: {
+    title : "We couldn't check this outlet's location just now",
+    detail: "Refresh in a moment. Until it can be checked, the outlet isn't shown as live.",
     platform: true,
   },
 }
@@ -74,8 +114,8 @@ export function OutletGoLivePanel({ status }: { status: OutletGoLiveStatus }) {
         <div>
           <p className="text-sm font-semibold text-[var(--foreground)]">This outlet is accepting orders</p>
           <p className="mt-0.5 text-sm text-[var(--muted-foreground)]">
-            Live in {status.zone.name ?? "your area"}
-            {describeCapabilities(status.zone.capabilities)}.
+            Live in {status.geography.zone?.publicName ?? status.geography.area?.publicName ?? "your area"}
+            {describeCapabilities(status.geography.capabilities)}.
           </p>
         </div>
       </div>
@@ -120,14 +160,15 @@ export function OutletGoLivePanel({ status }: { status: OutletGoLiveStatus }) {
   )
 }
 
-/** What the merchant can do in this area, from the capability flags the server
- *  sends — never from a zone level, which the merchant is not sent. */
-function describeCapabilities(caps: OutletGoLiveStatus["zone"]["capabilities"]): string {
+/** What Geography permits at the outlet's location, from the capability flags
+ *  the server sends (Go point policy) — never re-derived here. */
+function describeCapabilities(caps: OutletGoLiveStatus["geography"]["capabilities"]): string {
   const parts = [
-    caps.orders      && "on-demand orders",
-    caps.weDeliver   && "we deliver",
-    caps.selfDeliver && "you deliver",
-    caps.mealPlans   && "meal plans",
+    caps.ordering         && "on-demand orders",
+    caps.platformDelivery && "we deliver",
+    caps.merchantDelivery && "you deliver",
+    caps.pickup           && "pickup",
+    caps.mealPlans        && "meal plans",
   ].filter(Boolean)
   return parts.length > 0 ? ` · ${parts.join(", ")}` : ""
 }

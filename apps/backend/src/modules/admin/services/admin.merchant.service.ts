@@ -1314,9 +1314,8 @@ export async function getMerchantAccount(merchantId: string, actorScope: AdminSc
     throw new ApiError(403, "This merchant is outside your scope", "SCOPE_FORBIDDEN")
   }
 
-  // Outlet.cityId is a plain scalar FK, not a Prisma relation (City has no
-  // back-relation to Outlet in schema.prisma) — so the city name can't come
-  // through an `include`. Batch-fetch it separately rather than N+1ing.
+  // City names are batch-fetched separately rather than N+1ing. (Outlet.city
+  // has been a relation since geography slice 9; this read predates it.)
   const cityIds = [...new Set(account.outlets.map((o) => o.cityId))]
   const cities = cityIds.length
     ? await prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true } })

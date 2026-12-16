@@ -423,6 +423,7 @@ model City {
   country         Country              @relation(fields: [countryId], references: [id])
   documentTypes   DocumentTypeConfig[]
   zones           Zone[]
+  outlets         Outlet[]
   marketSignals   MarketSignal[]
   adminScopes     AdminUserScope[]
   heroPromotions  HeroPromotion[]
@@ -1815,10 +1816,10 @@ model Outlet {
   id                 String                @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId           String
   cityId             String
-  //* Operational zone this outlet resolves to (point-in-polygon of lat/lng
-  //* against the city's zones, recomputed when zone geometry changes).
-  //* Nullable: inside the city boundary but in no zone = REGISTRATION_ONLY
-  //* floor; the populate/recompute wiring is a later stage.
+  //* LEGACY (old City/Zone model). Since geography slice 9 nothing writes it:
+  //* an outlet's geography is the Go backend's answer at its point. Outlets
+  //* created from slice 9 on have it null, and customer discovery still reads
+  //* it until slice 10 moves discovery to Go. Dropped in slice 12.
   zoneId             String?
   name               String
   slug               String?               @unique
@@ -1885,6 +1886,10 @@ model Outlet {
   createdAt             DateTime  @default(now())
 
   merchant                   MerchantAccount               @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  //* Outlet_cityId_fkey (Go migration 20261216113801, geography slice 9): a
+  //* city with outlets cannot be deleted. The city's country must equal the
+  //* merchant's (MerchantAccount.countryId), checked by createOutlet.
+  city                     City                        @relation(fields: [cityId], references: [id], onDelete: Restrict)
   zone                     Zone?                       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   meals                    Meal[]
   mealPlans                MealPlan[]

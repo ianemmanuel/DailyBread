@@ -7,13 +7,11 @@ import { auditService } from "@/services/audit"
 import { SYSTEM_USER_ID } from "@/constants/system"
 import { OUTLET_PROXIMITY_DEGREES, MAX_TEMP_CLOSURE_DAYS } from "@/constants/merchant"
 import { getModerationProvider } from "@/lib/moderation"
-import { resolveCapabilitiesForPoint, resolveCapabilitiesForOutlet, getZonePublicName } from "./merchant.geography.service"
-import type { ResolvedZoneCapabilities } from "@repo/geo/types"
+import { assertOutletRegistrationAllowed, pinMoved, resolveOutletGeography } from "./merchant.outletGeography"
 import { getOutletDocumentRequirements } from "./merchant.document.service"
 import { getOutletCriticalDocuments } from "./merchant.outletDocument.service"
 import { selectEnforcedCriticalRequired } from "./merchant.outletClearance"
 import { validateOperatingHours } from "./merchant.operatingHours"
-import { toMerchantOutletZone } from "./merchant.placement"
 import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
 import type {
   CreateOutletRequest, UpdateOutletRequest,
@@ -41,73 +39,6 @@ async function resolveInitialClearance(
 }
 
 const serviceLog = logger.child({ module: "merchant-outlet-service" })
-
-//* City-boundary enforcement + operational-zone resolution
-// The outlet's coordinates must fall inside the city's operational boundary
-// polygon — once one is configured. Pre-boundary cities stay lenient (matching
-// the old bounding-box behaviour). The resolved operational zone is stored on
-// Outlet.zoneId; a location inside the boundary but covered by no zone is left
-// unzoned (the REGISTRATION_ONLY floor, resolved live). Recomputation when a
-// zone's geometry later changes is handled admin-side
-// (recomputeOutletZonesForCity).
-
-async function resolveOutletPlacement(
-  cityId   : string,
-  latitude : number,
-  longitude: number,
-): Promise<ResolvedZoneCapabilities | null> {
-  const placement = await resolveCapabilitiesForPoint(cityId, { latitude, longitude })
-  if (!placement) return null // city was validated by the caller; treat a race as unzoned
-
-  if (placement.boundaryConfigured && !placement.withinCityBoundary) {
-    throw new ApiError(
-      400,
-      "The outlet's location falls outside the city operational boundary. Outlets can only be registered inside the area where the platform operates.",
-      "OUTSIDE_CITY_BOUNDARY",
-    )
-  }
-  return placement
-}
-
-/*
- * A merchant opening somewhere orders can't flow yet IS the demand signal for
- * launching there — so record it, rather than making the merchant fill in a
- * separate "register your interest" form they'd never find. The admin's city
- * geography page already aggregates MarketSignal by zone, so this lights up a
- * panel that exists but had no merchant-facing writer until now.
- *
- * Best-effort by design: a failure here must never cost the merchant an outlet
- * they successfully created. Writing prisma directly rather than calling the
- * admin module keeps the merchant module's no-admin-imports rule intact, same as
- * notifyAdminsProfileFlagged.
- */
-async function captureMerchantInterest(
-  outlet   : { id: string; cityId: string; latitude: number; longitude: number },
-  merchantId : string,
-  placement: ResolvedZoneCapabilities | null,
-) {
-  // Somewhere we already take orders needs no signal — the outlet itself is
-  // the record. Only areas that can't serve customers yet are worth counting.
-  if (placement?.canListOnDemand) return
-
-  try {
-    await prisma.marketSignal.create({
-      data: {
-        type              : "MERCHANT_INTEREST",
-        cityId            : outlet.cityId,
-        zoneId            : placement?.zoneId ?? null,
-        latitude          : outlet.latitude,
-        longitude         : outlet.longitude,
-        withinCityBoundary: placement?.withinCityBoundary ?? false,
-        merchantAccountId   : merchantId,
-        source            : "merchant_dashboard",
-        note              : "Outlet registered in an area that cannot take orders yet",
-      },
-    })
-  } catch (err) {
-    serviceLog.warn({ err, outletId: outlet.id, merchantId }, "Failed to capture merchant interest signal for a new outlet")
-  }
-}
 
 //* Flag checks
 
@@ -228,8 +159,13 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
   const radius = validateDeliveryRadiusKm(deliveryRadius)
   if (!radius.ok) throw new ApiError(400, radius.problem.message, radius.problem.code)
 
-  const placement = await resolveOutletPlacement(cityId, latitude, longitude)
-  const zoneId = placement?.zoneId ?? null
+  /*
+   * Where an outlet may be registered is Geography's decision (Go ADR-0003
+   * §5.1), asked of the Go backend: 422 with its reason, 503 if it cannot be
+   * asked. Restrictive: where no area is authorized, nothing registers.
+   * Outlet.zoneId is no longer written (slice 9, D6 of ADR-0003).
+   */
+  await assertOutletRegistrationAllowed(merchant.countryId, { latitude, longitude })
   const clearanceStatus = await resolveInitialClearance(merchant, cityId)
 
   const flagReasons   = await runFlagChecks(merchantId, cityId, name, latitude, longitude, undefined, bio)
@@ -240,7 +176,6 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
     data: {
       merchantId,
       cityId,
-      zoneId,
       clearanceStatus,
       clearanceUpdatedAt: clearanceStatus === "PENDING_DOCUMENTS" ? new Date() : null,
       name,
@@ -270,8 +205,6 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
   } else {
     serviceLog.info({ outletId: outlet.id, merchantId, clearanceStatus }, "Outlet created")
   }
-
-  await captureMerchantInterest(outlet, merchantId, placement)
 
   return outlet
 }
@@ -306,9 +239,12 @@ export async function updateOutlet(merchantId: string, outletId: string, input: 
   // on every edit that changes it — not only on create.
   const bioChanged         = input.bio != null && input.bio !== existing.bio
 
-  let zoneId: string | null | undefined = undefined
-  if (coordinatesChanged) {
-    zoneId = (await resolveOutletPlacement(existing.cityId, newLat, newLng))?.zoneId ?? null
+  // A moved outlet must still be somewhere outlets may register (§5.1); an
+  // edit that keeps the pin is not re-judged (D6). cityId never changes here.
+  if (pinMoved(existing, input)) {
+    const merchant = await prisma.merchantAccount.findUnique({ where: { id: merchantId }, select: { countryId: true } })
+    if (!merchant) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
+    await assertOutletRegistrationAllowed(merchant.countryId, { latitude: newLat, longitude: newLng })
   }
 
   let flagReasons     = existing.flagReasons as string[]
@@ -355,7 +291,6 @@ export async function updateOutlet(merchantId: string, outletId: string, input: 
       ...(input.deliveryFeeMinor  != null ? { deliveryFeeMinor : input.deliveryFeeMinor  } : {}),
       ...(input.latitude       != null ? { latitude      : input.latitude       } : {}),
       ...(input.longitude      != null ? { longitude     : input.longitude      } : {}),
-      ...(zoneId !== undefined ? { zoneId } : {}),
       flagReasons,
       reviewStatus,
       rejectionReason,
@@ -374,8 +309,6 @@ export async function getOutlet(merchantId: string, outletId: string) {
     where  : { id: outletId },
     include: {
       operatingHours: { orderBy: { dayOfWeek: "asc" } },
-      // publicName, not the operational name — see getZonePublicName.
-      zone          : { select: { id: true, publicName: true } },
       /*
        * Cuisines are DERIVED from the merchant's profile plus the dishes this
        * outlet actually sells. The old `cuisines` include read OutletCuisine,
@@ -416,32 +349,27 @@ export async function getOutlet(merchantId: string, outletId: string) {
 
   // The two raw relations exist only to feed the derivation; they are stripped
   // so the response keeps the flat `cuisines` shape the page already renders.
-  const { merchant, meals, zone, ...rest } = outlet
+  const { merchant, meals, ...rest } = outlet
   const cuisines = resolveOutletCuisines({
     profileCuisines: flattenCuisineLinks(merchant?.merchantProfile?.cuisines),
     dishCuisines   : meals.flatMap((meal) => flattenCuisineLinks(meal.menuItem.cuisines)),
   })
 
-  // getOutletGoLiveStatus is shared with admin and keeps the operational name,
-  // the capability level and the operational status; the merchant's copy
-  // carries the public name and capabilities in the merchant's own words.
-  const merchantGoLiveStatus: MerchantOutletGoLiveStatus = {
-    ...goLiveStatus,
-    zone: toMerchantOutletZone(goLiveStatus.zone, await getZonePublicName(goLiveStatus.zone.id)),
-  }
+  // The go-live status carries Geography's answer by public name only, so
+  // the merchant and the ERP read the same object.
+  const merchantGoLiveStatus: MerchantOutletGoLiveStatus = goLiveStatus
 
   return {
     ...rest,
     isTemporarilyClosed: isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()),
-    // Which area, by its public name — nothing about how it is configured.
-    zone: zone ? { id: zone.id, name: zone.publicName } : null,
     cuisines, city, goLiveStatus: merchantGoLiveStatus, mealPlanReadiness,
   }
 }
 
 //* Meal-plan eligibility — the single chokepoint a future meal-plan-creation
 //* flow calls. An outlet may offer meal plans only when it's cleared for
-//* on-demand serving, sits in a FULL_OPERATIONS operational zone, AND (per
+//* on-demand serving, Geography permits meal plans at its point (Go's
+//* mealPlans capability, slice 9), AND (per
 //* Country.outletInspectionPolicy) has a current passing — or explicitly
 //* waived — physical premises inspection. Deliberately NOT a gate on
 //* on-demand serving itself, matching Uber Eats / DoorDash. Computed live,
@@ -451,15 +379,15 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
   const outlet = await prisma.outlet.findUnique({
     where : { id: outletId },
     select: {
-      id: true, deletedAt: true, merchantDisabledAt: true,
+      id: true, deletedAt: true, merchantDisabledAt: true, latitude: true, longitude: true,
       clearanceStatus: true, adminStatus: true, reviewStatus: true, temporarilyClosedUntil: true,
       merchant: { select: { country: { select: { outletInspectionPolicy: true } } } },
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
 
-  const [caps, latestInspection] = await Promise.all([
-    resolveCapabilitiesForOutlet(outletId),
+  const [geo, latestInspection] = await Promise.all([
+    resolveOutletGeography({ latitude: outlet.latitude, longitude: outlet.longitude }),
     prisma.outletInspection.findFirst({
       where  : { outletId, status: { not: "CANCELLED" } },
       orderBy: { createdAt: "desc" },
@@ -469,7 +397,7 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
 
   const policy = outlet.merchant.country.outletInspectionPolicy
   const inspectionRequired = policy !== "NONE"
-  const zoneAllowsMealPlans = !!caps?.canOfferMealPlans
+  const geographyAllowsMealPlans = geo.geography.capabilities.mealPlans
   const now = new Date()
   const blockers: OutletMealPlanBlocker[] = []
 
@@ -484,8 +412,7 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
     !outlet.merchantDisabledAt
   if (!clearedToServe) blockers.push("NOT_CLEARED_TO_SERVE")
 
-  if (!zoneAllowsMealPlans) blockers.push("ZONE_LEVEL_TOO_LOW")
-  else if (!caps?.isOperational) blockers.push("ZONE_NOT_OPERATIONAL")
+  blockers.push(...geo.mealPlans)
 
   if (inspectionRequired) {
     const s = latestInspection?.status ?? null
@@ -503,7 +430,7 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
     outletId,
     eligible            : blockers.length === 0,
     policy,
-    zoneAllowsMealPlans,
+    geographyAllowsMealPlans,
     inspectionRequired,
     inspectionStatus    : latestInspection?.status ?? null,
     inspectionValidUntil: latestInspection?.validUntil?.toISOString() ?? null,
@@ -513,9 +440,9 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
 
 //* Go-live status — the outlet-level counterpart to getMerchantGoLiveStatus.
 //* Combines the outlet's own gates (clearance, admin status, content review,
-//* merchant deactivation, temporary closure) with its operational zone (level +
-//* status) and, for the customer-facing answer, whether the merchant's
-//* storefront is published.
+//* merchant deactivation, temporary closure) with what Geography permits at
+//* its point (Go's ordering capability and reasons, slice 9) and, for the
+//* customer-facing answer, whether the merchant's storefront is published.
 //* Computed live, never stored (OutletGoLiveStatus). Backend is the source of
 //* truth — the dashboards render off this, they never re-derive it.
 
@@ -523,18 +450,18 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
   const outlet = await prisma.outlet.findUnique({
     where : { id: outletId },
     select: {
-      id: true, merchantId: true, deletedAt: true, merchantDisabledAt: true,
+      id: true, merchantId: true, deletedAt: true, merchantDisabledAt: true, latitude: true, longitude: true,
       clearanceStatus: true, adminStatus: true, reviewStatus: true, temporarilyClosedUntil: true,
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
 
-  const [profile, caps, criticalDocuments] = await Promise.all([
+  const [profile, geo, criticalDocuments] = await Promise.all([
     prisma.merchantProfile.findUnique({
       where : { merchantAccountId: outlet.merchantId },
       select: { isPublished: true },
     }),
-    resolveCapabilitiesForOutlet(outletId),
+    resolveOutletGeography({ latitude: outlet.latitude, longitude: outlet.longitude }),
     getOutletCriticalDocuments(outletId),
   ])
 
@@ -549,8 +476,7 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
   if (outlet.merchantDisabledAt)                                       blockers.push("OUTLET_DEACTIVATED")
   if (isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date())) blockers.push("TEMPORARILY_CLOSED")
 
-  if (!caps || !caps.canListOnDemand)  blockers.push("ZONE_LEVEL_TOO_LOW")
-  else if (!caps.isOperational)        blockers.push("ZONE_NOT_OPERATIONAL")
+  blockers.push(...geo.ordering)
 
   const isClearedToServe = blockers.length === 0
   if (!merchantPublished) blockers.push("MERCHANT_NOT_LIVE")
@@ -563,13 +489,7 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
     merchantPublished,
     blockers,
     criticalDocuments,
-    zone: {
-      id               : caps?.zoneId ?? null,
-      name             : caps?.zoneName ?? null,
-      level            : caps?.effectiveLevel ?? null,
-      operationalStatus: caps?.operationalStatus ?? null,
-      onDemandAllowed  : !!caps?.canAcceptOnDemandOrders,
-    },
+    geography: geo.geography,
   }
 }
 
@@ -650,9 +570,8 @@ export async function listOutlets(merchantId: string, params: ListOutletsParams 
     prisma.outlet.count({ where }),
   ])
 
-  // Outlet.cityId is a plain scalar FK, not a Prisma relation (see
-  // CLAUDE.md) — city names come from a second batched query, never an
-  // include.
+  // City names come from a second batched query. (Outlet.city has been a
+  // relation since geography slice 9; this read predates it.)
   const cityIds = [...new Set(outlets.map((o) => o.cityId))]
   const cities  = cityIds.length
     ? await prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true } })

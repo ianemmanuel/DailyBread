@@ -6,13 +6,13 @@ import { requireSetupAccess } from "@/lib/merchant/guards"
 import type { City } from "@/types/outlet"
 
 /*
- * Cities are merchant-specific (scoped to the merchant's registered country),
- * so this is a per-request read — not cached. The backend re-validates the
- * chosen city's country + active status on submit and stays authoritative.
+ * The ACTIVE cities of the merchant's registered country (Go backend,
+ * geography slice 9), a per-request read — not cached. The Express backend
+ * re-validates the chosen city's country + active status on submit.
  */
 async function getCities(): Promise<City[]> {
   try {
-    return await backendFetch<City[]>("/merchant/v1/cities")
+    return await backendFetch<City[]>("/merchant/v1/geography/cities")
   } catch {
     return []
   }

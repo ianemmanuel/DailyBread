@@ -1,5 +1,7 @@
 import { CheckCircle2, CircleSlash, Clock } from "lucide-react"
 import type { OutletGoLiveStatus, OutletGoLiveBlocker } from "@/types"
+import type { OutletGeographyBlocker } from "@repo/types/admin-app"
+import { OUTLET_GEOGRAPHY_LABELS } from "@/components/geography/check/check"
 
 /*
  * Admin-facing render of the backend's getOutletGoLiveStatus. Factual, not
@@ -8,7 +10,9 @@ import type { OutletGoLiveStatus, OutletGoLiveBlocker } from "@/types"
  * that's a merchant problem or a platform one.
  */
 
-const BLOCKER_LABEL: Record<OutletGoLiveBlocker, { text: string; owner: "merchant" | "platform" }> = {
+type OutletBlocker = Exclude<OutletGoLiveBlocker, OutletGeographyBlocker>
+
+const BLOCKER_LABEL: Record<OutletBlocker, { text: string; owner: "merchant" | "platform" }> = {
   PENDING_DOCUMENTS          : { text: "A required CRITICAL document is not approved", owner: "merchant" },
   REVIEW_REJECTED            : { text: "Rejected in content review", owner: "merchant" },
   OUTLET_SUSPENDED           : { text: "Admin-suspended", owner: "platform" },
@@ -17,15 +21,14 @@ const BLOCKER_LABEL: Record<OutletGoLiveBlocker, { text: string; owner: "merchan
   OUTLET_DEACTIVATED         : { text: "Merchant deactivated this outlet", owner: "merchant" },
   TEMPORARILY_CLOSED         : { text: "Merchant marked it temporarily closed", owner: "merchant" },
   MERCHANT_NOT_LIVE            : { text: "Merchant storefront not published", owner: "merchant" },
-  ZONE_LEVEL_TOO_LOW         : { text: "Outlet's zone doesn't allow orders yet (registration-only / unzoned)", owner: "platform" },
-  ZONE_NOT_OPERATIONAL       : { text: "Outlet's zone is paused, or the city is inactive", owner: "platform" },
 }
 
-const LEVEL_LABEL: Record<string, string> = {
-  REGISTRATION_ONLY: "Registration only",
-  MARKETPLACE      : "Marketplace",
-  PLATFORM_DELIVERY: "Platform delivery",
-  FULL_OPERATIONS  : "Full operations",
+/** Geography's reasons (Go point policy, ordering at the outlet's point) are the platform's. */
+function blockerLabel(b: OutletGoLiveBlocker): { text: string; owner: "merchant" | "platform" } {
+  if (b in OUTLET_GEOGRAPHY_LABELS) {
+    return { text: `Ordering: ${OUTLET_GEOGRAPHY_LABELS[b as OutletGeographyBlocker]}`, owner: "platform" }
+  }
+  return BLOCKER_LABEL[b as OutletBlocker]
 }
 
 export function OutletGoLiveStatus({ status }: { status: OutletGoLiveStatus }) {
@@ -42,17 +45,16 @@ export function OutletGoLiveStatus({ status }: { status: OutletGoLiveStatus }) {
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
         <Row label="Clearance" value={status.clearanceStatus === "CLEARED" ? "Cleared" : "Pending documents"} />
-        <Row label="Zone" value={status.zone.name ?? "Unzoned"} />
-        <Row label="Zone level" value={status.zone.level ? (LEVEL_LABEL[status.zone.level] ?? status.zone.level) : "—"} />
-        <Row label="Zone status" value={status.zone.operationalStatus ?? "—"} />
-        <Row label="On-demand allowed" value={status.zone.onDemandAllowed ? "Yes" : "No"} />
+        <Row label="Marketplace area" value={status.geography.area?.publicName ?? "—"} />
+        <Row label="Zone" value={status.geography.zone?.publicName ?? "—"} />
+        <Row label="Ordering allowed" value={!status.geography.available ? "Unknown" : status.geography.capabilities.ordering ? "Yes" : "No"} />
         <Row label="Merchant published" value={status.merchantPublished ? "Yes" : "No"} />
       </dl>
 
       {status.blockers.length > 0 && (
         <ul className="space-y-1.5 border-t border-border pt-3">
           {status.blockers.map((b) => {
-            const meta = BLOCKER_LABEL[b]
+            const meta = blockerLabel(b)
             return (
               <li key={b} className="flex items-start gap-2 text-xs">
                 {meta.owner === "platform"

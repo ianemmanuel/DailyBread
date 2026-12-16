@@ -6,8 +6,7 @@ import type { OutletClock } from "../lib/pricing/offers"
  * windows are read on — the outlet's CITY's timezone (City.timezone is
  * required, so it is always knowable). Keyed by merchant.
  *
- * Two small reads, never one per outlet: Outlet.cityId is a plain column with
- * no relation to join through.
+ * Two small reads, never one per outlet.
  */
 export async function loadOutletClocks(merchantIds: readonly string[]): Promise<Map<string, OutletClock[]>> {
   const byMerchant = new Map<string, OutletClock[]>()

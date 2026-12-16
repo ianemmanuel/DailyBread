@@ -14,6 +14,7 @@ import { OutletMealPlanReadiness } from "@/components/merchants/OutletMealPlanRe
 import { OutletInspectionsPanel } from "@/components/merchants/OutletInspectionsPanel"
 import { OutletMenusPanel, type AdminOutletMenu } from "@/components/merchants/OutletMenusPanel"
 import { AdminPermissions } from "@repo/types/admin-app"
+import type { GeographyCheckResult } from "@repo/types/admin-app"
 import type { AdminOutlet, OutletReviewStatus, AdminOutletDocumentRow, OutletInspectionRow } from "@/types"
 
 export const metadata: Metadata = { title: "Outlet" }
@@ -48,7 +49,8 @@ export default async function OutletDetailPage({ params }: Props) {
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_READ)) redirect("/merchants")
   const canModerate  = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_MODERATE)
   const canInspect   = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_INSPECT)
-  const canReadZones = session.permissions.includes(AdminPermissions.SETTINGS_ZONES_READ)
+  // The admin location check at the outlet's point (geography slice 9, D2).
+  const canCheckGeography = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_READ)
   // A filter into the meals queue, not an authorization: the meals API
   // applies its own permission and the merchant's country scope.
   const canReadMeals = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)
@@ -63,7 +65,7 @@ export default async function OutletDetailPage({ params }: Props) {
     throw err
   }
 
-  const [outletDocuments, outletInspections, outletMenus] = await Promise.all([
+  const [outletDocuments, outletInspections, outletMenus, geographyCheck] = await Promise.all([
     adminFetch<AdminOutletDocumentRow[]>(
       `/admin/v1/merchants/outlets/${outletId}/documents`,
       { next: { revalidate: 60, tags: [`outlet-${outletId}`] } },
@@ -78,6 +80,22 @@ export default async function OutletDetailPage({ params }: Props) {
       ? adminFetch<AdminOutletMenu[]>(`/admin/v1/merchants/meals/menus?outletId=${encodeURIComponent(outletId)}`)
           .catch(() => null)
       : Promise.resolve(undefined),
+    // Never cached: the answer depends on the clock (restrictions). A refusal
+    // (a CITY admin until slice 13, 404) or an outage only loses the panel.
+    canCheckGeography
+      ? adminFetch<GeographyCheckResult>(
+          `/admin/v1/geography/check?latitude=${outlet.latitude}&longitude=${outlet.longitude}`,
+          { cache: "no-store" },
+        ).then(
+          (result) => ({ result, unavailable: undefined }),
+          (err) => ({
+            result     : null,
+            unavailable: err instanceof ApiCallError && err.status === 404
+              ? "The location check is not available for your account's scope."
+              : "The location check could not be completed just now.",
+          }),
+        )
+      : Promise.resolve({ result: null, unavailable: undefined }),
   ])
 
   return (
@@ -197,7 +215,13 @@ export default async function OutletDetailPage({ params }: Props) {
 
       <OutletDocumentsPanel outletId={outletId} documents={outletDocuments} canModerate={canModerate} />
 
-      <OutletLocationCard outlet={outlet} coverage={outlet.coverage ?? null} canReadZones={canReadZones} />
+      <OutletLocationCard
+        outlet={outlet}
+        geography={outlet.goLiveStatus?.geography ?? null}
+        check={geographyCheck.result}
+        checkUnavailable={geographyCheck.unavailable}
+        canCheck={canCheckGeography}
+      />
     </div>
   )
 }
