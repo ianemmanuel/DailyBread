@@ -13,7 +13,9 @@ const nowhere = {
   countryId: null, marketplaceAreaId: null, areaPublicName: null, timezone: null,
   operationalZoneId: null, zonePublicName: null, zoneState: null,
 }
-const cap = (effective: boolean) => ({ configured: true, activated: true, restricted: !effective, effective })
+const cap = (effective: boolean) => ({
+  configured: true, activated: true, restricted: !effective, effective, reasons: effective ? [] : ["LOCATION_RESTRICTED"],
+})
 const allowed = { allowed: true, reasons: [] }
 const ok = (data: unknown) => new Response(JSON.stringify({ status: "success", data }), { status: 200 })
 
@@ -126,6 +128,20 @@ describe("geography client: fails closed", () => {
     for (const body of bad) {
       const { c } = client(() => new Response(typeof body === "string" ? body : JSON.stringify(body), { status: 200 }))
       await unavailable(c.registrationEligibility({ countryId: "c1", point }), "MALFORMED_RESPONSE")
+    }
+  })
+
+  it("rejects a capability whose reasons disagree with effective (slice 9)", async () => {
+    const wrong = [
+      { ...cap(true), reasons: ["ARRANGEMENT_NOT_AVAILABLE"] },
+      { ...cap(false), reasons: [] },
+      { configured: true, activated: true, restricted: false, effective: true },
+    ]
+    for (const bad of wrong) {
+      const { c } = client(() => ok({ results: [
+        { placement, capabilities: { ...caps(true), ordering: bad }, destinationEligibility: allowed },
+      ] }))
+      await unavailable(c.pointPolicy({ points: [point] }), "MALFORMED_RESPONSE")
     }
   })
 

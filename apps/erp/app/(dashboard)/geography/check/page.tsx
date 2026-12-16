@@ -11,7 +11,12 @@ export const dynamic = "force-dynamic"
 
 // Geography slice 8: what the Go backend decides at a point. The areas drawn
 // are context only (the admin's own scope); the check itself is the server's.
-export default async function CheckLocationPage() {
+export default async function CheckLocationPage({ searchParams }: {
+  searchParams: Promise<{ latitude?: string; longitude?: string }>
+}) {
+  const { latitude, longitude } = await searchParams
+  // Prefilled from an outlet's page; parseCheckInput validates it like typing.
+  const initial = typeof latitude === "string" && typeof longitude === "string" ? { latitude, longitude } : undefined
   const session = await getAdminSession()
   if (!session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_READ)) redirect("/overview")
 
@@ -36,7 +41,10 @@ export default async function CheckLocationPage() {
           The areas could not be drawn on the map. You can still check a point.
         </p>
       )}
-      <LocationCheck context={(areas?.items ?? []).map((a) => ({ id: a.id, name: a.name, state: a.state, boundaries: a.boundaries }))} />
+      <LocationCheck
+        initial={initial}
+        context={(areas?.items ?? []).map((a) => ({ id: a.id, name: a.name, state: a.state, boundaries: a.boundaries }))}
+      />
     </div>
   )
 }

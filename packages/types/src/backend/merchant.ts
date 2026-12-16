@@ -36,7 +36,8 @@ export type {
   MerchantGoLiveBlocker,
   OutletGoLiveStatus,
   MerchantOutletGoLiveStatus,
-  MerchantOutletZone,
+  OutletGeography,
+  OutletGeographyBlocker,
   OutletClearanceStatus,
   OutletGoLiveBlocker,
   OutletInspectionPolicy,
@@ -92,14 +93,8 @@ export type {
   idParam,
 } from "../domain/merchant"
 
-//* Merchant-facing operational geography — the outlet location picker's shapes.
-export type {
-  OutletPlacement,
-  OutletPlacementStatus,
-  OutletPlacementCapabilities,
-  CityCoverage,
-  CityCoverageZone,
-} from "../domain/geography"
+//* The merchant's geography is the Go backend's since geography slice 9
+//* (MerchantGeographyCity, MerchantCoverage, MerchantPlacement).
 
 
 //* STEP 1 output — set by verifyMerchantToken, before MerchantUser is loaded.

@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Loader2, MapPin } from "lucide-react"
 import type { GeographyCheckResult } from "@repo/types/admin-app"
 import { Button } from "@/components/ui/button"
@@ -25,7 +25,11 @@ type State =
   | { kind: "done"; result: GeographyCheckResult }
   | { kind: "failed"; message: string }
 
-export function LocationCheck({ context }: { context: ContextArea[] }) {
+export function LocationCheck({ context, initial }: {
+  context : ContextArea[]
+  /** A point to check on arrival (the outlet page's "Open on the map", slice 9). */
+  initial?: { latitude: string; longitude: string }
+}) {
   const [input, setInput] = useState<CheckInput>({ latitude: "", longitude: "", atUtc: "" })
   const [errors, setErrors] = useState<Partial<Record<keyof CheckInput, string>>>({})
   const [state, setState] = useState<State>({ kind: "idle" })
@@ -54,6 +58,16 @@ export function LocationCheck({ context }: { context: ContextArea[] }) {
       setState({ kind: "failed", message: err instanceof AreaApiError ? err.message : "The check could not be completed. Try again in a moment." })
     }
   }
+
+  const ranInitial = useRef(false)
+  useEffect(() => {
+    if (!initial || ranInitial.current) return
+    ranInitial.current = true
+    const next = { ...input, latitude: initial.latitude, longitude: initial.longitude }
+    setInput(next)
+    void run(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function pick(p: { latitude: number; longitude: number }) {
     const next = { ...input, latitude: p.latitude.toFixed(6), longitude: p.longitude.toFixed(6) }

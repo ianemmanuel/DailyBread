@@ -45,7 +45,7 @@ const OutletLocationPicker = dynamic(
 )
 import { createOutletSchema } from "@/lib/validations/create-outlet"
 import type { City } from "@/types/outlet"
-import type { OutletPlacement } from "@repo/types/merchant-app"
+import type { MerchantPlacement } from "@repo/types/merchant-app"
 import { majorToMinor, minorToMajor } from "@/lib/menu/money"
 import { useMerchantCurrency } from "@/lib/queries/menu"
 
@@ -100,12 +100,12 @@ export function CreateOutletForm({ cities }: Props) {
   const router = useRouter()
 
   /*
-   * The backend's verdict for the current pin, kept here so the submit button
-   * can refuse a location createOutlet would reject anyway. Presentation only
-   * — merchant.outlet.service re-resolves the point on save and stays the gate.
+   * Geography's verdict for the current pin (Go backend), kept here so the
+   * submit button can refuse a location the save would refuse anyway.
+   * Presentation only — createOutlet asks Go the same question and is the gate.
    */
-  const [placement, setPlacement] = useState<OutletPlacement | null>(null)
-  const outsideCoverage = placement != null && !placement.canRegister
+  const [placement, setPlacement] = useState<MerchantPlacement | null>(null)
+  const outsideCoverage = placement != null && !placement.allowed
 
   /*
    * Address fields filled from the map. A search result is a deliberate choice
@@ -150,11 +150,11 @@ export function CreateOutletForm({ cities }: Props) {
       if (!parsed.success) return   // field-level errors already visible inline
 
       // Belt and braces with the disabled button above — createOutlet refuses
-      // this too, but a 400 the merchant was already warned about is a worse
+      // this too, but a 422 the merchant was already warned about is a worse
       // experience than never sending the request.
       if (outsideCoverage) {
-        toast.error("That location is outside the area we cover", {
-          description: "Move your pin inside the highlighted area and try again.",
+        toast.error("Outlets can't be registered at that location", {
+          description: "Move your pin to an area open for new outlets and try again.",
         })
         return
       }
@@ -191,8 +191,12 @@ export function CreateOutletForm({ cities }: Props) {
           Sonner toast for server errors — non-blocking, auto-dismisses,
           merchant can fix and retry without losing their form data.
         */
+        // 422 is Geography refusing the location, 503 is the location check
+        // being unavailable; the message is the Express backend's generic copy.
         toast.error(data.message ?? "Failed to create outlet", {
-          description: "Please check your details and try again.",
+          description: res.status === 503 ? "Please try again in a moment."
+            : res.status === 422 ? "Move your pin to an area open for new outlets and try again."
+            : "Please check your details and try again.",
           duration   : 6000,
         })
         return
@@ -575,8 +579,8 @@ export function CreateOutletForm({ cities }: Props) {
 
       {outsideCoverage && (
         <p className="-mt-3 text-center text-xs text-[var(--destructive)]">
-          Move your pin inside the highlighted area to continue — we can&apos;t register an outlet outside the
-          area we cover in this city.
+          Move your pin to an area open for new outlets to continue — we can&apos;t register an outlet at
+          this location.
         </p>
       )}
     </form>

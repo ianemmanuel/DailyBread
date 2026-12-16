@@ -3,6 +3,7 @@ import {
   MapPinned,
   OctagonX,
   LocateFixed,
+  MapPinOff,
   KeyRound,
   ListChecks,
   Megaphone,
@@ -202,6 +203,8 @@ export const navSections: NavSection[] = [
       { label: "Restrictions", href: "/geography/restrictions", icon: OctagonX, requiredPermission: AdminPermissions.SETTINGS_RESTRICTIONS_READ },
       // The location check (geography slice 8, Go): what is decided at a point.
       { label: "Check a location", href: "/geography/check", icon: LocateFixed, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
+      // Outlets left outside every authorized area (geography slice 9, Go; decision 7).
+      { label: "Outlets outside", href: "/geography/outlets-outside", icon: MapPinOff, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
     ],
   },
   {

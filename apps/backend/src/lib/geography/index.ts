@@ -11,6 +11,7 @@ export {
   type PointPolicyResult,
   type DeliveryPolicyResult,
   type GeographyPlacement,
+  type GeographyCapabilityState,
 } from "./client"
 
 /** The Go backend's geography evaluation (fails closed; see client.ts). */

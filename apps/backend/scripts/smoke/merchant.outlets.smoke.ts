@@ -3,18 +3,28 @@
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/merchant.outlets.smoke.ts
  *
- * Two regressions this pins:
+ * Needs the Go backend (geography slice 9): outlet placement, go-live and
+ * meal-plan readiness are its answers, asked over /internal/v1 with
+ * GO_INTERNAL_URL + INTERNAL_API_SECRET. With SMOKE_GO_DOWN=1 (and
+ * GO_INTERNAL_URL pointing at nothing) it checks only the fail-closed answers.
+ *
+ * What this pins:
  *
  *   1. Another merchant's outlet answers EXACTLY like an outlet that does not
  *      exist — same status, same code, same message — on every outlet route.
  *      It used to be a 403 "Unauthorized", which made outlet ids probeable
  *      (principle 6) and, in the dashboard, read as an auth failure.
- *   2. The serialized merchant outlet response carries no zone capability
- *      `level` and no `operationalStatus` anywhere — only the zone's PUBLIC
- *      name and what the merchant can do there.
+ *   2. The serialized merchant outlet response carries no zone configuration
+ *      anywhere — only the area's and zone's PUBLIC names and what Geography
+ *      permits at the outlet's point.
+ *   5. Geography slice 9: create is Geography's decision (422 with Go's code,
+ *      nothing written), a new outlet gets no zoneId, an edit re-judges only a
+ *      moved pin (D6), and an unreachable Go is 503 on writes and a
+ *      GEOGRAPHY_UNAVAILABLE blocker on reads — never the old zone rules.
  *
- * Creates its own country / city / zone / two merchants under MARKER and
- * deletes them, sweeping strays from an aborted run first.
+ * Creates its own country / city / area / zone / two merchants under MARKER
+ * and deletes them, sweeping strays from an aborted run first. The Go-owned
+ * geography rows are fixture rows written with SQL, as the Go tests do.
  */
 import express from "express"
 import type { AddressInfo } from "node:net"
@@ -25,7 +35,10 @@ import { drainAuditQueue } from "@/services/audit"
 
 const MARKER = "zz-smoke-merchant-outlets"
 const TZ = "Pacific/Kiritimati"
-const POINT = { latitude: -19.5, longitude: -149.75 }
+const POINT   = { latitude: -19.5, longitude: -149.75 } // area A: open for outlets
+const CLOSED  = { latitude: -19.5, longitude: -149.25 } // area B: registration off
+const OUTSIDE = { latitude: -19.5, longitude: -148.5 }  // no area
+const GO_DOWN = process.env.SMOKE_GO_DOWN === "1"
 const square = (w: number, e: number) => ({
   type: "Polygon", coordinates: [[[w, -20], [e, -20], [e, -19], [w, -19], [w, -20]]],
 })
@@ -72,7 +85,8 @@ async function sweep() {
   await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await prisma.$executeRaw`DELETE FROM "OperationalZone" WHERE "marketplaceAreaId" LIKE ${MARKER + "%"}`
+  await prisma.$executeRaw`DELETE FROM "MarketplaceArea" WHERE "id" LIKE ${MARKER + "%"}`
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -113,25 +127,33 @@ async function main() {
       phoneCode: "+99983", timezones: [TZ], status: "ACTIVE",
     },
   })
+  await prisma.$executeRaw`UPDATE "Country" SET "readyForMerchantOnboarding" = true, "readyForCustomerOperations" = true,
+    "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${country.id}`
   const city = await prisma.city.create({
     data: {
       countryId: country.id, name: "ZZ Outlets City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-150, -149), boundingBox: { north: -19, south: -20, east: -149, west: -150 },
       latitude: POINT.latitude, longitude: POINT.longitude,
     },
   })
-  const zone = await prisma.zone.create({
-    data: {
-      cityId: city.id, name: "ZZ-OPS-INTERNAL-CODENAME", publicName: "ZZ Riverside",
-      boundaries: square(-150, -149), level: "FULL_OPERATIONS", status: "ACTIVE",
-    },
-  })
+  // Geography's fixture rows (Go-owned): area A open for outlets with one
+  // fully enabled zone, area B authorized but closed to registration.
+  const areaA = `${MARKER}-area-a`
+  const areaB = `${MARKER}-area-b`
+  for (const [id, pub, geo, open] of [[areaA, "ZZ Market", square(-150, -149.5), true], [areaB, "ZZ East", square(-149.5, -149), false]] as const) {
+    await prisma.$executeRaw`INSERT INTO "MarketplaceArea" ("id", "countryId", "name", "publicName", "slug", "timezone",
+        "boundaries", "outletRegistrationEnabled", "authorizedAt")
+      VALUES (${id}, ${country.id}, ${id}, ${pub}, ${id}, ${TZ}, ${JSON.stringify(geo)}::jsonb, ${open}, now())`
+  }
+  await prisma.$executeRaw`INSERT INTO "OperationalZone" ("marketplaceAreaId", "name", "publicName", "boundaries",
+      "orderingEnabled", "platformDeliveryEnabled", "merchantDeliveryEnabled", "pickupEnabled", "mealPlansEnabled", "activatedAt")
+    VALUES (${areaA}, 'ZZ-OPS-INTERNAL-CODENAME', 'ZZ Riverside', ${JSON.stringify(square(-150, -149.5))}::jsonb,
+      true, true, true, true, true, now())`
 
   const merchantA = await makeMerchant("a", country.id, merchantType.id)
   const merchantB = await makeMerchant("b", country.id, merchantType.id)
   const outlet = await prisma.outlet.create({
     data: {
-      merchantId: merchantA.id, cityId: city.id, zoneId: zone.id, name: `${MARKER} Kitchen`, addressLine1: "1 Test Road",
+      merchantId: merchantA.id, cityId: city.id, name: `${MARKER} Kitchen`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -143,6 +165,29 @@ async function main() {
   try {
     const O = "/api/merchant/v1/outlets"
     const NOPE = "00000000-0000-4000-8000-000000000000"
+    const newOutlet = (name: string, at: { latitude: number; longitude: number }) => call("POST", O, {
+      name: `${MARKER} ${name}`, addressLine1: "2 Test Road", cityId: city.id, deliveryRadius: 5, ...at,
+    })
+
+    if (GO_DOWN) {
+      // ── Go unreachable: fail closed, never the old rules ──
+      console.log("  ── Go backend unreachable (SMOKE_GO_DOWN=1)\n")
+      asMerchant(merchantA.userId)
+      const created = await newOutlet("Down", POINT)
+      check("create → 503 GEOGRAPHY_UNAVAILABLE", created.status === 503 && created.json.code === "GEOGRAPHY_UNAVAILABLE", [created.status, created.json.code])
+      check("…and nothing was written", (await prisma.outlet.count({ where: { name: `${MARKER} Down` } })) === 0)
+      const moved = await call("PATCH", `${O}/${outlet.id}`, { latitude: -19.6, longitude: -149.8 })
+      check("moving the pin → 503", moved.status === 503 && moved.json.code === "GEOGRAPHY_UNAVAILABLE", [moved.status, moved.json.code])
+      const renamed = await call("PATCH", `${O}/${outlet.id}`, { name: `${MARKER} Kitchen 2`, ...POINT })
+      check("an edit that keeps the pin does not need Go (200)", renamed.status === 200, [renamed.status, renamed.json.code])
+      const read = (await call("GET", `${O}/${outlet.id}`)).json.data as Json
+      check("the outlet still reads (200), Geography unavailable, not live",
+        read?.goLiveStatus?.geography?.available === false && read?.goLiveStatus?.isAcceptingOrders === false
+          && (read?.goLiveStatus?.blockers ?? []).includes("GEOGRAPHY_UNAVAILABLE")
+          && (read?.mealPlanReadiness?.blockers ?? []).includes("GEOGRAPHY_UNAVAILABLE"),
+        { geography: read?.goLiveStatus?.geography, blockers: read?.goLiveStatus?.blockers })
+      return
+    }
 
     // ── 1. the owner's read, serialized ──
     console.log("  ── 1. the merchant's outlet response\n")
@@ -155,15 +200,16 @@ async function main() {
     check("…no `operationalStatus` anywhere", !keys.has("operationalStatus"))
     check("…and no capability-ladder value anywhere", !/FULL_OPERATIONS|PLATFORM_DELIVERY|REGISTRATION_ONLY|"MARKETPLACE"/.test(JSON.stringify(body)))
     check("…nor the operational zone name", !JSON.stringify(body).includes("ZZ-OPS-INTERNAL-CODENAME"))
-    check("the outlet's zone is { id, public name }",
-      JSON.stringify(body.zone) === JSON.stringify({ id: zone.id, name: "ZZ Riverside" }), body.zone)
-    const goZone = body.goLiveStatus?.zone as Json
-    check("go-live zone keeps the public information the page needs",
-      Object.keys(goZone ?? {}).sort().join(",") === "capabilities,id,isOperational,name,onDemandAllowed"
-        && goZone.name === "ZZ Riverside" && goZone.isOperational === true, goZone)
-    check("…with what the merchant can do there, in their words",
-      JSON.stringify(goZone?.capabilities) === JSON.stringify({ orders: true, weDeliver: true, selfDeliver: false, mealPlans: true }),
-      goZone?.capabilities)
+    check("…nor zone configuration or state", !keys.has("zoneState") && !keys.has("orderingEnabled") && !keys.has("activated"))
+    const geo = body.goLiveStatus?.geography as Json
+    check("go-live carries Geography's answer by public names",
+      geo?.available === true && geo?.area?.publicName === "ZZ Market" && geo?.zone?.publicName === "ZZ Riverside", geo)
+    check("…with what Geography permits at the outlet's point",
+      JSON.stringify(geo?.capabilities) === JSON.stringify({ ordering: true, platformDelivery: true, merchantDelivery: true, pickup: true, mealPlans: true }),
+      geo?.capabilities)
+    check("…and no geography blocker", !(body.goLiveStatus?.blockers ?? []).some((b: string) => /MARKETPLACE|RESTRICTED|ARRANGEMENT|COUNTRY_NOT_OPEN|GEOGRAPHY/.test(b)),
+      body.goLiveStatus?.blockers)
+    check("meal-plan readiness reads Geography too", body.mealPlanReadiness?.geographyAllowsMealPlans === true, body.mealPlanReadiness)
 
     // ── 2. another merchant's outlet is indistinguishable from none ──
     console.log("\n  ── 2. another merchant's outlet = a missing outlet\n")
@@ -259,15 +305,65 @@ async function main() {
       [reopenedEarly.status, afterEarly?.isTemporarilyClosed, afterEarly?.temporarilyClosedUntil])
     const tooLong = await call("POST", `${O}/${outlet.id}/close-temporarily`, { reopenAt: new Date(Date.now() + 30 * 86_400_000).toISOString() })
     check("a closure longer than the limit is refused (deactivate instead): CLOSURE_TOO_LONG", tooLong.status === 400 && tooLong.json.code === "CLOSURE_TOO_LONG", [tooLong.status, tooLong.json.code])
+
+    // ── 5. geography slice 9: Geography decides where an outlet may be ──
+    console.log("\n  ── 5. outlet placement is the Go backend's decision\n")
+    asMerchant(merchantA.userId)
+    const created = await newOutlet("New", POINT)
+    check("create inside an open area → 201", created.status === 201, [created.status, created.json.code, created.json.message])
+    const row = created.json.data?.id ? await prisma.outlet.findUnique({ where: { id: created.json.data.id } }) : null
+    check("…with no zoneId written (customer discovery gets it in slice 10)", row != null && row.zoneId === null, row?.zoneId)
+    for (const [label, at, code] of [
+      ["registration closed in the area", CLOSED, "REGISTRATION_CLOSED"],
+      ["outside every area", OUTSIDE, "OUTSIDE_MARKETPLACE_AREA"],
+    ] as const) {
+      const refused = await newOutlet(`Refused ${code}`, at)
+      check(`${label} → 422 ${code}`, refused.status === 422 && refused.json.code === code, [refused.status, refused.json.code])
+      check("…generic copy, nothing written",
+        !/restrict|security|internal/i.test(refused.json.message ?? "") && (await prisma.outlet.count({ where: { name: `${MARKER} Refused ${code}` } })) === 0,
+        refused.json.message)
+    }
+    const otherCountry = await prisma.country.create({
+      data: { name: "ZZ Outlets 2", code: "ZZV2", slug: `${MARKER}-c2`, currency: "KES", currencyCode: "KES", phoneCode: "+99984", timezones: [TZ], status: "ACTIVE" },
+    })
+    const foreignCity = await prisma.city.create({ data: { countryId: otherCountry.id, name: "ZZ Foreign City", slug: `${MARKER}-city2`, timezone: TZ, status: "ACTIVE" } })
+    const mismatch = await call("POST", O, { name: `${MARKER} Foreign`, addressLine1: "3 Test Road", cityId: foreignCity.id, deliveryRadius: 5, ...POINT })
+    check("a city of another country → 400 CITY_COUNTRY_MISMATCH", mismatch.status === 400 && mismatch.json.code === "CITY_COUNTRY_MISMATCH", [mismatch.status, mismatch.json.code])
+    let fkRefused = false
+    try {
+      await prisma.outlet.create({ data: { merchantId: merchantA.id, cityId: NOPE, name: `${MARKER} Orphan`, addressLine1: "x", latitude: 0, longitude: 0 } })
+    } catch { fkRefused = true }
+    check("Outlet_cityId_fkey refuses an unknown city", fkRefused)
+
+    // D6: close area A to registration. An edit that keeps the pin still saves;
+    // moving the pin inside A is now refused.
+    await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "outletRegistrationEnabled" = false, "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${areaA}`
+    const kept = await call("PATCH", `${O}/${created.json.data?.id}`, { name: `${MARKER} New Renamed`, ...POINT })
+    check("D6: an edit that sends the same pin is not re-judged (200)", kept.status === 200, [kept.status, kept.json.code])
+    const movedIn = await call("PATCH", `${O}/${created.json.data?.id}`, { latitude: -19.4, longitude: -149.7 })
+    check("D6: moving the pin is re-judged → 422 REGISTRATION_CLOSED", movedIn.status === 422 && movedIn.json.code === "REGISTRATION_CLOSED", [movedIn.status, movedIn.json.code])
+    const unmoved = await prisma.outlet.findUnique({ where: { id: created.json.data?.id } })
+    check("…and the refused move changed nothing", unmoved?.latitude === POINT.latitude && unmoved?.longitude === POINT.longitude)
+    const stillLive = (await call("GET", `${O}/${created.json.data?.id}`)).json.data as Json
+    check("closing registration does not take ordering away (capabilities are per capability)",
+      stillLive?.goLiveStatus?.geography?.capabilities?.ordering === true, stillLive?.goLiveStatus?.geography)
+
+    // Retire area A: the outlet is outside every area and loses every capability.
+    await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "retiredAt" = now(), "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${areaA}`
+    const orphaned = (await call("GET", `${O}/${outlet.id}`)).json.data as Json
+    check("an outlet outside every area: OUTSIDE_MARKETPLACE_AREA blocks go-live and meal plans",
+      orphaned?.goLiveStatus?.isClearedToServe === false && orphaned?.goLiveStatus?.geography?.area === null
+        && (orphaned?.goLiveStatus?.blockers ?? []).includes("OUTSIDE_MARKETPLACE_AREA")
+        && (orphaned?.mealPlanReadiness?.blockers ?? []).includes("OUTSIDE_MARKETPLACE_AREA"),
+      { geography: orphaned?.goLiveStatus?.geography, blockers: orphaned?.goLiveStatus?.blockers })
   } finally {
     server.close()
     await drainAuditQueue()
     await sweep()
     console.log("\n  cleaned up")
+    console.log(`\n  ${passed} passed, ${failed} failed\n`)
+    if (failed > 0) process.exitCode = 1
   }
-
-  console.log(`\n  ${passed} passed, ${failed} failed\n`)
-  if (failed > 0) process.exitCode = 1
 }
 
 main().catch((err) => { console.error(err); process.exitCode = 1 }).finally(() => prisma.$disconnect())

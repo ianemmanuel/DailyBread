@@ -2,7 +2,6 @@
 import { validateCityTimezone } from "@/lib/time/timezone"
 import { buildCountrySlug, buildCitySlug } from "@/utils/geo-slug.utils"
 import { prisma, GeoStatus, Prisma } from "@repo/db"
-import { recomputeOutletZonesForCity } from "@/modules/merchant"
 import type { AdminScopeContext }  from "@repo/types/backend"
 import { UUID_RE } from "@/constants/system"
 import { ApiError } from "@/middleware/error"
@@ -466,15 +465,6 @@ export async function saveCityBoundary(
             after : { boundarySet: true, boundarySource: input.source, osmId: input.osmId ?? null },
         },
     })
-
-    // A moved/reshaped boundary can pull outlets in or out of the operational
-    // area (and thus in/out of zones). Best-effort — the boundary save has
-    // already committed.
-    try {
-        await recomputeOutletZonesForCity(city.id)
-    } catch (err) {
-        serviceLog.error({ err, cityId: city.id }, "Outlet zone recompute failed after city boundary save")
-    }
 
     return {
         success    : true,

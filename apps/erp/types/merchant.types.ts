@@ -437,9 +437,6 @@ export interface AdminOutlet {
   /** Present on the single-outlet detail response (getOutletForAdmin). */
   goLiveStatus?         : import("@repo/types/admin-app").OutletGoLiveStatus
   mealPlanReadiness?    : import("@repo/types/admin-app").OutletMealPlanReadiness
-  /** City boundary, zones and the pin's resolved placement — null when the
-   *  geography read failed, which never costs the page itself. */
-  coverage?             : import("@repo/types/admin-app").AdminOutletCoverage | null
 }
 
 export interface AdminOutletListResult {

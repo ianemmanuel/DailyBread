@@ -78,6 +78,8 @@ export type {
     OutletGoLiveStatus,
     OutletClearanceStatus,
     OutletGoLiveBlocker,
+    OutletGeography,
+    OutletGeographyBlocker,
     AdminOutletDocumentRow,
     OutletDocumentSeverity,
     MerchantDocumentActionStatus,
@@ -120,12 +122,6 @@ export type {
 
 export type { BoundingBox } from "../domain/geography"
 export type { GeoPoint } from "../domain/geography"
-
-//* Where one outlet sits, for the ERP's read-only outlet map.
-export type {
-  AdminOutletCoverage, AdminCoverageZone,
-  OutletPlacement, OutletPlacementStatus, OutletPlacementCapabilities,
-} from "../domain/geography"
 
 export type { ApiSuccess, ApiErrorResponse } from "../shared/common"
 
@@ -324,5 +320,7 @@ export type {
     GeographyCheckRestriction,
     GeographyCheckOutcome,
     GeographyCheckResult,
+    OutletOutside,
+    OutletsOutsideResult,
 } from "../domain/geography-evaluation"
 export { GEOGRAPHY_REASON_CODES, GEOGRAPHY_CAPABILITIES } from "../domain/geography-evaluation"

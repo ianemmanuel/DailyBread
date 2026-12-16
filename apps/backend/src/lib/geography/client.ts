@@ -17,7 +17,9 @@ import { GEOGRAPHY_REASON_CODES } from "@repo/types/backend"
  * default "allowed", no cache, no retry, no rule logic of its own: a caller
  * that cannot get Go's answer must refuse or report the check as unavailable.
  *
- * Nothing calls it yet; the merchant and customer cutovers are slices 9 and 10.
+ * Callers since slice 9: the merchant outlet create/update path (registration
+ * eligibility) and the outlet go-live and meal-plan readiness (point policy at
+ * the outlet's own point). The customer cutover is slice 10.
  */
 
 export const GEOGRAPHY_TIMEOUT_MS = 2_000
@@ -61,12 +63,15 @@ const placement = z.object({
   zoneState        : z.enum(["DRAFT", "ACTIVE", "RETIRED"]).nullable(),
 }).strict()
 
+/** Since slice 9 a capability carries Go's reasons, so no caller re-derives
+ *  them from the flags: effective exactly when reasons is empty. */
 const capabilityState = z.object({
   configured: z.boolean(),
   activated : z.boolean(),
   restricted: z.boolean(),
   effective : z.boolean(),
-}).strict()
+  reasons   : z.array(reasonCode),
+}).strict().refine((s) => s.effective === (s.reasons.length === 0), "effective must be true exactly when reasons is empty")
 
 const registrationResult = decisionShape.extend({ placement }).strict()
   .refine(consistent, "allowed must be true exactly when reasons is empty")

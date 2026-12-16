@@ -5,7 +5,6 @@ import { auditService } from "@/services/audit"
 import { UUID_RE } from "@/constants/system"
 import { polygonWithinBoundary, polygonsOverlapApprox } from "@repo/geo"
 import type { CityBoundary } from "@repo/geo/types"
-import { recomputeOutletZonesForCity } from "@/modules/merchant"
 import { notifyZoneChange } from "./admin.zone.notification.service"
 import type {
   AdminScopeContext,
@@ -133,34 +132,12 @@ async function assertZonePlacement(
 }
 
 /*
- * After any geometry/active-set change, re-resolve which zone each outlet in
- * the city belongs to. Best-effort: the zone mutation itself has already
- * committed, so a recompute failure is logged (and left for a later sweep /
- * the next zone edit to correct) rather than 500-ing a successful change.
- * NOT called for setZoneLevel / setZoneOperationalStatus — those don't move
- * outlets between zones.
+ * Outlet.zoneId is no longer written (geography slice 9, Go ADR-0003 D6): the
+ * zone recompute that followed every zone change here (G-13) is gone. Outlets
+ * have Geography's answer from the Go backend instead; zone changes made here
+ * no longer move an outlet's stored zone (customer discovery still reads it
+ * until slice 10).
  */
-async function recomputeCityOutletsSafe(
-  cityId : string,
-  actorId: string,
-  context: string,
-): Promise<void> {
-  try {
-    const result = await recomputeOutletZonesForCity(cityId)
-    if (result.reassigned > 0) {
-      auditService.log({
-        adminUserId: actorId,
-        action     : "zone.outlets_recomputed",
-        entityType : "City",
-        entityId   : cityId,
-        changes    : { after: result },
-        metadata   : { context },
-      })
-    }
-  } catch (err) {
-    serviceLog.error({ err, cityId, context }, "Outlet zone recompute failed after a zone change")
-  }
-}
 
 // ─── Reads ────────────────────────────────────────────────────────────────────
 
@@ -259,7 +236,6 @@ export async function createZone(
     changes    : { after: { name: zone.name, publicName: zone.publicName, level: zone.level, cityId: city.id } },
   })
 
-  await recomputeCityOutletsSafe(city.id, actorId, "zone.created")
   return zone
 }
 
@@ -325,7 +301,6 @@ export async function updateZone(
   })
 
   if (input.boundary !== undefined) {
-    await recomputeCityOutletsSafe(zone.cityId, actorId, "zone.boundary_updated")
   }
   return updated
 }
@@ -479,9 +454,6 @@ export async function activateZone(zoneId: string, actorId: string, scope: Admin
     changes    : { before: { status: "INACTIVE" }, after: { status: "ACTIVE" } },
   })
 
-  await recomputeCityOutletsSafe(zone.cityId, actorId, "zone.activated")
-  // After recompute — outlets have now been pulled back into this zone, so
-  // notifyZoneChange self-resolves the right affected set.
   void notifyZoneChange(zone.id, { kind: "LIFECYCLE", to: "REACTIVATED" }, actorId)
   return { success: true }
 }
@@ -505,8 +477,7 @@ export async function deactivateZone(zoneId: string, actorId: string, scope: Adm
     metadata   : { linkedOutlets: zone._count.outlets },
   })
 
-  // Snapshot the affected outlets NOW — the recompute below moves them off
-  // this zone, so notifyZoneChange (fire-and-forget) couldn't resolve them.
+  // Snapshot the affected outlets for the notification (fire-and-forget).
   const outletsInZone = await prisma.outlet.findMany({
     where : { zoneId: zone.id, deletedAt: null },
     select: { merchantId: true },
@@ -516,9 +487,6 @@ export async function deactivateZone(zoneId: string, actorId: string, scope: Adm
     outletCount: outletsInZone.length,
   })
 
-  // Outlets that were in this zone need re-resolving to whatever active zone
-  // (if any) now covers them — otherwise their zoneId dangles at an inactive row.
-  await recomputeCityOutletsSafe(zone.cityId, actorId, "zone.deactivated")
   return { success: true, linkedOutlets: zone._count.outlets }
 }
 

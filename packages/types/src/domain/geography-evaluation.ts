@@ -8,7 +8,7 @@
 // evaluator; change both together, and never compute a decision in a client.
 
 import type { GeoStatus } from "../enums"
-import type { MarketplaceAreaState } from "./marketplace-area"
+import type { MarketplaceAreaBoundary, MarketplaceAreaState } from "./marketplace-area"
 import type { OperationalZoneState } from "./operational-zone"
 import type { GeographicRestrictionCategory, GeographicRestrictionEffects, GeographicRestrictionTargetKind } from "./geographic-restriction"
 
@@ -103,4 +103,57 @@ export interface GeographyCheckResult {
   outcome: GeographyCheckOutcome
   zone?        : GeographyCheckZone | null
   restrictions?: GeographyCheckRestriction[]
+}
+
+// ---- the merchant's geography (slice 9) -------------------------------------
+// GET /api/merchant/v1/geography/{cities,coverage,placement}, served by the Go
+// backend for the acting merchant's own registration country.
+
+/** An ACTIVE city of the merchant's country: the outlet's address locality. */
+export interface MerchantGeographyCity {
+  id  : string
+  name: string
+  code: string | null
+}
+
+/** An authorized area of the merchant's country, for the location map. No zones, no restrictions. */
+export interface MerchantCoverageArea {
+  id        : string
+  publicName: string
+  boundaries: MarketplaceAreaBoundary
+  outletRegistrationEnabled: boolean
+}
+
+export interface MerchantCoverage {
+  areas: MerchantCoverageArea[]
+}
+
+/**
+ * What registering an outlet at a point would meet: the same rule (§5.1) the
+ * outlet create and update paths ask, so the preview and the save agree.
+ * `area` is the area of the merchant's country holding the point, else null.
+ */
+export interface MerchantPlacement {
+  allowed: boolean
+  reasons: GeographyReasonCode[]
+  area   : { id: string; publicName: string } | null
+}
+
+// ---- outlets left outside (decision 7, slice 9) -----------------------------
+// GET /api/admin/v1/geography/outlets-outside: derived, never stored. The
+// outlet fields are Merchant Management's, read through its interface.
+
+export interface OutletOutside {
+  id          : string
+  name        : string
+  merchantId  : string
+  merchantName: string
+  countryId   : string
+  cityId      : string
+  latitude    : number
+  longitude   : number
+}
+
+export interface OutletsOutsideResult {
+  outlets: OutletOutside[]
 }

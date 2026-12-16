@@ -4,14 +4,14 @@ import { NextRequest, NextResponse } from "next/server"
 const BACKEND = process.env.BACKEND_API_URL
 
 /*
- * GET /api/cities/:cityId/placement?latitude=&longitude=
+ * GET /api/geography/placement?latitude=&longitude=
  *
- * What one candidate pin means. Called as the merchant moves the marker, so it
- * is never cached — a stale verdict is worse than no verdict. The backend
- * validates the coordinates and the city; this only forwards them.
+ * Whether an outlet may be registered at one candidate pin: the same question
+ * the save asks (Go backend, geography slice 9). Called as the merchant moves
+ * the marker, so never cached — a stale verdict is worse than none. The Go
+ * backend validates the coordinates; this only forwards them.
  */
-export async function GET(req: NextRequest, { params }: { params: Promise<{ cityId: string }> }) {
-  const { cityId } = await params
+export async function GET(req: NextRequest) {
   const { getToken } = await auth()
   const token = await getToken()
 
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ city
   })
 
   try {
-    const res = await fetch(`${BACKEND}/merchant/v1/cities/${cityId}/placement?${qs}`, {
+    const res = await fetch(`${BACKEND}/merchant/v1/geography/placement?${qs}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache  : "no-store",
     })

@@ -3,7 +3,7 @@ import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { UUID_RE } from "@/constants/system"
-import { resolveCapabilitiesForPoint } from "@/modules/merchant"
+import { legacyMarketSignalPlacement } from "./admin.marketSignal.placement"
 import type {
   AdminScopeContext,
   CityMarketSignalSummary,
@@ -197,7 +197,7 @@ export async function recordMarketSignal(
     throw new ApiError(400, "latitude and longitude are required", "MISSING_FIELDS")
   }
 
-  const placement = await resolveCapabilitiesForPoint(city.id, {
+  const placement = await legacyMarketSignalPlacement(city.id, {
     latitude: input.latitude, longitude: input.longitude,
   })
 

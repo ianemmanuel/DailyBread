@@ -3,7 +3,6 @@ import applicationRouter from './merchant.application.routes'
 import documentRouter from './merchant.documents.routes'
 import accountDocumentRouter from './merchant.accountDocuments.routes'
 import outletRouter from "./merchant.outlet.routes"
-import cityRouter from "./merchant.city.routes"
 import payoutRouter from "./merchant.payout.routes"
 import profileRouter from "./merchant.profile.routes"
 import discountRouter from './merchant.discount.routes'
@@ -27,7 +26,6 @@ v1Router.use('/application', applicationRouter)
 v1Router.use('/documents', documentRouter)
 v1Router.use('/account-documents', accountDocumentRouter)
 v1Router.use('/outlets',outletRouter)
-v1Router.use('/cities',cityRouter)
 v1Router.use('/payouts',payoutRouter)
 v1Router.use('/profile',profileRouter)
 /*

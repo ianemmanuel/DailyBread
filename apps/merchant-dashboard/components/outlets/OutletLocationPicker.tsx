@@ -6,9 +6,9 @@ import "mapbox-gl/dist/mapbox-gl.css"
 import { Loader2, Search, LocateFixed, MapPin, X, Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { CityCoverage, OutletPlacement, ZoneBoundary } from "@repo/types/merchant-app"
+import type { MerchantCoverage, MerchantCoverageArea, MerchantPlacement } from "@repo/types/merchant-app"
 import {
-  PLACEMENT_META, PLACEMENT_LEGEND_ORDER, placementColorExpression, CAPABILITY_LABELS,
+  AREA_OPEN_COLOR, AREA_CLOSED_COLOR, PLACEMENT_UNAVAILABLE, placementMeta,
 } from "./placement-meta"
 
 /*
@@ -20,9 +20,10 @@ import {
  * settle a merchant's address before anything else in onboarding, for the same
  * reason: everything downstream (delivery, coverage, go-live) depends on it.
  *
- * Authority stays server-side throughout. The polygons drawn here are only
- * pixels; the verdict beside them comes from the backend for the exact point
- * that will be submitted, and createOutlet re-checks it once more on save.
+ * Authority stays server-side throughout (geography slice 9). The areas drawn
+ * here are the authorized marketplace areas of the merchant's country, and
+ * only pixels; the verdict beside them is the Go backend's answer for the
+ * exact point that will be submitted — the same question the save asks again.
  * Nothing about the pin is trusted from this component.
  */
 
@@ -47,51 +48,57 @@ interface Props {
   /** `replace` is true for a deliberate search result, false for a dragged pin
    *  — a pin nudge should not overwrite an address the merchant already typed. */
   onAddressSuggested?: (parts: AddressSuggestion, replace: boolean) => void
-  /** Lets the form block submission while the pin sits outside our coverage. */
-  onPlacementChange? : (placement: OutletPlacement | null) => void
+  /** Lets the form block submission while Geography refuses the pin. Null
+   *  when there is no verdict (none yet, or Go could not answer: the save then
+   *  answers 503 on its own). */
+  onPlacementChange? : (placement: MerchantPlacement | null) => void
 }
 
 // ─── geometry helpers ─────────────────────────────────────────────────────────
 
-function outerRings(geom: ZoneBoundary): [number, number][][] {
+type Boundary = MerchantCoverageArea["boundaries"]
+
+function outerRings(geom: Boundary): [number, number][][] {
   return geom.type === "Polygon"
     ? [geom.coordinates[0] ?? []]
     : geom.coordinates.map((poly) => poly[0] ?? [])
 }
 
-function boundsOf(geom: ZoneBoundary): mapboxgl.LngLatBounds {
+function boundsOf(geoms: Boundary[]): mapboxgl.LngLatBounds {
   const b = new mapboxgl.LngLatBounds()
-  for (const ring of outerRings(geom)) for (const [lng, lat] of ring) b.extend([lng, lat])
+  for (const g of geoms) for (const ring of outerRings(g)) for (const [lng, lat] of ring) b.extend([lng, lat])
   return b
 }
 
 /*
- * A world-sized polygon with the city boundary punched out of it. Dimming
- * everything we do not cover reads instantly — far better than an outline the
- * merchant has to trace to work out which side of it they are on.
+ * A world-sized polygon with every authorized area punched out of it. Dimming
+ * everything we do not cover reads instantly — far better than outlines the
+ * merchant has to trace to work out which side they are on. (Areas never
+ * overlap, so the holes never cross.)
  */
-function maskFeature(boundary: ZoneBoundary): GeoJSON.Feature {
+function maskFeature(geoms: Boundary[]): GeoJSON.Feature {
   const world: [number, number][] = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
   return {
     type      : "Feature",
     properties: {},
-    geometry  : { type: "Polygon", coordinates: [world, ...outerRings(boundary)] },
+    geometry  : { type: "Polygon", coordinates: [world, ...geoms.flatMap(outerRings)] },
   }
 }
 
-function zonesToFC(coverage: CityCoverage): GeoJSON.FeatureCollection {
+function areasToFC(coverage: MerchantCoverage): GeoJSON.FeatureCollection {
   return {
     type    : "FeatureCollection",
-    features: coverage.zones.map((z) => ({
+    features: coverage.areas.map((a) => ({
       type      : "Feature",
-      id        : z.id,
-      properties: { id: z.id, name: z.name, status: z.status },
-      geometry  : z.boundaries as unknown as GeoJSON.Geometry,
+      id        : a.id,
+      properties: { id: a.id, name: a.publicName, open: a.outletRegistrationEnabled },
+      geometry  : a.boundaries as unknown as GeoJSON.Geometry,
     })),
   }
 }
 
-const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] }
+/** Mapbox colour: open for outlet registration, or covered but not yet open. */
+const AREA_COLOR = ["case", ["get", "open"], AREA_OPEN_COLOR, AREA_CLOSED_COLOR] as unknown as never
 
 // ─── geocoding ────────────────────────────────────────────────────────────────
 
@@ -135,11 +142,12 @@ export function OutletLocationPicker({
   const markerRef    = useRef<mapboxgl.Marker | null>(null)
 
   const [mapLoaded, setMapLoaded]         = useState(false)
-  const [coverage, setCoverage]           = useState<CityCoverage | null>(null)
+  const [coverage, setCoverage]           = useState<MerchantCoverage | null>(null)
   const [coverageError, setCoverageError] = useState(false)
 
-  const [placement, setPlacement] = useState<OutletPlacement | null>(null)
-  const [resolving, setResolving] = useState(false)
+  const [placement, setPlacement]     = useState<MerchantPlacement | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  const [resolving, setResolving]     = useState(false)
 
   const [query, setQuery]         = useState("")
   const [results, setResults]     = useState<GeocodeResult[]>([])
@@ -154,23 +162,20 @@ export function OutletLocationPicker({
 
   // ── coverage ───────────────────────────────────────────────────────────────
 
+  // The merchant's country's areas, once: they do not depend on the city.
   useEffect(() => {
-    if (!cityId) { setCoverage(null); return }
     let cancelled = false
-    setCoverage(null)
-    setCoverageError(false)
-
-    fetch(`/api/cities/${cityId}/coverage`)
+    fetch("/api/geography/coverage")
       .then((r) => r.json())
       .then((body) => {
         if (cancelled) return
         if (body?.status === "error" || !body?.data) { setCoverageError(true); return }
-        setCoverage(body.data as CityCoverage)
+        setCoverage(body.data as MerchantCoverage)
       })
       .catch(() => { if (!cancelled) setCoverageError(true) })
 
     return () => { cancelled = true }
-  }, [cityId])
+  }, [])
 
   // ── placement verdict ──────────────────────────────────────────────────────
 
@@ -179,19 +184,21 @@ export function OutletLocationPicker({
     const seq = ++placementSeq.current
     setResolving(true)
 
-    fetch(`/api/cities/${cityId}/placement?latitude=${lat}&longitude=${lng}`)
+    fetch(`/api/geography/placement?latitude=${lat}&longitude=${lng}`)
       .then((r) => r.json())
       .then((body) => {
         if (seq !== placementSeq.current) return
-        const next = body?.status === "error" ? null : (body?.data as OutletPlacement)
-        setPlacement(next ?? null)
-        onPlacementChange?.(next ?? null)
+        const next = body?.status === "error" ? null : ((body?.data as MerchantPlacement | undefined) ?? null)
+        setPlacement(next)
+        setUnavailable(next == null)
+        onPlacementChange?.(next)
       })
       .catch(() => {
         if (seq !== placementSeq.current) return
-        // A failed preview must never block the merchant — createOutlet is the
-        // real gate and refuses an out-of-coverage pin on its own.
+        // A failed preview does not block the button: the save asks the same
+        // question and answers for itself (a refusal, or 503).
         setPlacement(null)
+        setUnavailable(true)
         onPlacementChange?.(null)
       })
       .finally(() => { if (seq === placementSeq.current) setResolving(false) })
@@ -226,9 +233,10 @@ export function OutletLocationPicker({
   useEffect(() => { commitRef.current = commit }, [commit])
   useEffect(() => { geocodeRef.current = reverseGeocode }, [reverseGeocode])
 
-  // Changing city invalidates a verdict resolved against the previous one.
+  // A new city means a new pin: drop the verdict for the old one.
   useEffect(() => {
     setPlacement(null)
+    setUnavailable(false)
     onPlacementChange?.(null)
     setQuery("")
     setResults([])
@@ -294,9 +302,8 @@ export function OutletLocationPicker({
     const map = mapRef.current
     if (!map || !mapLoaded || !coverage) return
 
-    const mask: GeoJSON.FeatureCollection = coverage.boundary
-      ? { type: "FeatureCollection", features: [maskFeature(coverage.boundary)] }
-      : EMPTY_FC
+    const geoms = coverage.areas.map((a) => a.boundaries)
+    const mask: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [maskFeature(geoms)] }
 
     /** Returns true when the source was newly created, so layers are added once. */
     const sync = (id: string, data: GeoJSON.FeatureCollection) => {
@@ -313,25 +320,21 @@ export function OutletLocationPicker({
       })
     }
 
-    if (sync("coverage-zones", zonesToFC(coverage))) {
+    if (sync("coverage-areas", areasToFC(coverage))) {
       map.addLayer({
-        id: "coverage-zones-fill", type: "fill", source: "coverage-zones",
-        paint: { "fill-color": placementColorExpression(), "fill-opacity": 0.25 },
+        id: "coverage-areas-fill", type: "fill", source: "coverage-areas",
+        paint: { "fill-color": AREA_COLOR, "fill-opacity": 0.25 },
       })
       map.addLayer({
-        id: "coverage-zones-line", type: "line", source: "coverage-zones",
-        paint: { "line-color": placementColorExpression(), "line-width": 1.5, "line-opacity": 0.9 },
+        id: "coverage-areas-line", type: "line", source: "coverage-areas",
+        paint: { "line-color": AREA_COLOR, "line-width": 1.5, "line-opacity": 0.9 },
       })
     }
 
-    // Frame the city — unless the merchant already has a pin, whose own effect
-    // below owns the viewport from then on.
+    // Frame the areas — unless the merchant already has a pin, whose own
+    // effect below owns the viewport from then on.
     if (latitude != null && longitude != null) return
-    if (coverage.boundary) {
-      map.fitBounds(boundsOf(coverage.boundary), { padding: 40, duration: 0 })
-    } else if (coverage.centroid) {
-      map.jumpTo({ center: [coverage.centroid.longitude, coverage.centroid.latitude], zoom: 11 })
-    }
+    if (geoms.length > 0) map.fitBounds(boundsOf(geoms), { padding: 40, duration: 0 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverage, mapLoaded])
 
@@ -370,11 +373,10 @@ export function OutletLocationPicker({
     const seq = ++searchSeq.current
     setSearching(true)
     try {
-      // Biased toward the city being configured, so "Main Street" resolves to
-      // the one here rather than one on another continent.
-      const proximity = coverage?.centroid
-        ? `&proximity=${coverage.centroid.longitude},${coverage.centroid.latitude}`
-        : ""
+      // Biased toward what the map shows, so "Main Street" resolves to the
+      // one here rather than one on another continent.
+      const center = mapRef.current?.getCenter()
+      const proximity = center ? `&proximity=${center.lng},${center.lat}` : ""
       const res = await fetch(
         `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(text)}.json` +
         `?types=address,poi,neighborhood,place&limit=5${proximity}&access_token=${TOKEN}`,
@@ -387,7 +389,7 @@ export function OutletLocationPicker({
     } finally {
       if (seq === searchSeq.current) setSearching(false)
     }
-  }, [coverage])
+  }, [])
 
   useEffect(() => {
     const t = setTimeout(() => runSearch(query), 300)
@@ -420,7 +422,7 @@ export function OutletLocationPicker({
       <EmptyPanel
         icon={MapPin}
         title="Choose a city first"
-        body="Pick the city this outlet operates in and we'll show you exactly where we deliver there."
+        body="Pick the city this outlet operates in, then drop your pin and we'll check the location."
       />
     )
   }
@@ -430,7 +432,7 @@ export function OutletLocationPicker({
       <EmptyPanel
         icon={Info}
         title="Map unavailable"
-        body="The map isn't configured in this environment. Enter your coordinates manually below — we'll still check them against our coverage when you save."
+        body="The map isn't configured in this environment. Enter your coordinates manually below — we'll still check the location when you save."
       />
     )
   }
@@ -439,8 +441,8 @@ export function OutletLocationPicker({
     return (
       <EmptyPanel
         icon={Info}
-        title="Couldn't load coverage for this city"
-        body="Enter your coordinates manually below. We'll check them against our coverage when you save."
+        title="Couldn't load the areas we cover"
+        body="Enter your coordinates manually below. We'll check the location when you save."
       />
     )
   }
@@ -463,7 +465,7 @@ export function OutletLocationPicker({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search an address in ${coverage.cityName || cityName || "this city"}`}
+              placeholder={`Search an address in ${cityName || "your city"}`}
               className="pl-9 pr-9"
               aria-label="Search for your outlet address"
             />
@@ -521,28 +523,28 @@ export function OutletLocationPicker({
         )}
       </div>
 
-      {/* Legend — only for the coverage kinds this city actually has */}
-      {coverage.zones.length > 0 && (
+      {/* Legend */}
+      {coverage.areas.length > 0 ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1">
-          {PLACEMENT_LEGEND_ORDER
-            .filter((s) => coverage.zones.some((z) => z.status === s))
-            .map((s) => (
-              <span key={s} className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-                <span className="size-2.5 rounded-full" style={{ background: PLACEMENT_META[s].color }} />
-                {PLACEMENT_META[s].label}
-              </span>
-            ))}
+          <span className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+            <span className="size-2.5 rounded-full" style={{ background: AREA_OPEN_COLOR }} />
+            Open for new outlets
+          </span>
+          {coverage.areas.some((a) => !a.outletRegistrationEnabled) && (
+            <span className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              <span className="size-2.5 rounded-full" style={{ background: AREA_CLOSED_COLOR }} />
+              Not open for new outlets yet
+            </span>
+          )}
         </div>
-      )}
-
-      {coverage.boundary == null && (
+      ) : (
         <p className="px-1 text-xs text-[var(--muted-foreground)]">
-          We haven&apos;t mapped {coverage.cityName} yet, so anywhere in the city works. Drop your pin at your exact
-          kitchen — we&apos;ll tell you what&apos;s available as soon as the area goes live.
+          We aren&apos;t taking new outlets in your country yet. You can drop your pin, but the location can&apos;t
+          be saved until an area opens there.
         </p>
       )}
 
-      <PlacementVerdict placement={placement} resolving={resolving} hasPin={latitude != null} />
+      <PlacementVerdict placement={placement} unavailable={unavailable} resolving={resolving} hasPin={latitude != null} />
     </div>
   )
 }
@@ -556,26 +558,24 @@ const TONE_STYLES: Record<string, string> = {
 }
 
 function PlacementVerdict({
-  placement, resolving, hasPin,
-}: { placement: OutletPlacement | null; resolving: boolean; hasPin: boolean }) {
+  placement, unavailable, resolving, hasPin,
+}: { placement: MerchantPlacement | null; unavailable: boolean; resolving: boolean; hasPin: boolean }) {
   if (!hasPin) return null
 
-  // Spin only while a request is genuinely in flight. Treating "no verdict" as
-  // "still loading" is what let a failed — or never-started — lookup show an
-  // endless spinner. With no verdict and nothing running there is simply
-  // nothing to say; createOutlet / updateOutlet still check on save.
+  // Spin only while a request is genuinely in flight. With no verdict and
+  // nothing running there is nothing to say; the save still checks.
   if (resolving) {
     return (
       <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--muted)]/30 px-4 py-3.5 text-sm text-[var(--muted-foreground)]">
         <Loader2 className="size-4 animate-spin" />
-        Checking what&apos;s available here…
+        Checking this location…
       </div>
     )
   }
 
-  if (!placement) return null
+  if (!placement && !unavailable) return null
 
-  const meta = PLACEMENT_META[placement.status]
+  const meta = placement ? placementMeta(placement) : PLACEMENT_UNAVAILABLE
   const Icon = meta.icon
 
   return (
@@ -590,24 +590,11 @@ function PlacementVerdict({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[var(--foreground)]">
             {meta.headline}
-            {placement.zoneName && (
-              <span className="ml-1.5 font-normal text-[var(--muted-foreground)]">· {placement.zoneName}</span>
+            {placement?.area && (
+              <span className="ml-1.5 font-normal text-[var(--muted-foreground)]">· {placement.area.publicName}</span>
             )}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-[var(--muted-foreground)]">{meta.detail}</p>
-
-          {placement.canRegister && (
-            <ul className="mt-2.5 grid gap-1 sm:grid-cols-2">
-              {CAPABILITY_LABELS
-                .filter(({ key }) => placement.capabilities[key])
-                .map(({ key, label }) => (
-                  <li key={key} className="flex items-center gap-1.5 text-xs text-[var(--foreground)]">
-                    <span className="size-1.5 rounded-full" style={{ background: meta.color }} />
-                    {label}
-                  </li>
-                ))}
-            </ul>
-          )}
         </div>
       </div>
     </div>

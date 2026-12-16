@@ -55,7 +55,8 @@ export type {
   MerchantGoLiveBlocker,
   OutletGoLiveStatus,
   MerchantOutletGoLiveStatus,
-  MerchantOutletZone,
+  OutletGeography,
+  OutletGeographyBlocker,
   OutletClearanceStatus,
   OutletGoLiveBlocker,
   OutletInspectionStatus,
@@ -86,12 +87,16 @@ export type {
   GeoJsonPolygon,
   GeoJsonMultiPolygon,
   ZoneBoundary,
-  OutletPlacement,
-  OutletPlacementStatus,
-  OutletPlacementCapabilities,
-  CityCoverage,
-  CityCoverageZone,
 } from "../domain/geography"
+
+//* The merchant's geography (geography slice 9; served by the Go backend).
+export type {
+  GeographyReasonCode,
+  MerchantGeographyCity,
+  MerchantCoverage,
+  MerchantCoverageArea,
+  MerchantPlacement,
+} from "../domain/geography-evaluation"
 
 
 import type { MerchantApplicationWithDetails } from "../domain/merchant"

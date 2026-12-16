@@ -3,7 +3,7 @@ import { GeoStatus } from "../enums/geography"
 
 import { DocumentStatus, DocumentScope, DocumentTypeStatus } from "../enums/document"
 import type { Country } from "./country"
-import type { OutletPlacementCapabilities } from "./geography"
+import type { GeographyReasonCode } from "./geography-evaluation"
 
 
 export interface MerchantUser {
@@ -398,11 +398,41 @@ export interface MerchantGoLiveStatus {
 /*
  * Outlet go-live gating — the outlet-level counterpart to MerchantGoLiveStatus.
  * `isClearedToServe` is the outlet's own readiness (clearance, admin status,
- * review, closure, and its operational zone); `isAcceptingOrders` folds in
- * whether the merchant's storefront is published. Computed live, never stored.
- * See getOutletGoLiveStatus in merchant.outlet.service.ts.
+ * review, closure) plus what Geography permits at the outlet's own point;
+ * `isAcceptingOrders` folds in whether the merchant's storefront is
+ * published. Computed live, never stored. See getOutletGoLiveStatus in
+ * merchant.outlet.service.ts.
  */
 export type OutletClearanceStatus = "PENDING_DOCUMENTS" | "CLEARED"
+
+/*
+ * Geography's part of an outlet's readiness (geography slice 9): the Go
+ * backend's reason codes for the capability at the outlet's own point, copied
+ * as Go answered them (never re-derived), or GEOGRAPHY_UNAVAILABLE when Go
+ * could not be asked — which blocks, it never passes (fails closed).
+ */
+export type OutletGeographyBlocker = GeographyReasonCode | "GEOGRAPHY_UNAVAILABLE"
+
+/*
+ * Where an outlet sits and what Geography permits there (Go point policy at
+ * the outlet's point; slice 9). Public names only: no zone level, state or
+ * configuration, and nothing about restrictions (decision 16). The outlet's
+ * own capabilities at its location — not whether any customer can be served
+ * (that needs a destination: delivery policy).
+ */
+export interface OutletGeography {
+  /** False when the Go backend could not be asked: every capability reads false. */
+  available   : boolean
+  area        : { id: string; publicName: string } | null
+  zone        : { id: string; publicName: string } | null
+  capabilities: {
+    ordering        : boolean
+    platformDelivery: boolean
+    merchantDelivery: boolean
+    pickup          : boolean
+    mealPlans       : boolean
+  }
+}
 
 export type OutletGoLiveBlocker =
   | "PENDING_DOCUMENTS"          // a required CRITICAL outlet document isn't approved yet
@@ -413,8 +443,7 @@ export type OutletGoLiveBlocker =
   | "TEMPORARILY_CLOSED"         // merchant closed it temporarily
   | "MERCHANT_NOT_LIVE"            // the merchant hasn't published their storefront
   | "OUTLET_DEACTIVATED"        // the merchant deactivated this outlet themselves (Outlet.merchantDisabledAt)
-  | "ZONE_LEVEL_TOO_LOW"         // outlet's operational zone doesn't allow orders yet (registration-only / unzoned)
-  | "ZONE_NOT_OPERATIONAL"       // zone is suspended / maintenance / emergency, or the city is inactive
+  | OutletGeographyBlocker       // Geography does not permit ordering at the outlet's point (Go's reasons)
 
 export interface OutletGoLiveStatus {
   outletId         : string
@@ -429,34 +458,11 @@ export interface OutletGoLiveStatus {
     name          : string
     status        : "MISSING" | "PENDING_REVIEW" | "APPROVED" | "EXPIRED" | "REJECTED"
   }>
-  zone: {
-    id               : string | null
-    name             : string | null
-    level            : string | null   // ZoneLevel
-    operationalStatus: string | null   // ZoneOperationalStatus
-    onDemandAllowed  : boolean
-  }
+  geography: OutletGeography
 }
 
-/*
- * The MERCHANT's view of an outlet's zone. The admin shape above carries the
- * zone's capability `level` and its `operationalStatus` — internal vocabulary
- * that maps out the capability ladder and why an area is paused — which the
- * merchant is never sent (the same rule the coverage map and the customer's
- * Serviceability follow). What the merchant needs is what they can DO there,
- * in their words, which is exactly the placement verdict's capability set.
- */
-export interface MerchantOutletZone {
-  id             : string | null
-  /** The zone's PUBLIC name — never the operational one. */
-  name           : string | null
-  /** False while ordering is paused in the area, for any internal reason. */
-  isOperational  : boolean
-  onDemandAllowed: boolean
-  capabilities   : OutletPlacementCapabilities
-}
-
-export type MerchantOutletGoLiveStatus = Omit<OutletGoLiveStatus, "zone"> & { zone: MerchantOutletZone }
+/** The merchant and the ERP read the same go-live status: it carries nothing internal. */
+export type MerchantOutletGoLiveStatus = OutletGoLiveStatus
 
 //* Admin-facing profile row — the cross-merchant moderation queue at
 //* /merchants/profiles needs the owning merchant's name/country alongside the
@@ -524,8 +530,7 @@ export interface OutletInspectionDetail extends Omit<OutletInspectionRow, "photo
 //* gate anywhere today beyond what it surfaces on the dashboards.
 export type OutletMealPlanBlocker =
   | "NOT_CLEARED_TO_SERVE"     // the outlet isn't even cleared for on-demand yet
-  | "ZONE_LEVEL_TOO_LOW"       // its operational zone isn't FULL_OPERATIONS
-  | "ZONE_NOT_OPERATIONAL"     // zone suspended / maintenance / emergency, or city inactive
+  | OutletGeographyBlocker     // Geography does not permit meal plans at the outlet's point (Go's reasons)
   | "INSPECTION_REQUIRED"      // no inspection on record and the country requires one
   | "INSPECTION_SCHEDULED"     // a visit is booked but hasn't happened
   | "INSPECTION_IN_PROGRESS"   // a visit is underway, no outcome yet
@@ -536,7 +541,8 @@ export interface OutletMealPlanReadiness {
   outletId            : string
   eligible            : boolean
   policy              : OutletInspectionPolicy
-  zoneAllowsMealPlans : boolean
+  /** Go's mealPlans capability at the outlet's point is effective. */
+  geographyAllowsMealPlans: boolean
   inspectionRequired  : boolean
   inspectionStatus    : OutletInspectionStatus | null
   inspectionValidUntil: string | null
