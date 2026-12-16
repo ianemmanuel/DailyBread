@@ -63,9 +63,9 @@ import { cn } from "@/lib/utils"
 const SEARCH_THRESHOLD = 8
 
 interface PickerData {
-  markets        : Market[]
-  yours          : string[]
-  defaultCitySlug: string | null
+  markets          : Market[]
+  yours            : string[]
+  defaultMarketSlug: string | null
 }
 
 interface Home {
@@ -155,7 +155,7 @@ export function CityPicker({ className }: { className?: string }) {
     .filter((city): city is NonNullable<typeof city> => Boolean(city))
   const mine = new Set(yours.map((city) => city.slug))
   const others = cities.filter((city) => !mine.has(city.slug))
-  const defaultSlug = state.step === "ready" ? state.data.defaultCitySlug : null
+  const defaultSlug = state.step === "ready" ? state.data.defaultMarketSlug : null
 
   const trigger = destination ? (
     /* Split: the chevron half alone opens the list. */

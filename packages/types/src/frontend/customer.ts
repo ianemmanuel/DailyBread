@@ -20,7 +20,8 @@ export type {
 
   // Coverage
   Serviceability,
-  CheckServiceabilityRequest,
+  LocatedPoint,
+  CustomerAddressMarket,
 
   // Markets — where we operate, for the city picker and the city pages
   Market,

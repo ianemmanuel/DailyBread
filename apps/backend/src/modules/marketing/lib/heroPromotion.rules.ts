@@ -87,12 +87,12 @@ export function assertHeroPublicKey(storageKey: unknown): string {
  *
  * Two questions, answered in this order:
  *
- *   1. WHICH PROMOTIONS APPLY HERE?  Targeting/eligibility. A city promotion
- *      applies only in that city, a country one only in that country, a global
- *      one everywhere. Perth never sees Berlin's, and an unknown location
- *      matches nothing city-scoped.
+ *   1. WHICH PROMOTIONS APPLY HERE?  Targeting/eligibility. A market promotion
+ *      applies only in that market (a Geography MarketplaceArea, by id), a
+ *      country one only in that country, a global one everywhere. Perth never
+ *      sees Berlin's, and an unknown location matches nothing market-scoped.
  *   2. OF THOSE, WHICH WINS?  Ranking: PRIORITY first, then specificity
- *      (CITY -> COUNTRY -> GLOBAL), then newest.
+ *      (MARKET -> COUNTRY -> GLOBAL), then newest.
  *
  * PRIORITY RANKS BEFORE SPECIFICITY, and that ordering is the whole design.
  *
@@ -133,24 +133,24 @@ export function assertHeroPublicKey(storageKey: unknown): string {
  * Deliberately unmodelled rather than half-modelled, so there is no dormant
  * column or branch to mislead the next person reading this.
  */
-export const HERO_SCOPES = ["CITY", "COUNTRY", "GLOBAL"] as const
+export const HERO_SCOPES = ["MARKET", "COUNTRY", "GLOBAL"] as const
 export type HeroScope = (typeof HERO_SCOPES)[number]
 
 /** Lower is more specific. Used for both resolution and ordering in SQL. */
 export const HERO_SCOPE_RANK: Record<HeroScope, number> = {
-  CITY: 0,
+  MARKET: 0,
   COUNTRY: 1,
   GLOBAL: 2,
 }
 
 export interface HeroScopeTarget {
-  cityId: string | null
+  marketplaceAreaId: string | null
   countryId: string | null
 }
 
 export interface ScopedCandidate {
   scope: HeroScope
-  cityId: string | null
+  marketplaceAreaId: string | null
   countryId: string | null
   /** Ties inside one scope are broken by this, newest first. */
   priority: number
@@ -172,10 +172,13 @@ export function resolveHeroPromotion<T extends ScopedCandidate>(
 ): T | null {
   const applicable = candidates.filter((candidate) => {
     switch (candidate.scope) {
-      case "CITY":
-        /* A city promotion needs a city, and it must be THIS city. An unknown
-         * visitor location matches nothing city-scoped. */
-        return Boolean(candidate.cityId) && candidate.cityId === target.cityId
+      case "MARKET":
+        /* A market promotion needs a market, and it must be THIS market. An
+         * unknown visitor location matches nothing market-scoped. */
+        return (
+          Boolean(candidate.marketplaceAreaId) &&
+          candidate.marketplaceAreaId === target.marketplaceAreaId
+        )
       case "COUNTRY":
         return Boolean(candidate.countryId) && candidate.countryId === target.countryId
       case "GLOBAL":
@@ -250,21 +253,21 @@ export function assertWindowNotElapsed(endsAt: Date | null, now: Date = new Date
 /**
  * The scope a promotion is being written at must agree with the ids on it.
  *
- * A CITY promotion with no city, or a GLOBAL one carrying a country, is not a
+ * A MARKET promotion with no market, or a GLOBAL one carrying a country, is not a
  * validation nicety — it is a row that resolution would silently never match
  * or would match too widely.
  */
 export function assertScopeShape(scope: HeroScope, target: HeroScopeTarget): void {
-  if (scope === "CITY" && !target.cityId) {
-    throw new ApiError(400, "A city promotion needs a city.", "MISSING_FIELDS")
+  if (scope === "MARKET" && !target.marketplaceAreaId) {
+    throw new ApiError(400, "A market promotion needs a market.", "MISSING_FIELDS")
   }
   if (scope === "COUNTRY" && !target.countryId) {
     throw new ApiError(400, "A country promotion needs a country.", "MISSING_FIELDS")
   }
-  if (scope === "COUNTRY" && target.cityId) {
-    throw new ApiError(400, "A country promotion cannot also name a city.", "INVALID_SCOPE")
+  if (scope === "COUNTRY" && target.marketplaceAreaId) {
+    throw new ApiError(400, "A country promotion cannot also name a market.", "INVALID_SCOPE")
   }
-  if (scope === "GLOBAL" && (target.cityId || target.countryId)) {
-    throw new ApiError(400, "A global promotion cannot name a city or country.", "INVALID_SCOPE")
+  if (scope === "GLOBAL" && (target.marketplaceAreaId || target.countryId)) {
+    throw new ApiError(400, "A global promotion cannot name a market or country.", "INVALID_SCOPE")
   }
 }

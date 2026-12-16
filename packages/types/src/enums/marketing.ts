@@ -17,11 +17,11 @@
  *
  * WHAT THE TIERS MEAN
  *
- *   STANDARD — the ordinary hero. Specificity decides: a city promotion beats
+ *   STANDARD — the ordinary hero. Specificity decides: a market promotion beats
  *              its country's, which beats the global default. Almost
  *              everything is this.
  *   FEATURED — a campaign that should outrank ordinary merchandising wherever
- *              it applies, without having to be re-uploaded per city.
+ *              it applies, without having to be re-uploaded per market.
  *   TAKEOVER — a platform moment (an anniversary, a launch). Outranks
  *              everything that is not also a takeover.
  *

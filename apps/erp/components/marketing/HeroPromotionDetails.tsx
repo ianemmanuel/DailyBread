@@ -62,8 +62,8 @@ function Empty() {
 
 export function HeroPromotionDetails({ promotion }: { promotion: HeroPromotion }) {
   const reach =
-    promotion.scope === "CITY"
-      ? (promotion.city?.name ?? "A city")
+    promotion.scope === "MARKET"
+      ? (promotion.market?.name ?? "A market no longer open to customers")
       : promotion.scope === "COUNTRY"
         ? (promotion.country?.name ?? "A country")
         : "Everywhere"

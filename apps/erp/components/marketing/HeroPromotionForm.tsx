@@ -33,8 +33,8 @@ import {
  * image's key and dimensions come from the file the server processed.
  *
  * Scope is chosen as a REACH plus a place, mirroring the backend: a global
- * promotion names nowhere, a country one names a country, a city one names a
- * city. The backend refuses any other combination, and refuses a reach the
+ * promotion names nowhere, a country one names a country, a market one names
+ * a market. The backend refuses any other combination, and refuses a reach the
  * caller does not hold, so this form guides rather than gates — see
  * HeroPromotionPlacement for which reaches a tier may author and why.
  */
@@ -45,11 +45,11 @@ const TIER_COPY: Record<
 > = {
   STANDARD: {
     label: "Standard",
-    hint: "The ordinary hero. A city promotion beats its country's, which beats the global default.",
+    hint: "The ordinary hero. A market promotion beats its country's, which beats the global default.",
   },
   FEATURED: {
     label: "Featured campaign",
-    hint: "Outranks ordinary promotions wherever it applies — so a national campaign reaches every city without being re-uploaded.",
+    hint: "Outranks ordinary promotions wherever it applies — so a national campaign reaches every market without being re-uploaded.",
   },
   TAKEOVER: {
     label: "Platform takeover",
@@ -100,10 +100,11 @@ export function HeroPromotionForm({
   const [scope, setScope] = useState<HeroPromotionScope>(
     promotion?.scope ?? defaultReachFor(tier),
   )
-  /* A CITY promotion stores its country too, so editing one arrives with the
-   * country already known and its city list loads without a second choice. */
+  /* A MARKET promotion stores its country too, so editing one arrives with the
+   * country already known and its market list loads without a second choice.
+   * A market no longer listed has no slug, so the admin must choose again. */
   const [countryRef, setCountryRef] = useState(promotion?.country?.slug ?? "")
-  const [cityRef, setCityRef] = useState(promotion?.city?.slug ?? "")
+  const [marketRef, setMarketRef] = useState(promotion?.market?.slug ?? "")
   const [originalImageKey, setOriginalImageKey] = useState<string | null>(null)
   const [imageCleared, setImageCleared] = useState(false)
   const [priorityTier, setPriorityTier] = useState<HeroPromotionPriorityTier>(
@@ -147,8 +148,8 @@ export function HeroPromotionForm({
       toast.error("Choose the country this promotion applies to")
       return
     }
-    if (scope === "CITY" && !cityRef) {
-      toast.error("Choose the city this promotion applies to")
+    if (scope === "MARKET" && !marketRef) {
+      toast.error("Choose the market this promotion applies to")
       return
     }
     /* The Christmas-runs-until-May guard, mirrored from the server. A campaign
@@ -162,7 +163,7 @@ export function HeroPromotionForm({
      * the backend controllers follow, for the same reason. */
     const payload: Record<string, unknown> = {
       scope,
-      cityRef: scope === "CITY" ? cityRef || null : null,
+      marketRef: scope === "MARKET" ? marketRef || null : null,
       countryRef: scope === "COUNTRY" ? countryRef || null : null,
       eyebrow: text("eyebrow"),
       headline: text("headline"),
@@ -229,8 +230,8 @@ export function HeroPromotionForm({
         onScopeChange={setScope}
         countryRef={countryRef}
         onCountryChange={setCountryRef}
-        cityRef={cityRef}
-        onCityChange={setCityRef}
+        marketRef={marketRef}
+        onMarketChange={setMarketRef}
       />
 
       <section className="admin-card space-y-4">

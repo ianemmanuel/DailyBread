@@ -15,7 +15,7 @@ import { HeroMedia } from "./HeroMedia"
  * different invitations.
  */
 export async function Hero({ location,actions,}: {
-  location?: { cityId?: string | null; countryId?: string | null }
+  location?: { marketplaceAreaId?: string | null; countryId?: string | null }
   actions?: React.ReactNode
 }) {
   const hero = await getHeroContent(location)

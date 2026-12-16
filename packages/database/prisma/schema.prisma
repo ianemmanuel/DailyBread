@@ -426,8 +426,6 @@ model City {
   outlets         Outlet[]
   marketSignals   MarketSignal[]
   adminScopes     AdminUserScope[]
-  heroPromotions  HeroPromotion[]
-  consumerMarkets ConsumerMarket[]
 
   @@unique([countryId, name])
   @@index([countryId])
@@ -2894,25 +2892,26 @@ model ConsumerAddress {
   @@index([consumerAccountId])
 }
 
-/// A city the customer has chosen to order in — "Your cities".
+/// A market the customer has chosen to order in — "Your cities" in the app.
+/// The market is a MarketplaceArea (Go ADR-0003 decision 1), never a City.
 ///
-/// The CITY is stored here, and nowhere on the address: an address's city is
-/// re-resolved from its pin on every read, because a boundary redraw would make
-/// a stored one wrong with nothing to refresh it. A market row records a
-/// CHOICE the customer made (they picked this city, or saved an address in
-/// it), which a boundary redraw cannot invalidate.
+/// The MARKET is stored here, and nowhere on the address: an address's market
+/// is Geography's placement of its pin, re-read on every request, because a
+/// boundary redraw would make a stored one wrong with nothing to refresh it.
+/// A market row records a CHOICE the customer made (they picked this market,
+/// or saved an address in it), which a boundary redraw cannot invalidate.
 ///
-/// `defaultAddressId` is this city's default delivery address. It is a CLAIM,
-/// validated on read: honoured only while that address still resolves into
-/// this city, otherwise the city falls back to its most recent address.
+/// `defaultAddressId` is this market's default delivery address. It is a
+/// CLAIM, validated on read: honoured only while that address is still placed
+/// in this market, otherwise the market falls back to its most recent address.
 ///
-/// `isDefault` marks the customer's default CITY — where signing in lands.
+/// `isDefault` marks the customer's default MARKET — where signing in lands.
 /// At most one per customer, enforced by a partial unique index
 /// (ConsumerMarket_one_default_per_customer) that Prisma cannot express.
 model ConsumerMarket {
   id                String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   consumerAccountId String
-  cityId            String
+  marketplaceAreaId String
   isDefault         Boolean  @default(false)
   defaultAddressId  String?
   lastSelectedAt    DateTime @default(now())
@@ -2920,11 +2919,13 @@ model ConsumerMarket {
   updatedAt         DateTime @default(now()) @updatedAt
 
   consumer       ConsumerAccount  @relation(fields: [consumerAccountId], references: [id], onDelete: Cascade)
-  city           City             @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  /// The market is a MarketplaceArea (Go ADR-0003 decision 1). Geography owns
+  /// the area; this table only points at it. RESTRICT: areas retire, never delete.
+  marketplaceArea MarketplaceArea  @relation(fields: [marketplaceAreaId], references: [id], onDelete: Restrict)
   defaultAddress ConsumerAddress? @relation(fields: [defaultAddressId], references: [id], onDelete: SetNull)
 
-  @@unique([consumerAccountId, cityId])
-  @@index([cityId])
+  @@unique([consumerAccountId, marketplaceAreaId])
+  @@index([marketplaceAreaId])
   @@index([defaultAddressId])
 }
 
@@ -3393,13 +3394,15 @@ enum MealPlanSubscriptionStatus {
 model HeroPromotion {
   id String @id @default(dbgenerated("(gen_random_uuid())::text"))
 
-  //* WHERE this applies. The scope and the ids must agree — a CITY row with no
-  //* city would never match, a GLOBAL row naming a country would match too
+  //* WHERE this applies. The scope and the ids must agree — a MARKET row with
+  //* no market would never match, a GLOBAL row naming a country would match too
   //* widely. assertScopeShape() in the marketing module is the one rule, and it
-  //* runs before every write.
-  scope     HeroPromotionScope
-  cityId    String?
-  countryId String?
+  //* runs before every write. A MARKET row names a Geography MarketplaceArea
+  //* (its market) and carries that market's country; Geography resolves the
+  //* reference at write time (Go ADR-0003 §15).
+  scope             HeroPromotionScope
+  marketplaceAreaId String?
+  countryId         String?
 
   //* Copy. Only the headline is required: a promotion with no image and no
   //* call to action is still a legitimate seasonal message.
@@ -3446,23 +3449,25 @@ model HeroPromotion {
   deletedAt        DateTime?
 
   //* Restrict, not Prisma's default SET NULL for an optional relation:
-  //* nulling a live CITY promotion's city would leave a row that resolves to
-  //* nothing rather than failing loudly. Geography is withdrawn by status in
-  //* this system and never deleted, so this should never fire.
-  city    City?    @relation(fields: [cityId], references: [id], onDelete: Restrict)
-  country Country? @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  //* nulling a live MARKET promotion's market would leave a row that resolves
+  //* to nothing rather than failing loudly. Geography is withdrawn by status in
+  //* this system and never deleted, so this should never fire. Marketing never
+  //* reads MarketplaceArea through this relation (Geography owns it); it is
+  //* declared so the client describes the foreign key.
+  marketplaceArea MarketplaceArea? @relation(fields: [marketplaceAreaId], references: [id], onDelete: Restrict)
+  country         Country?         @relation(fields: [countryId], references: [id], onDelete: Restrict)
 
-  //* Resolution reads "published, in window, for this city/country/global",
+  //* Resolution reads "published, in window, for this market/country/global",
   //* ordered by scope then priority then publishedAt.
   @@index([status, scope, startsAt, endsAt])
-  @@index([cityId, status])
+  @@index([marketplaceAreaId, status])
   @@index([countryId, status])
   @@index([deletedAt])
 }
 
 enum HeroPromotionScope {
-  CITY //* one city
-  COUNTRY //* every city in one country
+  MARKET //* one market (a Geography MarketplaceArea); was CITY
+  COUNTRY //* every market in one country
   GLOBAL //* the default when nothing more specific exists
 }
 
@@ -3555,6 +3560,9 @@ model MarketplaceArea {
 
   operationalZones OperationalZone[]
   restrictions     GeographicRestriction[]
+  /// Customer Management's chosen markets (ConsumerMarket); Express writes those.
+  consumerMarkets  ConsumerMarket[]
+  heroPromotions   HeroPromotion[]
 
   @@index([countryId])
   @@index([geom], type: Gist)

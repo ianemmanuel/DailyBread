@@ -116,11 +116,12 @@ interface HeroPromotionResponse {
  * unlike the ERP's — same convention as the discovery reads.
  */
 export async function getHeroContent(location?: {
-  cityId?: string | null
+  /** The market page's market (a Geography MarketplaceArea id). */
+  marketplaceAreaId?: string | null
   countryId?: string | null
 }): Promise<HeroContent> {
   const query = new URLSearchParams()
-  if (location?.cityId) query.set("cityId", location.cityId)
+  if (location?.marketplaceAreaId) query.set("marketplaceAreaId", location.marketplaceAreaId)
   if (location?.countryId) query.set("countryId", location.countryId)
   const suffix = query.size ? `?${query.toString()}` : ""
 

@@ -7,13 +7,14 @@ import { useRouter } from "next/navigation"
 import {
   AlertCircle, ArrowRight, Check, Loader2, LocateFixed, MapPin,
 } from "lucide-react"
-import type { CityMarket, Serviceability } from "@repo/types/customer-app"
+import type { CityMarket } from "@repo/types/customer-app"
 
 import { AreasOfOperation } from "@/components/city/AreasOfOperation"
 import { SaveAddressPanel } from "@/components/location/SaveAddressPanel"
 import { Button } from "@/components/ui/button"
 import { clientFetch } from "@/lib/api/client"
 import { customerErrorMessage } from "@/lib/api/error-copy"
+import type { PointPlace } from "@/lib/location/place"
 import { SERVICEABILITY_COPY } from "@/lib/location/serviceability-copy"
 
 /*
@@ -55,7 +56,7 @@ type Phase =
   | { step: "idle" }
   | { step: "locating" }
   | { step: "confirming" }
-  | { step: "answered"; serviceability: Serviceability }
+  | { step: "answered"; place: PointPlace }
   | { step: "error"; message: string }
 
 /** Enough precision to identify a doorway (~1 m), and no more digits of
@@ -149,16 +150,16 @@ export function LocationWorkbench({
     setPhase({ step: "confirming" })
 
     try {
-      /* The existing write, unchanged: the backend resolves the point and
-       * writes the session cookie, and hands back the verdict WITHOUT storing
-       * it anywhere — coverage changes when an admin edits a zone. */
-      const { serviceability } = await clientFetch<{ serviceability: Serviceability }>(
+      /* Geography places the point (GET /geo/locate), the route handler
+       * writes the session cookie, and hands back the answer WITHOUT storing
+       * it anywhere — geography changes when an admin edits it. */
+      const { place } = await clientFetch<{ place: PointPlace }>(
         "/api/location",
         { method: "POST", body: JSON.stringify(point) },
       )
       if (ticket !== sequence.current) return
 
-      setPhase({ step: "answered", serviceability })
+      setPhase({ step: "answered", place })
       setConfirmedKey(keyOf(point))
       /* The cookie now holds this pin for its market — re-render the market
        * bar so it says so. */
@@ -166,9 +167,9 @@ export function LocationWorkbench({
 
       /* Inside a city we know but unable to serve it: name the places we do
        * cover there rather than leaving someone to guess. */
-      if (!serviceability.isServiceable && serviceability.citySlug) {
+      if (!place.isEligible && place.marketSlug) {
         try {
-          const detail = await clientFetch<CityMarket>(`/api/cities/${serviceability.citySlug}`)
+          const detail = await clientFetch<CityMarket>(`/api/cities/${place.marketSlug}`)
           if (ticket === sequence.current) setNearby(detail)
         } catch {
           /* Silent: the verdict above already answered them, and a failure to
@@ -191,14 +192,14 @@ export function LocationWorkbench({
    * verdict for a pin that has since moved is exactly the stale state this
    * distinction exists to prevent. */
   const settled = Boolean(point && confirmedKey && keyOf(point) === confirmedKey)
-  const answered = phase.step === "answered" ? phase.serviceability : null
+  const answered = phase.step === "answered" ? phase.place : null
   const copy = answered ? SERVICEABILITY_COPY[answered.status] : null
 
   /* THE MISMATCH. The point decides which city it is in; the URL only decided
    * which map we opened. When the two differ we say so plainly and offer the
    * switch — never rewrite one as the other. */
   const resolvedElsewhere = Boolean(
-    answered?.citySlug && answered.citySlug !== market.city.slug,
+    answered?.marketSlug && answered.marketSlug !== market.city.slug,
   )
 
   return (
@@ -246,9 +247,9 @@ export function LocationWorkbench({
               {!point
                 ? "No pin placed yet"
                 : settled && answered
-                  ? answered.zoneName && answered.cityName
-                    ? `${answered.zoneName}, ${answered.cityName}`
-                    : answered.cityName ?? formatPoint(point)
+                  ? answered.zoneName && answered.marketName
+                    ? `${answered.zoneName}, ${answered.marketName}`
+                    : answered.marketName ?? formatPoint(point)
                   : formatPoint(point)}
             </p>
           </div>
@@ -289,14 +290,14 @@ export function LocationWorkbench({
           <div
             role="status"
             className={`space-y-4 rounded-2xl border p-5 ${
-              answered.isServiceable
+              answered.isEligible
                 ? "border-success/30 bg-success/10"
                 : "border-warning/30 bg-warning/10"
             }`}
           >
             <div className="space-y-1">
               <p className="flex items-center gap-2 font-semibold text-foreground">
-                {answered.isServiceable
+                {answered.isEligible
                   ? <Check aria-hidden className="size-4 text-success" />
                   : <AlertCircle aria-hidden className="size-4 text-warning" />}
                 {copy.title}
@@ -306,10 +307,10 @@ export function LocationWorkbench({
               {/* The resolved city, named by the server. Shown whenever we know
                   it — it is how someone spots that they have pinned the wrong
                   side of a boundary. */}
-              {answered.cityName && (
+              {answered.marketName && (
                 <p className="pt-1 text-sm text-muted-foreground">
                   This point is in{" "}
-                  <span className="font-medium text-foreground">{answered.cityName}</span>
+                  <span className="font-medium text-foreground">{answered.marketName}</span>
                   {answered.zoneName && <> &middot; {answered.zoneName}</>}
                 </p>
               )}
@@ -326,44 +327,44 @@ export function LocationWorkbench({
                 real destination and a real demand signal; refusing to save it
                 would throw away the one thing the customer just told us. Only
                 a point in no city at all has nothing to attach. */}
-            {point && answered.cityId && (
+            {point && answered.marketId && (
               <SaveAddressPanel
                 point={point}
-                serviceability={answered}
+                place={answered}
                 cityName={market.city.name}
                 citySlug={market.city.slug}
               />
             )}
 
             <div className="flex flex-wrap gap-3">
-              {answered.isServiceable && (
+              {answered.isEligible && (
                 <Button asChild className="h-11 rounded-full px-5">
                   {/* The point is already in the cookie, so the feed renders
                       for it with no further round trip. Straight to THIS
                       market's places rather than the global doorway, which
                       would only resolve the same city again. */}
-                  <Link href={`/city/${answered.citySlug ?? market.city.slug}/discover`}>
+                  <Link href={`/city/${answered.marketSlug ?? market.city.slug}/discover`}>
                     See what&apos;s available
                     <ArrowRight aria-hidden className="size-4" />
                   </Link>
                 </Button>
               )}
 
-              {resolvedElsewhere && answered.citySlug && (
+              {resolvedElsewhere && answered.marketSlug && (
                 <Button asChild variant="outline" className="h-11 rounded-full px-5">
-                  <Link href={`/city/${answered.citySlug}`}>
-                    Browse {answered.cityName ?? "that city"}
+                  <Link href={`/city/${answered.marketSlug}`}>
+                    Browse {answered.marketName ?? "that city"}
                   </Link>
                 </Button>
               )}
 
-              {!answered.isServiceable && !answered.citySlug && (
+              {!answered.isEligible && !answered.marketSlug && (
                 <Button asChild variant="outline" className="h-11 rounded-full px-5">
                   <Link href="/city">See where we deliver</Link>
                 </Button>
               )}
 
-              {!answered.isServiceable && (
+              {!answered.isEligible && (
                 <Button
                   type="button"
                   variant="ghost"

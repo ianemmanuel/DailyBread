@@ -3,7 +3,7 @@ import type { MaybeCustomerRequest } from "@repo/types/backend"
 import { sendSuccess } from "@/helpers/api-response/response"
 import { ApiError } from "@/errors/ApiError"
 import { HttpStatus } from "@/constants/httpStatus"
-import { discoverOutlets, discoverCityOutlets, resolveDiscoveryLocation } from "../services/customer.discovery.service"
+import { discoverOutlets, discoverCityOutlets } from "../services/customer.discovery.service"
 import { getMealDetail, getStorefront } from "../services/customer.storefront.service"
 import { discoverCityMeals, discoverMeals } from "../services/customer.mealDiscovery.service"
 import { priceCustomerCart } from "../services/customer.cart.service"
@@ -51,19 +51,6 @@ function ids(value: unknown): string[] | undefined {
   const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : []
   const list = raw.map((v) => String(v).trim()).filter(Boolean)
   return list.length > 0 ? list : undefined
-}
-
-//* GET /customer/v1/discovery/serviceability?latitude=&longitude=&addressId=
-export const handleCheckServiceability: RequestHandler = async (req, res, next) => {
-  try {
-    const resolved = await resolveDiscoveryLocation({
-      latitude : num(req.query.latitude),
-      longitude: num(req.query.longitude),
-      addressId: str(req.query.addressId),
-    }, customerIdOf(req))
-
-    return sendSuccess(res, resolved.serviceability, "Serviceability resolved")
-  } catch (err) { next(err) }
 }
 
 //* GET /customer/v1/discovery/outlets?latitude=&longitude=&addressId=&…filters

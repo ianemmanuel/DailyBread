@@ -7,6 +7,7 @@ import {
   handleCreateHeroPromotion,
   handleGetHeroPromotion,
   handleListHeroPromotions,
+  handleListPromotableMarkets,
   handlePresignHeroImage,
   handlePublishHeroPromotion,
   handleUpdateHeroPromotion,
@@ -49,6 +50,8 @@ marketingAdminRouter.post("/hero-promotions", MANAGE, handleCreateHeroPromotion)
 
 /* Before `/:promotionId`, or "image" would be read as an id. */
 marketingAdminRouter.post("/hero-promotions/image/presign", MANAGE, handlePresignHeroImage)
+/* Before `/:promotionId`, which would otherwise read "markets" as an id. */
+marketingAdminRouter.get("/hero-promotions/markets", MANAGE, handleListPromotableMarkets)
 
 marketingAdminRouter.get("/hero-promotions/:promotionId", READ, handleGetHeroPromotion)
 marketingAdminRouter.patch("/hero-promotions/:promotionId", MANAGE, handleUpdateHeroPromotion)

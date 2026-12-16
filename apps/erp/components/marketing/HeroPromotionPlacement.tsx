@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { SearchableSelect } from "@/components/shared/SearchableSelect"
 import type { ScopeTier } from "@/lib/auth/scope-tier"
+import { defaultReachFor, reachesFor } from "@/lib/marketing/reaches"
 
 /*
  * WHERE A HERO PROMOTION APPLIES — reach, then place.
@@ -32,13 +33,19 @@ import type { ScopeTier } from "@/lib/auth/scope-tier"
  * server answers that one: `HeroPromotion.canManage`. It is not re-derived
  * here, because two implementations of one authorization rule always drift.
  *
+ * A CITY-tier admin is offered no reach at all: an admin's city scope names a
+ * City, which is not a market, so market promotions wait for market scopes
+ * (geography slice 13) and the server refuses them (lib/scope.ts).
+ *
  * ── Picking a place ─────────────────────────────────────────────────────────
  *
- * A city is chosen through its COUNTRY, always: a flat list mixing Nairobi and
- * Sydney has nothing in it to tell an admin which market they are about to
- * merchandise, and it costs a request per country to build. When the admin's
- * scope contains exactly one country there is nothing to choose, so it is
- * shown as a fact instead of a dropdown and its cities load immediately.
+ * A market (a Geography MarketplaceArea, listed to customers) is chosen
+ * through its COUNTRY, always: a flat list mixing Nairobi and Sydney has
+ * nothing in it to tell an admin which market they are about to merchandise.
+ * The list is the backend's (Geography's listed markets this admin may use),
+ * so it never offers a market the save would refuse. When the admin's scope
+ * contains exactly one country there is nothing to choose, so it is shown as a
+ * fact instead of a dropdown and its markets load immediately.
  */
 
 export interface PlaceOption {
@@ -47,25 +54,15 @@ export interface PlaceOption {
   slug: string
 }
 
-/** The reaches a tier may author, widest first. */
-function reachesFor(tier: ScopeTier): HeroPromotionScope[] {
-  if (tier === "GLOBAL") return ["GLOBAL", "COUNTRY", "CITY"]
-  if (tier === "COUNTRY") return ["COUNTRY", "CITY"]
-  return ["CITY"]
-}
-
 const REACH_LABEL: Record<HeroPromotionScope, string> = {
   GLOBAL : "Global — the platform itself, everywhere",
-  COUNTRY: "Country — every city in one country",
-  CITY   : "City — one city only",
+  COUNTRY: "Country — every market in one country",
+  MARKET : "Market — one market only",
 }
 
-/** The reach a new promotion starts on: the widest this admin may author. */
-export function defaultReachFor(tier: ScopeTier): HeroPromotionScope {
-  return reachesFor(tier)[0]!
-}
+export { defaultReachFor }
 
-type CityState = "idle" | "loading" | "ready" | "error"
+type MarketState = "idle" | "loading" | "ready" | "error"
 
 export function HeroPromotionPlacement({
   tier,
@@ -74,56 +71,57 @@ export function HeroPromotionPlacement({
   onScopeChange,
   countryRef,
   onCountryChange,
-  cityRef,
-  onCityChange,
+  marketRef,
+  onMarketChange,
 }: {
   tier     : ScopeTier
   countries: PlaceOption[]
   scope    : HeroPromotionScope
   onScopeChange: (scope: HeroPromotionScope) => void
-  /** Slug. Carries the chosen country for a COUNTRY reach, and the city's
-   *  parent country for a CITY one — the form only submits the former. */
+  /** Slug. Carries the chosen country for a COUNTRY reach, and the market's
+   *  country for a MARKET one — the form only submits the former. */
   countryRef     : string
   onCountryChange: (slug: string) => void
-  cityRef        : string
-  onCityChange   : (slug: string) => void
+  /** The market's slug. */
+  marketRef      : string
+  onMarketChange : (slug: string) => void
 }) {
   const reaches      = reachesFor(tier)
   const onlyCountry  = countries.length === 1 ? countries[0]! : null
-  const needsCountry = scope === "COUNTRY" || scope === "CITY"
+  const needsCountry = scope === "COUNTRY" || scope === "MARKET"
 
-  const [cities, setCities]       = useState<PlaceOption[]>([])
-  const [cityState, setCityState] = useState<CityState>("idle")
+  const [markets, setMarkets]         = useState<PlaceOption[]>([])
+  const [marketState, setMarketState] = useState<MarketState>("idle")
 
   /* Which country the in-flight request is for. A slow response for a country
    * the admin has already moved away from must not land in the list. */
   const inFlight = useRef<string | null>(null)
 
-  const loadCities = useCallback(async (slug: string) => {
+  const loadMarkets = useCallback(async (slug: string) => {
     inFlight.current = slug
-    setCityState("loading")
+    setMarketState("loading")
     try {
-      /* pageSize is explicit: the backend defaults to 10, and a picker that
-       * silently omits a country's eleventh city is worse than one that fails. */
+      /* Unpaged: the backend returns every listed market of the country. */
       const res = await fetch(
-        `/api/countries/${encodeURIComponent(slug)}/cities?pageSize=500&status=ACTIVE`,
+        `/api/marketing/hero-promotions/markets?countryRef=${encodeURIComponent(slug)}`,
       )
       const body = await res.json()
       if (inFlight.current !== slug) return
-      if (!res.ok) throw new Error(body?.message ?? "Could not load cities")
-      setCities(body.data?.cities ?? [])
-      setCityState("ready")
+      if (!res.ok) throw new Error(body?.message ?? "Could not load markets")
+      setMarkets(body.data?.markets ?? [])
+      setMarketState("ready")
     } catch {
       if (inFlight.current !== slug) return
-      /* Distinguished from "this country has no cities" on purpose — an empty
-       * dropdown is how a failed load gets mistaken for an empty market. */
-      setCities([])
-      setCityState("error")
+      /* Distinguished from "this country has no markets" on purpose — an
+       * empty dropdown is how a failed load (Geography unavailable included)
+       * gets mistaken for an empty country. */
+      setMarkets([])
+      setMarketState("error")
     }
   }, [])
 
   /* One country in scope means there is nothing to choose: adopt it and, for a
-   * city promotion, start loading its cities without waiting for a click. */
+   * market promotion, start loading its markets without waiting for a click. */
   useEffect(() => {
     if (onlyCountry && needsCountry && countryRef !== onlyCountry.slug) {
       onCountryChange(onlyCountry.slug)
@@ -131,9 +129,9 @@ export function HeroPromotionPlacement({
   }, [onlyCountry, needsCountry, countryRef, onCountryChange])
 
   useEffect(() => {
-    if (scope !== "CITY" || !countryRef) return
-    void loadCities(countryRef)
-  }, [scope, countryRef, loadCities])
+    if (scope !== "MARKET" || !countryRef) return
+    void loadMarkets(countryRef)
+  }, [scope, countryRef, loadMarkets])
 
   return (
     <section className="admin-card space-y-4">
@@ -148,13 +146,12 @@ export function HeroPromotionPlacement({
             onChange={(e) => {
               const next = e.target.value as HeroPromotionScope
               onScopeChange(next)
-              /* The city never survives a reach change — carrying one into a
+              /* The market never survives a reach change — carrying one into a
                * country promotion is how a promotion ends up aimed somewhere
-               * nobody chose. The COUNTRY does survive a city→country switch,
-               * because "this city" and "all of this country" are the same
-               * market and re-picking it would be busywork; only GLOBAL, which
+               * nobody chose. The COUNTRY does survive a market→country switch,
+               * because re-picking it would be busywork; only GLOBAL, which
                * may name nowhere at all, clears it. */
-              onCityChange("")
+              onMarketChange("")
               if (next === "GLOBAL") onCountryChange("")
             }}
             className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -165,16 +162,11 @@ export function HeroPromotionPlacement({
               </option>
             ))}
           </select>
-          {reaches.length === 1 && (
-            <p className="text-xs text-muted-foreground">
-              Your scope covers one city, so city promotions are the only ones
-              you can author.
-            </p>
-          )}
+
         </div>
 
-        {/* Country — for a country promotion it IS the target; for a city one
-            it is how the city list gets narrowed. */}
+        {/* Country — for a country promotion it IS the target; for a market
+            one it is how the market list gets narrowed. */}
         {needsCountry && (
           <div className="space-y-1.5">
             <Label htmlFor="countryRef">Country</Label>
@@ -190,7 +182,7 @@ export function HeroPromotionPlacement({
                 value={countryRef}
                 onChange={(slug) => {
                   onCountryChange(slug)
-                  onCityChange("")
+                  onMarketChange("")
                 }}
                 placeholder="Choose a country…"
                 searchPlaceholder="Search countries…"
@@ -202,46 +194,46 @@ export function HeroPromotionPlacement({
         )}
       </div>
 
-      {/* City — only once a country is settled, so the list is always one
-          market's worth of names. */}
-      {scope === "CITY" && (
+      {/* Market — only once a country is settled, so the list is always one
+          country's worth of names. */}
+      {scope === "MARKET" && (
         <div className="space-y-1.5 sm:max-w-sm">
-          <Label htmlFor="cityRef">City</Label>
+          <Label htmlFor="marketRef">Market</Label>
 
           {!countryRef ? (
             <p className="text-sm text-muted-foreground">Choose a country first.</p>
-          ) : cityState === "loading" ? (
+          ) : marketState === "loading" ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
-              Loading cities…
+              Loading markets…
             </p>
-          ) : cityState === "error" ? (
+          ) : marketState === "error" ? (
             <div className="flex items-center gap-2 text-sm text-destructive">
               <AlertCircle className="size-4 shrink-0" />
-              <span>Could not load cities.</span>
+              <span>Could not load markets.</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => void loadCities(countryRef)}
+                onClick={() => void loadMarkets(countryRef)}
               >
                 Retry
               </Button>
             </div>
-          ) : cities.length === 0 ? (
+          ) : markets.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              This country has no active cities yet.
+              This country has no markets open to customers yet.
             </p>
           ) : (
             <SearchableSelect
-              id="cityRef"
-              options={cities.map((c) => ({ value: c.slug, label: c.name }))}
-              value={cityRef}
-              onChange={onCityChange}
-              placeholder="Choose a city…"
-              searchPlaceholder="Search cities…"
-              emptyLabel="No city found."
-              aria-label="City"
+              id="marketRef"
+              options={markets.map((m) => ({ value: m.slug, label: m.name }))}
+              value={marketRef}
+              onChange={onMarketChange}
+              placeholder="Choose a market…"
+              searchPlaceholder="Search markets…"
+              emptyLabel="No market found."
+              aria-label="Market"
             />
           )}
         </div>
@@ -249,7 +241,7 @@ export function HeroPromotionPlacement({
 
       <p className="text-xs text-muted-foreground">
         A visitor sees the most specific promotion that applies to them: their
-        city first, then their country, then the global default — so a global
+        market first, then their country, then the global default — so a global
         promotion is what someone sees before they have told us where they are.
       </p>
     </section>

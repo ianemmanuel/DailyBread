@@ -32,6 +32,7 @@ import {
   type HeroScope,
 } from "../lib/heroPromotion.rules"
 import { assertPromotionScope, canManagePromotion } from "../lib/scope"
+import { findListedMarket, listedMarkets, type PromotableMarket } from "./heroPromotion.markets"
 import type {
   CreateHeroPromotionInput,
   ListHeroPromotionsInput,
@@ -73,7 +74,7 @@ const serviceLog = logger.child({ module: "marketing-hero-promotion-service" })
 const PROMOTION_SELECT = {
   id: true,
   scope: true,
-  cityId: true,
+  marketplaceAreaId: true,
   countryId: true,
   eyebrow: true,
   headline: true,
@@ -92,11 +93,19 @@ const PROMOTION_SELECT = {
   publishedAt: true,
   createdAt: true,
   updatedAt: true,
-  city: { select: { id: true, name: true, slug: true } },
   country: { select: { id: true, name: true, slug: true } },
 } as const
 
 type PromotionRow = Awaited<ReturnType<typeof findPromotionOr404>>
+
+/** Listed markets by id, for naming the markets on these rows. Geography is
+ *  asked only when a row names a market, so a page of GLOBAL and COUNTRY
+ *  promotions never depends on it; when it is asked and unavailable, the read
+ *  fails closed (503) rather than showing a market with no name. */
+async function marketsFor(rows: readonly { marketplaceAreaId: string | null }[]) {
+  if (!rows.some((row) => row.marketplaceAreaId)) return new Map<string, PromotableMarket>()
+  return new Map((await listedMarkets()).map((m) => [m.id, m]))
+}
 
 /**
  * Turns a stored key into the shape a client renders.
@@ -105,7 +114,11 @@ type PromotionRow = Awaited<ReturnType<typeof findPromotionOr404>>
  * presentMerchantProfile. The database never holds a URL, so changing CDN domain
  * or storage provider is a config change rather than a data migration.
  */
-export function presentHeroPromotion(row: PromotionRow, scope?: AdminScopeContext) {
+export function presentHeroPromotion(
+  row: PromotionRow,
+  scope?: AdminScopeContext,
+  markets?: ReadonlyMap<string, PromotableMarket>,
+) {
   const { imageKey, ...rest } = row
 
   /* A read must never fail because the public bucket has not been provisioned
@@ -119,8 +132,17 @@ export function presentHeroPromotion(row: PromotionRow, scope?: AdminScopeContex
     )
   }
 
+  /* The market's name and slug are Geography's, looked up per read. A market
+   * that is no longer listed keeps its id with a null name and slug, so the
+   * ERP can say so instead of showing a blank. */
+  const listed = row.marketplaceAreaId ? markets?.get(row.marketplaceAreaId) : undefined
+  const market = row.marketplaceAreaId
+    ? { id: row.marketplaceAreaId, name: listed?.name ?? null, slug: listed?.slug ?? null }
+    : null
+
   return {
     ...rest,
+    market,
     /* Derived here, never stored: the band is a presentation of the number and
      * the ERP must not re-compute it (one definition, principle 1). */
     priorityTier: tierForPriority(row.priority),
@@ -128,7 +150,7 @@ export function presentHeroPromotion(row: PromotionRow, scope?: AdminScopeContex
      * surface passes one, and the public presenter drops the field entirely. */
     canManage: scope
       ? canManagePromotion(scope, row.scope as HeroScope, {
-          cityId: row.cityId,
+          marketplaceAreaId: row.marketplaceAreaId,
           countryId: row.countryId,
         })
       : false,
@@ -150,7 +172,7 @@ export function presentHeroPromotion(row: PromotionRow, scope?: AdminScopeContex
  *
  * Deliberately NOT presentHeroPromotion. That one is the ADMIN record: status,
  * priority, the run window, publishedAt/createdAt/updatedAt, the row id and the
- * resolved city/country. None of it is rendered by the hero, and all of it was
+ * resolved market/country. None of it is rendered by the hero, and all of it was
  * being handed to an unauthenticated endpoint.
  *
  * The risk is not that today's fields are secret — they are not. It is the
@@ -187,36 +209,48 @@ async function findPromotionOr404(promotionId: string) {
 }
 
 /**
- * Resolves a city reference (uuid or slug) to an id, constrained to the
- * caller's scope, and returns its country too.
+ * Resolves a market reference (uuid or slug) to a listed market through
+ * Geography, and returns its country too.
  *
- * The country comes back because a CITY promotion stores both: resolution
- * matches on cityId, and countryId is what lets an admin list "everything in
- * Australia" without a join.
+ * The country comes back because a MARKET promotion stores both: resolution
+ * matches on marketplaceAreaId, and countryId is what lets an admin list
+ * "everything in Australia" without asking Geography.
+ *
+ * A COUNTRY-tier admin naming another country's market gets the same 404 as
+ * an unknown market. A CITY-tier admin is not narrowed here: the write guard
+ * refuses them every market with 403 (lib/scope.ts).
  */
-async function resolveCityInScope(
-  cityRef: string,
+async function resolveMarketInScope(
+  marketRef: string,
   scope: AdminScopeContext,
-): Promise<{ cityId: string; countryId: string }> {
-  const city = await prisma.city.findFirst({
-    where: UUID_RE.test(cityRef) ? { id: cityRef } : { slug: cityRef },
-    select: { id: true, countryId: true },
-  })
-  if (!city) throw new ApiError(404, "City not found", "NOT_FOUND")
+): Promise<{ marketplaceAreaId: string; countryId: string }> {
+  const market = await findListedMarket(marketRef)
+  if (scope.tier === "COUNTRY" && !scope.isGlobal && !scope.countryIds.includes(market.countryId)) {
+    throw new ApiError(404, "Market not found", "MARKET_NOT_FOUND")
+  }
+  return { marketplaceAreaId: market.id, countryId: market.countryId }
+}
 
-  const inScope =
-    scope.isGlobal ||
-    scope.cityIds.includes(city.id) ||
-    (scope.tier === "COUNTRY" && scope.countryIds.includes(city.countryId))
-  if (!inScope) throw new ApiError(404, "City not found", "NOT_FOUND")
-
-  return { cityId: city.id, countryId: city.countryId }
+/**
+ * The listed markets of one country that this admin may place a promotion
+ * in — the ERP picker's list, built from the same Geography read and the same
+ * write guard the create path uses, so the picker cannot offer a market the
+ * server would refuse. Out-of-scope or unknown country: 404 (as everywhere).
+ */
+export async function listPromotableMarkets(countryRef: string, scope: AdminScopeContext) {
+  const countryId = await resolveCountryIdInScope(countryRef, scope)
+  assertPromotionScope(scope, "MARKET", { marketplaceAreaId: null, countryId })
+  const markets = (await listedMarkets())
+    .filter((m) => m.countryId === countryId)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ id, name, slug }) => ({ id, name, slug }))
+  return { markets }
 }
 
 /*
  * Reference resolvers for LIST FILTERS.
  *
- * Separate from resolveCityInScope / resolveCountryIdInScope on purpose, and
+ * Separate from resolveMarketInScope / resolveCountryIdInScope on purpose, and
  * the difference is the whole point: those two are WRITE guards and must 404
  * a place the caller cannot reach. A filter is a view, and reading is not
  * scoped here, so narrowing it would make "show me Australia's promotions"
@@ -234,13 +268,8 @@ async function resolveCountryIdForFilter(ref: string): Promise<string> {
   return country.id
 }
 
-async function resolveCityIdForFilter(ref: string): Promise<string> {
-  const city = await prisma.city.findFirst({
-    where: UUID_RE.test(ref) ? { id: ref } : { slug: ref },
-    select: { id: true },
-  })
-  if (!city) throw new ApiError(404, "City not found", "NOT_FOUND")
-  return city.id
+async function resolveMarketIdForFilter(ref: string): Promise<string> {
+  return (await findListedMarket(ref)).id
 }
 
 /**
@@ -251,44 +280,46 @@ async function resolveCityIdForFilter(ref: string): Promise<string> {
  * must 404, and writing at a reach they do not hold must 403.
  */
 async function resolvePlacement(
-  input: { scope: HeroScope; cityRef?: string | null; countryRef?: string | null },
+  input: { scope: HeroScope; marketRef?: string | null; countryRef?: string | null },
   scope: AdminScopeContext,
-): Promise<{ scope: HeroScope; cityId: string | null; countryId: string | null }> {
-  let cityId: string | null = null
+): Promise<{ scope: HeroScope; marketplaceAreaId: string | null; countryId: string | null }> {
+  let marketplaceAreaId: string | null = null
   let countryId: string | null = null
 
   /* A GLOBAL promotion that names a place is refused, not quietly stripped.
    * Silently dropping the field would give the caller a promotion with a reach
    * they did not ask for — the same class of bug as a request field that never
    * reaches its mapper. */
-  if (input.scope === "GLOBAL" && (input.cityRef || input.countryRef)) {
+  if (input.scope === "GLOBAL" && (input.marketRef || input.countryRef)) {
     throw new ApiError(
       400,
-      "A global promotion cannot name a city or country.",
+      "A global promotion cannot name a market or country.",
       "INVALID_SCOPE",
     )
   }
-  /* Likewise a country promotion that also names a city. */
-  if (input.scope === "COUNTRY" && input.cityRef) {
-    throw new ApiError(400, "A country promotion cannot also name a city.", "INVALID_SCOPE")
+  /* Likewise a country promotion that also names a market. */
+  if (input.scope === "COUNTRY" && input.marketRef) {
+    throw new ApiError(400, "A country promotion cannot also name a market.", "INVALID_SCOPE")
   }
-  /* And a city promotion that also names a country. The row DOES store a
-   * country, but it is derived from the city below — so a countryRef here is
-   * either redundant or contradicts the city, and in both cases it was being
+  /* And a market promotion that also names a country. The row DOES store a
+   * country, but it is derived from the market below — so a countryRef here is
+   * either redundant or contradicts the market, and in both cases it was being
    * accepted and then silently ignored. Same class as the GLOBAL case above
    * (recurring bug class #1): a field a caller can send and never see applied. */
-  if (input.scope === "CITY" && input.countryRef) {
+  if (input.scope === "MARKET" && input.countryRef) {
     throw new ApiError(
       400,
-      "A city promotion takes its country from the city; do not send one.",
+      "A market promotion takes its country from the market; do not send one.",
       "INVALID_SCOPE",
     )
   }
 
-  if (input.scope === "CITY") {
-    if (!input.cityRef) throw new ApiError(400, "A city promotion needs a city.", "MISSING_FIELDS")
-    const resolved = await resolveCityInScope(input.cityRef, scope)
-    cityId = resolved.cityId
+  if (input.scope === "MARKET") {
+    if (!input.marketRef) {
+      throw new ApiError(400, "A market promotion needs a market.", "MISSING_FIELDS")
+    }
+    const resolved = await resolveMarketInScope(input.marketRef, scope)
+    marketplaceAreaId = resolved.marketplaceAreaId
     countryId = resolved.countryId
   } else if (input.scope === "COUNTRY") {
     if (!input.countryRef) {
@@ -297,12 +328,15 @@ async function resolvePlacement(
     countryId = await resolveCountryIdInScope(input.countryRef, scope)
   }
 
-  /* A CITY row legitimately carries its country; assertScopeShape only forbids
-   * the combinations that would resolve wrongly. */
-  assertScopeShape(input.scope, { cityId, countryId: input.scope === "CITY" ? null : countryId })
-  assertPromotionScope(scope, input.scope, { cityId, countryId })
+  /* A MARKET row legitimately carries its country; assertScopeShape only
+   * forbids the combinations that would resolve wrongly. */
+  assertScopeShape(input.scope, {
+    marketplaceAreaId,
+    countryId: input.scope === "MARKET" ? null : countryId,
+  })
+  assertPromotionScope(scope, input.scope, { marketplaceAreaId, countryId })
 
-  return { scope: input.scope, cityId, countryId }
+  return { scope: input.scope, marketplaceAreaId, countryId }
 }
 
 /*
@@ -387,7 +421,9 @@ export async function listHeroPromotions(
     ...(filters.status ? { status: filters.status as HeroPromotionStatus } : {}),
     ...(filters.priorityTier ? { priority: priorityForTier(filters.priorityTier) } : {}),
     ...(filters.countryRef ? { countryId: await resolveCountryIdForFilter(filters.countryRef) } : {}),
-    ...(filters.cityRef ? { cityId: await resolveCityIdForFilter(filters.cityRef) } : {}),
+    ...(filters.marketRef
+      ? { marketplaceAreaId: await resolveMarketIdForFilter(filters.marketRef) }
+      : {}),
   }
 
   const [rows, total, byStatus, fallback] = await Promise.all([
@@ -410,8 +446,9 @@ export async function listHeroPromotions(
       where: { deletedAt: null },
       _count: { _all: true },
     }),
-    resolveHeroPromotionFor({ cityId: null, countryId: null }),
+    resolveHeroPromotionFor({ marketplaceAreaId: null, countryId: null }),
   ])
+  const markets = await marketsFor(rows)
 
   const statusCounts = { DRAFT: 0, PUBLISHED: 0, ARCHIVED: 0 }
   for (const group of byStatus) {
@@ -419,7 +456,7 @@ export async function listHeroPromotions(
   }
 
   return {
-    items: rows.map((row) => presentHeroPromotion(row, scope)),
+    items: rows.map((row) => presentHeroPromotion(row, scope, markets)),
     page: filters.page,
     pageSize: filters.pageSize,
     total,
@@ -443,7 +480,8 @@ export async function listHeroPromotions(
 }
 
 export async function getHeroPromotion(promotionId: string, scope: AdminScopeContext) {
-  return presentHeroPromotion(await findPromotionOr404(promotionId), scope)
+  const row = await findPromotionOr404(promotionId)
+  return presentHeroPromotion(row, scope, await marketsFor([row]))
 }
 
 export async function createHeroPromotion(
@@ -465,7 +503,7 @@ export async function createHeroPromotion(
   const promotion = await prisma.heroPromotion.create({
     data: {
       scope: placement.scope as HeroPromotionScope,
-      cityId: placement.cityId,
+      marketplaceAreaId: placement.marketplaceAreaId,
       countryId: placement.countryId,
       ...mapCopy(input),
       ...imagery,
@@ -488,7 +526,7 @@ export async function createHeroPromotion(
     changes: { after: { scope: promotion.scope, headline: promotion.headline } },
   })
 
-  return presentHeroPromotion(promotion, scope)
+  return presentHeroPromotion(promotion, scope, await marketsFor([promotion]))
 }
 
 export async function updateHeroPromotion(
@@ -510,7 +548,7 @@ export async function updateHeroPromotion(
 
   const placement = input.scope
     ? await resolvePlacement(
-        { scope: input.scope, cityRef: input.cityRef, countryRef: input.countryRef },
+        { scope: input.scope, marketRef: input.marketRef, countryRef: input.countryRef },
         scope,
       )
     : null
@@ -536,7 +574,7 @@ export async function updateHeroPromotion(
       ...(placement
         ? {
             scope: placement.scope as HeroPromotionScope,
-            cityId: placement.cityId,
+            marketplaceAreaId: placement.marketplaceAreaId,
             countryId: placement.countryId,
           }
         : {}),
@@ -566,7 +604,7 @@ export async function updateHeroPromotion(
     changes: { before: { headline: existing.headline }, after: { headline: promotion.headline } },
   })
 
-  return presentHeroPromotion(promotion, scope)
+  return presentHeroPromotion(promotion, scope, await marketsFor([promotion]))
 }
 
 /**
@@ -637,7 +675,7 @@ export async function publishHeroPromotion(
     changes: { after: { status: promotion.status, startsAt, endsAt } },
   })
 
-  return presentHeroPromotion(promotion, scope)
+  return presentHeroPromotion(promotion, scope, await marketsFor([promotion]))
 }
 
 /**
@@ -674,14 +712,16 @@ export async function archiveHeroPromotion(
     changes: { before: { status: existing.status }, after: { status: promotion.status } },
   })
 
-  return presentHeroPromotion(promotion, scope)
+  return presentHeroPromotion(promotion, scope, await marketsFor([promotion]))
 }
 
 /* ── Resolution (the module's public surface) ───────────────────────────── */
 
 /**
- * The promotion a visitor at this location should see: CITY, else COUNTRY,
- * else GLOBAL.
+ * The promotion a visitor at this location should see: MARKET, else COUNTRY,
+ * else GLOBAL. The market is the page's market id (a MarketplaceArea id) and
+ * is only ever compared for equality, so the storefront's read needs nothing
+ * from Geography.
  *
  * The query pre-filters to "published and inside its run window" and orders by
  * the same columns the pure rule ranks on; `resolveHeroPromotion` then makes
@@ -693,7 +733,7 @@ export async function archiveHeroPromotion(
  * published is a page-size bug waiting to happen.
  */
 export async function resolveHeroPromotionFor(target: {
-  cityId: string | null
+  marketplaceAreaId: string | null
   countryId: string | null
 }) {
   const now = new Date()
@@ -711,8 +751,8 @@ export async function resolveHeroPromotionFor(target: {
             ...(target.countryId
               ? [{ scope: HeroPromotionScope.COUNTRY, countryId: target.countryId }]
               : []),
-            ...(target.cityId
-              ? [{ scope: HeroPromotionScope.CITY, cityId: target.cityId }]
+            ...(target.marketplaceAreaId
+              ? [{ scope: HeroPromotionScope.MARKET, marketplaceAreaId: target.marketplaceAreaId }]
               : []),
           ],
         },

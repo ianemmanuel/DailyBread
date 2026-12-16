@@ -57,10 +57,10 @@ export function ModeBanner({
   } else if (scope.mode === "unavailable") {
     tone = "warning"
     icon = <MapPinOff aria-hidden className="size-4" />
-    const copy = scope.serviceability ? SERVICEABILITY_COPY[scope.serviceability.status] : null
-    const elsewhere = scope.serviceability?.citySlug && scope.serviceability.citySlug !== city.slug
+    const copy = scope.place ? SERVICEABILITY_COPY[scope.place.status] : null
+    const elsewhere = scope.place?.marketId && scope.place.marketId !== city.id
     const reason = elsewhere
-      ? `that point is now in ${scope.serviceability?.cityName ?? "another city"}`
+      ? `that point is now in ${scope.place?.marketName ?? "another city"}`
       : copy ? copy.title.toLowerCase() : "we couldn't check it just now"
     line = (
       <>

@@ -8,10 +8,8 @@ import type {
 import {
   distanceTo, estimateDelivery, isOpenAt, type TradingDay,
 } from "./customer.discovery"
-import { outletAreaAllowsSelling } from "./customer.serviceability"
-import { getOperatingCities, resolveOutletArea, type OperatingCity } from "./customer.geo.service"
 import { resolveDiscoveryLocation, type DiscoveryLocationInput } from "./customer.discovery.service"
-import { eligibleOutletsNear } from "./customer.eligibleOutlets"
+import { eligibleOutletsNear, sellingMarketOf, type MarketRef } from "./customer.eligibleOutlets"
 import {
   SELLABLE_MEAL_WHERE, MEAL_IMAGE_SELECT, presentMealImage,
   offerAppliesNow, priceAtOutlet, sortOffersStable, toDiscountOffer,
@@ -87,7 +85,7 @@ export async function getStorefront(
   const outlet = await prisma.outlet.findFirst({
     where : sellableOutletWhere(now, { id: outletId }),
     select: {
-      id: true, merchantId: true, cityId: true, name: true, zoneId: true,
+      id: true, merchantId: true, name: true,
       addressLine1: true, neighborhood: true, latitude: true, longitude: true,
       phone: true, ratings: true, totalReviews: true,
       deliveryFeeMinor: true, minimumOrderMinor: true,
@@ -112,19 +110,17 @@ export async function getStorefront(
   })
 
   /*
-   * 404, never 403. An outlet that is suspended, unpublished or in a zone that
-   * cannot sell is indistinguishable from one that does not exist — the same
+   * 404, never 403. An outlet that is suspended, unpublished or where
+   * Geography does not let it take orders (its point's market and zone,
+   * decision 5) is indistinguishable from one that does not exist — the same
    * "opaque ids do not leak" rule the admin module applies for scope. A
    * customer has no business learning that a guessed id belongs to a real
    * business that happens to be suspended.
    */
   if (!outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
 
-  const cities = await getOperatingCities()
-  const city = cities.find((c) => c.id === outlet.cityId)
-  if (!city || !outletAreaAllowsSelling(resolveOutletArea(city, outlet.zoneId))) {
-    throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
-  }
+  const city = await sellingMarketOf(outlet, now)
+  if (!city) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
 
   const [items, offers, currency, taxProfile, resolved] = await Promise.all([
     loadMenu(outlet.merchantId, outlet.id),
@@ -189,26 +185,25 @@ export async function getStorefront(
     eta   : distanceMeters === null
       ? null
       : estimateDelivery(distanceMeters, slowestPrep(items)),
-    city    : { id: city.id, name: city.name, slug: city.slug, timezone: city.timezone },
+    city    : marketCity(city),
     delivery: resolved ? await deliveryVerdict(resolved, outlet.id, now) : null,
     sections,
   }
 }
 
 /**
- * Does this outlet deliver to the resolved point? The customer's point must be
- * serviceable, and this outlet must be in the set the located feeds read —
- * the one eligibility authority, asked about this outlet alone, so the
- * storefront and the feeds cannot disagree.
+ * Does this outlet deliver to the resolved point? This outlet must be in the
+ * set the located feeds read — its radius, then Geography's delivery policy
+ * for it and the point — the one eligibility authority, asked about this
+ * outlet alone, so the storefront and the feeds cannot disagree. Not an order
+ * decision: checkout decides that.
  */
 async function deliveryVerdict(
   resolved: Awaited<ReturnType<typeof resolveDiscoveryLocation>>,
   outletId: string,
   now     : Date,
 ): Promise<StorefrontDelivery> {
-  const deliversHere = resolved.city !== null
-    && resolved.serviceability.isServiceable
-    && (await eligibleOutletsNear(resolved.city, resolved.point, { id: outletId }, now)).length > 0
+  const deliversHere = (await eligibleOutletsNear(resolved.point, { id: outletId }, now)).length > 0
   return { serviceability: resolved.serviceability, deliversHere }
 }
 
@@ -219,8 +214,8 @@ async function deliveryVerdict(
  *
  * The same gates as the storefront, in the same order: the Meal must pass the
  * meals module's own SELLABLE_MEAL_WHERE (not deleted from the outlet, not
- * archived, not hidden by moderation), its outlet must be sellable, and the
- * outlet's own zone must permit trading. Anything else is a 404 — an opaque id
+ * archived, not hidden by moderation), its outlet must be sellable, and
+ * Geography must let the outlet take orders at its point. Anything else is a 404 — an opaque id
  * does not say which gate it failed (principle 6).
  *
  * A SOLD-OUT meal is still found and shown as unavailable, exactly as its
@@ -235,7 +230,7 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
       menuItem: { select: MENU_ITEM_SELECT },
       outlet  : {
         select: {
-          id: true, merchantId: true, cityId: true, zoneId: true, name: true, neighborhood: true,
+          id: true, merchantId: true, name: true, neighborhood: true, latitude: true, longitude: true,
           merchant: {
             select: {
               countryId    : true,
@@ -253,10 +248,8 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
   if (!meal) throw new ApiError(HttpStatus.NOT_FOUND, "Meal not found.", "MEAL_NOT_FOUND")
 
   const outlet = meal.outlet
-  const city = (await getOperatingCities()).find((c) => c.id === outlet.cityId)
-  if (!city || !outletAreaAllowsSelling(resolveOutletArea(city, outlet.zoneId))) {
-    throw new ApiError(HttpStatus.NOT_FOUND, "Meal not found.", "MEAL_NOT_FOUND")
-  }
+  const city = await sellingMarketOf(outlet, now)
+  if (!city) throw new ApiError(HttpStatus.NOT_FOUND, "Meal not found.", "MEAL_NOT_FOUND")
 
   const [offers, currency, taxProfile, logoUrl] = await Promise.all([
     loadMerchantOffers(outlet.merchantId),
@@ -289,7 +282,7 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
       logoUrl,
       neighborhood: outlet.neighborhood,
     },
-    city      : { id: city.id, name: city.name, slug: city.slug, timezone: city.timezone },
+    city      : marketCity(city),
   }
 }
 
@@ -476,16 +469,17 @@ function slowestPrep(items: ReadonlyArray<{ prepTimeMinutes: number | null }>): 
  *  is exactly the drift this avoids. */
 export async function assertSellableOutlet(outletId: string, now: Date = new Date()): Promise<{
   outlet: {
-    id: string; merchantId: string; cityId: string; zoneId: string | null
+    id: string; merchantId: string
     countryId: string
     deliveryFeeMinor: number | null; minimumOrderMinor: number | null
   }
-  city: OperatingCity
+  /** Where Geography places the outlet: its clock. */
+  market: MarketRef
 }> {
   const outlet = await prisma.outlet.findFirst({
     where : sellableOutletWhere(now, { id: outletId }),
     select: {
-      id: true, merchantId: true, cityId: true, zoneId: true,
+      id: true, merchantId: true, latitude: true, longitude: true,
       deliveryFeeMinor: true, minimumOrderMinor: true,
       merchant: { select: { countryId: true } },
       operatingHours: {
@@ -496,22 +490,22 @@ export async function assertSellableOutlet(outletId: string, now: Date = new Dat
   })
   if (!outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
 
-  const cities = await getOperatingCities()
-  const city = cities.find((c) => c.id === outlet.cityId)
-  if (!city || !outletAreaAllowsSelling(resolveOutletArea(city, outlet.zoneId))) {
-    throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
-  }
+  const market = await sellingMarketOf(outlet, now)
+  if (!market) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
 
   return {
     outlet: {
       id       : outlet.id,
       merchantId : outlet.merchantId,
-      cityId   : outlet.cityId,
-      zoneId   : outlet.zoneId,
       countryId: outlet.merchant.countryId,
       deliveryFeeMinor : outlet.deliveryFeeMinor,
       minimumOrderMinor: outlet.minimumOrderMinor,
     },
-    city,
+    market,
   }
+}
+
+/** The market an outlet trades in, as the customer contract names it. */
+function marketCity(m: MarketRef): { id: string; name: string; slug: string; timezone: string } {
+  return { id: m.id, name: m.name, slug: m.slug, timezone: m.timezone }
 }

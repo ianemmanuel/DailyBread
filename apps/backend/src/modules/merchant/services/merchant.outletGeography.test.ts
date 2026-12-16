@@ -27,7 +27,7 @@ const { ApiError } = await import("@/errors/ApiError")
 const POINT = { latitude: -1.28, longitude: 36.82 }
 
 const placement = {
-  countryId: "c1", marketplaceAreaId: "a1", areaPublicName: "Nairobi", timezone: "Africa/Nairobi",
+  countryId: "c1", marketplaceAreaId: "a1", areaPublicName: "Nairobi", areaSlug: "nairobi", timezone: "Africa/Nairobi",
   operationalZoneId: "z1", zonePublicName: "Westlands", zoneState: "ACTIVE" as const,
 }
 
@@ -113,7 +113,7 @@ describe("toOutletGeography", () => {
   it("an outlet outside every area has no capability and Go's reason", () => {
     const outside = cap(["OUTSIDE_MARKETPLACE_AREA"])
     const r: PointPolicyResult = {
-      placement: { ...placement, marketplaceAreaId: null, areaPublicName: null, operationalZoneId: null, zonePublicName: null, zoneState: null },
+      placement: { ...placement, marketplaceAreaId: null, areaPublicName: null, areaSlug: null, operationalZoneId: null, zonePublicName: null, zoneState: null },
       capabilities: { registration: outside, ordering: outside, platformDelivery: outside, merchantDelivery: outside, pickup: outside, mealPlans: outside },
       destinationEligibility: null,
     }

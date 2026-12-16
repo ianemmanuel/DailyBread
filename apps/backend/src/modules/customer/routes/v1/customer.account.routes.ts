@@ -38,6 +38,6 @@ accountRouter.delete("/addresses/:addressId",         handleDeleteAddress)
 
 //* "Your cities". Records that the customer chose a city (and, only when
 //* asked, makes it the default city signing in lands on). Idempotent: PUT.
-accountRouter.put("/markets/:citySlug", handleSelectMarket)
+accountRouter.put("/markets/:slug", handleSelectMarket)
 
 export default accountRouter

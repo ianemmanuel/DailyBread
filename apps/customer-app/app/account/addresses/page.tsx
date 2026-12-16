@@ -33,25 +33,28 @@ export default async function AddressesPage() {
 
   const { addresses, markets } = state.session
 
-  /* One group per city the customer has an address in, in the backend's
-   * order (default city first); then anything whose pin has fallen outside
-   * every operating city, so it can still be removed. */
+  /* One group per market ("city" in the copy) the customer has an address
+   * in, in the backend's order (default first); then anything whose pin is in
+   * no listed market, so it can still be removed. Grouped by the address's
+   * `market` (the MarketplaceArea Geography places it in), and the group's
+   * selection is read from the delivery cookie under that market's slug — the
+   * key every market page writes it under. */
   const groups: AddressGroup[] = markets
     .filter((market) => market.addressCount > 0)
     .map((market) => {
-      const here = addresses.filter((a) => a.serviceability.citySlug === market.citySlug)
-      const choice = resolveMarketChoice(cookie.markets[market.citySlug], here, market.defaultAddressId)
+      const here = addresses.filter((a) => a.market?.slug === market.slug)
+      const choice = resolveMarketChoice(cookie.markets[market.slug], here, market.defaultAddressId)
       return {
-        citySlug         : market.citySlug,
-        cityName         : market.cityName,
+        citySlug         : market.slug,
+        cityName         : market.name,
         addresses        : here,
         selectedAddressId: choice.mode === "delivery" && choice.target.kind === "address"
           ? choice.target.address.id
           : null,
       }
     })
-  const known = new Set(markets.map((m) => m.citySlug))
-  const elsewhere = addresses.filter((a) => !a.serviceability.citySlug || !known.has(a.serviceability.citySlug))
+  const known = new Set(markets.map((m) => m.slug))
+  const elsewhere = addresses.filter((a) => !a.market || !known.has(a.market.slug))
   if (elsewhere.length > 0) {
     groups.push({ citySlug: null, cityName: "Outside our cities", addresses: elsewhere, selectedAddressId: null })
   }

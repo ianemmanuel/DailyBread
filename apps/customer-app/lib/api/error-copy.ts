@@ -32,7 +32,8 @@ const COPY: Record<string, string> = {
   TOO_MANY_ADDRESSES:
     "You've saved as many addresses as we can keep. Remove one you no longer use first.",
   OUTSIDE_COVERAGE:
-    "We don't deliver anywhere near that spot yet, so it can't be saved as an address.",
+    "We don't operate anywhere near that spot yet, so it can't be saved as an address.",
+  INVALID_LOCATION: "That does not look like a valid location. Move the pin and try again.",
   LOCATION_REQUIRED: "Drop a pin on the map so we know exactly where to deliver.",
   INCOMPLETE_LOCATION: "That map location didn't come through. Move the pin and try again.",
   COUNTRY_MISMATCH: "That pin isn't in the country you chose. Move it, or pick the right country.",
@@ -41,6 +42,8 @@ const COPY: Record<string, string> = {
 
   // ── Infrastructure ───────────────────────────────────────────────────────
   BACKEND_URL_MISSING: "We can't reach DailyBread right now. Please try again shortly.",
+  GEOGRAPHY_UNAVAILABLE: "We can't check locations right now. Please try again in a moment.",
+  MARKETS_UNAVAILABLE: "We couldn't check that address just now. Please try again.",
   UNKNOWN_ERROR: "Something went wrong on our side. Please try again.",
 }
 

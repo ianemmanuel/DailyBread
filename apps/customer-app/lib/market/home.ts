@@ -36,7 +36,7 @@ export async function resolveHomeMarket(): Promise<{ home: HomeMarket | null; su
     markets.flatMap((market) => market.cities.map((city) => [city.slug, city.name] as const)),
   )
 
-  const defaultSlug = account.kind === "ok" ? account.session.defaultCitySlug : null
+  const defaultSlug = account.kind === "ok" ? account.session.defaultMarketSlug : null
   const defaultName = defaultSlug ? operating.get(defaultSlug) : undefined
   if (defaultSlug && defaultName) {
     return { home: { slug: defaultSlug, name: defaultName, isDefault: true }, suspended: false }

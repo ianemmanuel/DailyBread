@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { envelopeReject } from "@/lib/api/proxy"
 import { getAccount } from "@/lib/data/account"
+import { getMarkets } from "@/lib/data/markets"
+import { placeOfAddress } from "@/lib/location/place"
 import {
   COOKIE_OPTIONS, DELIVERY_COOKIE, parseDeliveryCookie, serializeDeliveryCookie, withChoice,
 } from "@/lib/location/cookie"
@@ -16,8 +18,8 @@ import {
  * choice exactly as it was.
  *
  * The address is looked up in the caller's OWN book with their token, so an
- * id that is not theirs is simply not found. The market key is the city the
- * backend resolved the pin into — never one the request names.
+ * id that is not theirs is simply not found. The market key is the market
+ * Geography placed the pin in — never one the request names.
  */
 export async function POST(req: NextRequest) {
   let payload: { addressId?: unknown }
@@ -39,7 +41,14 @@ export async function POST(req: NextRequest) {
   const address = account.session.addresses.find((row) => row.id === addressId)
   if (!address) return envelopeReject(404, "ADDRESS_NOT_FOUND", "We couldn't find that address.")
 
-  const citySlug = address.serviceability.citySlug
+  let markets
+  try {
+    markets = await getMarkets()
+  } catch {
+    return envelopeReject(503, "MARKETS_UNAVAILABLE", "We couldn't check that address just now. Please try again.")
+  }
+  const place = placeOfAddress(address.serviceability, markets)
+  const citySlug = place.marketSlug
   if (!citySlug) {
     return envelopeReject(409, "ADDRESS_OUTSIDE_MARKETS", "That address is not inside a city we deliver in.")
   }
@@ -51,7 +60,7 @@ export async function POST(req: NextRequest) {
   )
   const res = NextResponse.json({
     status: "success",
-    data  : { citySlug, serviceability: address.serviceability },
+    data  : { citySlug, place },
   })
   res.cookies.set(DELIVERY_COOKIE, serializeDeliveryCookie(cookie), COOKIE_OPTIONS)
   return res

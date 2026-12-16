@@ -11,8 +11,10 @@ import { customerErrorMessage } from "@/lib/api/error-copy"
 import { selectMarket } from "@/lib/market/actions"
 
 /*
- * "Your cities" on the account page — and the one place the DEFAULT CITY is
- * chosen explicitly. It is where signing in lands.
+ * "Your cities" on the account page — and the one place the DEFAULT market
+ * ("city" in the copy) is chosen explicitly. It is where signing in lands.
+ * Each entry is a market (MarketplaceArea): its slug is the `/city/[slug]`
+ * segment and what "Make default city" records.
  *
  * Without an explicit choice the backend falls back to the city selected most
  * recently, so this is a preference, not a setup step; the list says which
@@ -40,10 +42,10 @@ export function YourCities({ markets }: { markets: CustomerMarket[] }) {
     <div className="space-y-3">
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {markets.map((market) => (
-          <li key={market.cityId} className="surface flex flex-col gap-3 p-4">
+          <li key={market.marketplaceAreaId} className="surface flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate font-display text-lg font-semibold text-foreground">{market.cityName}</p>
+                <p className="truncate font-display text-lg font-semibold text-foreground">{market.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {market.addressCount === 0
                     ? "No saved address yet"
@@ -59,7 +61,7 @@ export function YourCities({ markets }: { markets: CustomerMarket[] }) {
             </div>
             <div className="mt-auto flex flex-wrap gap-2">
               <Button asChild size="sm" className="rounded-full">
-                <Link href={`/city/${market.citySlug}`}>
+                <Link href={`/city/${market.slug}`}>
                   Open
                   <ArrowRight aria-hidden className="size-3.5" />
                 </Link>
@@ -70,10 +72,10 @@ export function YourCities({ markets }: { markets: CustomerMarket[] }) {
                   size="sm"
                   variant="ghost"
                   disabled={busy !== null}
-                  onClick={() => makeDefault(market.citySlug)}
+                  onClick={() => makeDefault(market.slug)}
                   className="rounded-full"
                 >
-                  {busy === market.citySlug
+                  {busy === market.slug
                     ? <Loader2 aria-hidden className="size-3.5 animate-spin" />
                     : <Star aria-hidden className="size-3.5" />}
                   Make default city

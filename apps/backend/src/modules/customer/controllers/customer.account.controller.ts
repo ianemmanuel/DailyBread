@@ -106,14 +106,14 @@ export const handleDeleteAddress: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-//* PUT /customer/v1/markets/:citySlug
+//* PUT /customer/v1/markets/:slug — a listed market (MarketplaceArea) by its slug
 //* Body: { isDefault?: boolean } — field by field; nothing else is settable.
 export const handleSelectMarket: RequestHandler = async (req, res, next) => {
   try {
     const body = req.body as Record<string, unknown> | undefined
-    const result = await selectMarket(customerOf(req).id, req.params.citySlug!, {
+    const result = await selectMarket(customerOf(req).id, req.params.slug!, {
       isDefault: body?.isDefault === true,
     })
-    return sendSuccess(res, result, "City selected")
+    return sendSuccess(res, result, "Market selected")
   } catch (err) { next(err) }
 }

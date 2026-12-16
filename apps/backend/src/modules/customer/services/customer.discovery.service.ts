@@ -1,20 +1,19 @@
 import { prisma, Prisma } from "@repo/db"
 import { ApiError } from "@/errors/ApiError"
 import { HttpStatus } from "@/constants/httpStatus"
-import type { CityDiscoveryResult, DiscoveryFilters, DiscoveryOutlet, DiscoveryResult } from "@repo/types/backend"
+import type {
+  CityDiscoveryResult, CustomerCurrency, DiscoveryFilters, DiscoveryOutlet, DiscoveryResult, Serviceability,
+} from "@repo/types/backend"
 
 /** One cuisine tag as every customer surface shows it. */
 type Cuisine = { id: string; name: string; slug: string }
 import { sortOutlets, type DiscoverySort, type RankableOutlet } from "./customer.discovery"
-import {
-  getOperatingCities, resolveCustomerLocation,
-  type OperatingCity, type ResolvedLocation,
-} from "./customer.geo.service"
+import { marketBySlug, pointPolicy, toServiceability, type LatLng } from "./customer.geography"
 import {
   SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE,
   OFFER_SELECT, offerAppliesNow, sortOffersStable, toDiscountOffer, type OfferRow,
 } from "@/modules/meals"
-import { eligibleCityOutlets, eligibleOutletsNear } from "./customer.eligibleOutlets"
+import { eligibleMarketOutlets, eligibleOutletsNear, type MarketRef } from "./customer.eligibleOutlets"
 import { signKey } from "./customer.presentation"
 import { getCurrencyForCountry } from "@/modules/finance"
 
@@ -35,8 +34,9 @@ import { getCurrencyForCountry } from "@/modules/finance"
  *     be expressed in SQL are applied, bounded by a latitude/longitude box that
  *     uses Outlet's @@index([latitude, longitude]). Only the columns ranking
  *     needs are selected, so the rows are cheap even when there are many.
- *     Distance, the zone check and open-now are then applied in memory, and the
- *     result is sorted and paged.
+ *     Distance and open-now are then applied in memory, Geography is asked
+ *     about every surviving candidate in batches (customer.eligibleOutlets),
+ *     and only then is the result sorted, paged and counted.
  *
  *   PHASE 2 — the full read for ONE page of ids: profile, media, cuisines,
  *     offers. The expensive work is bounded by the page size, not by the city.
@@ -70,6 +70,16 @@ export interface DiscoveryLocationInput {
  * coordinates: the customer chose that address, and quietly using a different
  * location would be worse than saying so.
  */
+/** A resolved point: the coordinates, and Geography's context there. */
+export interface ResolvedLocation {
+  point         : LatLng
+  serviceability: Serviceability
+}
+
+async function locate(point: LatLng): Promise<ResolvedLocation> {
+  return { point, serviceability: toServiceability(await pointPolicy(point)) }
+}
+
 export async function resolveDiscoveryLocation(
   input     : DiscoveryLocationInput,
   customerId: string | null,
@@ -92,7 +102,7 @@ export async function resolveDiscoveryLocation(
         "ADDRESS_NOT_PINNED",
       )
     }
-    return resolveCustomerLocation({ latitude: address.latitude, longitude: address.longitude })
+    return locate({ latitude: address.latitude, longitude: address.longitude })
   }
 
   if (typeof input.latitude !== "number" || typeof input.longitude !== "number") {
@@ -109,7 +119,7 @@ export async function resolveDiscoveryLocation(
     throw new ApiError(HttpStatus.BAD_REQUEST, "That is not a valid location.", "INVALID_LOCATION")
   }
 
-  return resolveCustomerLocation({ latitude: input.latitude, longitude: input.longitude })
+  return locate({ latitude: input.latitude, longitude: input.longitude })
 }
 
 // ─── The feed ────────────────────────────────────────────────────────────────
@@ -122,30 +132,29 @@ export async function discoverOutlets(
 ): Promise<DiscoveryResult> {
   const resolved = await resolveDiscoveryLocation(location, customerId)
 
-  // Nothing to search when we do not serve the address at all. The reason is
-  // returned so the customer app can say which of the several very different
-  // situations this is, rather than showing an empty list.
-  if (!resolved.city || !resolved.serviceability.isServiceable) {
-    return emptyResult(resolved, filters)
-  }
-
-  const city = resolved.city
-
-  /* The SAME eligible set the meals feed reads — city, the outlet's own zone,
-   * and the outlet's radius from this point. */
-  const eligible = await eligibleOutletsNear(city, resolved.point, buildFilterWhere(filters), now)
+  /* The SAME eligible set the meals feed reads: the outlet's radius from this
+   * point, then Geography's answer for each outlet and this point. No
+   * shortcut on the point's own eligibility: Geography's delivery answer for
+   * every outlet already carries it (decision 5), and outside every area it
+   * is the outlets' external switches that decide. `serviceability` comes back
+   * so the app can say which situation an empty list is. */
+  const eligible = await eligibleOutletsNear(resolved.point, buildFilterWhere(filters), now)
   const offersByMerchant = await loadRunningOffers(eligible.map((e) => e.outlet.merchantId))
 
   type FeedRow = RankableOutlet & {
     merchantId: string
     etaMinMinutes: number
+    market: MarketRef
+    platformDelivers: boolean
   }
-  const ranked: FeedRow[] = eligible.map(({ outlet, distanceMeters, eta, isOpenNow }) => {
+  const ranked: FeedRow[] = eligible.map(({ outlet, distanceMeters, eta, isOpenNow, market, platformDelivers }) => {
     const offers = offersByMerchant.get(outlet.merchantId) ?? []
-    const liveOffer = offers.find((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone))
+    const liveOffer = offers.find((o) => offerAppliesNow(o, outlet.id, true, now, market.timezone))
     return {
       id            : outlet.id,
       merchantId      : outlet.merchantId,
+      market,
+      platformDelivers,
       distanceMeters,
       rating        : outlet.ratings,
       reviewCount   : outlet.totalReviews,
@@ -181,8 +190,10 @@ export async function discoverOutlets(
       isOpenNow     : row.isOpenNow,
       distanceMeters: row.distanceMeters,
       eta           : { minMinutes: row.etaMinMinutes, maxMinutes: row.etaMaxMinutes },
+      market        : row.market,
+      platformDelivers: row.platformDelivers,
     })),
-    city, offersByMerchant, now, resolved.serviceability.platformDelivers,
+    offersByMerchant, now,
   )
 
   return {
@@ -299,24 +310,22 @@ interface HydratableRow {
   isOpenNow     : boolean
   distanceMeters: number | null
   eta           : { minMinutes: number; maxMinutes: number } | null
+  /** Where the outlet trades: its clock and its currency's country. */
+  market        : MarketRef
+  /** This outlet's delivery answer for the point (Geography's delivery
+   *  policy: the outlet's own zone decides the arrangement, decision 5).
+   *  Null while browsing a market with no point. */
+  platformDelivers: boolean | null
 }
 
 async function hydratePage(
   rows          : ReadonlyArray<HydratableRow>,
-  city          : OperatingCity,
   offersByMerchant: Map<string, OfferRow[]>,
   now           : Date,
-  /*
-   * Whether the PLATFORM carries the food, as opposed to the merchant delivering
-   * it themselves. This is a property of the delivery leg, which ends at the
-   * customer — so it is the customer's own zone that decides, not the outlet's.
-   * Resolved once for the whole page rather than per row.
-   */
-  platformDelivers: boolean | null,
 ): Promise<DiscoveryOutlet[]> {
   if (rows.length === 0) return []
 
-  const [details, currency] = await Promise.all([
+  const [details, currencies] = await Promise.all([
     prisma.outlet.findMany({
       where : { id: { in: rows.map((r) => r.id) } },
       select: {
@@ -355,7 +364,7 @@ async function hydratePage(
         },
       },
     }),
-    getCurrencyForCountry(city.countryId),
+    currenciesFor(rows.map((r) => r.market.countryId)),
   ])
 
   const byId = new Map(details.map((d) => [d.id, d]))
@@ -365,7 +374,8 @@ async function hydratePage(
     const detail = byId.get(row.id)!
     const profile = detail.merchant.merchantProfile
     const offers = offersByMerchant.get(row.merchantId) ?? []
-    const liveOffer = offers.find((o) => offerAppliesNow(o, row.id, true, now, city.timezone))
+    const liveOffer = offers.find((o) => offerAppliesNow(o, row.id, true, now, row.market.timezone))
+    const currency = currencies.get(row.market.countryId)!
 
     const [logoUrl, coverUrl] = await Promise.all([
       signKey(profile?.logoStorageKey),
@@ -393,9 +403,16 @@ async function hydratePage(
       minimumOrderMinor: detail.minimumOrderMinor,
       currency,
       offer      : liveOffer ? toDiscountOffer(liveOffer, currency) : null,
-      platformDelivers,
+      platformDelivers: row.platformDelivers,
     } satisfies DiscoveryOutlet
   }))
+}
+
+/** One currency per country on the page — normally exactly one. */
+export async function currenciesFor(countryIds: readonly string[]): Promise<Map<string, CustomerCurrency>> {
+  const unique = [...new Set(countryIds)]
+  const found = await Promise.all(unique.map((id) => getCurrencyForCountry(id)))
+  return new Map(unique.map((id, i) => [id, found[i]!]))
 }
 
 /**
@@ -491,17 +508,6 @@ function normalizeSort(sort: string | undefined): DiscoverySort {
   return sort === "DISTANCE" || sort === "RATING" || sort === "DELIVERY_TIME" ? sort : "RELEVANCE"
 }
 
-function emptyResult(resolved: ResolvedLocation, filters: DiscoveryFilters): DiscoveryResult {
-  return {
-    serviceability: resolved.serviceability,
-    outlets : [],
-    total   : 0,
-    page    : Math.max(1, filters.page ?? 1),
-    pageSize: Math.min(MAX_PAGE_SIZE, Math.max(1, filters.pageSize ?? DEFAULT_PAGE_SIZE)),
-    availableCuisines: [],
-  }
-}
-
 // ─── The city's inventory, with no point ─────────────────────────────────────
 
 /**
@@ -527,25 +533,25 @@ function emptyResult(resolved: ResolvedLocation, filters: DiscoveryFilters): Dis
  * ── What it still enforces ─────────────────────────────────────────────────
  *
  * The same visibility rules as the located feed: the outlet must be sellable
- * (`sellableOutletWhere`) and its OWN zone must permit trading
- * (`outletAreaAllowsSelling`). A kitchen sitting in a registration-only zone
- * is not city inventory — nobody may sell there, so listing it would advertise
- * something that cannot be bought from any address at all.
+ * (`sellableOutletWhere`), trade in this market and may take orders at its own
+ * point (Geography's point policy). A kitchen whose zone does not take orders
+ * is not market inventory — nobody may buy from it, so listing it would
+ * advertise something that cannot be bought from any address at all.
+ *
+ * The market itself is Geography's (one listed market by slug); null when it
+ * is not listed, which the controller answers 404.
  */
 export async function discoverCityOutlets(
   citySlug: string,
   filters : DiscoveryFilters,
   now     : Date = new Date(),
 ): Promise<CityDiscoveryResult | null> {
-  const cities = await getOperatingCities()
-  /* The same gate the city pages use: operating, and with a boundary. A city
-   * nobody can resolve a point into is not a market we should be listing. */
-  const city = cities.find((c) => c.slug === citySlug && c.boundary !== null)
-  if (!city) return null
+  const found = await marketBySlug(citySlug)
+  if (!found) return null
+  const market = marketRefOf(found)
 
-  /* The same eligible set the city's meals read: sellable, in this city, and
-   * the outlet's OWN zone permits trading. */
-  const eligible = await eligibleCityOutlets(city, buildFilterWhere(filters), now)
+  /* The same eligible set the market's meals read. */
+  const eligible = await eligibleMarketOutlets(market, buildFilterWhere(filters), now)
   const offersByMerchant = await loadRunningOffers(eligible.map((e) => e.outlet.merchantId))
 
   const rows = eligible.map(({ outlet, isOpenNow }) => {
@@ -558,10 +564,12 @@ export async function discoverCityOutlets(
       reviewCount: outlet.totalReviews,
       isFeatured : outlet.isFeatured,
       isOpenNow,
-      hasOffer   : offers.some((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone)),
+      hasOffer   : offers.some((o) => offerAppliesNow(o, outlet.id, true, now, market.timezone)),
       /* No point, so no honest value for either. */
       distanceMeters: null,
       eta           : null,
+      market,
+      platformDelivers: null,
     }
   })
 
@@ -592,14 +600,19 @@ export async function discoverCityOutlets(
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, filters.pageSize ?? DEFAULT_PAGE_SIZE))
   const slice = sorted.slice((page - 1) * pageSize, page * pageSize)
 
-  const outlets = await hydratePage(slice, city, offersByMerchant, now, null)
+  const outlets = await hydratePage(slice, offersByMerchant, now)
 
   return {
-    city   : { id: city.id, name: city.name, slug: city.slug, timezone: city.timezone },
+    city   : found.city,
     outlets,
     total  : sorted.length,
     page,
     pageSize,
     availableCuisines: await countCuisines(sorted.map((r) => r.id)),
   }
+}
+
+/** A Geography market as this module carries it. */
+export function marketRefOf(m: { city: { id: string; name: string; slug: string; timezone: string }; country: { id: string } }): MarketRef {
+  return { id: m.city.id, name: m.city.name, slug: m.city.slug, timezone: m.city.timezone, countryId: m.country.id }
 }

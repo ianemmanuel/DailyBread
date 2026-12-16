@@ -31,6 +31,9 @@
  * up after itself and sweeps strays from an aborted earlier run first.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.smoke.ts
+ *
+ * Needs the Go backend (geography slice 10): every customer read asks it where
+ * the outlets trade. Its geography rows are fixtures (geographyFixtures.ts).
  */
 import express from "express"
 import sharp from "sharp"
@@ -49,7 +52,7 @@ import { drainAuditQueue } from "@/services/audit"
 import { getStorefront } from "@/modules/customer/services/customer.storefront.service"
 import { discoverCityOutlets } from "@/modules/customer/services/customer.discovery.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { clearOperatingCityCache } from "@/modules/customer/services/customer.geo.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 import { clearCurrencyCache, getCurrencyForCountry } from "@/modules/finance"
 import { R2Service } from "@/lib/r2/r2.service"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
@@ -57,8 +60,8 @@ import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
 const MARKER = "zz-smoke-meals"
 const SMOKE_REASON = `${MARKER}-reason`
 
-/* A square in the empty Pacific, split down the middle: west may trade,
- * east is registration-only. Same construction as the city-browse smoke. */
+/* A square in the empty Pacific, split down the middle: west's zone takes
+ * orders, east's does not. Same construction as the city-browse smoke. */
 const WEST = { latitude: -19.5, longitude: -149.75 }
 const EAST = { latitude: -19.5, longitude: -149.25 }
 const square = (w: number, e: number) => ({
@@ -169,7 +172,7 @@ async function sweep() {
   await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
-  await prisma.zone.deleteMany({ where: { city: { slug: { startsWith: MARKER } } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -193,10 +196,10 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(merchantId: string, cityId: string, zoneId: string | null, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, name: string) {
   return prisma.outlet.create({
     data: {
-      merchantId, cityId, zoneId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
+      merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: WEST.latitude, longitude: WEST.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
@@ -307,20 +310,22 @@ async function main() {
       latitude: 0, longitude: 0,
     },
   })
-  const trading = await prisma.zone.create({
-    data: { cityId: cityA.id, name: "ZZ-MEALS-WEST", publicName: "ZZ West", boundaries: square(-150, -149.5), level: "MARKETPLACE", status: "ACTIVE" },
-  })
-  const dormant = await prisma.zone.create({
-    data: { cityId: cityA.id, name: "ZZ-MEALS-EAST", publicName: "ZZ East", boundaries: square(-149.5, -149), level: "REGISTRATION_ONLY", status: "ACTIVE" },
+  // Geography's fixture rows (Go-owned; geography slice 10): one market over
+  // the city; its west zone takes orders, its east zone does not.
+  const market = await insertMarket({
+    id: `${MARKER}-area`, countryId: countryA.id, publicName: "ZZ Meals", timezone: TZ, boundary: rect(-150, -149),
+    zones: [
+      { publicName: "ZZ West", boundary: rect(-150, -149.5) },
+      { publicName: "ZZ East", boundary: rect(-149.5, -149), ordering: false, platformDelivery: false, merchantDelivery: false, pickup: false, mealPlans: false },
+    ],
   })
 
   const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
   const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
-  const o1 = await makeOutlet(merchantA.id, cityA.id, trading.id, "Outlet One")
-  const o2 = await makeOutlet(merchantA.id, cityA.id, trading.id, "Outlet Two")
-  const oB = await makeOutlet(merchantB.id, cityB.id, null, "Outlet B")
+  const o1 = await makeOutlet(merchantA.id, cityA.id, "Outlet One")
+  const o2 = await makeOutlet(merchantA.id, cityA.id, "Outlet Two")
+  const oB = await makeOutlet(merchantB.id, cityB.id, "Outlet B")
 
-  clearOperatingCityCache()
   clearCurrencyCache()
 
   const server = app.listen(0)
@@ -1050,7 +1055,7 @@ async function main() {
     })).json.data as Json
     const probeMealId = (probe.outlets as Json[])[0]!.mealId as string
 
-    const cityIds = async () => ((await discoverCityOutlets(`${MARKER}-city`, {}))?.outlets ?? []).map((o) => o.outletId)
+    const cityIds = async () => ((await discoverCityOutlets(market.slug, {}))?.outlets ?? []).map((o) => o.outletId)
 
     check("baseline: outlet one is in the storefront", (await storefrontOrNull(o1.id)) !== null)
     check("baseline: …and in city browse", (await cityIds()).includes(o1.id))
@@ -1058,7 +1063,7 @@ async function main() {
 
     /** Flip one fact, assert the OUTLET disappears everywhere, restore it. */
     async function outletHiddenWhen(label: string, apply: () => Promise<unknown>, restore: () => Promise<unknown>) {
-      await apply(); clearOperatingCityCache()
+      await apply()
       try {
         const sf = await storefrontOrNull(o1.id)
         const ids = await cityIds()
@@ -1067,7 +1072,7 @@ async function main() {
         catch (err) { cartRefused = (err as { code?: string }).code === "OUTLET_NOT_FOUND" }
         check(`${label} → storefront 404, not in city browse, cart refused`, sf === null && !ids.includes(o1.id) && cartRefused,
           { storefront: sf !== null, inBrowse: ids.includes(o1.id), cartRefused })
-      } finally { await restore(); clearOperatingCityCache() }
+      } finally { await restore() }
     }
 
     const v  = (data: Json) => () => prisma.merchantAccount.update({ where: { id: merchantA.id }, data })
@@ -1086,12 +1091,13 @@ async function main() {
     await outletHiddenWhen("outlet review not approved", ol({ reviewStatus: "FLAGGED" }), ol({ reviewStatus: "AUTO_APPROVED" }))
     await outletHiddenWhen("temporarily closed outlet", ol({ temporarilyClosedUntil: new Date(Date.now() + 3_600_000) }), ol({ temporarilyClosedUntil: null }))
     // The closure ends by the clock alone: a reopen time in the past needs no job to lift it.
-    await ol({ temporarilyClosedUntil: new Date(Date.now() - 60_000) })(); clearOperatingCityCache()
+    await ol({ temporarilyClosedUntil: new Date(Date.now() - 60_000) })()
     try {
       const sf = await storefrontOrNull(o1.id)
       check("a temporary closure whose time has passed → sellable again, nothing had to run", sf !== null && (await cityIds()).includes(o1.id), { storefront: sf !== null })
-    } finally { await ol({ temporarilyClosedUntil: null })(); clearOperatingCityCache() }
-    await outletHiddenWhen("outlet in a non-selling zone", ol({ zoneId: dormant.id }), ol({ zoneId: trading.id }))
+    } finally { await ol({ temporarilyClosedUntil: null })() }
+    // Geography decides from the outlet's POINT: moved into the zone that takes no orders.
+    await outletHiddenWhen("outlet in a zone that takes no orders", ol({ longitude: EAST.longitude }), ol({ longitude: WEST.longitude }))
     await outletHiddenWhen("country not open to customers",
       () => prisma.country.update({ where: { id: countryA.id }, data: { readyForCustomerOperations: false } }),
       () => prisma.country.update({ where: { id: countryA.id }, data: { readyForCustomerOperations: true } }))
@@ -1134,8 +1140,7 @@ async function main() {
     {
       asMerchant(merchantA.userId)
       const I = "/api/merchant/v1/menu/items"
-      const o3 = await makeOutlet(merchantA.id, cityA.id, trading.id, "Outlet Three")
-      clearOperatingCityCache()
+      const o3 = await makeOutlet(merchantA.id, cityA.id, "Outlet Three")
 
       /* A dish carrying every relationship a lifecycle action could damage:
        * three outlets, a local price, a modifier group, a photo and a place
@@ -1269,7 +1274,6 @@ async function main() {
       // Leave o3 out of the pricing section's world.
       await prisma.meal.deleteMany({ where: { outletId: o3.id } })
       await prisma.outlet.delete({ where: { id: o3.id } })
-      clearOperatingCityCache()
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -1573,7 +1577,6 @@ async function main() {
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await drainAuditQueue()
     await sweep()
-    clearOperatingCityCache()
     clearCurrencyCache()
     console.log("\n  cleaned up")
   }

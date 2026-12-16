@@ -84,7 +84,7 @@ export default async function MarketingPage({ searchParams }: PageProps) {
           <h1 className="text-lg font-semibold">Hero promotions</h1>
           <p className="text-sm text-muted-foreground">
             The hero card at the top of the storefront. A visitor sees the
-            highest-ranked promotion that applies to them — their city, then
+            highest-ranked promotion that applies to them — their market, then
             their country, then the global default.
           </p>
         </div>
@@ -124,7 +124,7 @@ export default async function MarketingPage({ searchParams }: PageProps) {
             options: [
               { value: "GLOBAL", label: "Global" },
               { value: "COUNTRY", label: "Country" },
-              { value: "CITY", label: "City" },
+              { value: "MARKET", label: "Market" },
             ],
             defaultValue: scope,
           },

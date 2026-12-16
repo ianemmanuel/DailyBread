@@ -19,7 +19,9 @@ import { GEOGRAPHY_REASON_CODES } from "@repo/types/backend"
  *
  * Callers since slice 9: the merchant outlet create/update path (registration
  * eligibility) and the outlet go-live and meal-plan readiness (point policy at
- * the outlet's own point). The customer cutover is slice 10.
+ * the outlet's own point). Since slice 10 the customer module: discovery,
+ * storefront, cart and the address book (point policy, delivery policy, and
+ * one market by slug for city-wide browsing).
  */
 
 export const GEOGRAPHY_TIMEOUT_MS = 2_000
@@ -57,6 +59,7 @@ const placement = z.object({
   countryId        : z.string().nullable(),
   marketplaceAreaId: z.string().nullable(),
   areaPublicName   : z.string().nullable(),
+  areaSlug         : z.string().nullable(),
   timezone         : z.string().nullable(),
   operationalZoneId: z.string().nullable(),
   zonePublicName   : z.string().nullable(),
@@ -101,6 +104,29 @@ const deliveryPolicyResponse = z.object({
   }).strict()),
 }).strict()
 
+const marketDetail = z.object({
+  city    : z.object({ id: z.string(), name: z.string(), slug: z.string(), timezone: z.string() }).strict(),
+  country : z.object({ id: z.string(), name: z.string(), slug: z.string(), code: z.string() }).strict(),
+  areas   : z.array(z.string()),
+  viewport: z.object({
+    center: z.object({ latitude: z.number(), longitude: z.number() }).strict().nullable(),
+    bounds: z.object({ north: z.number(), south: z.number(), east: z.number(), west: z.number() }).strict().nullable(),
+  }).strict(),
+}).strict()
+
+const marketResponse = z.object({ market: marketDetail.nullable() }).strict()
+
+/** A listed market as Customer Management keys a customer's chosen markets
+ *  (ConsumerMarket) by it: the area id, slug, public name and country. */
+const listedMarket = z.object({
+  id       : z.string(),
+  slug     : z.string(),
+  name     : z.string(),
+  countryId: z.string(),
+}).strict()
+
+const marketsResponse = z.object({ markets: z.array(listedMarket) }).strict()
+
 /** The Express envelope Go answers in. */
 const envelope = <T extends z.ZodTypeAny>(data: T) => z.object({ status: z.literal("success"), data })
 
@@ -109,6 +135,8 @@ export type GeographyCapabilityState = z.infer<typeof capabilityState>
 export type RegistrationEligibility = z.infer<typeof registrationResult>
 export type PointPolicyResult = z.infer<typeof pointPolicyResponse>["results"][number]
 export type DeliveryPolicyResult = z.infer<typeof deliveryPolicyResponse>["results"][number]
+export type GeographyMarket = z.infer<typeof marketDetail>
+export type GeographyListedMarket = z.infer<typeof listedMarket>
 
 export interface Point { latitude: number; longitude: number }
 
@@ -129,6 +157,10 @@ export interface GeographyClient {
   pointPolicy(input: { points: Point[]; at?: Date }): Promise<PointPolicyResult[]>
   /** Results in the order of `outlets`; `ref` is echoed back. */
   deliveryPolicy(input: { destination: Point; outlets: { ref: string; point: Point }[]; at?: Date }): Promise<DeliveryPolicyResult[]>
+  /** The LISTED market with this slug (a public read), or null. */
+  market(input: { slug: string }): Promise<GeographyMarket | null>
+  /** Every LISTED market (a public read): what a customer can choose. */
+  markets(): Promise<GeographyListedMarket[]>
 }
 
 export function createGeographyClient(config: GeographyClientConfig): GeographyClient {
@@ -214,6 +246,16 @@ export function createGeographyClient(config: GeographyClientConfig): GeographyC
         }
       })
       return results
+    },
+
+    async market({ slug }) {
+      const { market } = await call("market", { slug }, marketResponse)
+      return market
+    },
+
+    async markets() {
+      const { markets } = await call("markets", {}, marketsResponse)
+      return markets
     },
   }
 }

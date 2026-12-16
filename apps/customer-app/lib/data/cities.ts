@@ -30,7 +30,7 @@ const CITY_REVALIDATE = 3600
 export async function getCityDetail(slug: string): Promise<CityMarket | null> {
   try {
     return await backendFetch<CityMarket>(
-      `/api/customer/v1/geo/cities/${encodeURIComponent(slug)}`,
+      `/api/customer/v1/geo/markets/${encodeURIComponent(slug)}`,
       { anonymous: true, revalidate: CITY_REVALIDATE, tags: [CITY_TAG] },
     )
   } catch (err) {

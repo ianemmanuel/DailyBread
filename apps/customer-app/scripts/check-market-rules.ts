@@ -23,9 +23,9 @@ const address = (id: string, citySlug: string): CustomerAddress => ({
   id, label: id, addressLine1: `${id} street`, addressLine2: null, city: "x", postalCode: null,
   countryId: "ke", latitude: 0, longitude: 0, isDefault: false, createdAt: "2026-01-01T00:00:00Z",
   serviceability: {
-    status: "SERVICEABLE", isServiceable: true, zoneId: "z", zoneName: "Zone", platformDelivers: true,
-    merchantMaySelfDeliver: true, cityId: citySlug, cityName: citySlug, citySlug, countryId: "ke",
+    status: "ELIGIBLE", isEligible: true, marketplaceAreaId: citySlug, marketName: citySlug, zoneName: "Zone", countryId: "ke",
   },
+  market: { id: citySlug, slug: citySlug, name: citySlug },
 })
 
 console.log("cookie")
