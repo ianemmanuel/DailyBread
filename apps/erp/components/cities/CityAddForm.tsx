@@ -8,28 +8,25 @@ import { Loader2, MapPinned } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { TimezoneCombobox } from "./TimezoneCombobox"
 import { CityLocationMap } from "./CityLocationMap"
 import { createCitySchema, type CreateCityFormValues } from "@/lib/zod/geography"
 import { getFieldError } from "@/lib/forms/form-helpers"
+import { cityErrorMessage, type CityErrorBody } from "@/lib/cities/city-errors"
 
 interface Props {
   countrySlug: string
+  /** The Go backend creates a city by country id. */
+  countryId  : string
   countryName: string
-  /** Country.timezones — narrows the picker to the zones this country uses. */
-  countryTimezones?: readonly string[]
 }
 
-export function CityAddForm({ countrySlug, countryName, countryTimezones }: Props) {
+export function CityAddForm({ countrySlug, countryId, countryName }: Props) {
   const router = useRouter()
   const [formError, setFormError] = useState<string | null>(null)
 
   const form = useForm({
     defaultValues: {
       name     : "",
-      // Pre-selected for a single-zone country (most of them) so the choice
-      // cannot be made wrongly, and usually does not have to be made at all.
-      timezone : countryTimezones?.length === 1 ? countryTimezones[0]! : "",
       latitude : undefined,
       longitude: undefined,
     } as unknown as CreateCityFormValues,
@@ -37,17 +34,17 @@ export function CityAddForm({ countrySlug, countryName, countryTimezones }: Prop
     onSubmit: async ({ value }) => {
       setFormError(null)
       try {
-        const res = await fetch(`/api/countries/${countrySlug}/cities`, {
+        const res = await fetch("/api/geography/cities", {
           method : "POST",
           headers: { "Content-Type": "application/json" },
-          body   : JSON.stringify(value),
+          body   : JSON.stringify({ countryId, ...value }),
         })
-        const data = await res.json()
+        const data = (await res.json().catch(() => null)) as CityErrorBody | null
         if (res.ok) {
           toast.success("City created", { description: `${value.name} has been added to ${countryName}.` })
           router.push(`/countries/${countrySlug}/cities`)
         } else {
-          const msg = data.message ?? "Something went wrong."
+          const msg = cityErrorMessage(data, "Something went wrong.")
           setFormError(msg)
           toast.error("Creation failed", { description: msg })
         }
@@ -87,24 +84,12 @@ export function CityAddForm({ countrySlug, countryName, countryTimezones }: Prop
         </form.Field>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">Code</Label>
+          <Label className="text-xs text-muted-foreground">What a city is</Label>
           <p className="rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            Generated automatically from the city and country name — not shown to merchants or customers.
+            A named place for addresses and compliance. The market, its boundary and its clock are set by marketplace areas.
           </p>
         </div>
       </div>
-
-      <form.Field name="timezone">
-        {(field) => (
-          <div className="space-y-1.5">
-            <Label className="text-xs">Timezone *</Label>
-            <TimezoneCombobox value={field.state.value} onChange={field.handleChange} countryTimezones={countryTimezones} />
-            {field.state.meta.errors.length > 0 && (
-              <p className="text-xs text-destructive">{getFieldError(field.state.meta.errors[0])}</p>
-            )}
-          </div>
-        )}
-      </form.Field>
 
       <form.Field name="latitude">
         {(latField) => (

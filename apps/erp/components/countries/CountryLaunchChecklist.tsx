@@ -4,7 +4,8 @@ interface Props {
   merchantTypeCount           : number
   documentTypeCount         : number
   outboundPaymentMethodCount: number
-  cityCount                 : number
+  /** Authorized, non-retired marketplace areas in this country (a city alone does not count). */
+  authorizedAreaCount       : number
   readyToActivate           : boolean
   status                    : string
   countrySlug               : string
@@ -15,26 +16,26 @@ interface Props {
 
 /**
  * Pre-activation checklist — a country needs at least one merchant type, one
- * document type, one merchant payout method, and one city before it can go
+ * document type, one merchant payout method, and one authorized marketplace area before it can go
  * ACTIVE (see activateCountry in admin.country.service.ts). Shown even once
  * active, as a record of what unlocked activation. All four rows link to
  * real country sub-pages (Countries + Finance IA restructuring fixed the
  * merchant-types/document-types rows, which previously pointed at `#` anchor
- * placeholders). The city row is deliberately just presence, not
- * boundary configuration — that's ongoing operational map
- * work, not a launch gate (see admin.country.service.ts's comment).
+ * placeholders). The last row counts authorized, non-retired marketplace areas,
+ * the markets a country trades in. A city is only a locality and does not count
+ * (Go ADR-0003 decision 11); a draft or retired area does not either.
  *
  * Currency is shown separately, below the four-item grid, not as a fifth
  * gated item — it's a required DB column populated at seed time for every
  * country, so it can never actually be "missing" the way the other four
  * can; this is purely visibility (CLAUDE.md's Finance-domain currency note).
  */
-export function CountryLaunchChecklist({ merchantTypeCount, documentTypeCount, outboundPaymentMethodCount, cityCount, readyToActivate, status, countrySlug, currency, currencySymbol }: Props) {
+export function CountryLaunchChecklist({ merchantTypeCount, documentTypeCount, outboundPaymentMethodCount, authorizedAreaCount, readyToActivate, status, countrySlug, currency, currencySymbol }: Props) {
   const rows = [
     { label: "Merchant types linked",    count: merchantTypeCount,            href: `/countries/${countrySlug}/merchant-categories` },
     { label: "Document types created", count: documentTypeCount,         href: `/countries/${countrySlug}/documents` },
     { label: "Merchant payout methods configured", count: outboundPaymentMethodCount, href: `/countries/${countrySlug}/payment-methods` },
-    { label: "Cities added",           count: cityCount,                 href: `/countries/${countrySlug}/cities` },
+    { label: "Authorized marketplace areas", count: authorizedAreaCount,   href: "/geography/markets" },
   ]
 
   return (

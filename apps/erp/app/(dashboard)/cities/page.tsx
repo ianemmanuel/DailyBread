@@ -60,17 +60,17 @@ export default async function CitiesPage({ searchParams }: PageProps) {
   if (search) tableQuery.set("search", search)
 
   const [totalResult, activeResult, tableResult, leaderboard] = await Promise.all([
-    adminFetch<CityListResult>(`/admin/v1/countries/${selected.slug}/cities?page=1&pageSize=1`, {
-      next: { revalidate: 60, tags: [`cities-${selected.slug}`] },
+    adminFetch<CityListResult>(`/admin/v1/geography/cities?countryId=${selected.id}&page=1&pageSize=1`, {
+      next: { revalidate: 60, tags: ["cities"] },
     }).catch(() => null),
-    adminFetch<CityListResult>(`/admin/v1/countries/${selected.slug}/cities?page=1&pageSize=1&status=ACTIVE`, {
-      next: { revalidate: 60, tags: [`cities-${selected.slug}`] },
+    adminFetch<CityListResult>(`/admin/v1/geography/cities?countryId=${selected.id}&page=1&pageSize=1&status=ACTIVE`, {
+      next: { revalidate: 60, tags: ["cities"] },
     }).catch(() => null),
-    adminFetch<CityListResult>(`/admin/v1/countries/${selected.slug}/cities?${tableQuery.toString()}`, {
-      next: { revalidate: 60, tags: [`cities-${selected.slug}`] },
+    adminFetch<CityListResult>(`/admin/v1/geography/cities?countryId=${selected.id}&${tableQuery.toString()}`, {
+      next: { revalidate: 60, tags: ["cities"] },
     }).catch(() => null),
-    adminFetch<CityOutletLeaderboardEntry[]>(`/admin/v1/countries/${selected.slug}/cities/leaderboard`, {
-      next: { revalidate: 120, tags: [`cities-leaderboard-${selected.slug}`] },
+    adminFetch<CityOutletLeaderboardEntry[]>(`/admin/v1/geography/cities/leaderboard?countryId=${selected.id}`, {
+      next: { revalidate: 120, tags: ["cities", `cities-leaderboard-${selected.slug}`] },
     }).catch(() => [] as CityOutletLeaderboardEntry[]),
   ])
 
@@ -114,9 +114,8 @@ export default async function CitiesPage({ searchParams }: PageProps) {
         </div>
         {canWrite && (
           <CreateCityDialog
-            countrySlug={selected.slug}
+            countryId={selected.id}
             countryName={selected.name}
-            countryTimezones={selected.timezones}
             disabled={selected.status !== "ACTIVE"}
             disabledHint="Activate this country before adding cities."
           />
@@ -125,7 +124,7 @@ export default async function CitiesPage({ searchParams }: PageProps) {
 
       <TableFilterBar
         showSearch
-        searchPlaceholder="Search cities by name or code…"
+        searchPlaceholder="Search cities by name…"
         defaultSearch={search}
         countryOptions={countryOptions}
         defaultCountry={selected.slug}

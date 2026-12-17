@@ -15,8 +15,8 @@ import type { CityListResult } from "@/types/city.types"
 
 /**
  * Paginated cities table for the top-level /cities index page — consumes
- * the { cities, total, totalPages } contract from
- * GET /admin/v1/countries/:countryRef/cities.
+ * the { items, total, totalPages } contract from the Go backend's
+ * GET /admin/v1/geography/cities?countryId=.
  *
  * Not to be confused with CitiesTable, which still takes a plain City[]
  * (the embedded `country.cities` relation on the country detail page).
@@ -38,7 +38,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export function CitiesListTable({ result, page, countrySlug, status, search, countryStatus, canWrite }: Props) {
-  if (!result || result.cities.length === 0) {
+  if (!result || result.items.length === 0) {
     return (
       <EmptyState
         icon={Building2}
@@ -59,17 +59,17 @@ export function CitiesListTable({ result, page, countrySlug, status, search, cou
           <TableHeader>
             <TableRow className="bg-muted/30 hover:bg-muted/30">
               <TableHead className="text-xs uppercase tracking-wide">City</TableHead>
-              <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Timezone</TableHead>
+              <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Outlets</TableHead>
               <TableHead className="hidden text-xs uppercase tracking-wide md:table-cell">Coordinates</TableHead>
               <TableHead className="text-xs uppercase tracking-wide">Status</TableHead>
               <TableHead className="text-right text-xs uppercase tracking-wide">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {result.cities.map((city) => (
+            {result.items.map((city) => (
               <TableRow key={city.id} className="hover:bg-muted/10">
                 <TableCell>
-                  <Link href={`/cities/${city.slug}`} className="group flex items-center gap-3">
+                  <Link href={`/cities/${city.id}`} className="group flex items-center gap-3">
                     <div className="icon-badge icon-badge-primary h-9 w-9 shrink-0">
                       <MapPin className="h-4 w-4" />
                     </div>
@@ -77,12 +77,11 @@ export function CitiesListTable({ result, page, countrySlug, status, search, cou
                       <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">
                         {city.name}
                       </p>
-                      {city.code && <p className="truncate text-xs text-muted-foreground">{city.code}</p>}
                     </div>
                   </Link>
                 </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                  {city.timezone}
+                  {(city.outletCount ?? 0).toLocaleString()}
                 </TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                   {city.latitude != null && city.longitude != null
@@ -91,7 +90,7 @@ export function CitiesListTable({ result, page, countrySlug, status, search, cou
                 </TableCell>
                 <TableCell><StatusBadge status={city.status} /></TableCell>
                 <TableCell className="text-right">
-                  <CityActions city={city} canWrite={canWrite} />
+                  <CityActions city={city} canWrite={canWrite && (city.actions?.edit ?? false)} />
                 </TableCell>
               </TableRow>
             ))}

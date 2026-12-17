@@ -43,7 +43,7 @@ interface Props {
  *   - Identity admin (country-scoped): can only assign COUNTRY or CITY
  *     within their own countries
  *
- * Countries and cities are fetched via /api/countries and /api/countries/:id/cities.
+ * Countries and cities are fetched via /api/countries and /api/geography/cities (Go, ACTIVE only).
  * Used both during creation (CreateUserForm) and editing (AssignmentForm).
  */
 export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, showHeader = true, allowedTiers }: Props) {
@@ -71,10 +71,11 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
 
   async function fetchCities(countryId: string) {
     if (cities[countryId]) return
-    // Same paginated shape as /api/countries — { cities, total, ... }.
-    const res  = await fetch(`/api/countries/${countryId}/cities?pageSize=500&status=ACTIVE`)
+    // ACTIVE cities from the Go backend (geography slice 11): { items, total, ... },
+    // by country id. A City here is only a locality; it grants nothing by itself.
+    const res  = await fetch(`/api/geography/cities?countryId=${encodeURIComponent(countryId)}&pageSize=200&status=ACTIVE`)
     const data = await res.json()
-    setCities((prev) => ({ ...prev, [countryId]: data.data?.cities ?? [] }))
+    setCities((prev) => ({ ...prev, [countryId]: data.data?.items ?? [] }))
   }
 
   function addScope() {

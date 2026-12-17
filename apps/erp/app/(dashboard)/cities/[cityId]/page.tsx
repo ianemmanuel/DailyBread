@@ -2,17 +2,17 @@ import type { Metadata } from "next"
 import { redirect, notFound } from "next/navigation"
 import { BackButton } from "@/components/shared/BackButton"
 import Link from "next/link"
-import { MapPin, Store, CheckCircle, PauseCircle, Ban, FileText, Clock, Map as MapIcon, ChevronRight } from "lucide-react"
+import { MapPin, Store, CheckCircle, PauseCircle, Ban, FileText } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { CityActions } from "@/components/cities/CityActions"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { City, CityOutletSnapshot } from "@repo/types/admin-app"
+import type { CityDetail, CityOutletSnapshot } from "@repo/types/admin-app"
 import type { CityCountryLite } from "@/types/city.types"
 
 export const metadata: Metadata = { title: "City" }
 
-interface Props { params: Promise<{ citySlug: string }> }
+interface Props { params: Promise<{ cityId: string }> }
 
 function StatusBadge({ status }: { status: string }) {
   return status === "ACTIVE"
@@ -21,7 +21,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default async function CityDetailPage({ params }: Props) {
-  const { citySlug } = await params
+  const { cityId } = await params
   const session = await getAdminSession()
 
   if (!session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_READ)) redirect("/overview")
@@ -32,14 +32,13 @@ export default async function CityDetailPage({ params }: Props) {
   // would otherwise hit that page's redirect. Only link there when it'd
   // actually work.
   const canViewCountryDocuments = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE) && session.scope.isGlobal
-  const canViewGeography =
-    session.permissions.includes(AdminPermissions.SETTINGS_ZONES_READ) ||
-    session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
 
-  let city: City
+  // A City is a locality served by the Go backend (geography slice 11), by id.
+  // Out-of-scope and unknown ids are both 404.
+  let city: CityDetail
   try {
-    city = await adminFetch<City>(`/admin/v1/cities/${citySlug}`, {
-      next: { revalidate: 60, tags: [`city-${citySlug}`] },
+    city = await adminFetch<CityDetail>(`/admin/v1/geography/cities/${cityId}`, {
+      next: { revalidate: 60, tags: ["cities", `city-${cityId}`] },
     })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
@@ -47,15 +46,17 @@ export default async function CityDetailPage({ params }: Props) {
   }
 
   const [snapshot, country] = await Promise.all([
-    adminFetch<CityOutletSnapshot>(`/admin/v1/cities/${citySlug}/outlets-snapshot`, {
-      next: { revalidate: 60, tags: [`city-${citySlug}-snapshot`] },
+    adminFetch<CityOutletSnapshot>(`/admin/v1/geography/cities/${cityId}/snapshot`, {
+      next: { revalidate: 60, tags: ["cities", `city-${cityId}-snapshot`] },
     }).catch(() => null),
     adminFetch<CityCountryLite>(`/admin/v1/countries/${city.countryId}`, {
       next: { revalidate: 300, tags: [`country-${city.countryId}`] },
     }).catch(() => null),
   ])
 
-  const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
+  // The permission, and what Go says this admin may do to this city: a CITY-scoped
+  // admin reads its own city only.
+  const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE) && (city.actions?.edit ?? false)
 
   const outletCards = [
     { label: "Total Outlets", count: snapshot?.outlets.total ?? 0,     icon: Store,        badgeClass: "icon-badge-primary" },
@@ -87,11 +88,9 @@ export default async function CityDetailPage({ params }: Props) {
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <StatusBadge status={city.status} />
-              {city.code && <span className="badge-neutral">{city.code}</span>}
-              <span className="badge-neutral inline-flex items-center gap-1">
-                <Clock className="h-3 w-3" />
-                {city.timezone}
-              </span>
+              {city.latitude != null && city.longitude != null && (
+                <span className="badge-neutral">{city.latitude.toFixed(3)}, {city.longitude.toFixed(3)}</span>
+              )}
             </div>
           </div>
         </div>
@@ -113,27 +112,6 @@ export default async function CityDetailPage({ params }: Props) {
           </div>
         ))}
       </div>
-
-      {/* Geography & zones */}
-      {canViewGeography && (
-        <Link
-          href={`/cities/${citySlug}/geography`}
-          className="admin-card group flex items-center justify-between gap-4 transition-colors hover:border-primary/40"
-        >
-          <div className="flex items-center gap-3">
-            <div className="icon-badge icon-badge-primary h-10 w-10">
-              <MapIcon className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-foreground">Operational geography</p>
-              <p className="text-xs text-muted-foreground">
-                City boundary and operational zones — where outlets may exist and what can happen where.
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </Link>
-      )}
 
       {/* Document types */}
       <div className="admin-card flex flex-wrap items-center justify-between gap-4">

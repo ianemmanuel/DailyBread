@@ -1,24 +1,12 @@
-
 import { z } from "zod"
 
-//* Create city — code is system-generated (see admin.city.service.ts), not collected here.
+//* Create city: a name and an optional map centre. There is no timezone and no code:
+//* a City is a locality, not the market (Go ADR-0003 §2.3); the market's clock is
+//* its MarketplaceArea's.
 export const createCitySchema = z.object({
   name     : z.string().min(2, "City name must be at least 2 characters").max(100),
-  timezone : z.string().min(1, "Timezone is required"),
   latitude : z.number({ required_error: "Click the map to place the city's pin" }),
   longitude: z.number({ required_error: "Click the map to place the city's pin" }),
 })
 
 export type CreateCityFormValues = z.infer<typeof createCitySchema>
-
-//* Save city boundary
-export const saveBoundarySchema = z.object({
-  boundary: z.object({
-    type       : z.enum(["Polygon", "MultiPolygon"]),
-    coordinates: z.array(z.unknown()),
-  }),
-  source: z.enum(["OSM", "MANUAL"]),
-  osmId : z.string().optional(),
-})
-
-export type SaveBoundaryFormValues = z.infer<typeof saveBoundarySchema>

@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { TimezoneCombobox } from "./TimezoneCombobox"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Loader2, Power, PowerOff, Pencil } from "lucide-react"
@@ -18,24 +17,23 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
 import type { City } from "@repo/types/admin-app"
+import { cityErrorMessage, isStaleWrite, type CityErrorBody } from "@/lib/cities/city-errors"
 
 interface Props {
-  city      : Pick<City, "id" | "slug" | "name" | "timezone" | "latitude" | "longitude" | "status">
-  /** Optional: narrows the timezone picker where the caller knows the country.
-   *  Absent simply means the full IANA list, still validated server-side. */
-  countryTimezones?: readonly string[]
+  /** `updatedAt` is the optimistic-lock version every write sends back as `expectedUpdatedAt`. */
+  city      : Pick<City, "id" | "name" | "latitude" | "longitude" | "status" | "updatedAt">
+  /** The viewer's permission AND the city's own `actions` from Go (a CITY-scoped admin reads only). */
   canWrite  : boolean
-  /** When set, also busts the country-scoped cities tags (see /countries/[slug]/cities). */
-  countryRef?: string
 }
 
 /**
- * Edit + activate/deactivate for one city. `code` is intentionally not
- * editable here — the backend's PATCH /cities/:ref silently ignores `code`
- * updates (see admin.city.service.ts), so exposing it would just lie to
- * the admin about what changed.
+ * Edit + activate/deactivate for one city, against the Go backend
+ * (/api/geography/cities/:id). A city has a name and an optional map centre only:
+ * no slug, code or timezone (Go ADR-0003 §2.3). Every write sends the
+ * `updatedAt` the page loaded as `expectedUpdatedAt`; a stale one is a 409 that
+ * is explained and the page is refreshed so the admin sees what changed.
  */
-export function CityActions({ city, canWrite, countryRef, countryTimezones}: Props) {
+export function CityActions({ city, canWrite }: Props) {
   const router = useRouter()
   const [editOpen, setEditOpen]     = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
@@ -43,7 +41,6 @@ export function CityActions({ city, canWrite, countryRef, countryTimezones}: Pro
   const [formError, setFormError]   = useState<string | null>(null)
 
   const [name, setName]         = useState(city.name)
-  const [timezone, setTimezone] = useState(city.timezone)
   const [latitude, setLatitude] = useState(city.latitude?.toString() ?? "")
   const [longitude, setLongitude] = useState(city.longitude?.toString() ?? "")
   const [deactivateReason, setDeactivateReason] = useState("")
@@ -60,22 +57,22 @@ export function CityActions({ city, canWrite, countryRef, countryTimezones}: Pro
     }
     setPending(true)
     try {
-      const url = countryRef
-        ? `/api/cities/${city.slug}/${action}?countryRef=${countryRef}`
-        : `/api/cities/${city.slug}/${action}`
-      const res = await fetch(url, {
+      const res = await fetch(`/api/geography/cities/${city.id}/${action}`, {
         method : "POST",
         headers: { "Content-Type": "application/json" },
-        body   : isActive ? JSON.stringify({ reason: deactivateReason }) : undefined,
+        body   : JSON.stringify(isActive
+          ? { expectedUpdatedAt: city.updatedAt, reason: deactivateReason.trim() }
+          : { expectedUpdatedAt: city.updatedAt }),
       })
-      const data = await res.json()
+      const data = (await res.json().catch(() => null)) as CityErrorBody | null
       if (res.ok) {
         toast.success(isActive ? "City deactivated" : "City activated")
         setStatusOpen(false)
         setDeactivateReason("")
         router.refresh()
       } else {
-        toast.error("Action failed", { description: data.message ?? "Please try again." })
+        toast.error(isStaleWrite(data) ? "City changed" : "Action failed", { description: cityErrorMessage(data, "Please try again.") })
+        if (isStaleWrite(data)) { setStatusOpen(false); router.refresh() }
       }
     } catch {
       toast.error("Network error", { description: "Please try again." })
@@ -87,27 +84,28 @@ export function CityActions({ city, canWrite, countryRef, countryTimezones}: Pro
   async function saveEdit() {
     setFormError(null)
     if (!name.trim()) { setFormError("Name is required."); return }
-    if (!timezone.trim()) { setFormError("Timezone is required."); return }
 
     setPending(true)
     try {
-      const res = await fetch(`/api/cities/${city.slug}`, {
+      const res = await fetch(`/api/geography/cities/${city.id}`, {
         method : "PATCH",
         headers: { "Content-Type": "application/json" },
         body   : JSON.stringify({
-          name     : name.trim(),
-          timezone : timezone.trim(),
-          latitude : latitude.trim()  ? Number(latitude)  : undefined,
-          longitude: longitude.trim() ? Number(longitude) : undefined,
+          expectedUpdatedAt: city.updatedAt,
+          name             : name.trim(),
+          latitude         : latitude.trim()  ? Number(latitude)  : undefined,
+          longitude        : longitude.trim() ? Number(longitude) : undefined,
         }),
       })
-      const data = await res.json()
+      const data = (await res.json().catch(() => null)) as CityErrorBody | null
       if (res.ok) {
         toast.success("City updated")
         setEditOpen(false)
         router.refresh()
       } else {
-        setFormError(data.message ?? "Failed to update city.")
+        setFormError(cityErrorMessage(data, "Failed to update city."))
+        // Stale: reload the page so the form is re-opened on the latest values.
+        if (isStaleWrite(data)) { toast.error("City changed", { description: cityErrorMessage(data, "") }); setEditOpen(false); router.refresh() }
       }
     } catch {
       setFormError("Network error. Please try again.")
@@ -194,7 +192,7 @@ export function CityActions({ city, canWrite, countryRef, countryTimezones}: Pro
               <Pencil className="h-5 w-5" />
             </div>
             <AlertDialogTitle>Edit {city.name}</AlertDialogTitle>
-            <AlertDialogDescription>Update this city&apos;s name, timezone, or coordinates.</AlertDialogDescription>
+            <AlertDialogDescription>Update this city&apos;s name or map centre.</AlertDialogDescription>
           </AlertDialogHeader>
 
           <div className="space-y-3">
@@ -203,18 +201,6 @@ export function CityActions({ city, canWrite, countryRef, countryTimezones}: Pro
             <div className="space-y-1.5">
               <Label className="text-xs" htmlFor="city-name">Name *</Label>
               <Input id="city-name" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl text-sm" />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="city-timezone">Timezone *</Label>
-              {/* Was a free-text box, which is how a city ended up in another
-                  country's timezone. The backend now refuses one the country
-                  does not use; this stops it being typed. */}
-              <TimezoneCombobox
-                value={timezone}
-                onChange={setTimezone}
-                countryTimezones={countryTimezones}
-              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
