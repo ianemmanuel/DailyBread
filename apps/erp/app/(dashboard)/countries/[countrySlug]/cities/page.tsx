@@ -49,8 +49,8 @@ export default async function CountryCitiesPage({ params, searchParams }: Props)
   const query = new URLSearchParams({ page, pageSize: String(PAGE_SIZE), sort, dir })
   if (search) query.set("search", search)
 
-  const result = await adminFetch<CityListResult>(`/admin/v1/countries/${countrySlug}/cities?${query.toString()}`, {
-    next: { revalidate: 60, tags: [`country-${countrySlug}-cities`] },
+  const result = await adminFetch<CityListResult>(`/admin/v1/geography/cities?countryId=${country.id}&${query.toString()}`, {
+    next: { revalidate: 60, tags: ["cities", `country-${countrySlug}-cities`] },
   }).catch(() => null)
 
   return (

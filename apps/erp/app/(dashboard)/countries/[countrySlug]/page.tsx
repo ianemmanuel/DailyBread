@@ -67,8 +67,8 @@ export default async function CountryDetailPage({ params }: Props) {
     adminFetch<CountryMerchantSnapshot>(`/admin/v1/countries/${countrySlug}/merchants`, {
       next: { revalidate: 60, tags: [`country-${countrySlug}-merchants`] },
     }).catch(() => null),
-    adminFetch<CityOutletLeaderboardEntry[]>(`/admin/v1/countries/${countrySlug}/cities/leaderboard`, {
-      next: { revalidate: 60, tags: [`country-${countrySlug}-cities-leaderboard`] },
+    adminFetch<CityOutletLeaderboardEntry[]>(`/admin/v1/geography/cities/leaderboard?countryId=${country.id}`, {
+      next: { revalidate: 60, tags: ["cities", `country-${countrySlug}-cities-leaderboard`] },
     }).catch(() => [] as CityOutletLeaderboardEntry[]),
     adminFetch<DocumentTypeListResult>(`/admin/v1/document-types?countryId=${country.id}&pageSize=5`, {
       next: { revalidate: 60, tags: [`document-types-${country.id}`] },
@@ -80,7 +80,7 @@ export default async function CountryDetailPage({ params }: Props) {
 
   const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
   const checklist = country.checklist ?? {
-    merchantTypeCount: 0, documentTypeCount: 0, outboundPaymentMethodCount: 0, inboundPaymentMethodCount: 0, cityCount: 0,
+    merchantTypeCount: 0, documentTypeCount: 0, outboundPaymentMethodCount: 0, inboundPaymentMethodCount: 0, authorizedAreaCount: 0,
     financiallyReady: false, financialReadinessReasons: [], readyToActivate: false,
   }
 
@@ -129,7 +129,7 @@ export default async function CountryDetailPage({ params }: Props) {
         merchantTypeCount={checklist.merchantTypeCount}
         documentTypeCount={checklist.documentTypeCount}
         outboundPaymentMethodCount={checklist.outboundPaymentMethodCount}
-        cityCount={checklist.cityCount}
+        authorizedAreaCount={checklist.authorizedAreaCount}
         readyToActivate={checklist.readyToActivate}
         status={country.status}
         countrySlug={country.slug}

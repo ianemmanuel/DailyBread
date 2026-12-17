@@ -47,7 +47,7 @@ export default async function AddCityPage({ params }: Props) {
         </div>
       </div>
 
-      <CityAddForm countrySlug={country.slug} countryName={country.name} countryTimezones={country.timezones} />
+      <CityAddForm countrySlug={country.slug} countryId={country.id} countryName={country.name} />
     </div>
   )
 }

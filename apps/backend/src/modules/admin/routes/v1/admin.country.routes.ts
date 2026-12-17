@@ -3,12 +3,9 @@ import { Router } from "express"
 import { AdminPermissions } from "@repo/types/enums"
 import { requirePermission } from "@/modules/admin/middleware"
 import {
-    handleListCities,
     handleGetCountryMerchantSnapshot,
     handleGetMerchantOnboardingLeaderboard,
-    handleGetCityOutletLeaderboard,
 } from "../../controllers/admin.country.controller"
-import { handleCreateCity } from "../../controllers/admin.city.controller"
 import {
     handleListMerchantTypesForCountry,
     handleAssignMerchantTypeToCountry,
@@ -28,9 +25,6 @@ const WRITE  = requirePermission(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
 // [not-]ready-for-customers, inspection-policy) since slice 4: the gateway
 // sends it exactly those. The routes below stay here.
 countryRouter.get("/insights/onboarding", READ, handleGetMerchantOnboardingLeaderboard)
-countryRouter.get ("/:countryRef/cities", READ, handleListCities)
-countryRouter.get ("/:countryRef/cities/leaderboard", READ, handleGetCityOutletLeaderboard)
-countryRouter.post ("/:countryRef/cities", WRITE, handleCreateCity)
 countryRouter.get("/:countryRef/merchants", READ, handleGetCountryMerchantSnapshot)
 
 // Merchant types available in this country (MerchantTypeCountry) — :countryRef

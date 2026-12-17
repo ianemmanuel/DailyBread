@@ -66,7 +66,8 @@ export async function listOutletsForFinance(
   }
 }
 
-export interface FinanceCityLite { id: string; name: string; slug: string; outletCount: number }
+// slug is a legacy column (null for a city created since geography slice 11); callers use id and name.
+export interface FinanceCityLite { id: string; name: string; slug: string | null; outletCount: number }
 
 /*
  * outletCount rides along so the frontend's mock revenue figure can scale

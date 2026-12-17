@@ -15,14 +15,13 @@ import type { CityListResult } from "@/types/city.types"
 interface Props {
   result     : CityListResult | null
   page       : string
-  countrySlug: string
   search     : string
   basePath   : string
   canWrite   : boolean
 }
 
-export function DeactivatedCitiesTable({ result, page, countrySlug, search, basePath, canWrite }: Props) {
-  if (!result || result.cities.length === 0) {
+export function DeactivatedCitiesTable({ result, page, search, basePath, canWrite }: Props) {
+  if (!result || result.items.length === 0) {
     return (
       <EmptyState
         icon={Ban}
@@ -46,7 +45,7 @@ export function DeactivatedCitiesTable({ result, page, countrySlug, search, base
             </TableRow>
           </TableHeader>
           <TableBody>
-            {result.cities.map((city) => (
+            {result.items.map((city) => (
               <TableRow key={city.id} className="hover:bg-muted/10">
                 <TableCell className="font-medium text-foreground">{city.name}</TableCell>
                 <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
@@ -59,7 +58,7 @@ export function DeactivatedCitiesTable({ result, page, countrySlug, search, base
                   {city.deactivationReason ?? "—"}
                 </TableCell>
                 <TableCell className="text-right">
-                  <CityActions city={city} canWrite={canWrite} countryRef={countrySlug} />
+                  <CityActions city={city} canWrite={canWrite && (city.actions?.edit ?? false)} />
                 </TableCell>
               </TableRow>
             ))}

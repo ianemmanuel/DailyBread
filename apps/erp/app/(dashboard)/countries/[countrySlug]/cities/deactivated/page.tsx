@@ -44,8 +44,8 @@ export default async function DeactivatedCitiesPage({ params, searchParams }: Pr
   const query = new URLSearchParams({ status: "INACTIVE", page, pageSize: String(PAGE_SIZE) })
   if (search) query.set("search", search)
 
-  const result = await adminFetch<CityListResult>(`/admin/v1/countries/${countrySlug}/cities?${query.toString()}`, {
-    next: { revalidate: 60, tags: [`country-${countrySlug}-cities`] },
+  const result = await adminFetch<CityListResult>(`/admin/v1/geography/cities?countryId=${country.id}&${query.toString()}`, {
+    next: { revalidate: 60, tags: ["cities", `country-${countrySlug}-cities`] },
   }).catch(() => null)
 
   return (
@@ -67,7 +67,6 @@ export default async function DeactivatedCitiesPage({ params, searchParams }: Pr
       <DeactivatedCitiesTable
         result={result}
         page={page}
-        countrySlug={country.slug}
         search={search}
         basePath={`/countries/${country.slug}/cities/deactivated`}
         canWrite={canWrite}

@@ -510,7 +510,7 @@ async function main() {
     await rejects("an unknown market cannot be selected", "MARKET_NOT_FOUND", () =>
       selectMarket(customer.id, `${MARKER}-nowhere`, { isDefault: false }))
     await rejects("a City's slug is not a market slug", "MARKET_NOT_FOUND", () =>
-      selectMarket(customer.id, cityA.slug, { isDefault: true }))
+      selectMarket(customer.id, cityA.slug!, { isDefault: true }))
 
     /* Through the REAL controller, not a copy of its mapper (bug class #1): a
      * body's isDefault must reach the service, and nothing else may. */

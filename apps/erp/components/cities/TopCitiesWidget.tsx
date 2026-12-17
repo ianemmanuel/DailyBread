@@ -35,7 +35,7 @@ export function TopCitiesWidget({ entries }: Props) {
           {top.map((entry, i) => (
             <li key={entry.cityId}>
               <Link
-                href={`/cities/${entry.slug}`}
+                href={`/cities/${entry.cityId}`}
                 className="group flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-muted/40"
               >
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">

@@ -49,7 +49,7 @@ export function CountryCitiesTable({ result, page, search, sort, dir, basePath }
       : <ArrowDown className="ml-1.5 h-3 w-3 text-primary" />
   }
 
-  if (!result || result.cities.length === 0) {
+  if (!result || result.items.length === 0) {
     return (
       <EmptyState
         icon={Building2}
@@ -70,7 +70,6 @@ export function CountryCitiesTable({ result, page, search, sort, dir, basePath }
                   City <SortIcon column="name" />
                 </Link>
               </TableHead>
-              <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Timezone</TableHead>
               <TableHead className="text-xs uppercase tracking-wide">
                 <Link href={sortHref("outletCount")} className="inline-flex items-center hover:text-foreground">
                   Outlets <SortIcon column="outletCount" />
@@ -85,10 +84,10 @@ export function CountryCitiesTable({ result, page, search, sort, dir, basePath }
             </TableRow>
           </TableHeader>
           <TableBody>
-            {result.cities.map((city) => (
+            {result.items.map((city) => (
               <TableRow key={city.id} className="hover:bg-muted/10">
                 <TableCell>
-                  <Link href={`/cities/${city.slug}`} className="group flex items-center gap-3">
+                  <Link href={`/cities/${city.id}`} className="group flex items-center gap-3">
                     <div className="icon-badge icon-badge-primary h-9 w-9 shrink-0">
                       <MapPin className="h-4 w-4" />
                     </div>
@@ -96,12 +95,8 @@ export function CountryCitiesTable({ result, page, search, sort, dir, basePath }
                       <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">
                         {city.name}
                       </p>
-                      {city.code && <p className="truncate text-xs text-muted-foreground">{city.code}</p>}
                     </div>
                   </Link>
-                </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
-                  {city.timezone}
                 </TableCell>
                 <TableCell className="text-sm tabular-nums text-foreground">
                   {(city.outletCount ?? 0).toLocaleString()}
@@ -109,7 +104,7 @@ export function CountryCitiesTable({ result, page, search, sort, dir, basePath }
                 <TableCell><StatusBadge status={city.status} /></TableCell>
                 <TableCell className="text-right">
                   <Button asChild variant="ghost" size="sm" className="rounded-full">
-                    <Link href={`/cities/${city.slug}`}>See more</Link>
+                    <Link href={`/cities/${city.id}`}>See more</Link>
                   </Button>
                 </TableCell>
               </TableRow>

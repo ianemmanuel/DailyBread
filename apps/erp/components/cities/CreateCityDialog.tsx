@@ -1,13 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { TimezoneCombobox } from "./TimezoneCombobox"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Loader2, Plus, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { cityErrorMessage, type CityErrorBody } from "@/lib/cities/city-errors"
 import {
   AlertDialog,
   AlertDialogContent,
@@ -18,63 +18,53 @@ import {
 } from "@/components/ui/alert-dialog"
 
 interface Props {
-  countrySlug : string
+  /** The country's id: the Go backend creates a city by country id, never a slug. */
+  countryId   : string
   countryName : string
-  /** Country.timezones — narrows the picker so a city cannot be given a zone
-   *  its own country does not use. The backend refuses it either way. */
-  countryTimezones?: readonly string[]
   disabled?   : boolean
   disabledHint?: string
 }
 
-/** POST /api/countries/:countrySlug/cities — name + timezone are the only required fields */
-export function CreateCityDialog({ countrySlug, countryName, countryTimezones, disabled, disabledHint }: Props) {
+/** POST /api/geography/cities — a name is the only required field (no timezone, no code). */
+export function CreateCityDialog({ countryId, countryName, disabled, disabledHint }: Props) {
   const router = useRouter()
   const [open, setOpen]         = useState(false)
   const [pending, setPending]   = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
   const [name, setName]           = useState("")
-  const [code, setCode]           = useState("")
-  /* Pre-selected when the country uses exactly one zone, which is true for most
-   * countries — an admin then never has to make this choice at all, and cannot
-   * make it wrongly. */
-  const [timezone, setTimezone]   = useState(countryTimezones?.length === 1 ? countryTimezones[0]! : "")
   const [latitude, setLatitude]   = useState("")
   const [longitude, setLongitude] = useState("")
 
   function reset() {
-    setName(""); setCode("")
-    setTimezone(countryTimezones?.length === 1 ? countryTimezones[0]! : "")
+    setName("")
     setLatitude(""); setLongitude(""); setFormError(null)
   }
 
   async function submit() {
     setFormError(null)
     if (!name.trim())     { setFormError("Name is required."); return }
-    if (!timezone.trim()) { setFormError("Timezone is required."); return }
 
     setPending(true)
     try {
-      const res = await fetch(`/api/countries/${countrySlug}/cities`, {
+      const res = await fetch("/api/geography/cities", {
         method : "POST",
         headers: { "Content-Type": "application/json" },
         body   : JSON.stringify({
+          countryId,
           name     : name.trim(),
-          code     : code.trim() || undefined,
-          timezone : timezone.trim(),
           latitude : latitude.trim()  ? Number(latitude)  : undefined,
           longitude: longitude.trim() ? Number(longitude) : undefined,
         }),
       })
-      const data = await res.json()
+      const data = (await res.json().catch(() => null)) as CityErrorBody | null
       if (res.ok) {
         toast.success("City created", { description: `${name.trim()} has been added to ${countryName}.` })
         setOpen(false)
         reset()
         router.refresh()
       } else {
-        setFormError(data.message ?? "Failed to create city.")
+        setFormError(cityErrorMessage(data, "Failed to create city."))
       }
     } catch {
       setFormError("Network error. Please try again.")
@@ -114,20 +104,6 @@ export function CreateCityDialog({ countrySlug, countryName, countryTimezones, d
             <div className="space-y-1.5">
               <Label className="text-xs" htmlFor="new-city-name">Name *</Label>
               <Input id="new-city-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kisumu" className="rounded-xl text-sm" />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="new-city-timezone">Timezone *</Label>
-              <TimezoneCombobox
-                value={timezone}
-                onChange={setTimezone}
-                countryTimezones={countryTimezones}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="new-city-code">Code (optional)</Label>
-              <Input id="new-city-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. KIS" className="rounded-xl text-sm" />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
