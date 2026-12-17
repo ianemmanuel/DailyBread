@@ -30,8 +30,14 @@ interface Props {
  * Edit + activate/deactivate for one city, against the Go backend
  * (/api/geography/cities/:id). A city has a name and an optional map centre only:
  * no slug, code or timezone (Go ADR-0003 §2.3). Every write sends the
- * `updatedAt` the page loaded as `expectedUpdatedAt`; a stale one is a 409 that
- * is explained and the page is refreshed so the admin sees what changed.
+ * `updatedAt` the form was opened against as `expectedUpdatedAt`; a stale one is
+ * a 409 that is explained and the page is refreshed so the admin sees what changed.
+ *
+ * The edit form is seeded from the latest `city` each time it OPENS, together with
+ * the version it was seeded from (`baseVersion`). If the city changes underneath an
+ * open form (the page refreshed after another admin's write), the form is not
+ * overwritten while the admin types: it says so, refuses to save, and offers
+ * "Load latest values". So an old value is never re-sent under a newer version.
  */
 export function CityActions({ city, canWrite }: Props) {
   const router = useRouter()
@@ -43,11 +49,27 @@ export function CityActions({ city, canWrite }: Props) {
   const [name, setName]         = useState(city.name)
   const [latitude, setLatitude] = useState(city.latitude?.toString() ?? "")
   const [longitude, setLongitude] = useState(city.longitude?.toString() ?? "")
+  const [baseVersion, setBaseVersion] = useState(city.updatedAt)
   const [deactivateReason, setDeactivateReason] = useState("")
+
+  /** Seed the edit form from the latest city and pin the version it came from. */
+  function seedEditForm() {
+    setName(city.name)
+    setLatitude(city.latitude?.toString() ?? "")
+    setLongitude(city.longitude?.toString() ?? "")
+    setBaseVersion(city.updatedAt)
+    setFormError(null)
+  }
+  function openEdit() {
+    seedEditForm()
+    setEditOpen(true)
+  }
 
   if (!canWrite) return null
 
   const isActive = city.status === "ACTIVE"
+  // The page refreshed under an open form: what is typed is based on an older version.
+  const outdated = editOpen && city.updatedAt !== baseVersion
   const action   = isActive ? "deactivate" : "activate"
 
   async function toggleStatus() {
@@ -91,7 +113,7 @@ export function CityActions({ city, canWrite }: Props) {
         method : "PATCH",
         headers: { "Content-Type": "application/json" },
         body   : JSON.stringify({
-          expectedUpdatedAt: city.updatedAt,
+          expectedUpdatedAt: baseVersion,
           name             : name.trim(),
           latitude         : latitude.trim()  ? Number(latitude)  : undefined,
           longitude        : longitude.trim() ? Number(longitude) : undefined,
@@ -103,9 +125,15 @@ export function CityActions({ city, canWrite }: Props) {
         setEditOpen(false)
         router.refresh()
       } else {
-        setFormError(cityErrorMessage(data, "Failed to update city."))
-        // Stale: reload the page so the form is re-opened on the latest values.
-        if (isStaleWrite(data)) { toast.error("City changed", { description: cityErrorMessage(data, "") }); setEditOpen(false); router.refresh() }
+        if (isStaleWrite(data)) {
+          // Close, explain, and refresh the page; reopening seeds from the latest values.
+          toast.error("City changed", { description: cityErrorMessage(data, "") })
+          setFormError(null)
+          setEditOpen(false)
+          router.refresh()
+        } else {
+          setFormError(cityErrorMessage(data, "Failed to update city."))
+        }
       }
     } catch {
       setFormError("Network error. Please try again.")
@@ -121,7 +149,7 @@ export function CityActions({ city, canWrite }: Props) {
         variant="ghost"
         size="icon"
         className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
-        onClick={() => setEditOpen(true)}
+        onClick={openEdit}
         aria-label={`Edit ${city.name}`}
       >
         <Pencil className="h-3.5 w-3.5" />
@@ -196,6 +224,14 @@ export function CityActions({ city, canWrite }: Props) {
           </AlertDialogHeader>
 
           <div className="space-y-3">
+            {outdated && (
+              <div role="alert" className="space-y-2 rounded-xl border border-border bg-muted/40 p-3 text-sm">
+                <p>This city was changed by someone else while you were editing. Load the latest values before saving.</p>
+                <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={seedEditForm}>
+                  Load latest values
+                </Button>
+              </div>
+            )}
             {formError && <p className="text-sm text-destructive">{formError}</p>}
 
             <div className="space-y-1.5">
@@ -219,7 +255,7 @@ export function CityActions({ city, canWrite }: Props) {
             <Button type="button" variant="outline" className="rounded-full" onClick={() => setEditOpen(false)} disabled={pending}>
               Cancel
             </Button>
-            <Button type="button" className="rounded-full gap-1.5" disabled={pending} onClick={saveEdit}>
+            <Button type="button" className="rounded-full gap-1.5" disabled={pending || outdated} onClick={saveEdit}>
               {pending && <Loader2 className="h-4 w-4 animate-spin" />}
               {pending ? "Saving…" : "Save changes"}
             </Button>
