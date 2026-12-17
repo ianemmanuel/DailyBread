@@ -37,10 +37,6 @@ const MARKER = "zz-smoke-listings"
 const SMOKE_REASON = `${MARKER}-reason`
 const TZ     = "Pacific/Kiritimati"
 const POINT  = { latitude: -19.5, longitude: -149.75 }
-const square = (w: number, e: number) => ({
-  type       : "Polygon",
-  coordinates: [[[w, -20], [e, -20], [e, -19], [w, -19], [w, -20]]],
-})
 
 let passed = 0
 let failed = 0
@@ -116,7 +112,7 @@ async function sweep() {
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -194,16 +190,15 @@ async function main() {
   })
   const cityA1 = await prisma.city.create({
     data: {
-      countryId: countryA.id, name: "ZZ Listings City One", slug: `${MARKER}-a1`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-150, -149), boundingBox: { north: -19, south: -20, east: -149, west: -150 },
+      countryId: countryA.id, name: `${MARKER} Listings City One`, status: "ACTIVE",
       latitude: POINT.latitude, longitude: POINT.longitude,
     },
   })
   const cityA2 = await prisma.city.create({
-    data: { countryId: countryA.id, name: "ZZ Listings City Two", slug: `${MARKER}-a2`, timezone: TZ, status: "ACTIVE", latitude: 0, longitude: 0 },
+    data: { countryId: countryA.id, name: `${MARKER} Listings City Two`, status: "ACTIVE", latitude: 0, longitude: 0 },
   })
   const cityB = await prisma.city.create({
-    data: { countryId: countryB.id, name: "ZZ Listings City B", slug: `${MARKER}-b1`, timezone: TZ, status: "ACTIVE", latitude: 0, longitude: 0 },
+    data: { countryId: countryB.id, name: `${MARKER} Listings City B`, status: "ACTIVE", latitude: 0, longitude: 0 },
   })
   // Geography's fixture rows (Go-owned; geography slice 10): one market over
   // the city, one zone taking orders. Customer reads ask the Go backend.
@@ -301,13 +296,9 @@ async function main() {
       && d1.outlet.cityName === cityA1.name && d1.country.name === countryA.name, d1)
     check("detail carries content: description, options",
       d1.dish.description === "Twelve wings, glazed." && d1.dish.modifierGroups[0]?.options.length === 2)
-    /* `outlet.areaName` is the LEGACY Zone's public name, read through the
-     * obsolete Outlet.zoneId, which nothing has written since geography slice
-     * 9: for an outlet with no legacy zone it is null and the ERP subtitle
-     * omits it. This pins today's behaviour; it changes when the listing
-     * detail reads the outlet's area from Geography (Meals, with slice 12). */
-    check("detail area name is null for an outlet with no legacy zone",
-      d1.outlet.areaName === null, d1.outlet.areaName)
+    /* Geography slice 12 (D2): the legacy zone's area name left the listing
+     * detail with the Zone table; the detail asks Geography for nothing. */
+    check("detail carries no legacy area name", !("areaName" in d1.outlet), Object.keys(d1.outlet))
     check("o1 uses the dish price", d1.listPriceMinor === 70000 && d1.priceSource === "dish")
     const d2 = (await call("GET", `${L}/${w2}`)).json.data as Json
     check("o2 uses its own price", d2.listPriceMinor === 75000 && d2.priceSource === "outlet")

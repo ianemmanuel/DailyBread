@@ -80,7 +80,6 @@ export type {
 } from "../domain/kpi"
 
 export type { 
-  CityBoundary, 
   CreateCityRequest, 
   UpdateCityRequest,
   ActivateCityRequest,
@@ -99,22 +98,6 @@ export type {
   GeoJsonPolygon,
   GeoJsonMultiPolygon,
   GeoPoint,
-  ZoneBoundary,
-  Zone,
-  ZoneListItem,
-  ZoneCapabilityFlags,
-  ResolvedCapabilities,
-  CreateZoneRequest,
-  UpdateZoneRequest,
-  SetZoneLevelRequest,
-  SetZoneOperationalStatusRequest,
-  MarketSignal,
-  MarketSignalBucket,
-  MarketSignalZoneRow,
-  CityMarketSignalSummary,
-  MarketSignalListResult,
-  CreateMarketSignalRequest,
-  UpdateMarketSignalStatusRequest,
 } from "../domain/geography"
 
 export type {
@@ -130,8 +113,6 @@ export type {
 } from "../domain/country"
 
 export type { AuditLogInput } from "../domain/audit"
-
-export type { ZoneLevel, ZoneOperationalStatus, MarketSignalType, MarketSignalStatus } from "../enums/geography"
 
 
 export interface AuthenticatedAdminRequest extends Request {

@@ -58,7 +58,7 @@ async function rejects(label: string, code: string, run: () => Promise<unknown>)
 async function sweep() {
   await prisma.consumerAccount.deleteMany({ where: { externalAuthId: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -79,8 +79,7 @@ async function main() {
    * the migration this is what "Your cities" keyed on. */
   const city = await prisma.city.create({
     data: {
-      countryId: country.id, name: "ZZ Smoke City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
-      boundary: rect(-140, -138, -30, -29),
+      countryId: country.id, name: `${MARKER} Smoke City`, status: "ACTIVE",
     },
   })
   const a = await insertMarket({ id: `${MARKER}-area-a`, countryId: country.id, publicName: "ZZ Market A",
@@ -104,9 +103,9 @@ async function main() {
       listed?.slug === a.slug && listed?.name === "ZZ Market A" && listed?.countryId === country.id, listed)
     check("a draft area is not a market", !(await listedIds()).has(draft.id))
 
-    // ── 2. A City slug is never a market slug (the slice 10 regression) ──
-    await rejects("the City's slug cannot be chosen as a market", "MARKET_NOT_FOUND",
-      () => selectMarket(customer.id, city.slug!, { isDefault: false }))
+    // ── 2. A City is never a market (the slice 10 regression; a City has no slug since slice 12) ──
+    await rejects("the City's id cannot be chosen as a market", "MARKET_NOT_FOUND",
+      () => selectMarket(customer.id, city.id, { isDefault: false }))
     await rejects("a draft area cannot be chosen", "MARKET_NOT_FOUND",
       () => selectMarket(customer.id, draft.slug, { isDefault: false }))
     check("no market row was written by the refusals",

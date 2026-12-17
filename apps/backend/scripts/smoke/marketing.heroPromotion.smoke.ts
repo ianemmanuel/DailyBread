@@ -98,7 +98,7 @@ async function deleteFixtures() {
     where: { headline: { startsWith: MARKER } },
   })
   await sweepGeography(AREA)
-  const cities = await prisma.city.deleteMany({ where: { slug: { startsWith: FIXTURE } } })
+  const cities = await prisma.city.deleteMany({ where: { name: { startsWith: `${FIXTURE} ` } } })
   const countries = await prisma.country.deleteMany({ where: { slug: { startsWith: FIXTURE } } })
   return promotions.count + cities.count + countries.count
 }
@@ -144,10 +144,9 @@ async function main() {
   })
   const city = await prisma.city.create({
     data: {
-      countryId: country.id, name: "ZZ Hero City", slug: `${FIXTURE}-city`,
-      timezone: TZ, status: "ACTIVE",
+      countryId: country.id, name: `${FIXTURE} Hero City`, status: "ACTIVE",
     },
-    select: { id: true, slug: true },
+    select: { id: true },
   })
   const marketA = await insertMarket({ id: `${AREA}a1`, countryId: country.id, publicName: "ZZ Hero Alpha",
     timezone: TZ, boundary: rect(-161, -160.5, -51, -50.5), zones: [] })
@@ -231,9 +230,9 @@ async function main() {
         GLOBAL_SCOPE,
       ),
     )
-    await expectFailure("a City's slug is not a market", "MARKET_NOT_FOUND", () =>
+    await expectFailure("a City's id is not a market", "MARKET_NOT_FOUND", () =>
       createHeroPromotion(
-        { scope: "MARKET", marketRef: city.slug, headline: `${MARKER} bad` },
+        { scope: "MARKET", marketRef: city.id, headline: `${MARKER} bad` },
         ACTOR,
         GLOBAL_SCOPE,
       ),

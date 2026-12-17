@@ -130,7 +130,7 @@ async function sweep() {
   await prisma.cuisine.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await prisma.dietaryTag.deleteMany({ where: { slug: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -157,13 +157,13 @@ async function main() {
   })
   const city = await prisma.city.create({
     data: {
-      countryId: country.id, name: "ZZ CMeals City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
+      countryId: country.id, name: `${MARKER} CMeals City`, status: "ACTIVE",
       latitude: P.latitude, longitude: P.longitude,
     },
   })
   const otherCity = await prisma.city.create({
     data: {
-      countryId: country.id, name: "ZZ CMeals Other", slug: `${MARKER}-other`, timezone: TZ, status: "ACTIVE",
+      countryId: country.id, name: `${MARKER} CMeals Other`, status: "ACTIVE",
       latitude: OTHER.latitude, longitude: OTHER.longitude,
     },
   })

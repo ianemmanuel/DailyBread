@@ -120,7 +120,7 @@ export default async function MealListingDetailPage({ params }: Props) {
         <RelationCard
           kind="outlet"
           title={outlet.name}
-          subtitle={[outlet.areaName, outlet.cityName, listing.country.name].filter(Boolean).join(" · ")}
+          subtitle={[outlet.cityName, listing.country.name].filter(Boolean).join(" · ")}
           href={`/outlets/${outlet.id}`}
           linkLabel="View outlet"
         />

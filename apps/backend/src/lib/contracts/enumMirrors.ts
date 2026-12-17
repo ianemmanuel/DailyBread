@@ -31,16 +31,12 @@ export const ENUM_MIRRORS_AGREE: {
   DocumentTypeStatus          : Agrees<Db.DocumentTypeStatus, Mirror.DocumentTypeStatus>
   FinanceReferenceStatus      : Agrees<Db.FinanceReferenceStatus, Mirror.FinanceReferenceStatus>
   GeoStatus                   : Agrees<Db.GeoStatus, Mirror.GeoStatus>
-  MarketSignalStatus          : Agrees<Db.MarketSignalStatus, Mirror.MarketSignalStatus>
-  MarketSignalType            : Agrees<Db.MarketSignalType, Mirror.MarketSignalType>
   MerchantApplicationStatus   : Agrees<Db.MerchantApplicationStatus, Mirror.MerchantApplicationStatus>
   MerchantStatus              : Agrees<Db.MerchantStatus, Mirror.MerchantStatus>
   MerchantTypeStatus          : Agrees<Db.MerchantTypeStatus, Mirror.MerchantTypeStatus>
   PaymentEnvironment          : Agrees<Db.PaymentEnvironment, Mirror.PaymentEnvironment>
   PaymentProviderCapability   : Agrees<Db.PaymentProviderCapability, Mirror.PaymentProviderCapability>
   ProviderWebhookEventStatus  : Agrees<Db.ProviderWebhookEventStatus, Mirror.ProviderWebhookEventStatus>
-  ZoneLevel                   : Agrees<Db.ZoneLevel, Mirror.ZoneLevel>
-  ZoneOperationalStatus       : Agrees<Db.ZoneOperationalStatus, Mirror.ZoneOperationalStatus>
 } = {
   AdminReviewAvailability     : true,
   AdminScopeType              : true,
@@ -54,14 +50,10 @@ export const ENUM_MIRRORS_AGREE: {
   DocumentTypeStatus          : true,
   FinanceReferenceStatus      : true,
   GeoStatus                   : true,
-  MarketSignalStatus          : true,
-  MarketSignalType            : true,
   MerchantApplicationStatus   : true,
   MerchantStatus              : true,
   MerchantTypeStatus          : true,
   PaymentEnvironment          : true,
   PaymentProviderCapability   : true,
   ProviderWebhookEventStatus  : true,
-  ZoneLevel                   : true,
-  ZoneOperationalStatus       : true,
 }

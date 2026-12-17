@@ -13,6 +13,7 @@ export type AdminNotificationType =
   | "APPEAL_RESOLVED"
   | "PROFILE_FLAGGED"
   | "PROFILE_STALE_FLAGGED"
+  // Dormant since geography slice 12 (D3): no sender today, see notification-meta.ts.
   | "ZONE_STATUS_CHANGED"
   | "ZONE_CAPABILITY_CHANGED"
   | "OUTLET_AUTO_SUSPENDED"

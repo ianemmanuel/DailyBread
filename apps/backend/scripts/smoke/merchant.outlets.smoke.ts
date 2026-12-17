@@ -18,7 +18,8 @@
  *      anywhere — only the area's and zone's PUBLIC names and what Geography
  *      permits at the outlet's point.
  *   5. Geography slice 9: create is Geography's decision (422 with Go's code,
- *      nothing written), a new outlet gets no zoneId, an edit re-judges only a
+ *      nothing written), the outlet carries no zone (Outlet.zoneId was dropped
+ *      in slice 12), an edit re-judges only a
  *      moved pin (D6), and an unreachable Go is 503 on writes and a
  *      GEOGRAPHY_UNAVAILABLE blocker on reads — never the old zone rules.
  *
@@ -87,7 +88,7 @@ async function sweep() {
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.$executeRaw`DELETE FROM "OperationalZone" WHERE "marketplaceAreaId" LIKE ${MARKER + "%"}`
   await prisma.$executeRaw`DELETE FROM "MarketplaceArea" WHERE "id" LIKE ${MARKER + "%"}`
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -131,7 +132,7 @@ async function main() {
     "updatedAt" = CURRENT_TIMESTAMP WHERE "id" = ${country.id}`
   const city = await prisma.city.create({
     data: {
-      countryId: country.id, name: "ZZ Outlets City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
+      countryId: country.id, name: `${MARKER} Outlets City`, status: "ACTIVE",
       latitude: POINT.latitude, longitude: POINT.longitude,
     },
   })
@@ -312,7 +313,7 @@ async function main() {
     const created = await newOutlet("New", POINT)
     check("create inside an open area → 201", created.status === 201, [created.status, created.json.code, created.json.message])
     const row = created.json.data?.id ? await prisma.outlet.findUnique({ where: { id: created.json.data.id } }) : null
-    check("…with no zoneId written (customer discovery gets it in slice 10)", row != null && row.zoneId === null, row?.zoneId)
+    check("…and carries no legacy zone (Outlet.zoneId was dropped in slice 12)", row != null && !("zoneId" in row), row && Object.keys(row))
     for (const [label, at, code] of [
       ["registration closed in the area", CLOSED, "REGISTRATION_CLOSED"],
       ["outside every area", OUTSIDE, "OUTSIDE_MARKETPLACE_AREA"],
@@ -326,7 +327,7 @@ async function main() {
     const otherCountry = await prisma.country.create({
       data: { name: "ZZ Outlets 2", code: "ZZV2", slug: `${MARKER}-c2`, currency: "KES", currencyCode: "KES", phoneCode: "+99984", timezones: [TZ], status: "ACTIVE" },
     })
-    const foreignCity = await prisma.city.create({ data: { countryId: otherCountry.id, name: "ZZ Foreign City", slug: `${MARKER}-city2`, timezone: TZ, status: "ACTIVE" } })
+    const foreignCity = await prisma.city.create({ data: { countryId: otherCountry.id, name: `${MARKER} Foreign City`, status: "ACTIVE" } })
     const mismatch = await call("POST", O, { name: `${MARKER} Foreign`, addressLine1: "3 Test Road", cityId: foreignCity.id, deliveryRadius: 5, ...POINT })
     check("a city of another country → 400 CITY_COUNTRY_MISMATCH", mismatch.status === 400 && mismatch.json.code === "CITY_COUNTRY_MISMATCH", [mismatch.status, mismatch.json.code])
     let fkRefused = false

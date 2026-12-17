@@ -79,14 +79,11 @@ export type {
   ChangeMerchantApplicationScopeRequest,
 } from "../domain/merchant"
 
-//* Operational-geography shapes the outlet location picker consumes.
-//* Sourced from domain/geography.ts, the shared source of truth — the
-//* merchant-facing subset only (no ZoneLevel, no admin metadata).
+//* Geometry shapes the outlet location picker consumes (domain/geography.ts).
 export type {
   GeoPoint,
   GeoJsonPolygon,
   GeoJsonMultiPolygon,
-  ZoneBoundary,
 } from "../domain/geography"
 
 //* The merchant's geography (geography slice 9; served by the Go backend).

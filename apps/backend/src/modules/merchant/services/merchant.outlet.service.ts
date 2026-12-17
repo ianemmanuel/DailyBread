@@ -163,7 +163,7 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
    * Where an outlet may be registered is Geography's decision (Go ADR-0003
    * §5.1), asked of the Go backend: 422 with its reason, 503 if it cannot be
    * asked. Restrictive: where no area is authorized, nothing registers.
-   * Outlet.zoneId is no longer written (slice 9, D6 of ADR-0003).
+   * An outlet stores no zone (Outlet.zoneId was dropped in slice 12).
    */
   await assertOutletRegistrationAllowed(merchant.countryId, { latitude, longitude })
   const clearanceStatus = await resolveInitialClearance(merchant, cityId)

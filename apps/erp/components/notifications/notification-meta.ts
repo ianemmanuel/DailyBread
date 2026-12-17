@@ -18,6 +18,9 @@ export const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   { value: "compliance", label: "Compliance", types: ["COMPLIANCE_CASE_STALE"] },
   { value: "appeals",    label: "Appeals",    types: ["APPEAL_STALE_UNCLAIMED", "APPEAL_ESCALATED", "APPEAL_RESOLVED"] },
   { value: "profiles",   label: "Profiles",   types: ["PROFILE_FLAGGED", "PROFILE_STALE_FLAGGED"] },
+  // Dormant (geography slice 12, D3): nothing sends a zone notification since
+  // the legacy zone routes were removed; kept so older rows still render and for
+  // a future consumer of the Geography outbox events (Go ADR-0003 §9).
   { value: "zones",      label: "Zones",      types: ["ZONE_STATUS_CHANGED", "ZONE_CAPABILITY_CHANGED"] },
   { value: "outlets",    label: "Outlets",    types: ["OUTLET_AUTO_SUSPENDED"] },
   { value: "payouts",    label: "Payouts",    types: ["PAYOUT_ACCOUNT_NEEDS_REVIEW"] },

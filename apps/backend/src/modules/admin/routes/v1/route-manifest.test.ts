@@ -112,6 +112,14 @@ describe("admin route manifest", () => {
     }
   })
 
+  it("the legacy City/Zone geography routes are gone (geography slice 12): Y14-Y18, M1, Z1-Z7", () => {
+    // The zone, market-signal and remaining /cities routes were the old model;
+    // City is the Go backend's (/geography/cities) and zones are OperationalZones there.
+    expect(manifest.filter((e) => /^\w+ \/(zones|market-signals|cities)(\/|$)/.test(e.route)).map((e) => e.route)).toEqual([])
+    const keys = new Set(manifest.flatMap((e) => e.gates.flatMap((g) => g.split("|"))))
+    expect(keys.has("settings:zones:set_level")).toBe(false)
+  })
+
   it("Meals: read, review, enforcement and reason authoring are separate gates (RBAC Meals C5)", () => {
     const R = AdminPermissions.MERCHANTS_MEALS_READ
     const M = AdminPermissions.MERCHANTS_MEALS_MODERATE
