@@ -1,7 +1,10 @@
 
 import { GeoStatus } from "../enums/geography"
 import type { FinancialReadinessReason } from "../enums/finance"
-import { City } from "./city"
+import type { City } from "./city"
+
+/** A city as the country detail lists it: the locality only (geography slice 11). */
+export type CountryCity = Pick<City, "id" | "name" | "status" | "latitude" | "longitude">
 
 export interface Country {
   id : string
@@ -12,7 +15,7 @@ export interface Country {
   currencySymbol : string | null
   phoneCode : string
   timezones : string[]
-  cities : City[]
+  cities : CountryCity[]
   status : GeoStatus
   readyForMerchantOnboarding   : boolean
   merchantOnboardingReadyAt    : string | null
@@ -24,7 +27,8 @@ export interface Country {
   checklist? : {
     merchantTypeCount: number; documentTypeCount: number
     outboundPaymentMethodCount: number; inboundPaymentMethodCount: number
-    cityCount: number
+    //* Authorized, non-retired MarketplaceAreas (a City does not count; decision 11).
+    authorizedAreaCount: number
     //* Finance Phase 1B — a country cannot be activated unless it is
     //* financially ready (collection + payout). Folded into readyToActivate.
     financiallyReady: boolean
@@ -88,7 +92,7 @@ export interface CreateCountryRequest {
 
 
 export interface CountryWithCities extends Country {
-  cities: City[]
+  cities: CountryCity[]
 }
 
 export interface CountryMerchantSnapshot {

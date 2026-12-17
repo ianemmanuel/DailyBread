@@ -106,7 +106,7 @@ async function main() {
 
     // ── 2. A City slug is never a market slug (the slice 10 regression) ──
     await rejects("the City's slug cannot be chosen as a market", "MARKET_NOT_FOUND",
-      () => selectMarket(customer.id, city.slug, { isDefault: false }))
+      () => selectMarket(customer.id, city.slug!, { isDefault: false }))
     await rejects("a draft area cannot be chosen", "MARKET_NOT_FOUND",
       () => selectMarket(customer.id, draft.slug, { isDefault: false }))
     check("no market row was written by the refusals",

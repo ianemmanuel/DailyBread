@@ -63,6 +63,7 @@ export type {
     CountrySummaryResult,
     CountryListResult,
     CountryWithCities,
+    CountryCity,
     CountryMerchantSnapshot,
     CountryOnboardingLeaderboardEntry,
     UpdateCountryRequest,
@@ -95,11 +96,15 @@ export type {
 export type { MerchantTypeStatus } from "../enums/merchant"
 export type {
     City,
-    CityBoundaryData,
+    CityDetail,
+    CityList,
+    CityActions,
+    CityCountryRef,
     CityBoundary,
-    OsmPreviewResult,
     CreateCityRequest,
     UpdateCityRequest,
+    ActivateCityRequest,
+    DeactivateCityRequest,
     CityOutletSnapshot,
     CityOutletLeaderboardEntry,
 } from "../domain/city"

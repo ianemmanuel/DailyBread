@@ -341,7 +341,7 @@ export async function getOutlet(merchantId: string, outletId: string) {
   const [city, goLiveStatus, mealPlanReadiness] = await Promise.all([
     prisma.city.findUnique({
       where : { id: outlet.cityId },
-      select: { id: true, name: true, timezone: true },
+      select: { id: true, name: true },
     }),
     getOutletGoLiveStatus(outletId),
     getOutletMealPlanReadiness(outletId),

@@ -67,20 +67,3 @@ export function buildCountrySlug(code: string): string {
   if (!s) throw new Error(`Cannot build slug from country code: "${code}"`)
   return s
 }
-
-/**
- * Generate a city slug from the city name and its country code.
- *
- * @example
- *   buildCitySlug("Nairobi",   "KE") → "nairobi-ke"
- *   buildCitySlug("New York",  "US") → "new-york-us"
- *   buildCitySlug("São Paulo", "BR") → "sao-paulo-br"
- *   buildCitySlug("Dubai",     "AE") → "dubai-ae"
- */
-export function buildCitySlug(cityName: string, countryCode: string): string {
-  const nameSlug = slugify(cityName)
-  const codeSlug = slugify(countryCode)
-  if (!nameSlug) throw new Error(`Cannot build slug from city name: "${cityName}"`)
-  if (!codeSlug) throw new Error(`Cannot build slug from country code: "${countryCode}"`)
-  return `${nameSlug}-${codeSlug}`
-}

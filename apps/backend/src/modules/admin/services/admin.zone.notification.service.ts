@@ -124,7 +124,7 @@ export async function notifyZoneChange(
 
     const adminCtx = { ...ctx, merchantCount: merchants.length, outletCount }
     const adminSummary = zoneChangeAdminSummary(change, adminCtx)
-    const adminEmail = buildZoneAdminEmail(change, adminCtx, city.slug)
+    const adminEmail = buildZoneAdminEmail(change, adminCtx, city.slug ?? city.id)
     const adminResults = await Promise.allSettled(
       adminRecipients.flatMap((a) => [
         createAdminNotification({

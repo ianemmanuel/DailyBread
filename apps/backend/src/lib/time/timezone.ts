@@ -67,52 +67,6 @@ export function isValidTimezone(value: unknown): value is string {
   }
 }
 
-export type TimezoneProblem =
-  | { code: "TIMEZONE_REQUIRED";     message: string }
-  | { code: "TIMEZONE_UNKNOWN";      message: string }
-  | { code: "TIMEZONE_WRONG_COUNTRY"; message: string }
-
-/**
- * Validate a city's timezone against its country.
- *
- * `countryTimezones` empty is treated as "no opinion" rather than "nothing is
- * allowed" — a country row without seeded zones must not make its cities
- * unsaveable. Every country currently has them, and the check bites where it
- * matters.
- */
-export function validateCityTimezone(
-  value           : unknown,
-  countryTimezones: readonly string[],
-  countryName     : string,
-): { ok: true; timezone: string } | { ok: false; problem: TimezoneProblem } {
-  if (typeof value !== "string" || value.trim() === "") {
-    return { ok: false, problem: {
-      code: "TIMEZONE_REQUIRED",
-      message: "A city needs a timezone.",
-    } }
-  }
-
-  const timezone = value.trim()
-
-  if (!isValidTimezone(timezone)) {
-    return { ok: false, problem: {
-      code: "TIMEZONE_UNKNOWN",
-      message: `"${timezone}" is not a recognised timezone.`,
-    } }
-  }
-
-  if (countryTimezones.length > 0 && !countryTimezones.includes(timezone)) {
-    return { ok: false, problem: {
-      code: "TIMEZONE_WRONG_COUNTRY",
-      message: countryTimezones.length === 1
-        ? `Cities in ${countryName} use ${countryTimezones[0]}, not ${timezone}.`
-        : `${timezone} is not used in ${countryName}. Choose one of: ${countryTimezones.join(", ")}.`,
-    } }
-  }
-
-  return { ok: true, timezone }
-}
-
 /** The zone to offer when a country has exactly one — which is true for most
  *  countries, and means an admin adding a city never has to choose at all. */
 export function defaultTimezoneFor(countryTimezones: readonly string[]): string | null {

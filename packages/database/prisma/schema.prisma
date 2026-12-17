@@ -392,20 +392,27 @@ model Country {
   @@index([currencyCode])
 }
 
+/// A City is a locality (Go ADR-0003 §2.3): a named place for addresses,
+/// municipal compliance and map centring. It is not the market (that is the
+/// MarketplaceArea) and grants nothing. Go (Geography) is the only writer, since
+/// geography slice 11; it writes only name, latitude, longitude, status and the
+/// deactivation columns. `code`, `slug`, `timezone` and the boundary columns are
+/// legacy: nullable now, never written by Go, dropped in slice 12.
 model City {
   id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String
   name             String
-  code             String?   @unique // system-generated, e.g. "NAIROBI_KENYA" — see admin.city.service.ts
-  slug             String    @unique
-  timezone         String
-  latitude         Float? // centroid — Mapbox fly-to only
+  code             String?   @unique // legacy (Express-made cities only)
+  slug             String?   @unique // legacy: the market's slug is the MarketplaceArea's
+  timezone         String? // legacy: the market's timezone is the MarketplaceArea's
+  latitude         Float? // map centre — never used as a point in an evaluation
   longitude        Float? // centroid — Mapbox fly-to only
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
 
-  //* Deactivation audit trail — mirrors MerchantAccount's suspensionReason/
-  //* suspendedAt convention. Cleared back to null on reactivation.
+  //* Deactivation fields — TEMPORARY compatibility fields for the ERP's
+  //* deactivated-cities list (the reason is also in the AuditLog); slice 12
+  //* drops them. Cleared back to null on reactivation.
   deactivatedByAdminId String?
   deactivatedAt        DateTime?
   deactivationReason   String?
@@ -1089,8 +1096,9 @@ model DocumentTypeConfig {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @default(now()) @updatedAt
 
-  //* Deactivation audit trail — mirrors MerchantAccount's suspensionReason/
-  //* suspendedAt convention. Cleared back to null on reactivation.
+  //* Deactivation fields — TEMPORARY compatibility fields for the ERP's
+  //* deactivated-cities list (the reason is also in the AuditLog); slice 12
+  //* drops them. Cleared back to null on reactivation.
   deactivatedByAdminId String?
   deactivatedAt        DateTime?
   deactivationReason   String?

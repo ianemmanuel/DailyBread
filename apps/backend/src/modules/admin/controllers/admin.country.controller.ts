@@ -5,38 +5,8 @@ import { sendSuccess } from "@/helpers/api-response/response"
 import {
     getCountryMerchantSnapshot,
     getMerchantOnboardingLeaderboard,
-    getCityOutletLeaderboard,
-    listCitiesForCountry,
 } from "../services/admin.country.service"
 import { ApiError } from "@/middleware/error"
-
-export const handleListCities: RequestHandler = async (req, res, next) => {
-    try {
-        const { adminScope } = req as unknown as AdminRequest
-        const { countryRef } = req.params as { countryRef: string }
-        const { page, pageSize, status, search, sort, dir } = req.query as {
-          page?: string; pageSize?: string; status?: string; search?: string
-          sort?: string; dir?: string
-        }
-
-        if (status && status !== "ACTIVE" && status !== "INACTIVE") {
-          throw new ApiError(400, "status must be 'ACTIVE' or 'INACTIVE'", "INVALID_STATUS")
-        }
-        if (sort && sort !== "name" && sort !== "status" && sort !== "outletCount") {
-          throw new ApiError(400, "sort must be 'name', 'status', or 'outletCount'", "INVALID_SORT")
-        }
-
-        const data = await listCitiesForCountry(countryRef, adminScope, {
-          page    : page ? Number(page) : undefined,
-          pageSize: pageSize ? Number(pageSize) : undefined,
-          status  : status as "ACTIVE" | "INACTIVE" | undefined,
-          search,
-          sort    : sort as "name" | "status" | "outletCount" | undefined,
-          dir     : dir === "desc" ? "desc" : "asc",
-        })
-        return sendSuccess(res, data, "Cities fetched")
-    } catch (err) { next(err) }
-}
 
 export const handleGetMerchantOnboardingLeaderboard: RequestHandler = async (req, res, next) => {
   try {
@@ -49,15 +19,6 @@ export const handleGetMerchantOnboardingLeaderboard: RequestHandler = async (req
 
     const data = await getMerchantOnboardingLeaderboard(adminScope, quarter as "current" | "previous" | undefined)
     return sendSuccess(res, data, "Onboarding leaderboard fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleGetCityOutletLeaderboard: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope } = req as unknown as AdminRequest
-    const { countryRef } = req.params as { countryRef: string }
-    const data = await getCityOutletLeaderboard(countryRef, adminScope)
-    return sendSuccess(res, data, "City leaderboard fetched")
   } catch (err) { next(err) }
 }
 

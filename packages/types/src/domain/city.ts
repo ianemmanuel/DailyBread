@@ -1,90 +1,73 @@
-import { BoundarySource, GeoStatus } from "../enums/geography"
-import { Country } from "./country"
-import {    
-    BoundingBox, 
-    GeoJsonMultiPolygon, 
-    GeoJsonPolygon
-} from "./geography"
+import { GeoStatus } from "../enums/geography"
+import { GeoJsonMultiPolygon, GeoJsonPolygon } from "./geography"
 
-
+/*
+ * A City is a locality (Go ADR-0003 §2.3): a named place with an optional map
+ * centre. It is not the market and grants nothing. The Go backend serves and
+ * writes it (geography slice 11, /api/admin/v1/geography/cities); it has no
+ * slug, code or timezone here, and a market's clock and boundary are the
+ * MarketplaceArea's.
+ */
 export interface City {
     id : string
     countryId : string
     name : string
-    code : string | null
-    slug : string
-    timezone : string
     latitude : number | null
     longitude : number | null
-    osmId : string | null
-    boundarySource : BoundarySource | null
-    boundarySetAt : string | null
-    boundingBox : BoundingBox | null
     status : GeoStatus
     createdByAdminId: string | null
+    //* TEMPORARY compatibility fields (slice 11 decision D5): the deactivated-
+    //* cities list reads them; the reason is also in the AuditLog. Slice 12 drops them.
     deactivatedByAdminId?: string | null
     deactivatedByName?    : string | null
     deactivatedAt?        : string | null
     deactivationReason?   : string | null
     outletCount?          : number
     createdAt : string
+    //* The optimistic-lock version: send it back as `expectedUpdatedAt`.
     updatedAt : string
 }
 
-export interface OsmPreviewResult {
-    osmId : string
-    displayName: string
-    boundary   : CityBoundary
-    boundingBox: BoundingBox
-    centroid   : { latitude: number; longitude: number }
+/** The country a city belongs to, as the city endpoints return it. */
+export interface CityCountryRef { id: string; name: string; code: string; slug: string }
+
+/** What the signed-in admin may do to this city (GLOBAL and COUNTRY write; CITY reads). */
+export interface CityActions { edit: boolean; activate: boolean; deactivate: boolean }
+
+/** GET /geography/cities/{id}, and each item of the list. */
+export interface CityDetail extends City {
+    country: CityCountryRef
+    actions?: CityActions
 }
 
-export interface CityBoundaryData {
-    cityId : string
-    cityName : string
-    centroid : { latitude: number | null; longitude: number | null }
-    isConfigured  : boolean
-    boundary : CityBoundary | null
-    boundingBox : BoundingBox | null
-    osmId : string | null
-    boundarySource: BoundarySource | null
-    boundarySetAt : string | null
+export interface CityList {
+    items     : CityDetail[]
+    total     : number
+    page      : number
+    pageSize  : number
+    totalPages: number
 }
 
-export interface CityWithCountry extends City {
-    country: Country
-}
-
+// Kept for the legacy zone and market-signal code until slice 12.
 export type CityBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
-
-export interface ListCitiesParams {
-    countryId? : string
-    status?    : GeoStatus
-}
 
 export interface CreateCityRequest {
     countryId : string
     name      : string
-    // code is system-generated from name + country (see admin.city.service.ts)
-    timezone  : string
     latitude? : number
     longitude?: number
 }
 
+/** `status` is refused (use activate/deactivate); there is no timezone. */
 export interface UpdateCityRequest {
-  name?: string
-  status?: GeoStatus
-  timezone?: string
-  latitude?: number
+  expectedUpdatedAt: string
+  name?     : string
+  latitude? : number
   longitude?: number
 }
 
-
-export interface SaveCityBoundaryRequest {
-  boundary  : CityBoundary
-  osmId?    : string    // include if this originated from an OSM search
-  source    : "OSM" | "MANUAL"
-}
+export interface ActivateCityRequest   { expectedUpdatedAt: string }
+export interface DeactivateCityRequest { expectedUpdatedAt: string; reason: string }
 
 //* Merchants themselves are country-scoped (MerchantAccount/MerchantApplication
 //* have no cityId) — Outlet is the city-scoped entity (a merchant's physical
@@ -103,7 +86,5 @@ export interface CityOutletSnapshot {
 export interface CityOutletLeaderboardEntry {
   cityId: string
   name  : string
-  slug  : string
   count : number
 }
-
