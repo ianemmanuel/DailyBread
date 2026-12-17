@@ -262,20 +262,15 @@ export const AdminPermissions = {
   SETTINGS_ACTION_REASONS_WRITE: "settings:action_reasons:write",
 
   // ── Settings — operational zones ─────────────────────────────────────────
-  // Zones are the capability containers inside a city (see Zone in
-  // schema.prisma). Kept separate from settings:geography:* on purpose: the
-  // city boundary is a global concern, but drawing/adjusting zones and
-  // pausing one in an incident is on-the-ground work a CITY-scoped admin
-  // does for their own city (enforced via assertCityInScope, not a global
-  // gate). Level promotion/demotion — the strategic "turn meal plans on
-  // here" decision — is split out into its own permission.
+  // Operational zones (the Go backend's geography module, Go ADR-0003 §2.5,
+  // §7): read and write them inside a marketplace area. settings:zones:set_level
+  // was retired in geography slice 12 with the legacy Zone routes; activation
+  // and capabilities are SETTINGS_ZONES_SET_CAPABILITIES below.
   SETTINGS_ZONES_READ      : "settings:zones:read",
   SETTINGS_ZONES_WRITE     : "settings:zones:write",
-  SETTINGS_ZONES_SET_LEVEL : "settings:zones:set_level",
-  // Receive an in-app notification (and, for non-global admins, an email)
-  // when a zone in your scope is suspended/retired/reactivated or has its
-  // capability level changed. Dedicated receive-alert permission, same
-  // pattern as MERCHANTS_COMPLIANCE_RECEIVE_STALE_ALERT.
+  // Receive an alert when an operational zone in your scope changes. Kept for
+  // a future consumer of the Geography outbox events (Go ADR-0003 §9): nothing
+  // sends one since the legacy zone routes were removed (slice 12).
   SETTINGS_ZONES_RECEIVE_ALERT : "settings:zones:receive_alert",
   // Geography slice 5 (Go ADR-0003 §7, decision 14): zone activation and
   // capability switches (replaces SET_LEVEL with the old zone routes), and

@@ -23,7 +23,6 @@
     "@clerk/express": "^2.0.6",
     "@logtail/pino": "^0.5.8",
     "@repo/db": "workspace:*",
-    "@repo/geo": "workspace:*",
     "@repo/types": "workspace:*",
     "@types/node": "^25.0.10",
     "bad-words": "^4.0.0",

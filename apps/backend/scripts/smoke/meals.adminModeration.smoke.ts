@@ -40,10 +40,6 @@ const MARKER = "zz-smoke-mealmod"
 const SMOKE_REASON = `${MARKER}-reason`
 const TZ     = "Pacific/Kiritimati"
 const POINT  = { latitude: -19.5, longitude: -149.75 }
-const square = (w: number, e: number) => ({
-  type       : "Polygon",
-  coordinates: [[[w, -20], [e, -20], [e, -19], [w, -19], [w, -20]]],
-})
 
 // ─── Reporting ───────────────────────────────────────────────────────────────
 
@@ -139,7 +135,7 @@ async function sweep() {
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -220,14 +216,13 @@ async function main() {
   })
   const cityA = await prisma.city.create({
     data: {
-      countryId: countryA.id, name: "ZZ MealMod City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-150, -149), boundingBox: { north: -19, south: -20, east: -149, west: -150 },
+      countryId: countryA.id, name: `${MARKER} MealMod City`, status: "ACTIVE",
       latitude: POINT.latitude, longitude: POINT.longitude,
     },
   })
   const cityB = await prisma.city.create({
     data: {
-      countryId: countryB.id, name: "ZZ MealMod City B", slug: `${MARKER}-city-b`, timezone: TZ, status: "ACTIVE",
+      countryId: countryB.id, name: `${MARKER} MealMod City B`, status: "ACTIVE",
       latitude: 0, longitude: 0,
     },
   })
@@ -689,7 +684,7 @@ async function main() {
       const d = (await call("GET", `${M}/${d1}`)).json.data as Json
       const o = (d.outlets as Json[])[0]!
       check("detail carries the outlet's city and statuses",
-        o.outletCity === "ZZ MealMod City" && o.outletAdminStatus === "ACTIVE" && o.outletReviewStatus === "AUTO_APPROVED" &&
+        o.outletCity === `${MARKER} MealMod City` && o.outletAdminStatus === "ACTIVE" && o.outletReviewStatus === "AUTO_APPROVED" &&
         o.outletClearance === "CLEARED" && o.adminStatus === "ACTIVE", o)
       check("…the archive flag and tax category", d.isArchived === false && "taxCategory" in d, { isArchived: d.isArchived })
 

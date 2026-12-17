@@ -113,7 +113,6 @@ export interface AdminListingDetail extends Omit<AdminListingRow, "dish" | "outl
   outlet: AdminListingRow["outlet"] & {
     addressLine1       : string
     neighborhood       : string | null
-    areaName           : string | null
     adminStatus        : string
     reviewStatus       : string
     clearanceStatus    : string

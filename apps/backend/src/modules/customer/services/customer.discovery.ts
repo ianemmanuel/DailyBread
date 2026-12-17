@@ -7,8 +7,7 @@
  * testable without a database and the query is testable without ranking.
  */
 
-import { haversineMeters } from "@repo/geo"
-import type { GeoPoint } from "@repo/geo/types"
+import { haversineMeters, type GeoPoint } from "@/lib/delivery/distance"
 import { localClock, parseHhMm, DAY_NAMES } from "@/lib/time/localClock"
 import {
   effectiveRadiusMeters,
@@ -108,7 +107,7 @@ export function boundingBox(centre: GeoPoint, radiusMeters: number): {
 }
 
 /** Metres between a customer and an outlet. Thin wrapper so callers do not each
- *  reach into @repo/geo and reshape their rows. */
+ *  reach into lib/delivery/distance and reshape their rows. */
 export function distanceTo(from: GeoPoint, to: GeoPoint): number {
   return haversineMeters(from, to)
 }

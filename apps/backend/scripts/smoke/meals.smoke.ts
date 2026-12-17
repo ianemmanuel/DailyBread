@@ -173,7 +173,7 @@ async function sweep() {
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -299,14 +299,13 @@ async function main() {
   })
   const cityA = await prisma.city.create({
     data: {
-      countryId: countryA.id, name: "ZZ Meals City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-150, -149), boundingBox: { north: -19, south: -20, east: -149, west: -150 },
+      countryId: countryA.id, name: `${MARKER} Meals City`, status: "ACTIVE",
       latitude: WEST.latitude, longitude: WEST.longitude,
     },
   })
   const cityB = await prisma.city.create({
     data: {
-      countryId: countryB.id, name: "ZZ Meals City B", slug: `${MARKER}-city-b`, timezone: TZ, status: "ACTIVE",
+      countryId: countryB.id, name: `${MARKER} Meals City B`, status: "ACTIVE",
       latitude: 0, longitude: 0,
     },
   })

@@ -7,6 +7,8 @@ Moved out of `CLAUDE.md` (a rulebook) on 2026-12-05. Each item was deliberately 
 - **Keeping `ClerkProvider` off pages that don't need auth** — measured (~257 KB) and deferred as over-engineering.
 - **Reviews** (ratings displayed are all 0; nothing writes them) · **persisted cart** · **PostGIS** (in-memory distance over a bbox prefilter, capped at 2000) · **address geocoding** · nested modifiers / per-outlet option pricing / menu hours · BOGO, co-funded campaigns, promo codes, stacking · per-offer authoring timezone · sub-national tax · effective-dated commission · KYC/PEP/retention (blocked on legal) · admin image moderation and photo takedown · hard-delete integrity for dishes · orphaned image sweep.
 - **External-API pause points** (each one adapter behind an existing seam, waiting on keys): payment execution, email (`sendEmail`), content moderation (`ContentModerationProvider`), image moderation, document OCR.
+- **Market-interest gathering** (the legacy `MarketSignal`: "a merchant or customer wants us in this place") — dropped with its table in geography slice 12 (it was empty and its routes were the old City/Zone model). It belongs to a future Growth/Marketing module, built on Geography's markets and points, not to Geography.
+- **Zone alerts** — `ZONE_STATUS_CHANGED` / `ZONE_CAPABILITY_CHANGED` and `settings:zones:receive_alert` are kept but dormant since slice 12 (decision D3); they wait for a consumer of Geography's outbox events (Go ADR-0003 §9).
 - **Out of scope for identity work unless asked:** Finance role/module changes, Merchant Ops beyond Meals, an HR platform, referral notifications / approval queues, the audit redesign.
 
 ## Known gaps in admin RBAC (not built)

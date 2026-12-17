@@ -320,7 +320,6 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
         addressLine1: true, neighborhood: true,
         adminStatus: true, reviewStatus: true, clearanceStatus: true,
         temporarilyClosedUntil: true,
-        zone: { select: { publicName: true } },
       },
     }),
     // THE answer to "is the dish half sellable", from the very predicate every
@@ -443,7 +442,6 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       ...base.outlet,
       addressLine1       : outlet.addressLine1,
       neighborhood       : outlet.neighborhood,
-      areaName           : outlet.zone?.publicName ?? null,
       adminStatus        : outlet.adminStatus,
       reviewStatus       : outlet.reviewStatus,
       clearanceStatus    : outlet.clearanceStatus,

@@ -54,7 +54,7 @@ describe("OperationalZone writes are the Go backend's (geography slice 6)", () =
     expect(writesIn(`await prisma.operationalZone\n  .update({ where: { id } })`)).toEqual(["prisma operationalZone.update"])
     expect(writesIn(`tx.operationalZone.createMany({})`)).toEqual(["prisma operationalZone.createMany"])
     expect(writesIn(`prisma.operationalZone.findMany({})`)).toEqual([])
-    expect(writesIn(`prisma.zone.update({})`)).toEqual([]) // the legacy Zone is a different table
+    expect(writesIn(`prisma.zone.update({})`)).toEqual([]) // another table's name (the legacy Zone, dropped in slice 12) is not matched
     expect(writesIn(`DELETE FROM "OperationalZone" WHERE true`)).toEqual([`SQL DELETE FROM "OperationalZone"`])
     expect(writesIn(`INSERT INTO "OperationalZone" ("id") VALUES ($1)`)).toEqual([`SQL INSERT INTO "OperationalZone"`])
     expect(writesIn(`UPDATE "Zone" SET "name" = $1`)).toEqual([])

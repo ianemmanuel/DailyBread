@@ -207,7 +207,7 @@ export interface MarketsResult {
  * deliberately carries no zone level, no operational status, no geometry and
  * no delivery mode: a customer needs to know whether we reach them, not how
  * the operation is arranged behind that. Whether a courier or the kitchen
- * itself brings the food is our business, and `ZoneLevel` is internal
+ * itself brings the food is our business, and zone capabilities are internal
  * vocabulary that would also map out where the platform is expanding.
  *
  * An area appears when the zone can be LISTED to customers at all

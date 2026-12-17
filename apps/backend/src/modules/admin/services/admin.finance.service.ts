@@ -66,8 +66,8 @@ export async function listOutletsForFinance(
   }
 }
 
-// slug is a legacy column (null for a city created since geography slice 11); callers use id and name.
-export interface FinanceCityLite { id: string; name: string; slug: string | null; outletCount: number }
+/** A city of the country with its active-outlet count; the ERP filters outlets by its id. */
+export interface FinanceCityLite { id: string; name: string; outletCount: number }
 
 /*
  * outletCount rides along so the frontend's mock revenue figure can scale
@@ -83,7 +83,7 @@ export async function listCitiesForFinance(scope: AdminScopeContext, countrySlug
 
   const cities = await prisma.city.findMany({
     where  : { countryId, ...cityScopeFilter, status: GeoStatus.ACTIVE },
-    select : { id: true, name: true, slug: true },
+    select : { id: true, name: true },
     orderBy: { name: "asc" },
   })
   if (cities.length === 0) return []

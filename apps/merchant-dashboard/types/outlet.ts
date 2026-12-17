@@ -99,4 +99,5 @@ export const DAY_LABELS: Record<DayOfWeek, string> = {
   SUNDAY   : "Sun",
 }
 
-export interface City { id: string; name: string; code: string | null }
+// The merchant's cities (Go, geography slice 9): id and name only since slice 12.
+export interface City { id: string; name: string }

@@ -51,9 +51,6 @@ export { MerchantApplicationStatus } from "../enums/merchant"
 export { DocumentStatus } from "../enums/document"
 
 export type { GeoStatus } from "../enums/geography"
-export type { BoundarySource } from "../enums/geography"
-export type { ZoneLevel } from "../enums/geography"
-export type { ZoneOperationalStatus } from "../enums/geography"
 
 //* DOMAIN TYPES
 
@@ -100,7 +97,6 @@ export type {
     CityList,
     CityActions,
     CityCountryRef,
-    CityBoundary,
     CreateCityRequest,
     UpdateCityRequest,
     ActivateCityRequest,
@@ -108,22 +104,6 @@ export type {
     CityOutletSnapshot,
     CityOutletLeaderboardEntry,
 } from "../domain/city"
-
-export type { Zone } from "../domain/geography"
-export type { ZoneListItem } from "../domain/geography"
-export type { ZoneBoundary } from "../domain/geography"
-export type { ZoneCapabilityFlags } from "../domain/geography"
-export type { ResolvedCapabilities } from "../domain/geography"
-export type { CreateZoneRequest } from "../domain/geography"
-export type { UpdateZoneRequest } from "../domain/geography"
-export type { SetZoneLevelRequest } from "../domain/geography"
-export type { SetZoneOperationalStatusRequest } from "../domain/geography"
-export type { MarketSignalType, MarketSignalStatus } from "../enums/geography"
-export type {
-  MarketSignal, MarketSignalBucket, MarketSignalZoneRow,
-  CityMarketSignalSummary, MarketSignalListResult,
-  CreateMarketSignalRequest, UpdateMarketSignalStatusRequest,
-} from "../domain/geography"
 
 export type { BoundingBox } from "../domain/geography"
 export type { GeoPoint } from "../domain/geography"

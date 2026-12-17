@@ -45,9 +45,6 @@ importers:
       '@repo/db':
         specifier: workspace:*
         version: link:../../packages/database
-      '@repo/geo':
-        specifier: workspace:*
-        version: link:../../packages/geo
       '@repo/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -602,15 +599,6 @@ importers:
       typescript-eslint:
         specifier: ^8.50.0
         version: 8.50.0(eslint@9.39.1(jiti@2.6.1))(typescript@5.9.2)
-
-  packages/geo:
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@types/node':
-        specifier: ^25.6.0
-        version: 25.6.0
 
   packages/types:
     dependencies:

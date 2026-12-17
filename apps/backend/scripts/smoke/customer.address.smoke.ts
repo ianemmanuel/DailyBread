@@ -129,7 +129,7 @@ async function sweep() {
   })
   const accounts = await prisma.consumerAccount.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  const cities = await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  const cities = await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   const countries = await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
   if (addresses.count || accounts.count || cities.count || countries.count) {
     console.log(
@@ -161,31 +161,23 @@ async function main() {
 
   const cityA = await prisma.city.create({
     data: {
-      countryId: countryOne.id, name: "ZZ Address City A", slug: `${MARKER}-city-a`,
-      timezone: "Pacific/Pitcairn", status: "ACTIVE",
-      boundary: CITY_A.boundary, boundingBox: CITY_A.box,
+      countryId: countryOne.id, name: `${MARKER} Address City A`, status: "ACTIVE",
     },
   })
   const cityB = await prisma.city.create({
     data: {
-      countryId: countryOne.id, name: "ZZ Address City B", slug: `${MARKER}-city-b`,
-      timezone: "Pacific/Pitcairn", status: "ACTIVE",
-      boundary: CITY_B.boundary, boundingBox: CITY_B.box,
+      countryId: countryOne.id, name: `${MARKER} Address City B`, status: "ACTIVE",
     },
   })
   const cityC = await prisma.city.create({
     data: {
-      countryId: countryTwo.id, name: "ZZ Address City C", slug: `${MARKER}-city-c`,
-      timezone: "Pacific/Pitcairn", status: "ACTIVE",
-      boundary: CITY_C.boundary, boundingBox: CITY_C.box,
+      countryId: countryTwo.id, name: `${MARKER} Address City C`, status: "ACTIVE",
     },
   })
 
   const cityD = await prisma.city.create({
     data: {
-      countryId: countryOne.id, name: "ZZ Address City D", slug: `${MARKER}-city-d`,
-      timezone: "Pacific/Pitcairn", status: "ACTIVE",
-      boundary: CITY_D.boundary, boundingBox: CITY_D.box,
+      countryId: countryOne.id, name: `${MARKER} Address City D`, status: "ACTIVE",
       /* The stored centroid, deliberately in the half no zone covers. */
       latitude: CITY_D_CENTROID.latitude, longitude: CITY_D_CENTROID.longitude,
     },
@@ -267,7 +259,7 @@ async function main() {
     )
     check("…and so does the customer's market: the area, by its own slug and public name",
       home.market?.id === AREA("a") && home.market.slug === AREA("a") && home.market.name === "ZZ Market A", home.market)
-    check("…never the City on the same ground", home.market?.slug !== cityA.slug, home.market)
+    check("…never the City on the same ground", home.market?.id !== cityA.id && home.market?.name !== cityA.name, home.market)
     check("the country is derived from the pin", home.countryId === countryOne.id && home.serviceability.countryId === countryOne.id)
     check("Geography allows ordering in a zone that takes orders",
       home.serviceability.isEligible && home.serviceability.status === "ELIGIBLE", home.serviceability)
@@ -509,8 +501,8 @@ async function main() {
 
     await rejects("an unknown market cannot be selected", "MARKET_NOT_FOUND", () =>
       selectMarket(customer.id, `${MARKER}-nowhere`, { isDefault: false }))
-    await rejects("a City's slug is not a market slug", "MARKET_NOT_FOUND", () =>
-      selectMarket(customer.id, cityA.slug!, { isDefault: true }))
+    await rejects("a City's id is not a market slug", "MARKET_NOT_FOUND", () =>
+      selectMarket(customer.id, cityA.id, { isDefault: true }))
 
     /* Through the REAL controller, not a copy of its mapper (bug class #1): a
      * body's isDefault must reach the service, and nothing else may. */
@@ -650,7 +642,7 @@ async function main() {
     await prisma.consumerAddress.deleteMany({ where: { consumer: { email: { startsWith: MARKER } } } })
     await prisma.consumerAccount.deleteMany({ where: { email: { startsWith: MARKER } } })
     await sweepGeography(MARKER)
-    await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+    await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
     await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
     console.log("  cleaned up")
   }

@@ -1,5 +1,4 @@
 import { GeoStatus } from "../enums/geography"
-import { GeoJsonMultiPolygon, GeoJsonPolygon } from "./geography"
 
 /*
  * A City is a locality (Go ADR-0003 §2.3): a named place with an optional map
@@ -16,8 +15,9 @@ export interface City {
     longitude : number | null
     status : GeoStatus
     createdByAdminId: string | null
-    //* TEMPORARY compatibility fields (slice 11 decision D5): the deactivated-
-    //* cities list reads them; the reason is also in the AuditLog. Slice 12 drops them.
+    //* An INACTIVE city's latest deactivation, which the Go backend derives from
+    //* its "city.deactivated" AuditLog row (geography slice 12, D1; the columns
+    //* are gone). Null for an ACTIVE city and when the audit does not hold it.
     deactivatedByAdminId?: string | null
     deactivatedByName?    : string | null
     deactivatedAt?        : string | null
@@ -47,9 +47,6 @@ export interface CityList {
     pageSize  : number
     totalPages: number
 }
-
-// Kept for the legacy zone and market-signal code until slice 12.
-export type CityBoundary = GeoJsonPolygon | GeoJsonMultiPolygon
 
 export interface CreateCityRequest {
     countryId : string

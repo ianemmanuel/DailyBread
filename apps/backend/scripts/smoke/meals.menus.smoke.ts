@@ -37,9 +37,6 @@ import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
 const MARKER = "zz-smoke-menus"
 const TZ = "Pacific/Kiritimati"
 const POINT = { latitude: -19.5, longitude: -149.75 }
-const square = (w: number, e: number) => ({
-  type: "Polygon", coordinates: [[[w, -20], [e, -20], [e, -19], [w, -19], [w, -20]]],
-})
 
 let passed = 0
 let failed = 0
@@ -107,7 +104,7 @@ async function sweep() {
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -173,13 +170,12 @@ async function main() {
   const countryB = await mkCountry("B", "+99972")
   const city = await prisma.city.create({
     data: {
-      countryId: countryA.id, name: "ZZ Menus City", slug: `${MARKER}-city`, timezone: TZ, status: "ACTIVE",
-      boundary: square(-150, -149), boundingBox: { north: -19, south: -20, east: -149, west: -150 },
+      countryId: countryA.id, name: `${MARKER} Menus City`, status: "ACTIVE",
       latitude: POINT.latitude, longitude: POINT.longitude,
     },
   })
   const cityB = await prisma.city.create({
-    data: { countryId: countryB.id, name: "ZZ Menus City B", slug: `${MARKER}-city-b`, timezone: TZ, status: "ACTIVE", latitude: 0, longitude: 0 },
+    data: { countryId: countryB.id, name: `${MARKER} Menus City B`, status: "ACTIVE", latitude: 0, longitude: 0 },
   })
   // Geography's fixture rows (Go-owned; geography slice 10): one market over
   // the city, one zone taking orders. Customer reads ask the Go backend.

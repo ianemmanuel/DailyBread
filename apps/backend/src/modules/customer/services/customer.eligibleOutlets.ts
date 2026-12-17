@@ -31,7 +31,7 @@ import { sellableOutletWhere } from "./customer.visibility"
  * Every candidate that survives the SQL and radius checks is evaluated, in
  * batches of Geography's maximum, BEFORE the callers rank, page and count —
  * evaluating only the visible page would short pages and miscount totals.
- * `Outlet.zoneId` and `Outlet.cityId` decide nothing here any more.
+ * `Outlet.cityId` decides nothing here (and `Outlet.zoneId` is gone, slice 12).
  *
  * MAX_CANDIDATE_SCAN bounds the in-memory pass honestly; the upgrade when a
  * market outgrows it is PostGIS candidate selection (see the discovery

@@ -78,7 +78,7 @@ async function sweep() {
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: adminIds } } })
-  await prisma.city.deleteMany({ where: { slug: { startsWith: MARKER } } })
+  await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
 
@@ -100,7 +100,7 @@ async function main() {
   const countryA = await mkCountry("a", "ZZMA", "KES")
   const countryB = await mkCountry("b", "ZZMB", "UGX")
   const mkCity = (countryId: string, slug: string) => prisma.city.create({
-    data: { countryId, name: `ZZ MR ${slug}`, slug: `${MARKER}-${slug}`, timezone: TZ, status: "ACTIVE", latitude: 0, longitude: 0 },
+    data: { countryId, name: `${MARKER} ${slug}`, status: "ACTIVE", latitude: 0, longitude: 0 },
   })
   const cityA1 = await mkCity(countryA.id, "a1")
   const cityB1 = await mkCity(countryB.id, "b1")

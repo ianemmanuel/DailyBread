@@ -148,10 +148,10 @@ enum AdminNotificationType {
   //* MERCHANTS_PROFILES_MODERATE instead of a dedicated receive-alert
   //* permission (see PROFILE_STALE_NOTIFY_HOURS's doc comment for why).
   PROFILE_STALE_FLAGGED
-  //* An operational zone was suspended/paused/retired/reactivated, or its
-  //* capability level changed. Sent to SETTINGS_ZONES_RECEIVE_ALERT holders
-  //* scoped to the zone's city or country (never global). title/message
-  //* carry the specifics; the split is only for category grouping.
+  //* DORMANT since geography slice 12 (decision D3): the legacy Express zone
+  //* routes that wrote these were removed with the Zone table. Kept for a
+  //* future consumer of the Geography outbox events (Go ADR-0003 §9), which
+  //* will alert SETTINGS_ZONES_RECEIVE_ALERT holders about operational zones.
   ZONE_STATUS_CHANGED
   ZONE_CAPABILITY_CHANGED
   //* An outlet was automatically taken offline because a CRITICAL document
@@ -395,167 +395,29 @@ model Country {
 /// A City is a locality (Go ADR-0003 §2.3): a named place for addresses,
 /// municipal compliance and map centring. It is not the market (that is the
 /// MarketplaceArea) and grants nothing. Go (Geography) is the only writer, since
-/// geography slice 11; it writes only name, latitude, longitude, status and the
-/// deactivation columns. `code`, `slug`, `timezone` and the boundary columns are
-/// legacy: nullable now, never written by Go, dropped in slice 12.
+/// geography slice 11; it writes name, latitude, longitude and status. Slice 12
+/// dropped the legacy code, slug, timezone, boundary and deactivation columns:
+/// a market's slug, timezone and boundary are the MarketplaceArea's, and who
+/// deactivated a city, when and why is its "city.deactivated" AuditLog row.
 model City {
   id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId        String
   name             String
-  code             String?   @unique // legacy (Express-made cities only)
-  slug             String?   @unique // legacy: the market's slug is the MarketplaceArea's
-  timezone         String? // legacy: the market's timezone is the MarketplaceArea's
   latitude         Float? // map centre — never used as a point in an evaluation
   longitude        Float? // centroid — Mapbox fly-to only
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
-
-  //* Deactivation fields — TEMPORARY compatibility fields for the ERP's
-  //* deactivated-cities list (the reason is also in the AuditLog); slice 12
-  //* drops them. Cleared back to null on reactivation.
-  deactivatedByAdminId String?
-  deactivatedAt        DateTime?
-  deactivationReason   String?
-
-  boundary        Json? // GeoJSON Polygon | MultiPolygon — city operational boundary
-  boundingBox     Json? // { north, south, east, west }   — derived cache, never manual
-  osmId           String? // OSM relation ID (numeric string) stored after OSM search
-  boundarySource  String? // "OSM" | "MANUAL"
-  boundarySetAt   DateTime?
-  boundarySetById String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
   country         Country              @relation(fields: [countryId], references: [id])
   documentTypes   DocumentTypeConfig[]
-  zones           Zone[]
   outlets         Outlet[]
-  marketSignals   MarketSignal[]
   adminScopes     AdminUserScope[]
 
   @@unique([countryId, name])
   @@index([countryId])
-  @@index([status])
-  @@index([slug])
-}
-
-//* =========OPERATIONAL ZONES=============
-//
-// Zone is the operational-policy container inside a City — the middle of the
-// Merchant → Outlet → Zone → City hierarchy. Every outlet resolves to at most
-// one zone (Outlet.zoneId). A location inside the city boundary that falls in
-// no zone is treated as the REGISTRATION_ONLY floor by the resolver — no Zone
-// row is required for that. Zones never exist outside the city boundary;
-// everything outside is destination space only (see the geographic-operations
-// review doc).
-//
-// Two orthogonal state axes, deliberately separate:
-//   • `level`             — capability ladder (what is structurally possible
-//                           here). Monotonic: each level includes every lower
-//                           level's allowances. Changes ONLY by an explicit,
-//                           audited admin decision. See ZONE_CAPABILITIES in
-//                           @repo/geo for the level → flags mapping.
-//   • `operationalStatus` — is the zone running right now. Suspending pauses
-//                           orders/deliveries WITHOUT touching `level`;
-//                           capability is preserved and restored by setting it
-//                           back to ACTIVE.
-// `status` (GeoStatus) is a third, structural axis matching City:
-// INACTIVE = the zone row has been retired/superseded and
-// is excluded from point resolution entirely.
-//
-// Outlet.zoneId is the only geography an outlet carries.
-
-model Zone {
-  id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
-  cityId     String
-  //* OPERATIONAL name. Written for and by ops, and never shown to a customer
-  //* — "Karen-Langata-SouthC-Upperhill Area" is a real value here.
-  name       String
-  //* CUSTOMER-FACING name, and the only one the storefront ever renders.
-  //* Required, because the alternative is an optional field that nobody fills
-  //* in and a fallback to `name` that silently publishes ops vocabulary — the
-  //* exact failure this column exists to end. Backfilled from `name` by the
-  //* migration that added it, so every pre-existing zone needs one edit.
-  publicName String
-  boundaries Json // GeoJSON Polygon | MultiPolygon — must sit within the city boundary (enforced at the service layer, a later stage)
-
-  //* Capability ladder — see ZoneLevel. Monotonic. Promotion/demotion is an
-  //* explicit admin decision informed by supply/demand data, never automatic.
-  level                 ZoneLevel @default(REGISTRATION_ONLY)
-  levelChangedAt        DateTime?
-  levelChangedByAdminId String?
-  levelChangeReason     String?
-
-  //* Operational status — orthogonal to `level`. See ZoneOperationalStatus.
-  //* `pausedUntil` is a planned-maintenance auto-resume hint; the job that
-  //* acts on it is a later stage.
-  operationalStatus            ZoneOperationalStatus @default(ACTIVE)
-  operationalStatusReason      String?
-  operationalStatusChangedAt   DateTime?
-  operationalStatusChangedById String?
-  pausedUntil                  DateTime?
-
-  //* Record lifecycle (mirrors City).
-  status GeoStatus @default(ACTIVE)
-
-  createdByAdminId String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @default(now()) @updatedAt
-
-  city          City           @relation(fields: [cityId], references: [id], onDelete: Cascade)
-  outlets       Outlet[]
-  marketSignals MarketSignal[]
-
-  @@unique([cityId, name])
-  @@index([cityId])
-  @@index([status])
-  @@index([level])
-  @@index([operationalStatus])
-}
-
-//* =========MARKET SIGNALS=============
-//
-// Supply and demand collected AHEAD of operating somewhere — the two
-// independent launch inputs that inform (never auto-trigger) an admin's
-// decision to create a zone or promote one's level. A signal is captured at
-// a point; if that point is inside a zone it's tagged with it, otherwise it
-// counts toward the unzoned-inside-boundary or outside-boundary bucket.
-// See the geographic-operations review doc's "Registration philosophy".
-//
-// CUSTOMER_INTEREST is captured with contact fields only for now —
-// consumerAccountId waits for the customer app / a ConsumerAccount to point
-// at. MERCHANT_INTEREST may carry merchantAccountId when an existing merchant asks
-// to expand.
-
-model MarketSignal {
-  id                 String           @id @default(dbgenerated("(gen_random_uuid())::text"))
-  type               MarketSignalType
-  cityId             String
-  zoneId             String?
-  latitude           Float
-  longitude          Float
-  withinCityBoundary Boolean          @default(false)
-
-  merchantAccountId String?
-  contactName     String?
-  contactEmail    String?
-  contactPhone    String?
-  note            String?
-  source          String? // "merchant_dashboard" | "admin" | "landing_page" | "customer_app"
-
-  status            MarketSignalStatus @default(OPEN)
-  reviewedByAdminId String?
-  reviewedAt        DateTime?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @default(now()) @updatedAt
-
-  city          City           @relation(fields: [cityId], references: [id], onDelete: Cascade)
-  zone          Zone?          @relation(fields: [zoneId], references: [id], onDelete: SetNull)
-  merchantAccount MerchantAccount? @relation(fields: [merchantAccountId], references: [id], onDelete: SetNull)
-
-  @@index([cityId, type, status])
-  @@index([zoneId])
   @@index([status])
 }
 
@@ -1377,7 +1239,6 @@ model MerchantAccount {
   notifications         MerchantNotification[]
   commissionRateHistory MerchantCommissionRateHistory[]
   appeals               MerchantAppeal[]
-  marketSignals         MarketSignal[]
   menuSections          MenuSection[]
   menuItems             MenuItem[]
   modifierGroups        ModifierGroup[]
@@ -1822,11 +1683,6 @@ model Outlet {
   id                 String                @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId           String
   cityId             String
-  //* LEGACY (old City/Zone model). Since geography slice 9 nothing writes it:
-  //* an outlet's geography is the Go backend's answer at its point. Outlets
-  //* created from slice 9 on have it null, and customer discovery still reads
-  //* it until slice 10 moves discovery to Go. Dropped in slice 12.
-  zoneId             String?
   name               String
   slug               String?               @unique
   avatar             String?
@@ -1896,7 +1752,6 @@ model Outlet {
   //* city with outlets cannot be deleted. The city's country must equal the
   //* merchant's (MerchantAccount.countryId), checked by createOutlet.
   city                     City                        @relation(fields: [cityId], references: [id], onDelete: Restrict)
-  zone                     Zone?                       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   meals                    Meal[]
   mealPlans                MealPlan[]
   menus                    Menu[]
@@ -1909,7 +1764,6 @@ model Outlet {
   @@unique([merchantId, name])
   @@index([merchantId])
   @@index([cityId])
-  @@index([zoneId])
   @@index([slug])
   @@index([adminStatus])
   @@index([clearanceStatus])
@@ -2979,8 +2833,7 @@ enum OutletAdminStatus {
 
 //* Whether an outlet has passed the gates required to accept on-demand orders
 //* at all. Separate from adminStatus (operational health) and reviewStatus
-//* (content moderation). Same "capability vs health vs lifecycle" split as
-//* Zone.level / operationalStatus / status.
+//* (content moderation): a "capability vs health vs lifecycle" split.
 //*   CLEARED           — no outstanding gate; may go live
 //*   PENDING_DOCUMENTS — a required CRITICAL-severity outlet document type
 //*                       applies here and has not been uploaded + approved yet
@@ -3062,10 +2915,10 @@ enum MerchantNotificationType {
   // admin.merchant.compliance.service.ts). Notify is a one-off nudge, no
   // case/claim/waive workflow behind it.
   PAYOUT_ACCOUNT_MISSING
-  //* The operational zone one of the merchant's outlets sits in changed —
-  //* ZONE_STATUS_CHANGED covers suspend/maintenance/emergency/resume/
-  //* retire/reactivate; ZONE_CAPABILITY_CHANGED covers a level promotion
-  //* or demotion. Sent to every merchant with a live outlet in that zone.
+  //* DORMANT since geography slice 12 (decision D3): written only by the
+  //* removed legacy Express zone routes. Kept for a future consumer of the
+  //* Geography outbox events (Go ADR-0003 §9) that tells merchants when the
+  //* operational zone of one of their outlets changes.
   ZONE_STATUS_CHANGED
   ZONE_CAPABILITY_CHANGED
   //* An admin sent an outlet document back for revision. The merchant sees
@@ -3161,39 +3014,6 @@ enum DayOfWeek {
 enum GeoStatus {
   ACTIVE
   INACTIVE
-}
-
-//* Zone capability ladder. Monotonic — each level allows everything the level
-//* above it in this list allows, plus its own additions. The level → boolean
-//* capability flags mapping lives in ONE place: ZONE_CAPABILITIES (@repo/geo).
-enum ZoneLevel {
-  REGISTRATION_ONLY // L0 — merchant/outlet registration, documents, verification, inspections, interest capture. No orders, deliveries, or meal plans.
-  MARKETPLACE // L1 — + on-demand meals with merchant self-delivery. No platform delivery, no meal plans.
-  PLATFORM_DELIVERY // L2 — + optional platform delivery for on-demand meals. Still no meal plans.
-  FULL_OPERATIONS // L3 — + meal plans (always platform-delivered; merchants never self-deliver meal plans).
-}
-
-enum MarketSignalType {
-  MERCHANT_INTEREST // a business wants to operate here
-  CUSTOMER_INTEREST // a customer wants service here
-}
-
-enum MarketSignalStatus {
-  OPEN // still counted toward demand/supply
-  ACTIONED // an admin acted on it (e.g. promoted the zone, created one)
-  DISMISSED // not relevant / duplicate / spam
-}
-
-//* Zone operational status — orthogonal to ZoneLevel. Never changes the level.
-//* SUSPENDED/MAINTENANCE/EMERGENCY all pause new orders and meal-plan
-//* deliveries; they differ in intent/messaging (and, later, in scheduling —
-//* MAINTENANCE is the time-boxed one, see Zone.pausedUntil). The precise
-//* per-status effect matrix is defined in the geographic-operations review doc.
-enum ZoneOperationalStatus {
-  ACTIVE
-  SUSPENDED
-  MAINTENANCE
-  EMERGENCY
 }
 
 //* Lifecycle shared by every admin-managed food-taxonomy catalog (Cuisine,
@@ -3578,9 +3398,9 @@ model MarketplaceArea {
 
 //* ─── Geography slice 6: operational zones (Go ADR-0003 §2.5) ─────────────────
 //* Written ONLY by the Go backend (geography module); Express never writes
-//* this table (operational-zone-writes.guard.test.ts) and does not read it
-//* yet. The old `Zone` is a different table and stays Express's until the
-//* merchant and customer cutovers. Schema owned by ../backend (Atlas).
+//* this table (operational-zone-writes.guard.test.ts) and does not read it.
+//* It replaced the legacy `Zone` table, which slice 12 dropped. Schema owned
+//* by ../backend (Atlas).
 //*
 //* The smallest independently launchable unit, inside one marketplace area.
 //* Lifecycle is derived: DRAFT (activatedAt and retiredAt null), ACTIVE,

@@ -25,6 +25,5 @@ export interface FinanceOutletListResult {
 export interface FinanceCityLite {
   id         : string
   name       : string
-  slug       : string | null // legacy: null for a city created since geography slice 11
   outletCount: number
 }
