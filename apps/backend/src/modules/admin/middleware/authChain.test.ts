@@ -16,7 +16,10 @@ import { resolveAdminScope, type PermissionSubject } from "@/lib/permissions/eff
 const perm = (key: string, isActive = true) => ({ permission: { key, isActive } })
 const MEALS_READ = "merchants:meals:read"
 const MEALS_MOD  = "merchants:meals:moderate"
-const KENYA = [{ id: "s1", adminUserId: "a1", scopeType: "COUNTRY", countryId: "ke", cityId: null, city: null }]
+const KENYA = [{ id: "s1", adminUserId: "a1", scopeType: "COUNTRY", countryId: "ke", marketplaceAreaId: null, marketplaceArea: null }]
+const AUTHORIZED = new Date("2026-12-01T00:00:00.000Z")
+const nairobi = (id: string, area: Record<string, unknown> | null = { countryId: "ke", authorizedAt: AUTHORIZED, retiredAt: null }) =>
+  ({ id, adminUserId: "a1", scopeType: "MARKET", countryId: "ke", marketplaceAreaId: "nbo", marketplaceArea: area })
 
 function adminUser(over: Record<string, unknown> = {}) {
   return {
@@ -80,30 +83,37 @@ describe("adminAuthChain — effective permissions at request time", () => {
   it("an invalid scope (none, two, or role-incompatible) yields NO_SCOPE and no authority — never a fallback", () => {
     for (const scopes of [
       [],
-      [...KENYA, { id: "s2", adminUserId: "a1", scopeType: "CITY", countryId: "ke", cityId: "nbo", city: { countryId: "ke", status: "ACTIVE" } }],
+      [...KENYA, nairobi("s2")],
+      [{ id: "s2", adminUserId: "a1", scopeType: "CITY", countryId: "ke", marketplaceAreaId: null, marketplaceArea: null }],
     ]) {
       const req = runChain(adminUser({ scopes }))
       expect(req.adminScopeValid).toBe(false)
-      expect(req.adminScope).toMatchObject({ isGlobal: false, countryIds: [], cityIds: [] })
+      expect(req.adminScope).toMatchObject({ isGlobal: false, countryIds: [], marketplaceAreaIds: [], tier: "NONE" })
       expect(req.adminPermissions).toEqual([])
     }
-    const identityAtCity = adminUser({
+    const identityAtMarket = adminUser({
       role       : { name: "identity_admin", displayName: "Identity", permissions: [perm("admin_users:profiles:read")] },
       permissions: [perm("admin_users:profiles:read")],
-      scopes     : [{ id: "s3", adminUserId: "a1", scopeType: "CITY", countryId: "ke", cityId: "nbo", city: { countryId: "ke", status: "ACTIVE" } }],
+      scopes     : [nairobi("s3")],
     })
-    expect(runChain(identityAtCity).adminPermissions).toEqual([])
+    expect(runChain(identityAtMarket).adminPermissions).toEqual([])
   })
 
-  it("a CITY admin whose city has been switched off holds no scope and no authority", () => {
-    const city = (status: string) => adminUser({
-      scopes: [{ id: "s4", adminUserId: "a1", scopeType: "CITY", countryId: "ke", cityId: "nbo", city: { countryId: "ke", status } }],
-    })
-    expect(runChain(city("ACTIVE")).adminScopeValid).toBe(true)
-    const off = runChain(city("INACTIVE"))
-    expect(off.adminScopeValid).toBe(false)
-    expect(off.adminScope).toMatchObject({ isGlobal: false, countryIds: [], cityIds: [] })
-    expect(off.adminPermissions).toEqual([])
+  it("a MARKET admin is valid while its area is authorized; a retired or unauthorized area gives no scope and no authority", () => {
+    const live = runChain(adminUser({ scopes: [nairobi("s4")] }))
+    expect(live.adminScopeValid).toBe(true)
+    expect(live.adminScope).toMatchObject({ tier: "MARKET", countryIds: [], marketplaceAreaIds: ["nbo"], marketCountryId: "ke" })
+    expect(live.adminPermissions).toEqual([MEALS_READ, MEALS_MOD])
+    for (const area of [
+      { countryId: "ke", authorizedAt: AUTHORIZED, retiredAt: new Date("2026-12-10T00:00:00.000Z") },
+      { countryId: "ke", authorizedAt: null, retiredAt: null },
+      null,
+    ]) {
+      const off = runChain(adminUser({ scopes: [nairobi("s4", area)] }))
+      expect(off.adminScopeValid).toBe(false)
+      expect(off.adminScope).toMatchObject({ isGlobal: false, countryIds: [], marketplaceAreaIds: [] })
+      expect(off.adminPermissions).toEqual([])
+    }
   })
 
   it("a valid scope with zero grants is a VALID admin who may do nothing", () => {
@@ -120,7 +130,7 @@ describe("adminAuthChain — effective permissions at request time", () => {
       role: { name: "super_admin", displayName: "Super", permissions: all.map((k) => perm(k)) },
       permissions: all.map((k) => perm(k)), scopes,
     })
-    expect(runChain(sup([{ id: "g", adminUserId: "a1", scopeType: "GLOBAL", countryId: null, cityId: null, city: null }])).adminPermissions).toEqual(all)
+    expect(runChain(sup([{ id: "g", adminUserId: "a1", scopeType: "GLOBAL", countryId: null, marketplaceAreaId: null, marketplaceArea: null }])).adminPermissions).toEqual(all)
     expect(runChain(sup(KENYA)).adminPermissions).toEqual([])
   })
 })

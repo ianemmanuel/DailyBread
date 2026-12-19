@@ -4,13 +4,13 @@
  * this database:
  *
  *   1. effectivelyHoldsWhere(key)  ≡  effectivePermissionKeys(admin).includes(key)
- *      for every permission key — including the inactive-city clause
+ *      for every permission key — including the inactive-market clause
  *   2. adminsInScopeWhere(scope)   ≡  targetInScope(scope, admin's scope)
- *      for GLOBAL, every country and every city
+ *      for GLOBAL, every country and every marketplace area
  *
- * Also reports what the new rules change for existing accounts: CITY admins
- * whose city is inactive (now no authority), and whether the recovery
- * permission exists in this database yet.
+ * Also reports what the rules mean for existing accounts: MARKET admins
+ * whose area is unauthorized or retired (no authority), and whether the
+ * recovery permission exists in this database yet.
  *
  * Every query runs inside one READ ONLY transaction; a fingerprint of the
  * admin tables is printed before and after.
@@ -49,7 +49,7 @@ async function main() {
       include: {
         role       : { include: { permissions: { include: { permission: true } } } },
         permissions: { include: { permission: true } },
-        scopes     : { include: { city: { select: { countryId: true, status: true } } } },
+        scopes     : { include: { marketplaceArea: { select: { countryId: true, authorizedAt: true, retiredAt: true } } } },
       },
     })
     const effective = new Map(admins.map((a) => [a.id, new Set(effectivePermissionKeys(a as unknown as PermissionSubject))]))
@@ -68,30 +68,30 @@ async function main() {
     console.log("\n  ── 2. adminsInScopeWhere ≡ targetInScope\n")
     const scopeOf = (a: (typeof admins)[number]): ResolvedScope | null => {
       const { scope, valid } = deriveScopeContext(a.scopes.map((r) => ({
-        scopeType: r.scopeType, countryId: r.countryId, cityId: r.cityId, cityCountryId: r.city?.countryId ?? null,
+        scopeType: r.scopeType, countryId: r.countryId, marketplaceAreaId: r.marketplaceAreaId, areaCountryId: r.marketplaceArea?.countryId ?? null,
       })))
       return resolvedScopeFrom(scope, valid)
     }
     const countries = await tx.country.findMany({ select: { id: true } })
-    const cities    = await tx.city.findMany({ select: { id: true, countryId: true } })
+    const areas     = await tx.marketplaceArea.findMany({ select: { id: true, countryId: true } })
     const scopes: ResolvedScope[] = [
-      { tier: "GLOBAL", countryId: null, cityId: null },
-      ...countries.map((c) => ({ tier: "COUNTRY" as const, countryId: c.id, cityId: null })),
-      ...cities.map((c) => ({ tier: "CITY" as const, countryId: c.countryId, cityId: c.id })),
+      { tier: "GLOBAL", countryId: null, marketplaceAreaId: null },
+      ...countries.map((c) => ({ tier: "COUNTRY" as const, countryId: c.id, marketplaceAreaId: null })),
+      ...areas.map((a) => ({ tier: "MARKET" as const, countryId: a.countryId, marketplaceAreaId: a.id })),
     ]
     let scopeMismatch = 0
     for (const scope of scopes) {
       const sql  = new Set((await tx.adminUser.findMany({ where: adminsInScopeWhere(scope), select: { id: true } })).map((u) => u.id))
       const pure = new Set(admins.filter((a) => a.id !== SYSTEM_USER_ID && targetInScope(scope, scopeOf(a))).map((a) => a.id))
       const same = sql.size === pure.size && [...sql].every((id) => pure.has(id))
-      if (!same) { scopeMismatch++; check(`agree on ${scope.tier} ${scope.countryId ?? ""} ${scope.cityId ?? ""}`, false, { sql: [...sql], pure: [...pure] }) }
+      if (!same) { scopeMismatch++; check(`agree on ${scope.tier} ${scope.countryId ?? ""} ${scope.marketplaceAreaId ?? ""}`, false, { sql: [...sql], pure: [...pure] }) }
     }
-    check(`all ${scopes.length} scopes (GLOBAL, ${countries.length} countries, ${cities.length} cities) agree`, scopeMismatch === 0)
+    check(`all ${scopes.length} scopes (GLOBAL, ${countries.length} countries, ${areas.length} markets) agree`, scopeMismatch === 0)
 
     console.log("\n  ── 3. what the new rules change for existing accounts (report only)\n")
-    const inactiveCity = admins.filter((a) => resolveAdminScope(a as unknown as PermissionSubject).invalidReason === "SCOPE_CITY_INACTIVE")
-    console.log(`  CITY admins whose city is INACTIVE (now no authority): ${inactiveCity.length}`)
-    for (const a of inactiveCity) console.log(`    - ${mask(a.email)} (${a.role?.name ?? "no role"}, ${a.status}, ${a.permissions.length} grant rows kept)`)
+    const inactiveMarket = admins.filter((a) => resolveAdminScope(a as unknown as PermissionSubject).invalidReason === "SCOPE_MARKET_INACTIVE")
+    console.log(`  MARKET admins whose area is unauthorized or retired (no authority): ${inactiveMarket.length}`)
+    for (const a of inactiveMarket) console.log(`    - ${mask(a.email)} (${a.role?.name ?? "no role"}, ${a.status}, ${a.permissions.length} grant rows kept)`)
     const recover = await tx.adminPermission.findUnique({ where: { key: "admin_users:permissions:recover" }, select: { id: true, isActive: true } })
     console.log(`  admin_users:permissions:recover in this database: ${recover ? `yes (active: ${recover.isActive})` : "NO — the recovery routes are unreachable until it is seeded"}`)
     if (recover) {

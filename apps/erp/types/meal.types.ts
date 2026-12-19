@@ -100,10 +100,10 @@ export interface AdminModifierGroup {
 export interface AdminMealDetail extends Omit<AdminMealRow, "outletCount"> {
   /** Live listings across ALL outlets — how far a dish-wide action reaches. */
   outletCount            : number
-  /** Listings outside this admin's cities (a city admin sees only theirs). */
+  /** Listings outside this admin's market (a market admin sees only theirs). */
   outsideScopeOutletCount: number
   /** Server-computed: may this admin act on the dish at every outlet? False
-   *  for a city-tier admin — they act on a single listing instead. */
+   *  for a market-tier admin — they act on a single listing instead. */
   canActDishWide         : boolean
   portionSize : string | null
   taxCategory : { id: string; name: string } | null

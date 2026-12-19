@@ -13,7 +13,13 @@ describe("hero promotion reaches by tier", () => {
     expect(defaultReachFor("COUNTRY")).toBe("COUNTRY")
   })
 
-  it("offers a city-tier admin nothing: a City is not a market", () => {
-    expect(reachesFor("CITY")).toEqual([])
+  it("offers a market admin its own market only — never a country or global reach", () => {
+    expect(reachesFor("MARKET")).toEqual(["MARKET"])
+    expect(defaultReachFor("MARKET")).toBe("MARKET")
+  })
+
+  it("offers no scope, or a retired tier, nothing", () => {
+    expect(reachesFor("NONE")).toEqual([])
+    expect(reachesFor("CITY" as never)).toEqual([])
   })
 })

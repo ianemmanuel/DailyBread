@@ -18,7 +18,7 @@ const setup = (id: string, lane: PendingSetup["lane"], attention: boolean): Pend
   target: {
     id, firstName: "New", lastName: id, email: `${id}@example.test`, status: "invited",
     role: { id: "r", name: "finance", displayName: "Finance" },
-    scope: { tier: "CITY", countryId: "ke", cityId: "nbo" }, scopeLabel: "Nairobi", countryName: "Kenya",
+    scope: { tier: "MARKET", countryId: "ke", marketplaceAreaId: "nbo" }, scopeLabel: "Nairobi", countryName: "Kenya",
   },
 })
 

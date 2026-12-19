@@ -50,10 +50,10 @@ export interface NavItem {
   href: string
   icon: LucideIcon
   badge?: string
-  // Hidden for admins whose scope tier is CITY — a city-scoped admin has
-  // no country-level rollup to see, so the link is removed rather than
-  // shown-then-403'd.
-  hideForCityTier?: boolean
+  // Shown only to GLOBAL and COUNTRY tiers (an allowlist): a MARKET admin
+  // has no country-level work here, so the link is removed rather than
+  // shown-then-refused.
+  requiresCountryWideTier?: boolean
   // Hidden unless scope tier is GLOBAL — mirrors a hard backend rule
   // (e.g. country activation), not just a permission check.
   requiresGlobalTier?: boolean
@@ -193,9 +193,9 @@ export const navSections: NavSection[] = [
   {
     // Marketplace areas (geography slice 5, served by the Go backend): the
     // markets customers browse. Read-gated so a COUNTRY-scoped admin sees
-    // their own country's areas; the backend narrows by scope (a CITY scope
-    // sees none until the MARKET scope, slice 13) and every action on the
-    // pages comes from the server's `actions`.
+    // their own country's areas and a MARKET admin its own area, read only;
+    // the backend narrows by scope and every action on the pages comes from
+    // the server's `actions`.
     title: "Markets",
     items: [
       { label: "Marketplace areas", href: "/geography/markets", icon: MapPinned, requiredPermission: AdminPermissions.SETTINGS_GEOGRAPHY_READ },
@@ -299,11 +299,11 @@ export const navSections: NavSection[] = [
       { label: "Audit",  href: "/identity/audit",   icon: History,    requiredPermission: AdminPermissions.AUDIT_LOGS_ALL_READ },
       // The SHARED delegation workflow: identity admins and department leads
       // alike — anyone holding the management or recovery permission.
-      // CITY-tier admins never assign permissions (the backend refuses them),
-      // so neither link is offered to them even if they hold a key.
-      { label: "Pending setup", href: "/identity/setup", icon: ClipboardList, hideForCityTier: true,
+      // Only GLOBAL and COUNTRY tiers assign permissions (the backend refuses
+      // anyone else), so neither link is offered otherwise, even with a key.
+      { label: "Pending setup", href: "/identity/setup", icon: ClipboardList, requiresCountryWideTier: true,
         requiredAnyPermission: [AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE, AdminPermissions.ADMIN_USERS_PERMISSIONS_RECOVER] },
-      { label: "Permissions", href: "/identity/permissions", icon: KeyRound, hideForCityTier: true,
+      { label: "Permissions", href: "/identity/permissions", icon: KeyRound, requiresCountryWideTier: true,
         requiredAnyPermission: [AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE, AdminPermissions.ADMIN_USERS_PERMISSIONS_RECOVER] },
     ],
   },

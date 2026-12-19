@@ -1,5 +1,6 @@
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/errors/ApiError"
+import { isCountryWide } from "@/lib/permissions/single-scope"
 
 /*
  * Finance authorization guards — thin wrappers over the EXISTING
@@ -38,20 +39,14 @@ export function assertCountryInFinanceScope(scope: AdminScopeContext, countryId:
 
 /*
  * Country-level financial configuration (create/edit DRAFT) — a
- * country-scoped finance admin may act on THEIR OWN country. A
- * city-scoped admin must not: buildScopeContext folds a city's country
- * into countryIds (so assertCountryInFinanceScope alone would pass them),
- * but country-level financial infrastructure is never a city-tier
- * concern. In practice no city-capable role holds
- * finance:configuration:manage anyway — this is defence in depth.
+ * country-scoped finance admin may act on THEIR OWN country; only GLOBAL
+ * and COUNTRY tiers ever do (an allowlist). A MARKET scope carries no
+ * country in countryIds, so assertCountryInFinanceScope would refuse it
+ * anyway; the tier check says why, and holds for any future tier.
  */
-export function isCityScoped(scope: AdminScopeContext): boolean {
-  return !scope.isGlobal && scope.cityIds.length > 0
-}
-
 export function assertCountryFinanceConfigScope(scope: AdminScopeContext, countryId: string): void {
-  if (isCityScoped(scope)) {
-    throw new ApiError(403, "City-scoped admins cannot manage country financial configuration", "FINANCE_SCOPE_FORBIDDEN")
+  if (!isCountryWide(scope)) {
+    throw new ApiError(403, "Market-scoped admins cannot manage country financial configuration", "FINANCE_SCOPE_FORBIDDEN")
   }
   assertCountryInFinanceScope(scope, countryId)
 }
@@ -74,7 +69,7 @@ export function assertFinanceRecordVisibleOr404(
   scope: AdminScopeContext,
   label = "Record",
 ): void {
-  if (isCityScoped(scope) || !isCountryInFinanceScope(scope, ownerCountryId)) {
+  if (!isCountryWide(scope) || !isCountryInFinanceScope(scope, ownerCountryId)) {
     throw new ApiError(404, `${label} not found`, "NOT_FOUND")
   }
 }

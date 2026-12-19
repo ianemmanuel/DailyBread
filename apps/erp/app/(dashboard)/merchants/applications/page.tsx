@@ -29,7 +29,7 @@ interface PageProps {
 
 // Operational queues — thin wrappers around fields the review workflow
 // already tracks (assignedReviewerId/escalatedByAdminId). Always applied
-// on top of the admin's existing country/city scope filter, never instead
+// on top of the admin's existing country scope filter, never instead
 // of it — see listApplications' queueFilter.
 const QUEUE_OPTIONS: { value: string; label: string }[] = [
   { value: "",           label: "All" },

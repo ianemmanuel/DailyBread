@@ -8,7 +8,7 @@ const BACKEND = process.env.BACKEND_API_URL
  * PUT /api/food-tags/[kind]/countries/[countryRef]/all — Body: { enabled }
  *
  * Switch every active catalog entry on (or all of them off) for one country.
- * Country-wide policy, so the backend refuses a city-tier admin.
+ * Country-wide policy, so the backend refuses anything but GLOBAL and COUNTRY tiers.
  */
 export async function PUT(
   req: NextRequest,

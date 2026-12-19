@@ -122,7 +122,6 @@ async function assertEligibleReviewTarget(
       OR: [
         { scopeType: AdminScopeType.GLOBAL },
         { scopeType: AdminScopeType.COUNTRY, countryId },
-        { scopeType: AdminScopeType.CITY, countryId },
       ],
     },
     select: { id: true },
@@ -886,7 +885,6 @@ export async function listEligibleReviewTargets(
           OR: [
             { scopeType: AdminScopeType.GLOBAL },
             { scopeType: AdminScopeType.COUNTRY, countryId: application.countryId },
-            { scopeType: AdminScopeType.CITY, countryId: application.countryId },
           ],
         },
       },
@@ -916,7 +914,6 @@ async function assertEscalationReceiverExists(countryId: string): Promise<void> 
         some: {
           OR: [
             { scopeType: AdminScopeType.COUNTRY, countryId },
-            { scopeType: AdminScopeType.CITY, countryId },
           ],
         },
       },

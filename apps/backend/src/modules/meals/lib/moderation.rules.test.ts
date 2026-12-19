@@ -167,31 +167,32 @@ describe("mealStatusTransition", () => {
 
 
 describe("dish scope — reading follows where the dish is sold; acting needs country tier", () => {
-  const GLOBAL : AdminScopeContext = { isGlobal: true,  countryIds: [], cityIds: [], tier: "GLOBAL" }
-  const KENYA  : AdminScopeContext = { isGlobal: false, countryIds: ["ke"], cityIds: [], tier: "COUNTRY" }
-  const NAIROBI: AdminScopeContext = { isGlobal: false, countryIds: ["ke"], cityIds: ["nbo"], tier: "CITY" }
-  const soldIn = (...cities: string[]) => ({ countryId: "ke", outletCityIds: cities })
+  const GLOBAL : AdminScopeContext = { isGlobal: true,  countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }
+  const KENYA  : AdminScopeContext = { isGlobal: false, countryIds: ["ke"], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+  const NAIROBI: AdminScopeContext = { isGlobal: false, countryIds: [], marketplaceAreaIds: ["nbo"], marketCountryId: "ke", tier: "MARKET" }
+  const REACH = { outletIds: ["o-nbo"] } // the outlets Geography placed in Nairobi
+  const soldAt = (...outlets: string[]) => ({ countryId: "ke", outletIds: outlets })
 
-  it("a city admin reads a dish only when it is sold in their city", () => {
-    expect(dishInReadScope(NAIROBI, soldIn("nbo", "mba"))).toBe(true)
-    expect(dishInReadScope(NAIROBI, soldIn("mba"))).toBe(false)
-    expect(dishInReadScope(NAIROBI, soldIn())).toBe(false)
+  it("a market admin reads a dish only when it is sold at an outlet placed in their market", () => {
+    expect(dishInReadScope(NAIROBI, soldAt("o-nbo", "o-mba"), REACH)).toBe(true)
+    expect(dishInReadScope(NAIROBI, soldAt("o-mba"), REACH)).toBe(false)
+    expect(dishInReadScope(NAIROBI, soldAt(), REACH)).toBe(false)
+    expect(dishInReadScope(NAIROBI, soldAt("o-nbo"))).toBe(false) // no reach resolved: nothing
   })
   it("a country admin reads every dish of their country's merchants; others none", () => {
-    expect(dishInReadScope(KENYA, soldIn("mba"))).toBe(true)
-    expect(dishInReadScope(KENYA, soldIn())).toBe(true)
-    expect(dishInReadScope(KENYA, { countryId: "ug", outletCityIds: ["kla"] })).toBe(false)
-    expect(dishInReadScope(GLOBAL, { countryId: "ug", outletCityIds: [] })).toBe(true)
+    expect(dishInReadScope(KENYA, soldAt("o-mba"))).toBe(true)
+    expect(dishInReadScope(KENYA, soldAt())).toBe(true)
+    expect(dishInReadScope(KENYA, { countryId: "ug", outletIds: ["o-kla"] })).toBe(false)
+    expect(dishInReadScope(GLOBAL, { countryId: "ug", outletIds: [] })).toBe(true)
   })
-  it("the SQL clause narrows a city admin through the dish's outlets", () => {
+  it("the SQL clause narrows a market admin through the dish's placed outlets, never by country", () => {
     expect(dishReadScopeWhere(GLOBAL)).toEqual({})
     expect(dishReadScopeWhere(KENYA)).toEqual({ merchant: { countryId: { in: ["ke"] } } })
-    expect(dishReadScopeWhere(NAIROBI)).toEqual({
-      merchant     : { countryId: { in: ["ke"] } },
-      outletMeals: { some: { outlet: { cityId: { in: ["nbo"] } } } },
-    })
+    expect(dishReadScopeWhere(NAIROBI, REACH)).toEqual({ outletMeals: { some: { outletId: { in: ["o-nbo"] } } } })
+    expect(dishReadScopeWhere(NAIROBI)).toEqual({ outletMeals: { some: { outletId: { in: [] } } } })
+    expect(dishReadScopeWhere({ ...NAIROBI, tier: "NONE" })).toEqual({ id: { in: [] } })
   })
-  it("only GLOBAL and COUNTRY tiers act dish-wide; a city admin is refused with 403", () => {
+  it("only GLOBAL and COUNTRY tiers act dish-wide; a market admin is refused with 403", () => {
     expect(canActDishWide(GLOBAL)).toBe(true)
     expect(canActDishWide(KENYA)).toBe(true)
     expect(canActDishWide(NAIROBI)).toBe(false)

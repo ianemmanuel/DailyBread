@@ -51,7 +51,7 @@ const cronLog = logger.child({ module: "compliance-case-sync-cron" })
 // SETUP: call startComplianceCaseSyncCron() once when the server starts,
 // alongside startDocumentExpiryCron().
 
-const GLOBAL_SCOPE: AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [] }
+const GLOBAL_SCOPE: AdminScopeContext = { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }
 
 export function startComplianceCaseSyncCron(): ReturnType<typeof cron.schedule> {
   // Offset by 15 minutes from the document-expiry cron's :00 so the two

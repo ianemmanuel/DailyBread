@@ -33,9 +33,9 @@ import { defaultReachFor, reachesFor } from "@/lib/marketing/reaches"
  * server answers that one: `HeroPromotion.canManage`. It is not re-derived
  * here, because two implementations of one authorization rule always drift.
  *
- * A CITY-tier admin is offered no reach at all: an admin's city scope names a
- * City, which is not a market, so market promotions wait for market scopes
- * (geography slice 13) and the server refuses them (lib/scope.ts).
+ * A MARKET-tier admin is offered the MARKET reach only, and the backend's
+ * market list for it holds just its own market (geography slice 13); the
+ * server refuses anything else (lib/scope.ts).
  *
  * ── Picking a place ─────────────────────────────────────────────────────────
  *

@@ -216,17 +216,22 @@ async function findPromotionOr404(promotionId: string) {
  * matches on marketplaceAreaId, and countryId is what lets an admin list
  * "everything in Australia" without asking Geography.
  *
- * A COUNTRY-tier admin naming another country's market gets the same 404 as
- * an unknown market. A CITY-tier admin is not narrowed here: the write guard
- * refuses them every market with 403 (lib/scope.ts).
+ * A COUNTRY-tier admin naming another country's market, or a MARKET-tier
+ * admin naming any market but its own area, gets the same 404 as an unknown
+ * market. Any other tier is refused by the write guard (lib/scope.ts).
  */
 async function resolveMarketInScope(
   marketRef: string,
   scope: AdminScopeContext,
 ): Promise<{ marketplaceAreaId: string; countryId: string }> {
   const market = await findListedMarket(marketRef)
-  if (scope.tier === "COUNTRY" && !scope.isGlobal && !scope.countryIds.includes(market.countryId)) {
-    throw new ApiError(404, "Market not found", "MARKET_NOT_FOUND")
+  if (!scope.isGlobal) {
+    const reachable = scope.tier === "COUNTRY"
+      ? scope.countryIds.includes(market.countryId)
+      : scope.tier === "MARKET"
+        ? scope.marketplaceAreaIds.includes(market.id) && market.countryId === scope.marketCountryId
+        : false
+    if (!reachable) throw new ApiError(404, "Market not found", "MARKET_NOT_FOUND")
   }
   return { marketplaceAreaId: market.id, countryId: market.countryId }
 }
@@ -238,8 +243,19 @@ async function resolveMarketInScope(
  * server would refuse. Out-of-scope or unknown country: 404 (as everywhere).
  */
 export async function listPromotableMarkets(countryRef: string, scope: AdminScopeContext) {
+  if (scope.tier === "MARKET" && !scope.isGlobal) {
+    // A MARKET admin's only market is its own area, in its own country: any
+    // other country is the unknown-country 404, never a widening.
+    const countryId = await resolveCountryIdForFilter(countryRef).catch(() => null)
+    if (!countryId || countryId !== scope.marketCountryId) throw new ApiError(404, "Country not found", "COUNTRY_NOT_FOUND")
+    const markets = (await listedMarkets())
+      .filter((m) => m.countryId === countryId && scope.marketplaceAreaIds.includes(m.id))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(({ id, name, slug }) => ({ id, name, slug }))
+    return { markets }
+  }
   const countryId = await resolveCountryIdInScope(countryRef, scope)
-  assertPromotionScope(scope, "MARKET", { marketplaceAreaId: null, countryId })
+  if (!scope.isGlobal && scope.tier !== "COUNTRY") throw new ApiError(404, "Country not found", "COUNTRY_NOT_FOUND")
   const markets = (await listedMarkets())
     .filter((m) => m.countryId === countryId)
     .sort((a, b) => a.name.localeCompare(b.name))

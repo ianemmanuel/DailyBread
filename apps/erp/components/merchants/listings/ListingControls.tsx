@@ -26,7 +26,7 @@ import type { MealAdminStatus } from "@/types"
  *   Suspension — suspend / lift. Enforcement; the merchant is notified.
  *
  * Taking a listing down needs a CONTROLLED reason (ReasonPicker); lifting a
- * control takes only an optional internal note. A city admin with no fitting
+ * control takes only an optional internal note. A market admin with no fitting
  * reason ESCALATES to a country admin instead (they may not use "Other").
  * Neither control touches the merchant's content or their Available/Off switch,
  * and every call sends the state this page was rendered with, so an action on

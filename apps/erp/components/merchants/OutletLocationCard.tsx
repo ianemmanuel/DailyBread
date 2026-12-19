@@ -12,7 +12,7 @@ import { CheckResultPanel } from "@/components/geography/check/CheckResultPanel"
  *  - `check` is the admin location check (GET /api/admin/v1/geography/check)
  *    at the outlet's coordinates, for admins holding settings:geography:read
  *    — the full placement, country and restriction picture, scoped as that
- *    route scopes it (CITY admins get none until geography slice 13).
+ *    route scopes it (a MARKET admin only inside its own area).
  */
 
 interface Props {

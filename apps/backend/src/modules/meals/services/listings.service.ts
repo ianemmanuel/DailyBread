@@ -18,8 +18,10 @@ import { effectiveListPriceMinor } from "../lib/menu.rules"
 import { groupBlocksDish } from "../lib/moderation.rules"
 import {
   listingScopeWhere, listingInScope, listingBlockers, listingControlPatch,
-  type ListingControlAction,
+  type ListingControlAction, type MarketReach,
 } from "../lib/listings.rules"
+import { resolveMarketReach, marketReachForOutlet } from "./marketReach"
+import { isCountryWide } from "@/lib/permissions/single-scope"
 import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
 
 const serviceLog = logger.child({ module: "admin-meal-listing-service" })
@@ -34,8 +36,8 @@ const serviceLog = logger.child({ module: "admin-meal-listing-service" })
  * writes merchant content; the merchant owns the dish, the platform only governs
  * whether a listing stays on the marketplace.
  *
- * Scope follows the outlet (listingScopeWhere): a city admin sees their city's
- * listings, not their whole country's. An out-of-scope id 404s exactly like a
+ * Scope follows the outlet (listingScopeWhere): a market admin sees the
+ * listings at outlets Geography places in their area, not their country's. An out-of-scope id 404s exactly like a
  * missing one (principle 6).
  */
 
@@ -80,10 +82,14 @@ function merchantStateWhere(state: ListingMerchantState | undefined): Prisma.Mea
  * shared object, where two `outlet` keys would silently overwrite each other
  * and drop the scope (recurring bug class #2).
  */
-async function buildListingsWhere(params: ListingFilters, scope: AdminScopeContext): Promise<Prisma.MealWhereInput> {
+async function buildListingsWhere(
+  params: ListingFilters,
+  scope : AdminScopeContext,
+  reach?: MarketReach,
+): Promise<Prisma.MealWhereInput> {
   const countryId = params.countrySlug ? await resolveCountryIdInScope(params.countrySlug, scope) : undefined
   const and: Prisma.MealWhereInput[] = [
-    listingScopeWhere(scope),
+    listingScopeWhere(scope, reach),
     { outlet: { merchant: { deletedAt: null } } },
     ...merchantStateWhere(params.merchantState),
   ]
@@ -127,7 +133,7 @@ const LISTING_SELECT = {
   },
   outlet: {
     select: {
-      id: true, name: true, cityId: true, deletedAt: true,
+      id: true, name: true, cityId: true, deletedAt: true, latitude: true, longitude: true,
       merchant: {
         select: {
           id: true, legalBusinessName: true, countryId: true, deletedAt: true,
@@ -216,13 +222,17 @@ export async function listListingsForAdmin(
 ) {
   const page     = Math.max(Number.isFinite(params.page) ? params.page! : 1, 1)
   const pageSize = Math.min(Math.max(Number.isFinite(params.pageSize) ? params.pageSize! : 20, 1), 100)
-  const where    = await buildListingsWhere(params, scope)
+  // A MARKET admin's outlets are placed by Geography first, so the page and
+  // every count below cover the same ground (fails closed: 503).
+  const reach    = await resolveMarketReach(scope)
+  const where    = await buildListingsWhere(params, scope, reach)
 
   // Counts cover the caller's whole scope (country filter only), never the
   // current filters — so an empty filtered view can still say what exists.
   const scopeWhere = await buildListingsWhere(
     { ...(params.countrySlug ? { countrySlug: params.countrySlug } : {}) },
     scope,
+    reach,
   )
 
   const [rows, total, current, unavailable, hidden, suspended] = await Promise.all([
@@ -260,11 +270,9 @@ export async function listListingsForAdmin(
 export async function loadListingInScope(mealId: string, scope: AdminScopeContext): Promise<ListingRow> {
   const row = await prisma.meal.findUnique({ where: { id: mealId }, select: LISTING_SELECT })
   // A deleted merchant's listings are outside every admin view, as in the list.
-  if (
-    !row ||
-    row.outlet.merchant.deletedAt ||
-    !listingInScope(scope, { countryId: row.outlet.merchant.countryId, cityId: row.outlet.cityId })
-  ) {
+  if (!row || row.outlet.merchant.deletedAt) throw new ApiError(404, "Listing not found", "NOT_FOUND")
+  const reach = await marketReachForOutlet(scope, row.outlet)
+  if (!listingInScope(scope, { countryId: row.outlet.merchant.countryId, outletId: row.outletId }, reach)) {
     throw new ApiError(404, "Listing not found", "NOT_FOUND")
   }
   return row
@@ -365,10 +373,10 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
     ...base,
     /** The dish half of marketplace visibility. The outlet half is `outlet.*`. */
     dishSellable: sellable === 1,
-    /** Server-computed: a CITY admin escalates when no predefined reason fits
+    /** Server-computed: a MARKET admin escalates when no predefined reason fits
      *  (they may not use "Other"); one open escalation per listing. */
     escalation: {
-      canEscalate: !scope.isGlobal && scope.tier === "CITY",
+      canEscalate: !scope.isGlobal && scope.tier === "MARKET",
       pending    : openEscalation && openEscalation.status === "PENDING"
         ? {
             id        : openEscalation.id,
@@ -394,7 +402,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
             resolvedBy     : fullName(openEscalation.resolvedBy),
             cityName       : escalationPlace?.name ?? null,
             countryName    : escalationPlace?.country.name ?? null,
-            canResolve     : openEscalation.status === "PENDING" && (scope.isGlobal || scope.tier === "COUNTRY"),
+            canResolve     : openEscalation.status === "PENDING" && isCountryWide(scope),
           }
         : null,
     },

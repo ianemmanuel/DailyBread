@@ -34,16 +34,16 @@ export function buildAdminSession(
       invalidReason: scopeValidity.invalidReason,
       isGlobal  : adminScope.isGlobal,
       countryIds: adminScope.countryIds,
-      cityIds   : adminScope.cityIds,
+      marketplaceAreaIds: adminScope.marketplaceAreaIds,
+      marketCountryId   : adminScope.marketCountryId,
       tier      : adminScope.tier,
-      // Raw scope rows so the frontend can render country/city names
-      // and build the scope picker.
+      // Raw scope rows so the frontend can render country/market names.
       scopes: adminUser.scopes.map((s) => ({
         id         : s.id,
         adminUserId: s.adminUserId,
         scopeType  : s.scopeType as AdminScopeType,
         countryId  : s.countryId,
-        cityId     : s.cityId,
+        marketplaceAreaId: s.marketplaceAreaId,
       })),
     },
   }

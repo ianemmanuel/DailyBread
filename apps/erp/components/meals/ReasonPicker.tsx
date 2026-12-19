@@ -53,7 +53,7 @@ interface Props {
   countryId: string
   value    : ReasonValue
   onChange : (v: ReasonValue) => void
-  /** Called with whether this admin may escalate instead (city admins). */
+  /** Called with whether this admin may escalate instead (market admins). */
   onOffer? : (offer: { canEscalate: boolean; empty: boolean }) => void
 }
 

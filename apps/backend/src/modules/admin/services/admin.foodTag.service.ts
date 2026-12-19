@@ -4,6 +4,7 @@ import { ApiError } from "@/middleware/error"
 import { UUID_RE } from "@/constants/system"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
+import { isCountryWide } from "@/lib/permissions/single-scope"
 
 /*
  * The food taxonomy a merchant picks from: cuisines (what kind of food) and
@@ -132,17 +133,12 @@ function assertCountryInScope(countryId: string, scope: AdminScopeContext): void
 }
 
 /**
- * Which entries a market offers is a country-WIDE decision, so a city-tier
- * admin must not make it — a Nairobi launch lead should not decide what
- * cuisines all of Kenya can pick from.
- *
- * assertCountryInScope alone does not catch this: buildScopeContext folds a
- * CITY scope's own countryId into countryIds (so city-scoped reads stay
- * filtered to their country), which makes a city admin look country-scoped to
- * any check that only reads countryIds. The tier is what distinguishes them.
+ * Which entries a country offers is a country-WIDE decision: only GLOBAL and
+ * COUNTRY tiers make it (an allowlist) — a Nairobi market lead does not decide
+ * what cuisines all of Kenya can pick from.
  */
 function assertCountryPolicyScope(scope: AdminScopeContext): void {
-  if (scope.tier === "CITY") {
+  if (!isCountryWide(scope)) {
     throw new ApiError(
       403,
       "Only a country-level admin can change what your country offers.",
@@ -574,7 +570,7 @@ function logAvailability(
  * a single action — "offer all cuisines in Kenya".
  *
  * Same scope rules as the per-entry toggle: a country-wide policy decision, so
- * city-tier is refused and the country must be in the actor's scope.
+ * a market tier is refused and the country must be in the actor's scope.
  *
  * Enabling only ever covers ACTIVE entries. A globally suspended entry stays
  * off, matching the per-entry rule that a country cannot opt into vocabulary

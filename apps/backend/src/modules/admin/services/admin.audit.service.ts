@@ -49,7 +49,7 @@ async function resolveSearchAdminIds(search: string): Promise<string[]> {
  * concern, not this UI.
  *
  * Scoping mirrors the admin directory (served by the Go backend since 8F-2):
- * a country- or city-scoped actor only sees events about admins its scope
+ * a country- or market-scoped actor only sees events about admins its scope
  * reaches (lib/scope/admins-in-scope.ts); a GLOBAL actor sees everything.
  */
 async function buildAuditLogsWhere(filters: Pick<ListAuditLogsFilters, "action" | "search" | "dateFrom" | "dateTo">, actorScope: AdminScopeContext) {

@@ -10,8 +10,8 @@ import type { ScopeTier } from "@/lib/auth/scope-tier"
  * (assertPromotionScope in the marketing module); this only stops an admin
  * filling in a form that was always going to 403.
  *
- * A CITY tier gets none: an admin's city scope names a City, which is not a
- * market, so market promotions wait for market scopes (geography slice 13).
+ * A MARKET tier authors MARKET promotions of its own market only (geography
+ * slice 13); the picker lists just that market. Any other tier gets none.
  *
  * A plain module, not part of the "use client" picker, so the new-promotion
  * page (a Server Component) can call it too.
@@ -19,6 +19,7 @@ import type { ScopeTier } from "@/lib/auth/scope-tier"
 export function reachesFor(tier: ScopeTier): HeroPromotionScope[] {
   if (tier === "GLOBAL") return ["GLOBAL", "COUNTRY", "MARKET"]
   if (tier === "COUNTRY") return ["COUNTRY", "MARKET"]
+  if (tier === "MARKET") return ["MARKET"]
   return []
 }
 

@@ -34,9 +34,10 @@ export async function loadAdminUser(req: Request, _res: Response, next: NextFunc
       permissions: {
         include: { permission: true },
       },
-      // The city's OWN country is what a CITY scope's country is
-      // (buildScopeContext); the stored countryId is never trusted for it.
-      scopes: { include: { city: { select: { countryId: true, status: true } } } },
+      // A MARKET scope's area: its OWN country and its lifecycle, re-read on
+      // every request (lib/permissions/effective.ts). The minimum read of
+      // Geography's MarketplaceArea (docs/table-ownership.md, slice 13).
+      scopes: { include: { marketplaceArea: { select: { countryId: true, authorizedAt: true, retiredAt: true } } } },
     },
   })
 

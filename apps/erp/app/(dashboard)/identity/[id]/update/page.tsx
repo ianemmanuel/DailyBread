@@ -113,7 +113,7 @@ export default async function EditAdminUserPage({ params }: Props) {
               userId={user.id}
               roles={roles}
               currentRoleId={user.roleId}
-              currentScope={scope ? { scopeType: scope.scopeType, countryId: scope.countryId ?? undefined, cityId: scope.cityId ?? undefined } : null}
+              currentScope={scope ? { scopeType: scope.scopeType, countryId: scope.countryId ?? undefined, marketplaceAreaId: scope.marketplaceAreaId ?? undefined } : null}
               currentLabels={{ role: user.role?.displayName ?? "No role", scope: scopeLabel(user.scopes) }}
               grantCount={user.permissions.length}
               isGlobalActor={session.scope.isGlobal}

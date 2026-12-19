@@ -17,6 +17,8 @@ import {
   MENU_ITEM_FLAG_REASONS, type MealStatusAction,
   dishReadScopeWhere, dishInReadScope, canActDishWide, assertDishWideAuthority,
 } from "../lib/moderation.rules"
+import type { MarketReach } from "../lib/listings.rules"
+import { resolveMarketReach, marketReachForOutlets } from "./marketReach"
 
 /*
  * Admin-side meal moderation.
@@ -66,21 +68,25 @@ export interface MenuItemFilters {
   flagReason?  : (typeof MENU_ITEM_FLAG_REASONS)[number]
 }
 
-async function buildMenuItemsWhere(params: MenuItemFilters, scope: AdminScopeContext): Promise<Prisma.MenuItemWhereInput> {
+async function buildMenuItemsWhere(
+  params: MenuItemFilters,
+  scope : AdminScopeContext,
+  reach?: MarketReach,
+): Promise<Prisma.MenuItemWhereInput> {
   const countryId = params.countrySlug
     ? await resolveCountryIdInScope(params.countrySlug, scope)
     : undefined
 
   /*
    * Every narrowing is its own AND entry. The scope (dishReadScopeWhere) and
-   * the outlet drill-down both constrain `outletMeals` for a city admin, and as
+   * the outlet drill-down both constrain `outletMeals` for a market admin, and as
    * keys of one object the second would silently overwrite the first and drop
    * the scope (recurring bug class #2). A merchant or outlet filter is layered
    * ON TOP of scope, never instead of it.
    */
   const and: Prisma.MenuItemWhereInput[] = [
     { deletedAt: null, merchant: { deletedAt: null } },
-    dishReadScopeWhere(scope),
+    dishReadScopeWhere(scope, reach),
   ]
   if (countryId)           and.push({ merchant: { countryId } })
   if (params.merchantId)     and.push({ merchantId: params.merchantId })
@@ -141,7 +147,9 @@ export async function listMenuItemsForAdmin(
 ) {
   const page     = Math.max(params.page ?? 1, 1)
   const pageSize = Math.min(Math.max(params.pageSize ?? 20, 1), 100)
-  const where    = await buildMenuItemsWhere(params, scope)
+  // A MARKET admin's outlets are placed first, so page and counts agree.
+  const reach    = await resolveMarketReach(scope)
+  const where    = await buildMenuItemsWhere(params, scope, reach)
 
   // Counts cover the whole scope, not the current tab — that is what lets an
   // empty work queue say "nothing needs attention" instead of reading as a
@@ -149,6 +157,7 @@ export async function listMenuItemsForAdmin(
   const scopeWhere = await buildMenuItemsWhere(
     { ...(params.countrySlug ? { countrySlug: params.countrySlug } : {}) },
     scope,
+    reach,
   )
 
   const [items, total, flagged, rejected, suspended, banned] = await Promise.all([
@@ -194,7 +203,7 @@ export async function exportMenuItemsCsv(
   scope : AdminScopeContext,
   params: MenuItemFilters = {},
 ): Promise<string> {
-  const where = await buildMenuItemsWhere(params, scope)
+  const where = await buildMenuItemsWhere(params, scope, await resolveMarketReach(scope))
   const rows = await prisma.menuItem.findMany({
     where,
     take   : MAX_MEAL_EXPORT_ROWS,
@@ -247,23 +256,25 @@ async function getItemWithScope(itemId: string, scope: AdminScopeContext) {
         },
       },
       taxCategory: { select: { id: true, name: true } },
-      // Where it is (or was) sold — a city admin reads a dish only through a
-      // listing in their city (dishInReadScope).
-      outletMeals: { select: { outlet: { select: { cityId: true } } } },
+      // Where it is (or was) sold — a market admin reads a dish only through
+      // a listing at an outlet placed in their market (dishInReadScope).
+      outletMeals: { select: { outlet: { select: { id: true, latitude: true, longitude: true } } } },
     },
   })
   // The merchant's lifecycle is part of the same scope the list applies
   // (merchant.deletedAt: null) — a dish the list hides must not open by id.
   if (!item || item.deletedAt || item.merchant.deletedAt) throw new ApiError(404, "Meal not found", "NOT_FOUND")
   const { outletMeals, ...rest } = item
-  if (!dishInReadScope(scope, { countryId: item.merchant.countryId, outletCityIds: outletMeals.map((m) => m.outlet.cityId) })) {
+  const outlets = outletMeals.map((m) => m.outlet)
+  const reach = await marketReachForOutlets(scope, outlets)
+  if (!dishInReadScope(scope, { countryId: item.merchant.countryId, outletIds: outlets.map((o) => o.id) }, reach)) {
     throw new ApiError(404, "Meal not found", "NOT_FOUND")
   }
-  return rest
+  return { ...rest, reach }
 }
 
 export async function getMenuItemForAdmin(itemId: string, scope: AdminScopeContext) {
-  const item = await getItemWithScope(itemId, scope)
+  const { reach, ...item } = await getItemWithScope(itemId, scope)
 
   const [detail] = await Promise.all([
     prisma.menuItem.findUniqueOrThrow({
@@ -325,13 +336,15 @@ export async function getMenuItemForAdmin(itemId: string, scope: AdminScopeConte
     blurDataUrl: image.blurDataUrl,
   }))
   /*
-   * A city admin sees the listings in THEIR cities, plus a count of the rest:
-   * enough to know the dish is wider than their area, without a list of rows
-   * that would only 404 if opened.
+   * A market admin sees the listings in THEIR market, plus a count of the
+   * rest: enough to know the dish is wider than their area, without a list of
+   * rows that would only 404 if opened. Every other tier that reached this
+   * dish sees all of its outlets (the merchant's outlets are all in its
+   * country).
    */
-  const visibleOutlets = scope.isGlobal || scope.tier !== "CITY"
-    ? detail.outletMeals
-    : detail.outletMeals.filter((m) => scope.cityIds.includes(m.outlet.cityId))
+  const visibleOutlets = scope.tier === "MARKET"
+    ? detail.outletMeals.filter((m) => !!reach && reach.outletIds.includes(m.outlet.id))
+    : detail.outletMeals
   const cityIds = [...new Set(visibleOutlets.map((m) => m.outlet.cityId))]
   const [currency, cities] = await Promise.all([
     getCurrencyForCountry(item.merchant.countryId),

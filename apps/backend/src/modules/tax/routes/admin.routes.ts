@@ -27,7 +27,7 @@ import {
  *   - catalog mutations require GLOBAL scope;
  *   - a country's own rates and tax position need only own-country scope,
  *     since a statutory rate is that country's finance admin's record;
- *   - city tier is refused for anything country-wide.
+ *   - market tier is refused for anything country-wide.
  */
 const taxAdminRouter: Router = Router()
 

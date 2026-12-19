@@ -363,7 +363,6 @@ async function assertEscalationReceiverExists(countryId: string): Promise<void> 
         some: {
           OR: [
             { scopeType: AdminScopeType.COUNTRY, countryId },
-            { scopeType: AdminScopeType.CITY, countryId },
           ],
         },
       },
@@ -491,7 +490,6 @@ async function assertEligibleAppealTarget(
       OR: [
         { scopeType: AdminScopeType.GLOBAL },
         { scopeType: AdminScopeType.COUNTRY, countryId },
-        { scopeType: AdminScopeType.CITY, countryId },
       ],
     },
   })
@@ -518,7 +516,6 @@ export async function listEligibleAppealTargets(
           OR: [
             { scopeType: AdminScopeType.GLOBAL },
             { scopeType: AdminScopeType.COUNTRY, countryId: appeal.countryId },
-            { scopeType: AdminScopeType.CITY, countryId: appeal.countryId },
           ],
         },
       },

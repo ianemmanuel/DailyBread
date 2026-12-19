@@ -49,7 +49,7 @@ export function SetupLaneTabs({ result, lane }: Props) {
 
 function SetupRow({ setup }: { setup: PendingSetup }) {
   const { target } = setup
-  const place = [target.scopeLabel, target.scope?.tier === "CITY" ? target.countryName : null].filter(Boolean).join(", ")
+  const place = [target.scopeLabel, target.scope?.tier === "MARKET" ? target.countryName : null].filter(Boolean).join(", ")
   return (
     <li className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">

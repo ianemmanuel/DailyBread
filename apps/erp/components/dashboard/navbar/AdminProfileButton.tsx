@@ -14,7 +14,9 @@ export function AdminProfileButton() {
     ? "Global"
     : scope.countryIds.length > 0
       ? `${scope.countryIds.length} countr${scope.countryIds.length > 1 ? "ies" : "y"}`
-      : "Limited"
+      : scope.tier === "MARKET"
+        ? "One market"
+        : "Limited"
 
   return (
     <div className="flex items-center gap-2">
