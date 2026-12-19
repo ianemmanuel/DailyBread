@@ -12,7 +12,8 @@ export type {
     SessionRole, 
     AdminSessionData, 
     SessionScope, 
-    SessionScopeContext 
+    SessionScopeContext,
+    AdminScopeTier,
 } from "../domain/admin"
 
 export type { 

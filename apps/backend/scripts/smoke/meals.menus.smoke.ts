@@ -332,7 +332,7 @@ async function main() {
     // ── 5. the ERP: read only, in scope ──
     console.log("\n  ── 5. ERP read-only\n")
     const AM = "/api/admin/v1/merchants/meals/menus"
-    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ], { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
+    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ], { isGlobal: false, countryIds: [countryA.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" })
     const al = await call("GET", AM)
     check("an admin with meals:read in A's country lists A's menus",
       al.status === 200 && (al.json.data as Json[]).some((m) => m.id === menu.id), al.json)
@@ -345,12 +345,12 @@ async function main() {
       const r = await call(method, path, { name: "Admin edit", outletId: o1.id })
       check(`${method} ${path.replace(menu.id, ":id")} is not a route for the ERP`, r.status === 404, [r.status, r.json.code])
     }
-    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ, AdminPermissions.MERCHANTS_MEALS_MODERATE, AdminPermissions.MERCHANTS_MEALS_ENFORCE], { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" })
+    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ, AdminPermissions.MERCHANTS_MEALS_MODERATE, AdminPermissions.MERCHANTS_MEALS_ENFORCE], { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" })
     const modWrite = await call("PUT", `${AM}/${menu.id}`, { name: "Admin edit" })
     check("…not even with moderate permission and global scope", modWrite.status === 404, modWrite.status)
     check("…and the menu is unchanged after every attempt",
       JSON.stringify(await prisma.menu.findUniqueOrThrow({ where: { id: menu.id }, include: { meals: true } })) === before)
-    asAdmin(admin.id, [], { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" })
+    asAdmin(admin.id, [], { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" })
     check("no meals permission → 403 at the route", (await call("GET", AM)).status === 403)
 
     // ── 6. customers see no menus ──

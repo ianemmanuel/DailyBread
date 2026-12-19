@@ -11,8 +11,8 @@
  * A MARKET promotion names a Geography MarketplaceArea (Go ADR-0003 §15). The
  * markets here are Go-owned areas built with raw SQL (geographyFixtures.ts),
  * with uuid-shaped ids so the customer controller's uuid check is exercised
- * too. Interim admin rule until market scopes exist: GLOBAL any market,
- * COUNTRY its own country's, CITY tier none.
+ * too. Admin rule (geography slice 13): GLOBAL any market, COUNTRY its own
+ * country's, MARKET exactly its own area.
  *
  * Cleans up after itself, and sweeps strays from an aborted earlier run before
  * it starts. Image processing is NOT exercised here: it needs the public
@@ -50,7 +50,7 @@ const TZ = "Pacific/Pitcairn"
 const GLOBAL_SCOPE: AdminScopeContext = {
   isGlobal: true,
   countryIds: [],
-  cityIds: [],
+  marketplaceAreaIds: [], marketCountryId: null,
   tier: "GLOBAL",
 }
 
@@ -157,18 +157,20 @@ async function main() {
   const draftD = await insertMarket({ id: `${AREA}d4`, countryId: country.id, publicName: "ZZ Hero Draft",
     timezone: TZ, boundary: rect(-159.4, -159, -51, -50.5), zones: [], draft: true })
 
-  /* A city-tier admin has their city's country folded into countryIds, so
-   * only the TIER separates them from a country admin. */
-  const cityTier: AdminScopeContext = {
+  /* A market admin of area Alpha: no country in countryIds, its area's
+   * country only as a label. */
+  const marketTier: AdminScopeContext = {
     isGlobal: false,
-    countryIds: [country.id],
-    cityIds: [city.id],
-    tier: "CITY",
+    countryIds: [],
+    marketplaceAreaIds: [marketA.id],
+    marketCountryId: country.id,
+    tier: "MARKET",
   }
+  void city
   const countryTier: AdminScopeContext = {
     isGlobal: false,
     countryIds: [country.id],
-    cityIds: [],
+    marketplaceAreaIds: [], marketCountryId: null,
     tier: "COUNTRY",
   }
   const ownCountry = { slug: country.slug }
@@ -337,33 +339,48 @@ async function main() {
     await updateHeroPromotion(byId.id, { scope: "MARKET", marketRef: marketB.slug }, ACTOR, GLOBAL_SCOPE)
 
     /* ── scope enforcement ──────────────────────────────────────────────── */
-    await expectFailure("city admin writing a GLOBAL promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
-      createHeroPromotion({ scope: "GLOBAL", headline: `${MARKER} bad` }, ACTOR, cityTier),
+    await expectFailure("market admin writing a GLOBAL promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
+      createHeroPromotion({ scope: "GLOBAL", headline: `${MARKER} bad` }, ACTOR, marketTier),
     )
+    /* Never country-wide: its own area's country does not resolve for it. */
     await expectFailure(
-      "city admin writing a COUNTRY-wide promotion",
-      "MARKETING_SCOPE_FORBIDDEN",
+      "market admin writing a COUNTRY-wide promotion, even in its area's country",
+      "COUNTRY_NOT_FOUND",
       () =>
         createHeroPromotion(
           { scope: "COUNTRY", countryRef: ownCountry.slug, headline: `${MARKER} bad` },
           ACTOR,
-          cityTier,
+          marketTier,
         ),
     )
-    /* Interim rule: a City is not a market, so a city-tier admin places no
-     * market promotion — not even in their own country. */
     await expectFailure(
-      "city admin placing a market promotion in their own country",
-      "MARKETING_SCOPE_FORBIDDEN",
+      "market admin placing a promotion in a sibling market of its country",
+      "MARKET_NOT_FOUND",
       () =>
         createHeroPromotion(
-          { scope: "MARKET", marketRef: marketA.slug, headline: `${MARKER} bad` },
+          { scope: "MARKET", marketRef: marketB.slug, headline: `${MARKER} bad` },
           ACTOR,
-          cityTier,
+          marketTier,
         ),
     )
-    await expectFailure("city admin editing a market promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
-      updateHeroPromotion(marketPromo.id, { headline: `${MARKER} hijack` }, ACTOR, cityTier),
+    const marketAdminPromo = await createHeroPromotion(
+      { scope: "MARKET", marketRef: marketA.slug, headline: `${MARKER} market admin` },
+      ACTOR,
+      marketTier,
+    )
+    created.push(marketAdminPromo.id)
+    check("a market admin may place a promotion in its own market", marketAdminPromo.canManage &&
+      marketAdminPromo.marketplaceAreaId === marketA.id)
+    const marketEdited = await updateHeroPromotion(marketPromo.id, { subheadline: "edited by the market admin" }, ACTOR, marketTier)
+    check("a market admin may edit its own market's promotion", marketEdited.subheadline === "edited by the market admin")
+    await expectFailure("market admin editing a sibling market's promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
+      updateHeroPromotion(byId.id, { headline: `${MARKER} hijack` }, ACTOR, marketTier),
+    )
+    await expectFailure("market admin editing a country promotion", "MARKETING_SCOPE_FORBIDDEN", () =>
+      updateHeroPromotion(countryPromo.id, { headline: `${MARKER} hijack` }, ACTOR, marketTier),
+    )
+    await expectFailure("market admin moving its promotion to a sibling market", "MARKET_NOT_FOUND", () =>
+      updateHeroPromotion(marketAdminPromo.id, { scope: "MARKET", marketRef: marketB.slug }, ACTOR, marketTier),
     )
 
     const countryAdminPromo = await createHeroPromotion(
@@ -397,7 +414,7 @@ async function main() {
     const foreignScope: AdminScopeContext = {
       isGlobal: false,
       countryIds: [otherCountry.id],
-      cityIds: [],
+      marketplaceAreaIds: [], marketCountryId: null,
       tier: "COUNTRY",
     }
     const foreignRead = await getHeroPromotion(marketPromo.id, foreignScope)
@@ -437,8 +454,12 @@ async function main() {
     await expectFailure("a country admin asking for another country's markets", "COUNTRY_NOT_FOUND", () =>
       listPromotableMarkets(otherCountry.slug, countryTier),
     )
-    await expectFailure("a city admin asking for markets", "MARKETING_SCOPE_FORBIDDEN", () =>
-      listPromotableMarkets(country.slug, cityTier),
+    const marketPicker = await listPromotableMarkets(country.slug, marketTier)
+    check("a market admin's picker lists its own market only",
+      JSON.stringify(marketPicker.markets) === JSON.stringify([{ id: marketA.id, name: "ZZ Hero Alpha", slug: marketA.slug }]),
+      marketPicker.markets)
+    await expectFailure("a market admin asking for another country's markets", "COUNTRY_NOT_FOUND", () =>
+      listPromotableMarkets(otherCountry.slug, marketTier),
     )
     const viaController = await callHandler(handleListPromotableMarkets, {
       query: { countryRef: country.slug },
@@ -467,14 +488,15 @@ async function main() {
         .every((item) => typeof item.market?.name === "string"),
     )
 
-    const cityScoped = await listHeroPromotions({ page: 1, pageSize: 100 }, cityTier)
+    const marketScoped = await listHeroPromotions({ page: 1, pageSize: 100 }, marketTier)
     check(
-      "a city admin sees every promotion",
-      created.every((id) => cityScoped.items.some((item) => item.id === id)),
+      "a market admin sees every promotion",
+      created.every((id) => marketScoped.items.some((item) => item.id === id)),
     )
     check(
-      "...and is told they may manage none of them",
-      cityScoped.items.filter((item) => created.includes(item.id)).every((item) => !item.canManage),
+      "...and is told it may manage exactly its own market's",
+      marketScoped.items.filter((item) => created.includes(item.id))
+        .every((item) => item.canManage === (item.scope === "MARKET" && item.marketplaceAreaId === marketA.id)),
     )
     const countryScoped = await listHeroPromotions({ page: 1, pageSize: 100 }, countryTier)
     check(

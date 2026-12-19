@@ -1,4 +1,4 @@
-import { AdminUserStatus, GeoStatus, type Prisma } from "@repo/db"
+import { AdminUserStatus, type Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { deriveScopeContext, NO_SCOPE } from "./single-scope"
 import { ROLE_SCOPE_RULES, isScopeAllowedForRole } from "./scope-rules"
@@ -24,7 +24,7 @@ import { ROLE_SCOPE_RULES, isScopeAllowedForRole } from "./scope-rules"
  * have no operational permissions; only the first has a valid scope.
  */
 
-export type ScopeInvalidReason = "NO_ROLE" | "MALFORMED_SCOPE" | "SCOPE_NOT_ALLOWED_FOR_ROLE" | "SCOPE_CITY_INACTIVE"
+export type ScopeInvalidReason = "NO_ROLE" | "MALFORMED_SCOPE" | "SCOPE_NOT_ALLOWED_FOR_ROLE" | "SCOPE_MARKET_INACTIVE"
 
 interface PermissionRow { permission: { key: string; isActive: boolean } }
 
@@ -34,11 +34,15 @@ export interface PermissionSubject {
   role       : { name: string; permissions: PermissionRow[] } | null
   permissions: PermissionRow[]
   scopes     : Array<{
-    scopeType: "GLOBAL" | "COUNTRY" | "CITY"
-    countryId: string | null
-    cityId   : string | null
-    /** A CITY row's city: its OWN country and its CURRENT status. */
-    city?    : { countryId: string; status: string } | null
+    scopeType        : string
+    countryId        : string | null
+    marketplaceAreaId: string | null
+    /**
+     * A MARKET row's area: its OWN country and its CURRENT lifecycle. The
+     * minimum Express reads of Geography's MarketplaceArea (table ownership,
+     * slice 13), only to revalidate the scope on every request.
+     */
+    marketplaceArea?: { countryId: string; authorizedAt: Date | null; retiredAt: Date | null } | null
   }>
 }
 
@@ -50,31 +54,37 @@ export interface ResolvedAdminScope {
 }
 
 /**
- * The admin's scope, validated: exactly one well-formed row (a CITY row's
- * country read from the city) whose tier the admin's role allows, and — for a
- * CITY scope — a city that is still ACTIVE. Never falls back to another scope.
+ * The admin's scope, validated: exactly one well-formed row (a MARKET row's
+ * country read from its area) whose tier the admin's role allows, and — for a
+ * MARKET scope — an area that is authorized and not retired. Never falls back
+ * to another scope. The Go backend's admin.ResolveScope is the same rule.
  *
- * The city's status is checked HERE, on every read, not only when the scope
- * is assigned (resolveRequestedScope already refuses an inactive city on
- * write): a city switched off after the assignment must stop conferring
- * authority in it (principle 10). Account and grants are kept, so
- * reactivating the city, or re-scoping the admin, restores it.
+ * The area's lifecycle is checked HERE, on every read, not only when the scope
+ * is assigned: an area retired after the assignment must stop conferring
+ * authority in it (principle 10). Account and grants are kept, so re-scoping
+ * the admin restores it.
  */
 export function resolveAdminScope(subject: Pick<PermissionSubject, "role" | "scopes">): ResolvedAdminScope {
   const { scope, valid } = deriveScopeContext(subject.scopes.map((r) => ({
-    scopeType    : r.scopeType,
-    countryId    : r.countryId,
-    cityId       : r.cityId,
-    cityCountryId: r.city?.countryId ?? null,
+    scopeType        : r.scopeType,
+    countryId        : r.countryId,
+    marketplaceAreaId: r.marketplaceAreaId,
+    areaCountryId    : r.marketplaceArea?.countryId ?? null,
   })))
   if (!valid) return { scope: NO_SCOPE, valid: false, invalidReason: "MALFORMED_SCOPE" }
   if (!subject.role) return { scope: NO_SCOPE, valid: false, invalidReason: "NO_ROLE" }
-  if (!scope.tier || !isScopeAllowedForRole(subject.role.name, scope.tier)) {
+  if (scope.tier !== "GLOBAL" && scope.tier !== "COUNTRY" && scope.tier !== "MARKET") {
+    return { scope: NO_SCOPE, valid: false, invalidReason: "MALFORMED_SCOPE" }
+  }
+  if (!isScopeAllowedForRole(subject.role.name, scope.tier)) {
     return { scope: NO_SCOPE, valid: false, invalidReason: "SCOPE_NOT_ALLOWED_FOR_ROLE" }
   }
-  // Also fails closed when the status was never loaded.
-  if (scope.tier === "CITY" && subject.scopes[0]?.city?.status !== GeoStatus.ACTIVE) {
-    return { scope: NO_SCOPE, valid: false, invalidReason: "SCOPE_CITY_INACTIVE" }
+  // Also fails closed when the area was never loaded.
+  if (scope.tier === "MARKET") {
+    const area = subject.scopes[0]?.marketplaceArea
+    if (!area || !area.authorizedAt || area.retiredAt) {
+      return { scope: NO_SCOPE, valid: false, invalidReason: "SCOPE_MARKET_INACTIVE" }
+    }
   }
   return { scope, valid: true, invalidReason: null }
 }
@@ -104,7 +114,7 @@ export function effectivePermissionKeys(subject: PermissionSubject): string[] {
  *
  * Covered in SQL: active status, an active grant of `key`, `key` in the
  * holder's CURRENT role pool, a scope row of a tier the role allows, and —
- * for a CITY row — a city that is still ACTIVE.
+ * for a MARKET row — an area that is authorized and not retired.
  * Guaranteed by the database rather than repeated here: at most one scope row
  * per admin and its shape (20261006090000_admin_single_scope).
  */
@@ -117,7 +127,10 @@ export function effectivelyHoldsWhere(key: string): Prisma.AdminUserWhereInput {
       role  : { name },
       scopes: { some: {
         scopeType: { in: rule.allowedScopes },
-        OR       : [{ cityId: null }, { city: { status: GeoStatus.ACTIVE } }],
+        OR       : [
+          { marketplaceAreaId: null },
+          { marketplaceArea: { authorizedAt: { not: null }, retiredAt: null } },
+        ],
       } },
     })),
   }

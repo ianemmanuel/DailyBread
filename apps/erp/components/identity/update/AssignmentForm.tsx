@@ -28,7 +28,7 @@ interface Props {
 }
 
 const sameScope = (a: ScopeEntry | null | undefined, b: ScopeEntry | null | undefined) =>
-  !!a && !!b && a.scopeType === b.scopeType && (a.countryId ?? null) === (b.countryId ?? null) && (a.cityId ?? null) === (b.cityId ?? null)
+  !!a && !!b && a.scopeType === b.scopeType && (a.countryId ?? null) === (b.countryId ?? null) && (a.marketplaceAreaId ?? null) === (b.marketplaceAreaId ?? null)
 
 /*
  * Role and scope are chosen together and saved as ONE change (PUT
@@ -46,7 +46,7 @@ export function AssignmentForm(props: Props) {
   const scope   = scopes[0]
   const changed = roleId !== (currentRoleId ?? "") || !sameScope(scope, currentScope)
   // A preview only; the backend validates the pair.
-  const complete = !!roleId && !!scope && (scope.scopeType === "GLOBAL" || (scope.scopeType === "COUNTRY" ? !!scope.countryId : !!scope.cityId))
+  const complete = !!roleId && !!scope && (scope.scopeType === "GLOBAL" || (scope.scopeType === "COUNTRY" ? !!scope.countryId : !!scope.marketplaceAreaId))
 
   function pickRole(id: string) {
     setRoleId(id)
@@ -143,5 +143,5 @@ export function AssignmentForm(props: Props) {
 function scopeText(scope: ScopeEntry | undefined): string {
   if (!scope) return "—"
   if (scope.scopeType === "GLOBAL") return "Global"
-  return scope.scopeType === "COUNTRY" ? "One country" : "One city"
+  return scope.scopeType === "COUNTRY" ? "One country" : "One market"
 }

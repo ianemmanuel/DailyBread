@@ -214,39 +214,35 @@ model AdminUserPermission {
   @@index([permissionId])
 }
 
-///* Geographic scope for an admin user.
-/// scopeType = GLOBAL  → countryId and cityId are null
-/// scopeType = COUNTRY → countryId set, cityId null
-/// scopeType = CITY    → both set
+///* Geographic scope for an admin user (Go ADR-0002 §2.4, §7).
+/// scopeType = GLOBAL  → countryId and marketplaceAreaId are null
+/// scopeType = COUNTRY → countryId set, marketplaceAreaId null
+/// scopeType = MARKET  → both set: one MarketplaceArea and its own country
 ///
-///* Valid scope types per role (enforced at service layer):
-///   super_admin     → GLOBAL only
-///   identity_admin  → COUNTRY or GLOBAL (GLOBAL requires super_admin grant)
-///   finance         → COUNTRY
-///   merchant_ops      → COUNTRY or CITY
-///   customer_care   → CITY or COUNTRY (city preferred)
-///   courier_ops     → CITY only
-///   operations_admin→ GLOBAL only (temporary — every market shares the same launch process for now)
-//* ONE row per admin — GLOBAL, exactly one country, or exactly one city.
-//* Enforced in the database by migration 20261006090000_admin_single_scope
-//* (a unique index on adminUserId, written partial so Prisma's drift check
-//* leaves it alone, plus a shape CHECK). A CITY row's countryId is its city's
-//* country, set from the city; readers derive it from the city, never trust it.
+///* Valid scope types per role: the Go backend's roleScopeRules (identity_admin
+///  GLOBAL|COUNTRY, super_admin GLOBAL, every other role any tier).
+//* ONE row per admin — GLOBAL, exactly one country, or exactly one market.
+//* Enforced in the database (a partial unique index on adminUserId, so Prisma's
+//* drift check leaves it alone, plus the shape CHECK AdminUserScope_shape_check).
+//* A MARKET row's (marketplaceAreaId, countryId) is held to the area's own pair
+//* by the composite foreign key AdminUserScope_marketplaceAreaId_countryId_fkey
+//* (geography slice 13: MARKET replaced CITY; no City is ever a scope). A MARKET
+//* scope is valid only while its area is authorized and not retired.
 model AdminUserScope {
-  id          String         @id @default(dbgenerated("(gen_random_uuid())::text"))
-  adminUserId String
-  scopeType   AdminScopeType
-  countryId   String?
-  cityId      String?
+  id                String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  adminUserId       String
+  scopeType         AdminScopeType
+  countryId         String?
+  marketplaceAreaId String?
 
-  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
-  country   Country?  @relation(fields: [countryId], references: [id])
-  city      City?     @relation(fields: [cityId], references: [id])
+  adminUser       AdminUser        @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  country         Country?         @relation(fields: [countryId], references: [id])
+  marketplaceArea MarketplaceArea? @relation(fields: [marketplaceAreaId, countryId], references: [id, countryId], onDelete: Restrict)
 
-  @@unique([adminUserId, scopeType, countryId, cityId])
+  @@unique([adminUserId, scopeType, countryId, marketplaceAreaId], map: "AdminUserScope_adminUserId_scopeType_countryId_areaId_key") // default name exceeds 63 chars
   @@index([adminUserId])
   @@index([countryId])
-  @@index([cityId])
+  @@index([marketplaceAreaId])
 }
 
 //* Append-only audit log across all models. Written asynchronously — never blocks a request.
@@ -414,7 +410,6 @@ model City {
   country         Country              @relation(fields: [countryId], references: [id])
   documentTypes   DocumentTypeConfig[]
   outlets         Outlet[]
-  adminScopes     AdminUserScope[]
 
   @@unique([countryId, name])
   @@index([countryId])
@@ -2796,7 +2791,7 @@ model ConsumerMarket {
 enum AdminScopeType {
   GLOBAL
   COUNTRY
-  CITY
+  MARKET
 }
 
 enum ConsumerStatus {
@@ -3391,7 +3386,10 @@ model MarketplaceArea {
   /// Customer Management's chosen markets (ConsumerMarket); Express writes those.
   consumerMarkets  ConsumerMarket[]
   heroPromotions   HeroPromotion[]
+  /// MARKET admin scopes (slice 13); IAM (Go) writes those.
+  adminScopes      AdminUserScope[]
 
+  @@unique([id, countryId])
   @@index([countryId])
   @@index([geom], type: Gist)
 }

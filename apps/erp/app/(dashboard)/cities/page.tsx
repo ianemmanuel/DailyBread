@@ -88,7 +88,7 @@ export default async function CitiesPage({ searchParams }: PageProps) {
 
   const countryOptions = countries.map((c) => ({
     value: c.slug,
-    // A CITY admin's rows carry no counts (decision 9): the name alone.
+    // A MARKET admin's rows carry no counts (Go ADR-0003 §18): the name alone.
     label: c._count ? `${c.name} · ${c._count.cities} ${c._count.cities === 1 ? "city" : "cities"}` : c.name,
   }))
   const statusFilterOptions = [

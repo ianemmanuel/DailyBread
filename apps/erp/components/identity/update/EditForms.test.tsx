@@ -77,7 +77,7 @@ describe("AssignmentForm", () => {
     render(
       <AssignmentForm
         userId="u-1"
-        roles={[{ id: "r1", name: "merchant_ops", displayName: "Merchant Ops", description: null, allowedScopes: ["COUNTRY", "CITY"], assignable: true }]}
+        roles={[{ id: "r1", name: "merchant_ops", displayName: "Merchant Ops", description: null, allowedScopes: ["COUNTRY", "MARKET"], assignable: true }]}
         currentRoleId="r1"
         currentScope={{ scopeType: "COUNTRY", countryId: "ke" }}
         currentLabels={{ role: "Merchant Ops", scope: "Kenya" }}

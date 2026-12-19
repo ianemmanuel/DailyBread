@@ -56,7 +56,7 @@ import {
  * services: catalog/currency mutations + all lifecycle + structural
  * config changes require GLOBAL scope; DRAFT country-config editing is
  * allowed for a country-scoped admin on their own country;
- * city-scoped admins are refused country financial configuration.
+ * market-scoped admins are refused country financial configuration.
  */
 const financeAdminRouter: Router = Router()
 

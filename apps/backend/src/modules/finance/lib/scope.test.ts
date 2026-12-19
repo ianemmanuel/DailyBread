@@ -5,14 +5,13 @@ import {
   assertCountryInFinanceScope,
   isCountryInFinanceScope,
   assertCountryFinanceConfigScope,
-  isCityScoped,
 } from "./scope"
 import { ApiError } from "@/errors/ApiError"
 
-const globalScope: AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [] }
-const kenyaScope: AdminScopeContext = { isGlobal: false, countryIds: ["ke-id"], cityIds: [] }
-// buildScopeContext folds a city's country into countryIds for a city-scoped admin
-const nairobiCityScope: AdminScopeContext = { isGlobal: false, countryIds: ["ke-id"], cityIds: ["nairobi-id"] }
+const globalScope: AdminScopeContext = { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null }
+const kenyaScope: AdminScopeContext = { isGlobal: false, countryIds: ["ke-id"], marketplaceAreaIds: [], marketCountryId: null }
+// A MARKET scope's country is only a label: countryIds is empty.
+const nairobiMarketScope: AdminScopeContext = { isGlobal: false, countryIds: [], marketplaceAreaIds: ["nairobi-id"], marketCountryId: "ke-id", tier: "MARKET" }
 
 describe("finance scope guards", () => {
   it("assertGlobalFinanceScope allows a global admin", () => {
@@ -44,15 +43,12 @@ describe("finance scope guards", () => {
     expect(() => assertCountryFinanceConfigScope(kenyaScope, "ug-id")).toThrow(ApiError)
   })
 
-  it("country-config scope: a CITY-scoped admin is refused even for their own country", () => {
-    expect(isCityScoped(nairobiCityScope)).toBe(true)
-    expect(isCityScoped(kenyaScope)).toBe(false)
-    expect(isCityScoped(globalScope)).toBe(false)
-    // assertCountryInFinanceScope alone would let them through (ke-id is in countryIds)…
-    expect(() => assertCountryInFinanceScope(nairobiCityScope, "ke-id")).not.toThrow()
-    // …but country financial infrastructure is never a city-tier concern:
-    const err = (() => { try { assertCountryFinanceConfigScope(nairobiCityScope, "ke-id"); return null } catch (e) { return e as ApiError } })()
+  it("a MARKET-scoped admin gets nothing country-level, even in its own country", () => {
+    expect(isCountryInFinanceScope(nairobiMarketScope, "ke-id")).toBe(false)
+    expect(() => assertCountryInFinanceScope(nairobiMarketScope, "ke-id")).toThrow(ApiError)
+    const err = (() => { try { assertCountryFinanceConfigScope(nairobiMarketScope, "ke-id"); return null } catch (e) { return e as ApiError } })()
     expect(err).toBeInstanceOf(ApiError)
     expect(err!.statusCode).toBe(403)
+    expect(err!.code).toBe("FINANCE_SCOPE_FORBIDDEN")
   })
 })

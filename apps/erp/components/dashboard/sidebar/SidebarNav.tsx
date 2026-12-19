@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/popover"
 import { navSections } from "@/utils/constants/nav-items"
 import { useAdminSession } from "@/providers/admin-session-provider"
-import { getScopeTier } from "@/lib/auth/scope-tier"
+import { getScopeTier, isCountryWideTier } from "@/lib/auth/scope-tier"
 import { useNavIndicators } from "@/providers/nav-indicators-provider"
 import { NavCount } from "./NavCount"
 
@@ -36,7 +36,7 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
     .map((section) => ({
       ...section,
       items: section.items.filter((item) =>
-        !(item.hideForCityTier && tier === "CITY") &&
+        !(item.requiresCountryWideTier && !isCountryWideTier(tier)) &&
         !(item.requiresGlobalTier && tier !== "GLOBAL") &&
         !(item.requiredPermission && !session.permissions.includes(item.requiredPermission)) &&
         !(item.requiredAnyPermission && !item.requiredAnyPermission.some((p) => session.permissions.includes(p)))

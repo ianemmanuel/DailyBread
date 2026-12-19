@@ -7,30 +7,38 @@ import { SYSTEM_USER_ID } from "@/constants/system"
  * moved to the Go backend (8F-2); what stays here serves the Express modules
  * that still need the rule — the audit log's actor filter. Same rule as Go's
  * (realms/admin/identity): a GLOBAL admin reaches everyone but the system
- * user, a COUNTRY admin the country and its cities, a CITY admin its city.
+ * user, a COUNTRY admin the country and its markets, a MARKET admin its own
+ * market's admins. Every tier is named; anything else reaches nobody.
  * `targetInScope` (rows) and `adminsInScopeWhere` (SQL) must agree;
  * scripts/audit/verify-admin-scope-queries.ts checks them on real rows.
  */
 
-export type ScopeTier = "GLOBAL" | "COUNTRY" | "CITY"
+export type ScopeTier = "GLOBAL" | "COUNTRY" | "MARKET"
 
-/** One well-formed scope; a CITY scope's country is the city's own. */
+/** One well-formed scope; a MARKET scope's country is its area's own. */
 export interface ResolvedScope {
-  tier     : ScopeTier
-  countryId: string | null
-  cityId   : string | null
+  tier             : ScopeTier
+  countryId        : string | null
+  marketplaceAreaId: string | null
 }
 
-const TIER_RANK: Record<ScopeTier, number> = { GLOBAL: 0, COUNTRY: 1, CITY: 2 }
+const TIER_RANK: Record<ScopeTier, number> = { GLOBAL: 0, COUNTRY: 1, MARKET: 2 }
 
 export function resolvedScopeFrom(context: AdminScopeContext, valid: boolean): ResolvedScope | null {
   if (!valid) return null
-  if (context.isGlobal) return { tier: "GLOBAL", countryId: null, cityId: null }
+  if (context.isGlobal) return { tier: "GLOBAL", countryId: null, marketplaceAreaId: null }
   const countryId = context.countryIds[0] ?? null
-  if (context.tier === "COUNTRY" && countryId) return { tier: "COUNTRY", countryId, cityId: null }
-  const cityId = context.cityIds[0] ?? null
-  if (context.tier === "CITY" && countryId && cityId) return { tier: "CITY", countryId, cityId }
+  if (context.tier === "COUNTRY" && countryId) return { tier: "COUNTRY", countryId, marketplaceAreaId: null }
+  const areaId = context.marketplaceAreaIds[0] ?? null
+  if (context.tier === "MARKET" && context.marketCountryId && areaId) {
+    return { tier: "MARKET", countryId: context.marketCountryId, marketplaceAreaId: areaId }
+  }
   return null
+}
+
+/** Both present, non-empty and equal (a missing id never matches). */
+function presentAndEqual(a: string | null, b: string | null): boolean {
+  return !!a && !!b && a === b
 }
 
 /**
@@ -39,10 +47,16 @@ export function resolvedScopeFrom(context: AdminScopeContext, valid: boolean): R
  */
 export function scopeContains(outer: ResolvedScope, inner: ResolvedScope, strict = false): boolean {
   if (strict && TIER_RANK[inner.tier] <= TIER_RANK[outer.tier]) return false
-  if (outer.tier === "GLOBAL") return true
-  if (outer.tier === "COUNTRY") return inner.tier !== "GLOBAL" && inner.countryId === outer.countryId
-  // A CITY scope contains only itself.
-  return inner.tier === "CITY" && inner.cityId === outer.cityId
+  switch (outer.tier) {
+    case "GLOBAL":
+      return true
+    case "COUNTRY":
+      return (inner.tier === "COUNTRY" || inner.tier === "MARKET") && presentAndEqual(inner.countryId, outer.countryId)
+    case "MARKET":
+      return inner.tier === "MARKET" && presentAndEqual(inner.marketplaceAreaId, outer.marketplaceAreaId)
+    default:
+      return false
+  }
 }
 
 export function targetInScope(actorScope: ResolvedScope | null, targetScope: ResolvedScope | null): boolean {
@@ -53,19 +67,21 @@ export function targetInScope(actorScope: ResolvedScope | null, targetScope: Res
 
 /** The administrators a scope reaches, as a Prisma filter (AND-combine it). */
 export function adminsInScopeWhere(scope: ResolvedScope | null): Prisma.AdminUserWhereInput {
-  if (!scope) return { id: { in: [] } }
+  const nobody = { id: { in: [] } }
+  if (!scope) return nobody
   const notSystem = { id: { not: SYSTEM_USER_ID } }
-  if (scope.tier === "GLOBAL") return notSystem
-  if (scope.tier === "COUNTRY") {
-    return {
-      ...notSystem,
-      scopes: { some: { OR: [
-        { scopeType: "COUNTRY", countryId: scope.countryId },
-        { scopeType: "CITY", city: { countryId: scope.countryId! } },
-      ] } },
-    }
+  switch (scope.tier) {
+    case "GLOBAL":
+      return notSystem
+    case "COUNTRY":
+      if (!scope.countryId) return nobody
+      return { ...notSystem, scopes: { some: { scopeType: { in: ["COUNTRY", "MARKET"] }, countryId: scope.countryId } } }
+    case "MARKET":
+      if (!scope.marketplaceAreaId) return nobody
+      return { ...notSystem, scopes: { some: { scopeType: "MARKET", marketplaceAreaId: scope.marketplaceAreaId } } }
+    default:
+      return nobody
   }
-  return { ...notSystem, scopes: { some: { scopeType: "CITY", cityId: scope.cityId } } }
 }
 
 /** The ids of the administrators an admin's scope reaches; null = everyone (GLOBAL). */

@@ -64,7 +64,7 @@ export function startOutletComplianceCron(): ReturnType<typeof cron.schedule> {
             documentType: { select: { name: true, complianceSeverity: true, gracePeriodDays: true } },
             outlet: {
               select: {
-                id: true, name: true, adminStatus: true, merchantId: true, cityId: true,
+                id: true, name: true, adminStatus: true, merchantId: true, latitude: true, longitude: true,
                 merchant: { select: { businessEmail: true, countryId: true } },
               },
             },
@@ -84,7 +84,7 @@ export function startOutletComplianceCron(): ReturnType<typeof cron.schedule> {
             merchantId       : doc.outlet.merchantId,
             merchantEmail    : doc.outlet.merchant.businessEmail,
             countryId      : doc.outlet.merchant.countryId,
-            cityId         : doc.outlet.cityId,
+            point          : { latitude: doc.outlet.latitude, longitude: doc.outlet.longitude },
             documentTypeName: doc.documentType.name,
             severity,
             expiryDate     : expiry,

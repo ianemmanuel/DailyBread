@@ -2,6 +2,8 @@ import { ProfileReviewStatus, MealStatus, type Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisibility"
+import { isCountryWide } from "@/lib/permissions/single-scope"
+import type { MarketReach } from "./listings.rules"
 
 /*
  * Meal moderation rules. Pure — no I/O, no Prisma — so the two state machines
@@ -218,44 +220,50 @@ export const MENU_ITEM_FLAG_REASONS = [
  * So the two questions are separate:
  *
  *   may this admin SEE the dish?   dishReadScopeWhere / dishInReadScope
- *     GLOBAL all · COUNTRY by the merchant's country · CITY only dishes sold
- *     (now or before) at an outlet in one of their cities — enough to
- *     understand the listings they manage
+ *     GLOBAL all · COUNTRY by the merchant's country · MARKET only dishes sold
+ *     (now or before) at an outlet Geography places in their area (the
+ *     request's MarketReach) — enough to understand the listings they manage
  *   may this admin act DISH-WIDE?  canActDishWide
- *     GLOBAL or COUNTRY tier only. A merchant's outlets all sit in the merchant's
- *     country, so a country admin's dish-wide action never leaves their
- *     country; a city admin's would reach cities they do not hold. A city
- *     admin acts on ONE listing instead (listings.rules).
- *
- * The tier, never countryIds, decides: buildScopeContext folds a city
- * scope's country into countryIds.
+ *     GLOBAL or COUNTRY tier only (an allowlist). A merchant's outlets all sit
+ *     in the merchant's country, so a country admin's dish-wide action never
+ *     leaves their country; a market admin's would reach markets they do not
+ *     hold. A market admin acts on ONE listing instead (listings.rules).
  */
-export function dishReadScopeWhere(scope: AdminScopeContext): Prisma.MenuItemWhereInput {
+export function dishReadScopeWhere(scope: AdminScopeContext, reach?: MarketReach): Prisma.MenuItemWhereInput {
   if (scope.isGlobal) return {}
-  if (scope.tier === "CITY") {
-    return {
-      merchant     : { countryId: { in: scope.countryIds } },
-      outletMeals: { some: { outlet: { cityId: { in: scope.cityIds } } } },
-    }
+  switch (scope.tier) {
+    case "MARKET":
+      return { outletMeals: { some: { outletId: { in: [...(reach?.outletIds ?? [])] } } } }
+    case "COUNTRY":
+    case undefined:
+      return { merchant: { countryId: { in: scope.countryIds } } }
+    default:
+      return { id: { in: [] } }
   }
-  return { merchant: { countryId: { in: scope.countryIds } } }
 }
 
 export function dishInReadScope(
   scope: AdminScopeContext,
-  dish : { countryId: string; outletCityIds: readonly string[] },
+  dish : { countryId: string; outletIds: readonly string[] },
+  reach?: MarketReach,
 ): boolean {
   if (scope.isGlobal) return true
-  if (!scope.countryIds.includes(dish.countryId)) return false
-  if (scope.tier === "CITY") return dish.outletCityIds.some((id) => scope.cityIds.includes(id))
-  return true
+  switch (scope.tier) {
+    case "MARKET":
+      return !!reach && dish.outletIds.some((id) => reach.outletIds.includes(id))
+    case "COUNTRY":
+    case undefined:
+      return scope.countryIds.includes(dish.countryId)
+    default:
+      return false
+  }
 }
 
 export function canActDishWide(scope: AdminScopeContext): boolean {
-  return scope.isGlobal || scope.tier !== "CITY"
+  return isCountryWide(scope)
 }
 
-/** 403, not 404: the admin can SEE this dish (it is sold in their city) —
+/** 403, not 404: the admin can SEE this dish (it is sold in their market) —
  *  what they lack is authority over its other outlets. */
 export function assertDishWideAuthority(scope: AdminScopeContext): void {
   if (!canActDishWide(scope)) {

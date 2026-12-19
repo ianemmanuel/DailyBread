@@ -22,7 +22,7 @@ import { cityErrorMessage, isStaleWrite, type CityErrorBody } from "@/lib/cities
 interface Props {
   /** `updatedAt` is the optimistic-lock version every write sends back as `expectedUpdatedAt`. */
   city      : Pick<City, "id" | "name" | "latitude" | "longitude" | "status" | "updatedAt">
-  /** The viewer's permission AND the city's own `actions` from Go (a CITY-scoped admin reads only). */
+  /** The viewer's permission AND the city's own `actions` from Go (a MARKET-scoped admin reads only). */
   canWrite  : boolean
 }
 

@@ -5,6 +5,8 @@ import { sendEmail } from "@/lib/email/mailer"
 import { createAdminNotification } from "./admin.notification.service"
 import { buildOutletComplianceEmail, type OutletComplianceKind } from "@/lib/email/templates/outlet-compliance-notice"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
+import { geography } from "@/lib/geography"
+import { placedAreaIds } from "@/lib/geography/marketScope"
 
 const log = logger.child({ module: "outlet-notification-service" })
 
@@ -14,7 +16,9 @@ export interface OutletComplianceTarget {
   merchantId     : string
   merchantEmail  : string
   countryId    : string
-  cityId       : string
+  /** The outlet's point: Geography places it in a market (slice 13). Only
+   *  the admin auto-suspend notice uses it; absent, no market admin is told. */
+  point?       : { latitude: number; longitude: number }
   documentTypeName: string
   severity     : "LOW" | "MEDIUM" | "CRITICAL"
   expiryDate?  : Date | null
@@ -54,20 +58,25 @@ export async function notifyMerchantOutletCompliance(kind: OutletComplianceKind,
 }
 
 /* Admin-facing: FYI to MERCHANTS_OUTLETS_MODERATE holders scoped to the outlet's
- * country or city (globals excluded), when an outlet auto-suspends. */
+ * country, or to the market Geography places the outlet's point in (globals
+ * excluded), when an outlet auto-suspends. If Geography cannot answer, only the
+ * country admins are told: a market is never guessed (fails closed). */
 export async function notifyAdminsOutletAutoSuspended(t: OutletComplianceTarget): Promise<void> {
   try {
+    let areaId: string | null = null
+    try {
+      if (t.point) [areaId = null] = await placedAreaIds(geography, [t.point])
+    } catch (err) {
+      log.warn({ err, outletId: t.outletId }, "outlet placement unavailable: market admins not notified")
+    }
+    const scopeOr: Array<{ scopeType: AdminScopeType; countryId?: string; marketplaceAreaId?: string }> = [
+      { scopeType: AdminScopeType.COUNTRY, countryId: t.countryId },
+    ]
+    if (areaId) scopeOr.push({ scopeType: AdminScopeType.MARKET, marketplaceAreaId: areaId })
     const recipients = await prisma.adminUser.findMany({
       where: {
         ...effectivelyHoldsWhere(AdminPermissions.MERCHANTS_OUTLETS_MODERATE),
-        scopes     : {
-          some: {
-            OR: [
-              { scopeType: AdminScopeType.COUNTRY, countryId: t.countryId },
-              { scopeType: AdminScopeType.CITY, cityId: t.cityId },
-            ],
-          },
-        },
+        scopes     : { some: { OR: scopeOr } },
       },
       select: { id: true },
     })

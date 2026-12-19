@@ -1,4 +1,4 @@
-import { prisma, MealEscalationStatus, type Prisma } from "@repo/db"
+import { prisma, type Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { AdminPermissions, MEAL_REASON_ACTIONS, type AdminPermissionKey } from "@repo/types/enums"
 import { ApiError } from "@/middleware/error"
@@ -8,7 +8,7 @@ import { canUseOtherReason, assertReasonReach } from "@/modules/admin/lib/reason
 import { assertCanUseReasonsFor, authorableReasonActions, permissionForReasonAction } from "@/modules/admin/lib/reasons/reason-actions"
 import { listListingsForAdmin } from "./listings.service"
 import { listMenuItemsForAdmin } from "./moderation.service"
-import { listEscalations } from "./escalations.service"
+import { listEscalations, countPendingEscalations } from "./escalations.service"
 import { canActDishWide } from "../lib/moderation.rules"
 
 /*
@@ -37,13 +37,17 @@ export async function getReasonsForAction(action: unknown, countryId: unknown, s
   assertCanUseReasonsFor(permissions, action)
   let country: string | null = typeof countryId === "string" && countryId ? countryId : null
   if (!scope.isGlobal) {
-    if (country && !scope.countryIds.includes(country)) throw new ApiError(404, "Country not found", "COUNTRY_NOT_FOUND")
-    country = country ?? scope.countryIds[0] ?? null
+    // The reasons a reviewer may cite: their country's (a MARKET admin's is
+    // its area's country — reasons are configuration every reviewer reads;
+    // only a COUNTRY or GLOBAL admin writes them, assertReasonReach).
+    const own = reasonCountries(scope)
+    if (country && !own.includes(country)) throw new ApiError(404, "Country not found", "COUNTRY_NOT_FOUND")
+    country = country ?? own[0] ?? null
   }
   return {
     reasons    : await listReasonsForAction(action, country),
     canUseOther: canUseOtherReason(scope),
-    canEscalate: !scope.isGlobal && scope.tier === "CITY",
+    canEscalate: !scope.isGlobal && scope.tier === "MARKET",
   }
 }
 
@@ -58,10 +62,24 @@ export async function getReasonsForAction(action: unknown, countryId: unknown, s
  * whether this admin may edit it or add their country's version.
  */
 
+/** The countries whose reasons a non-global admin reads: COUNTRY its own,
+ *  MARKET its area's country (read only), anything else none. */
+function reasonCountries(scope: AdminScopeContext): string[] {
+  switch (scope.tier) {
+    case "MARKET":
+      return scope.marketCountryId ? [scope.marketCountryId] : []
+    case "COUNTRY":
+    case undefined:
+      return [...scope.countryIds]
+    default:
+      return []
+  }
+}
+
 function libraryVisibility(scope: AdminScopeContext): Prisma.AdminActionReasonWhereInput {
   return {
     appliesTo: { hasSome: [...MEAL_REASON_ACTIONS] },
-    ...(scope.isGlobal ? {} : { OR: [{ countryId: null }, { countryId: { in: scope.countryIds } }] }),
+    ...(scope.isGlobal ? {} : { OR: [{ countryId: null }, { countryId: { in: reasonCountries(scope) } }] }),
   }
 }
 
@@ -189,14 +207,7 @@ export async function getMealsOverview(scope: AdminScopeContext) {
     listListingsForAdmin(scope, { pageSize: 1 }),
     listMenuItemsForAdmin(scope, { pageSize: 1 }),
     listEscalations(scope, { status: "PENDING", take: 5 }),
-    prisma.mealEscalation.count({
-      where: {
-        status: MealEscalationStatus.PENDING,
-        ...(scope.isGlobal ? {} : scope.tier === "CITY"
-          ? { cityId: { in: scope.cityIds } }
-          : { countryId: { in: scope.countryIds } }),
-      },
-    }),
+    countPendingEscalations(scope),
   ])
   return {
     listings   : listings.counts,

@@ -31,7 +31,7 @@ export interface City {
 /** The country a city belongs to, as the city endpoints return it. */
 export interface CityCountryRef { id: string; name: string; code: string; slug: string }
 
-/** What the signed-in admin may do to this city (GLOBAL and COUNTRY write; CITY reads). */
+/** What the signed-in admin may do to this city (GLOBAL and COUNTRY write; MARKET reads its country's ACTIVE cities). */
 export interface CityActions { edit: boolean; activate: boolean; deactivate: boolean }
 
 /** GET /geography/cities/{id}, and each item of the list. */

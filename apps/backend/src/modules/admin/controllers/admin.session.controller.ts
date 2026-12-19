@@ -26,7 +26,9 @@ export const getAdminSession: RequestHandler = async (req, res, next) => {
     const { valid, invalidReason } = resolveAdminScope(adminUser as unknown as PermissionSubject)
     const session = buildAdminSession(adminUser, adminPermissions, adminScope, { valid, invalidReason })
 
-    if (!adminScope.isGlobal && adminScope.countryIds.length > 0) {
+    // COUNTRY only (an allowlist): a MARKET admin gets no dots, they are
+    // country-level figures (Go realms/admin/session.go, slice 13).
+    if (adminScope.tier === "COUNTRY" && adminScope.countryIds.length > 0) {
       const [hasCompliance, hasAppeals, hasProfiles, hasMeals] = await Promise.all([
         adminPermissions.includes(AdminPermissions.MERCHANTS_COMPLIANCE_READ)
           ? hasOpenComplianceIssuesForCountries(adminScope.countryIds)
@@ -39,9 +41,7 @@ export const getAdminSession: RequestHandler = async (req, res, next) => {
           : Promise.resolve(undefined),
         // MODERATE, like profiles: the dot means "something here needs your
         // decision", which only someone who can decide should be nudged about.
-        // Not for a CITY-tier admin: a flagged dish is decided dish-wide
-        // (canActDishWide), which is a country or global admin's call.
-        adminPermissions.includes(AdminPermissions.MERCHANTS_MEALS_MODERATE) && adminScope.tier !== "CITY"
+        adminPermissions.includes(AdminPermissions.MERCHANTS_MEALS_MODERATE)
           ? hasFlaggedMealsForCountries(adminScope.countryIds)
           : Promise.resolve(undefined),
       ])

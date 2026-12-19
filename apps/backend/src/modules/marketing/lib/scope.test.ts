@@ -5,25 +5,26 @@ import { ApiError } from "@/errors/ApiError"
 import { assertPromotionScope, canManagePromotion } from "./scope"
 
 /*
- * The interim MARKET rule (until admin market scopes, geography slice 13):
- * GLOBAL any market, COUNTRY the markets of its own country, CITY none —
- * a City scope is never read as a market scope.
+ * The MARKET rule (geography slice 13): GLOBAL any market, COUNTRY the
+ * markets of its own country, MARKET exactly its own area — matched by id.
  */
 
 const KE = "11111111-1111-4111-8111-111111111111"
 const AU = "22222222-2222-4222-8222-222222222222"
 const NAIROBI_MARKET = { marketplaceAreaId: "area-nairobi", countryId: KE }
 
-const global: AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" }
-const kenya: AdminScopeContext = { isGlobal: false, countryIds: [KE], cityIds: [], tier: "COUNTRY" }
-const australia: AdminScopeContext = { isGlobal: false, countryIds: [AU], cityIds: [], tier: "COUNTRY" }
-/* A city admin in Kenya: their city's country is folded into countryIds. */
-const nairobiCity: AdminScopeContext = {
+const global: AdminScopeContext = { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }
+const kenya: AdminScopeContext = { isGlobal: false, countryIds: [KE], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+const australia: AdminScopeContext = { isGlobal: false, countryIds: [AU], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+/* A market admin of the Nairobi area: no country in countryIds. */
+const nairobiMarket: AdminScopeContext = {
   isGlobal: false,
-  countryIds: [KE],
-  cityIds: ["city-nairobi"],
-  tier: "CITY",
+  countryIds: [],
+  marketplaceAreaIds: ["area-nairobi"],
+  marketCountryId: KE,
+  tier: "MARKET",
 }
+const MOMBASA_MARKET = { marketplaceAreaId: "area-mombasa", countryId: KE }
 
 function refusal(run: () => void): string | null {
   try {
@@ -49,10 +50,20 @@ describe("market promotion scope", () => {
     )
   })
 
-  it("refuses a city-tier admin every market, even in their own country", () => {
-    expect(refusal(() => assertPromotionScope(nairobiCity, "MARKET", NAIROBI_MARKET))).toBe(
-      "403 MARKETING_SCOPE_FORBIDDEN",
-    )
+  it("lets a market admin place one in their own market only", () => {
+    expect(refusal(() => assertPromotionScope(nairobiMarket, "MARKET", NAIROBI_MARKET))).toBeNull()
+    expect(refusal(() => assertPromotionScope(nairobiMarket, "MARKET", MOMBASA_MARKET))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
+    // the same area id under another country is not theirs (fails closed)
+    expect(refusal(() => assertPromotionScope(nairobiMarket, "MARKET", { marketplaceAreaId: "area-nairobi", countryId: AU })))
+      .toBe("403 MARKETING_SCOPE_FORBIDDEN")
+  })
+
+  it("refuses every market to no scope, and to a retired tier", () => {
+    const none: AdminScopeContext = { ...nairobiMarket, marketplaceAreaIds: [], marketCountryId: null, tier: "NONE" }
+    expect(refusal(() => assertPromotionScope(none, "MARKET", NAIROBI_MARKET))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
+    const city = { ...kenya, tier: "CITY" as never }
+    expect(refusal(() => assertPromotionScope(city, "MARKET", NAIROBI_MARKET))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
+    expect(refusal(() => assertPromotionScope(city, "COUNTRY", { marketplaceAreaId: null, countryId: KE }))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
   })
 
   it("refuses a market with no country to anyone but a global admin", () => {
@@ -66,15 +77,18 @@ describe("market promotion scope", () => {
     const everywhere = { marketplaceAreaId: null, countryId: null }
     expect(refusal(() => assertPromotionScope(kenya, "COUNTRY", kenyaWide))).toBeNull()
     expect(refusal(() => assertPromotionScope(australia, "COUNTRY", kenyaWide))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
-    expect(refusal(() => assertPromotionScope(nairobiCity, "COUNTRY", kenyaWide))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
+    expect(refusal(() => assertPromotionScope(nairobiMarket, "COUNTRY", kenyaWide))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
+    expect(refusal(() => assertPromotionScope(nairobiMarket, "GLOBAL", everywhere))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
     expect(refusal(() => assertPromotionScope(global, "GLOBAL", everywhere))).toBeNull()
     expect(refusal(() => assertPromotionScope(kenya, "GLOBAL", everywhere))).toBe("403 MARKETING_SCOPE_FORBIDDEN")
   })
 
   it("canManagePromotion agrees with the guard for every tier", () => {
-    for (const scope of [global, kenya, australia, nairobiCity]) {
-      const allowed = refusal(() => assertPromotionScope(scope, "MARKET", NAIROBI_MARKET)) === null
-      expect(canManagePromotion(scope, "MARKET", NAIROBI_MARKET)).toBe(allowed)
+    for (const scope of [global, kenya, australia, nairobiMarket]) {
+      for (const target of [NAIROBI_MARKET, MOMBASA_MARKET]) {
+        const allowed = refusal(() => assertPromotionScope(scope, "MARKET", target)) === null
+        expect(canManagePromotion(scope, "MARKET", target)).toBe(allowed)
+      }
     }
   })
 })

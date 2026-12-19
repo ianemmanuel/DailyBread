@@ -78,11 +78,12 @@ export interface FinanceCityLite { id: string; name: string; outletCount: number
  * admin doesn't hold).
  */
 export async function listCitiesForFinance(scope: AdminScopeContext, countrySlug: string): Promise<FinanceCityLite[]> {
+  // Resolves only inside countryIds (GLOBAL or COUNTRY): a MARKET scope has
+  // none, so it gets the unknown-country 404 (slice 13: no country-level read).
   const countryId = await getCountryIdFromSlug(countrySlug, scope)
-  const cityScopeFilter = scope.cityIds.length > 0 ? { id: { in: scope.cityIds } } : {}
 
   const cities = await prisma.city.findMany({
-    where  : { countryId, ...cityScopeFilter, status: GeoStatus.ACTIVE },
+    where  : { countryId, status: GeoStatus.ACTIVE },
     select : { id: true, name: true },
     orderBy: { name: "asc" },
   })

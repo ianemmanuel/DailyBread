@@ -27,7 +27,7 @@ const serviceLog = logger.child({ module: "finance-tax-service" })
  *     platform decision, not one market's.
  *
  *   RATES (CountryTaxRate) — per country. Own-country finance scope is
- *     enough, city tier is refused (assertCountryTaxScope). A
+ *     enough, market tier is refused (assertCountryTaxScope). A
  *     country's VAT rate is a legal fact its own finance admin records; a
  *     city launch lead must not set policy for the whole country.
  *

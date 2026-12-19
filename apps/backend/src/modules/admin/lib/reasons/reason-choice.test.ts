@@ -7,9 +7,9 @@ import {
   type ReasonRow,
 } from "./reason-choice"
 
-const GLOBAL : AdminScopeContext = { isGlobal: true,  countryIds: [], cityIds: [], tier: "GLOBAL" }
-const COUNTRY: AdminScopeContext = { isGlobal: false, countryIds: ["ke"], cityIds: [], tier: "COUNTRY" }
-const CITY   : AdminScopeContext = { isGlobal: false, countryIds: ["ke"], cityIds: ["nbo"], tier: "CITY" }
+const GLOBAL : AdminScopeContext = { isGlobal: true,  countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }
+const COUNTRY: AdminScopeContext = { isGlobal: false, countryIds: ["ke"], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+const MARKET   : AdminScopeContext = { isGlobal: false, countryIds: [], marketplaceAreaIds: ["nbo"], marketCountryId: "ke", tier: "MARKET" }
 
 const ALLERGEN: ReasonRow = {
   id: "r1", code: "INCORRECT_ALLERGENS", label: "Incorrect allergen information",
@@ -24,22 +24,22 @@ const pick = (over: Record<string, unknown> = {}) => ({ code: ALLERGEN.code, mer
 
 describe("chooseReason — predefined reasons", () => {
   it("a selected reason supplies its own merchant explanation", () => {
-    expect(chooseReason(pick(), A.LISTING_HIDE, CITY, ALLERGEN)).toEqual({
+    expect(chooseReason(pick(), A.LISTING_HIDE, MARKET, ALLERGEN)).toEqual({
       reasonId: "r1", code: "INCORRECT_ALLERGENS", label: "Incorrect allergen information",
       merchantMessage: ALLERGEN.description, isOther: false, internalNote: null,
     })
   })
   it("the internal note is optional and kept separate", () => {
-    expect(chooseReason(pick({ internalNote: "  seen on two outlets  " }), A.LISTING_HIDE, CITY, ALLERGEN).internalNote)
+    expect(chooseReason(pick({ internalNote: "  seen on two outlets  " }), A.LISTING_HIDE, MARKET, ALLERGEN).internalNote)
       .toBe("seen on two outlets")
   })
   it("no reason is refused", () => {
-    expect(code(() => chooseReason(pick({ code: undefined }), A.LISTING_HIDE, CITY, null))).toBe("REASON_REQUIRED")
-    expect(code(() => chooseReason(pick({ code: "  " }), A.LISTING_HIDE, CITY, null))).toBe("REASON_REQUIRED")
+    expect(code(() => chooseReason(pick({ code: undefined }), A.LISTING_HIDE, MARKET, null))).toBe("REASON_REQUIRED")
+    expect(code(() => chooseReason(pick({ code: "  " }), A.LISTING_HIDE, MARKET, null))).toBe("REASON_REQUIRED")
   })
   it("an unknown or inactive reason is refused", () => {
-    expect(code(() => chooseReason(pick(), A.LISTING_HIDE, CITY, null))).toBe("INVALID_REASON_CODE")
-    expect(code(() => chooseReason(pick(), A.LISTING_HIDE, CITY, { ...ALLERGEN, isActive: false }))).toBe("INVALID_REASON_CODE")
+    expect(code(() => chooseReason(pick(), A.LISTING_HIDE, MARKET, null))).toBe("INVALID_REASON_CODE")
+    expect(code(() => chooseReason(pick(), A.LISTING_HIDE, MARKET, { ...ALLERGEN, isActive: false }))).toBe("INVALID_REASON_CODE")
   })
   it("a reason that does not apply to this action is refused", () => {
     expect(code(() => chooseReason(pick(), A.DISH_BAN, COUNTRY, ALLERGEN))).toBe("REASON_NOT_APPLICABLE")
@@ -58,9 +58,9 @@ describe("chooseReason — Other, the controlled exception", () => {
   const other = (merchantMessage: unknown) => ({ code: OTHER_REASON_CODE, merchantMessage, internalNote: undefined })
   const text = "The photo shows a different dish from the one described."
 
-  it("a CITY admin cannot use Other", () => {
-    expect(canUseOtherReason(CITY)).toBe(false)
-    expect(code(() => chooseReason(other(text), A.LISTING_HIDE, CITY, null))).toBe("OTHER_REASON_NOT_ALLOWED")
+  it("a MARKET admin cannot use Other", () => {
+    expect(canUseOtherReason(MARKET)).toBe(false)
+    expect(code(() => chooseReason(other(text), A.LISTING_HIDE, MARKET, null))).toBe("OTHER_REASON_NOT_ALLOWED")
   })
   it("COUNTRY and GLOBAL may, with their own explanation", () => {
     expect(canUseOtherReason(COUNTRY)).toBe(true)
@@ -81,14 +81,14 @@ describe("chooseReason — Other, the controlled exception", () => {
 
 describe("audit snapshots", () => {
   it("are structured, and the internal note sits beside the reason", () => {
-    const meta = reasonAuditMetadata(chooseReason(pick({ internalNote: "n" }), A.LISTING_HIDE, CITY, ALLERGEN))
+    const meta = reasonAuditMetadata(chooseReason(pick({ internalNote: "n" }), A.LISTING_HIDE, MARKET, ALLERGEN))
     expect(meta).toEqual({
       reason: { reasonId: "r1", code: "INCORRECT_ALLERGENS", label: ALLERGEN.label, merchantMessage: ALLERGEN.description, isOther: false },
       internalNote: "n",
     })
   })
   it("a snapshot does not change when the reason is later reworded", () => {
-    const meta = reasonAuditMetadata(chooseReason(pick(), A.LISTING_HIDE, CITY, ALLERGEN))
+    const meta = reasonAuditMetadata(chooseReason(pick(), A.LISTING_HIDE, MARKET, ALLERGEN))
     const reworded = { ...ALLERGEN, label: "Allergens", description: "Something else entirely now." }
     void reworded
     expect(readAuditReason(meta)).toMatchObject({ label: ALLERGEN.label, merchantMessage: ALLERGEN.description })

@@ -42,7 +42,7 @@ const MARKER = "[smoke] hero image"
 const GLOBAL_SCOPE: AdminScopeContext = {
   isGlobal: true,
   countryIds: [],
-  cityIds: [],
+  marketplaceAreaIds: [], marketCountryId: null,
   tier: "GLOBAL",
 }
 

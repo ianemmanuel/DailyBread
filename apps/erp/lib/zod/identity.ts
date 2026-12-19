@@ -33,13 +33,13 @@ export const createAdminUserSchema = z.object({
   // Exactly one scope, always chosen: the backend refuses a missing one
   // (SCOPE_REQUIRED) rather than inheriting the creator's.
   scopes        : z.array(z.object({
-    scopeType : z.enum(["GLOBAL", "COUNTRY", "CITY"]),
-    countryId : z.string().optional(),
-    cityId    : z.string().optional(),
+    scopeType        : z.enum(["GLOBAL", "COUNTRY", "MARKET"]),
+    countryId        : z.string().optional(),
+    marketplaceAreaId: z.string().optional(),
   }))                                     // no .default() — form supplies []
     .length(1, "Choose the administrator's scope")
-    .refine(([s]) => !s || s.scopeType === "GLOBAL" || (s.scopeType === "COUNTRY" ? !!s.countryId : !!s.cityId),
-      "Pick the country or city for this scope"),
+    .refine(([s]) => !s || s.scopeType === "GLOBAL" || (s.scopeType === "COUNTRY" ? !!s.countryId : !!s.marketplaceAreaId),
+      "Pick the country or market for this scope"),
 })
 
 export type CreateAdminUserFormValues = z.output<typeof createAdminUserSchema>

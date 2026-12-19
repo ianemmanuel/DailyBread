@@ -11,7 +11,7 @@ import { ApiError } from "@/middleware/error"
  *                 `description`; the admin does not write it and may not
  *                 override it.
  *   OTHER       — the controlled exception. COUNTRY or GLOBAL tier only (a
- *                 CITY admin escalates instead); the admin MUST write the
+ *                 MARKET admin escalates instead); the admin MUST write the
  *                 merchant-facing explanation, at least OTHER_MIN_LENGTH chars.
  *
  * Either way an optional INTERNAL note rides along (audit only). The result is
@@ -78,7 +78,7 @@ export function chooseReason(
     if (!canUseOtherReason(scope)) {
       throw new ApiError(
         403,
-        "City admins choose a predefined reason. If none fits, escalate to a country admin.",
+        "Market admins choose a predefined reason. If none fits, escalate to a country admin.",
         "OTHER_REASON_NOT_ALLOWED",
       )
     }
@@ -159,7 +159,7 @@ export function restoringNote(value: unknown): string | null {
  * Governance: WHAT is the write permission (settings:action_reasons:write);
  * WHERE is the reason's reach. A platform-standard (global) reason is set by
  * a GLOBAL admin only; a country reason by a GLOBAL admin or a COUNTRY-tier
- * admin of that country. Never a city admin — a reason is a standard, not a
+ * admin of that country. Never a market admin — a reason is a standard, not a
  * local note. 403, not 404: reasons are configuration every reviewer reads.
  */
 export function assertReasonReach(scope: AdminScopeContext, countryId: string | null): void {

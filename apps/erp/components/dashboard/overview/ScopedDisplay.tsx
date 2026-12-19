@@ -12,7 +12,8 @@ interface ScopeDisplayProps {
  *
  * Global  → globe icon + "Global Access"
  * Country → flag initials + country count (or name if single)
- * City    → building icon + city count (or name if single)
+ * Market  → building icon + the market (a Geography marketplace area)
+ * None    → an invalid scope: says so, shows nothing else
  *
  * Uses CSS emoji flags (no external dependency, no image fetch).
  * Country codes are derived from the countryId — if you store ISO-2 codes
@@ -23,11 +24,15 @@ export function ScopeDisplay({ scope, variant = "badge" }: ScopeDisplayProps) {
     return <GlobalScope variant={variant} />
   }
 
-  if (scope.cityIds.length > 0) {
-    return <CityScope scope={scope} variant={variant} />
+  // By the server's tier (an allowlist): a MARKET scope has no countryIds,
+  // and an invalid one (NONE) has nothing to show.
+  if (scope.tier === "MARKET" && scope.marketplaceAreaIds.length > 0) {
+    return <MarketScope scope={scope} variant={variant} />
   }
-
-  return <CountryScope scope={scope} variant={variant} />
+  if (scope.countryIds.length > 0) {
+    return <CountryScope scope={scope} variant={variant} />
+  }
+  return <span className="text-xs font-medium text-muted-foreground">No scope</span>
 }
 
 // ─── Global ───────────────────────────────────────────────────────────────────
@@ -112,21 +117,21 @@ function CountryScope({
   )
 }
 
-// ─── City ─────────────────────────────────────────────────────────────────────
+// ─── Market ───────────────────────────────────────────────────────────────────
 
-function CityScope({
+function MarketScope({
   scope,
   variant,
 }: {
   scope  : SessionScopeContext
   variant: "badge" | "card" | "inline"
 }) {
-  const count = scope.cityIds.length
+  const count = scope.marketplaceAreaIds.length
 
   if (variant === "inline") {
     return (
       <span className="text-xs font-medium text-foreground">
-        {count === 1 ? scope.cityIds[0] : `${count} Cities`}
+        {count === 1 ? scope.marketplaceAreaIds[0] : `${count} Markets`}
       </span>
     )
   }
@@ -135,7 +140,7 @@ function CityScope({
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
         <Building2 className="h-3 w-3" aria-hidden="true" />
-        {count === 1 ? scope.cityIds[0] : `${count} Cities`}
+        {count === 1 ? scope.marketplaceAreaIds[0] : `${count} Markets`}
       </span>
     )
   }
@@ -147,10 +152,10 @@ function CityScope({
       </div>
       <div>
         <p className="text-sm font-semibold text-foreground">
-          {count === 1 ? "City Scope" : `${count} Cities`}
+          {count === 1 ? "Market Scope" : `${count} Markets`}
         </p>
         <p className="text-xs text-muted-foreground">
-          {scope.cityIds.slice(0, 3).join(", ") + (count > 3 ? ` +${count - 3}` : "")}
+          {scope.marketplaceAreaIds.slice(0, 3).join(", ") + (count > 3 ? ` +${count - 3}` : "")}
         </p>
       </div>
     </div>

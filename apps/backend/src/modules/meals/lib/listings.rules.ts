@@ -16,23 +16,27 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
 // ─── Scope ───────────────────────────────────────────────────────────────────
 
 /*
- * Scope follows the listing's OUTLET → city → country:
+ * Scope follows the listing's OUTLET:
  *
  *   GLOBAL  — every listing
- *   COUNTRY — listings at outlets whose merchant is in one of their countries
- *   CITY    — listings at outlets in one of their cities
+ *   COUNTRY — listings at outlets whose merchant is in their country
+ *   MARKET  — listings at the outlets Geography places in their area
+ *             (MarketReach, resolved per request by services/marketReach.ts;
+ *             slice 13 decision 3). Without a reach: nothing.
+ *   anything else (NONE) — nothing.
  *
- * The tier, not countryIds, decides between the last two: buildScopeContext
- * folds a CITY scope's country into countryIds, so a Nairobi-only admin would
- * otherwise read every Kenyan listing. An admin holding COUNTRY scope reads
- * country-wide (tier "COUNTRY"), the same answer every other module gives.
- *
- * A merchant's country is fixed at approval and its outlets are in it, so the
- * merchant's countryId IS the outlet's country — read rather than re-derived
- * from the city.
+ * Every tier is named (an allowlist). A MARKET scope carries no country in
+ * countryIds, so it can never read country-wide. A merchant's country is
+ * fixed at approval and its outlets are in it, so the merchant's countryId IS
+ * the outlet's country. A City is never a scope.
  */
-export function listingScopeWhere(scope: AdminScopeContext): Prisma.MealWhereInput {
-  const outlet = outletScopeWhere(scope)
+export interface MarketReach {
+  /** The outlets placed in the admin's market. */
+  outletIds: readonly string[]
+}
+
+export function listingScopeWhere(scope: AdminScopeContext, reach?: MarketReach): Prisma.MealWhereInput {
+  const outlet = outletScopeWhere(scope, reach)
   return outlet ? { outlet } : {}
 }
 
@@ -41,21 +45,36 @@ export function listingScopeWhere(scope: AdminScopeContext): Prisma.MealWhereInp
  * one outlet (a listing, an outlet's menu), so they cannot drift apart.
  * `null` = no narrowing (GLOBAL).
  */
-export function outletScopeWhere(scope: AdminScopeContext): Prisma.OutletWhereInput | null {
+export function outletScopeWhere(scope: AdminScopeContext, reach?: MarketReach): Prisma.OutletWhereInput | null {
   if (scope.isGlobal) return null
-  if (scope.tier === "CITY") return { cityId: { in: scope.cityIds } }
-  return { merchant: { countryId: { in: scope.countryIds } } }
+  switch (scope.tier) {
+    case "MARKET":
+      return { id: { in: [...(reach?.outletIds ?? [])] } }
+    case "COUNTRY":
+    case undefined: // a hand-built country context (jobs, tests)
+      return { merchant: { countryId: { in: scope.countryIds } } }
+    default:
+      return { id: { in: [] } }
+  }
 }
 
 /** The same rule for one row already read — the detail page and every action
  *  check this, and an out-of-scope listing 404s like a missing one. */
 export function listingInScope(
   scope  : AdminScopeContext,
-  listing: { countryId: string; cityId: string },
+  listing: { countryId: string; outletId: string },
+  reach? : MarketReach,
 ): boolean {
   if (scope.isGlobal) return true
-  if (scope.tier === "CITY") return scope.cityIds.includes(listing.cityId)
-  return scope.countryIds.includes(listing.countryId)
+  switch (scope.tier) {
+    case "MARKET":
+      return !!reach && reach.outletIds.includes(listing.outletId)
+    case "COUNTRY":
+    case undefined:
+      return scope.countryIds.includes(listing.countryId)
+    default:
+      return false
+  }
 }
 
 // ─── Why a customer cannot see it (the dish half) ────────────────────────────

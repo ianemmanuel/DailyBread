@@ -81,7 +81,7 @@ export default async function OutletDetailPage({ params }: Props) {
           .catch(() => null)
       : Promise.resolve(undefined),
     // Never cached: the answer depends on the clock (restrictions). A refusal
-    // (a CITY admin until slice 13, 404) or an outage only loses the panel.
+    // (a MARKET admin's check outside its own area, 404) or an outage only loses the panel.
     canCheckGeography
       ? adminFetch<GeographyCheckResult>(
           `/admin/v1/geography/check?latitude=${outlet.latitude}&longitude=${outlet.longitude}`,

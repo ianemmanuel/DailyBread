@@ -6,8 +6,8 @@ import { adminFetch } from "@/lib/api"
  * The endpoint is already scope-aware, so a country-scoped admin gets back
  * exactly their own country. That IS the scope rule for the picker — this file
  * never has to read the session to filter, and the backend refuses an
- * out-of-scope reference anyway. (A city-tier admin may place no promotion
- * until market scopes exist; the new page says so before this list matters.)
+ * out-of-scope reference anyway. (A market admin gets its market's own
+ * country, and only its own market in the market list.)
  *
  * MARKETS ARE DELIBERATELY NOT LOADED HERE. They load on demand once a country
  * is chosen, from the backend's list of the markets this admin may use (see

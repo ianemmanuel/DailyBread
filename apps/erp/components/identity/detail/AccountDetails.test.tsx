@@ -13,7 +13,7 @@ function user(overrides: Partial<AdminUserDetail>): AdminUserDetail {
     status: "pending", isActive: false, lastSeenAt: null, createdAt: "2026-10-01T10:00:00Z",
     invitationSentCount: 0, invitationSentAt: null, invitationExpiresAt: null,
     role: { id: "r", name: "merchant_ops", displayName: "Merchant Ops", description: null },
-    scopes: [{ id: "s1", scopeType: "COUNTRY", countryId: "ke", cityId: null, country: { id: "ke", name: "Kenya", code: "KE" } }],
+    scopes: [{ id: "s1", scopeType: "COUNTRY", countryId: "ke", marketplaceAreaId: null, country: { id: "ke", name: "Kenya", code: "KE" } }],
     reviewAvailability: "AVAILABLE", unavailableFrom: null, unavailableUntil: null, unavailableReason: null,
     roleId: "r", createdBy: creator, invitationSentBy: null, deactivatedAt: null, deactivationReason: null,
     isSelf: false, updatedAt: "2026-10-01T10:00:00Z", permissionSetup: null, permissions: [], capabilities: {} as AdminUserDetail["capabilities"],
@@ -53,9 +53,16 @@ describe("AccountDetails attribution", () => {
 
   it("shows the scope as one compact label", () => {
     render(<AccountDetails user={user({
-      scopes: [{ id: "s1", scopeType: "CITY", countryId: "ke", cityId: "nbo", city: { id: "nbo", name: "Nairobi" }, country: { id: "ke", name: "Kenya", code: "KE" } }],
+      scopes: [{ id: "s1", scopeType: "MARKET", countryId: "ke", marketplaceAreaId: "nbo", market: { id: "nbo", name: "Nairobi", countryId: "ke", status: "AUTHORIZED" }, country: { id: "ke", name: "Kenya", code: "KE" } }],
     })} />)
     expect(row("Scope")).toBe("Nairobi, Kenya")
+  })
+
+  it("says when the scope's market no longer confers anything", () => {
+    render(<AccountDetails user={user({
+      scopes: [{ id: "s1", scopeType: "MARKET", countryId: "ke", marketplaceAreaId: "nbo", market: { id: "nbo", name: "Nairobi", countryId: "ke", status: "RETIRED" }, country: { id: "ke", name: "Kenya", code: "KE" } }],
+    })} />)
+    expect(row("Scope")).toBe("Nairobi, Kenya (retired)")
   })
 
   it("shows the deactivation date and reason for a deactivated account", () => {

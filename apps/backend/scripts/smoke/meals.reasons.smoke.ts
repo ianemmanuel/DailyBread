@@ -1,11 +1,14 @@
 /*
- * Smoke test — Meals Phase 2.1: reason-backed controls, "Other", CITY →
+ * Smoke test — Meals Phase 2.1: reason-backed controls, "Other", MARKET →
  * COUNTRY escalation, and reason governance — against the DEV DATABASE.
  *
  * Driven over real HTTP through the REAL admin router (so every body goes
  * through the real controller mappers — bug class #1), with only identity
- * replaced. Builds throwaway countries, cities, merchants, outlets, dishes,
- * admins and reasons; sweeps strays first and cleans up after itself.
+ * replaced. Builds throwaway countries, cities, marketplace areas (Go-owned
+ * fixture rows, geographyFixtures.ts), merchants, outlets, dishes, admins and
+ * reasons; sweeps strays first and cleans up after itself. Needs the Go
+ * backend running: a MARKET admin's listings are the outlets Geography
+ * places in its area (geography slice 13).
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/meals.reasons.smoke.ts
  */
@@ -17,6 +20,7 @@ import type { AdminScopeContext } from "@repo/types/backend"
 import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { createActionReason, updateActionReason } from "@/modules/admin/services/admin.actionReason.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-mealreasons"
 const TZ     = "Pacific/Kiritimati"
@@ -78,6 +82,7 @@ async function sweep() {
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: adminIds } } })
+  await sweepGeography(MARKER)
   await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })
   await prisma.country.deleteMany({ where: { slug: { startsWith: MARKER } } })
 }
@@ -104,9 +109,11 @@ async function main() {
   })
   const cityA1 = await mkCity(countryA.id, "a1")
   const cityB1 = await mkCity(countryB.id, "b1")
+  const areaA1 = await insertMarket({ id: `${MARKER}-a1`, countryId: countryA.id, publicName: "ZZ MR A1", timezone: TZ, boundary: rect(-140, -139), zones: [] })
+  await insertMarket({ id: `${MARKER}-b1`, countryId: countryB.id, publicName: "ZZ MR B1", timezone: TZ, boundary: rect(-138, -137), zones: [] })
 
   // Admins: who is and is not an eligible escalation recipient.
-  const mkAdmin = async (tag: string, scope: { scopeType: "GLOBAL" | "COUNTRY" | "CITY"; countryId?: string; cityId?: string },
+  const mkAdmin = async (tag: string, scope: { scopeType: "GLOBAL" | "COUNTRY" | "MARKET"; countryId?: string; marketplaceAreaId?: string },
     opts: { moderate?: boolean; status?: "active" | "suspended" } = {}) => {
     const u = await prisma.adminUser.create({
       data: {
@@ -115,25 +122,25 @@ async function main() {
       },
     })
     await prisma.adminUserScope.create({
-      data: { adminUserId: u.id, scopeType: scope.scopeType, countryId: scope.countryId ?? null, cityId: scope.cityId ?? null },
+      data: { adminUserId: u.id, scopeType: scope.scopeType, countryId: scope.countryId ?? null, marketplaceAreaId: scope.marketplaceAreaId ?? null },
     })
     if (opts.moderate !== false) {
       await prisma.adminUserPermission.create({ data: { adminUserId: u.id, permissionId: modPerm.id, grantedById: u.id } })
     }
     return u.id
   }
-  const cityAdmin       = await mkAdmin("city-a1", { scopeType: "CITY", cityId: cityA1.id, countryId: countryA.id })
+  const marketAdmin     = await mkAdmin("market-a1", { scopeType: "MARKET", marketplaceAreaId: areaA1.id, countryId: countryA.id })
   const countryAdminA   = await mkAdmin("country-a", { scopeType: "COUNTRY", countryId: countryA.id })
   const countryNoPerm   = await mkAdmin("country-a-noperm", { scopeType: "COUNTRY", countryId: countryA.id }, { moderate: false })
   const countrySusp     = await mkAdmin("country-a-suspended", { scopeType: "COUNTRY", countryId: countryA.id }, { status: "suspended" })
   const countryAdminB   = await mkAdmin("country-b", { scopeType: "COUNTRY", countryId: countryB.id })
   const globalAdmin     = await mkAdmin("global", { scopeType: "GLOBAL" })
-  const otherCityAdmin  = await mkAdmin("city-a1-peer", { scopeType: "CITY", cityId: cityA1.id, countryId: countryA.id })
+  const otherMarketAdmin = await mkAdmin("market-a1-peer", { scopeType: "MARKET", marketplaceAreaId: areaA1.id, countryId: countryA.id })
 
-  const CITY   : AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [cityA1.id], tier: "CITY" }
-  const COUNTRY: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" }
-  const COUNTRY_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" }
-  const GLOBAL : AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" }
+  const MARKET : AdminScopeContext = { isGlobal: false, countryIds: [], marketplaceAreaIds: [areaA1.id], marketCountryId: countryA.id, tier: "MARKET" }
+  const COUNTRY: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+  const COUNTRY_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+  const GLOBAL : AdminScopeContext = { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }
 
   // Reasons (global unless noted).
   const mkReason = (code: string, appliesTo: string[], extra: Record<string, unknown> = {}) =>
@@ -160,8 +167,8 @@ async function main() {
   }
   const vA = await mkMerchant("va", countryA.id)
   const vB = await mkMerchant("vb", countryB.id)
-  const oA = await prisma.outlet.create({ data: { merchantId: vA.id, cityId: cityA1.id, name: `${MARKER} A1`, addressLine1: "1", latitude: 0, longitude: 0 } })
-  const oB = await prisma.outlet.create({ data: { merchantId: vB.id, cityId: cityB1.id, name: `${MARKER} B1`, addressLine1: "1", latitude: 0, longitude: 0 } })
+  const oA = await prisma.outlet.create({ data: { merchantId: vA.id, cityId: cityA1.id, name: `${MARKER} A1`, addressLine1: "1", latitude: -19.5, longitude: -139.5 } })
+  const oB = await prisma.outlet.create({ data: { merchantId: vB.id, cityId: cityB1.id, name: `${MARKER} B1`, addressLine1: "1", latitude: -19.5, longitude: -137.5 } })
   const dishA = await prisma.menuItem.create({ data: { merchantId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
   const dishB = await prisma.menuItem.create({ data: { merchantId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
   const mA = await prisma.meal.create({ data: { outletId: oA.id, menuItemId: dishA.id } })
@@ -185,7 +192,7 @@ async function main() {
     // ════════════════════════════════════════════════════════════════════
     console.log("  ── 1. predefined reasons\n")
 
-    as(cityAdmin, CITY)
+    as(marketAdmin, MARKET)
     const offered = await call("GET", `${M}/reasons?action=${A.LISTING_HIDE}`)
     const codes = ((offered.json.data?.reasons ?? []) as Json[]).map((r) => r.code)
     check("the picker offers active, applicable, explained reasons only",
@@ -193,7 +200,7 @@ async function main() {
       && !codes.includes("ZZ_SMOKE_MR_OFF") && !codes.includes("ZZ_SMOKE_MR_NOTEXT"), codes)
     check("…with the COUNTRY's wording where the country overrides a code",
       ((offered.json.data.reasons as Json[]).find((r) => r.code === rAll.code))?.merchantMessage === "Country A wording for this reason.")
-    check("a CITY admin is told: no Other, but may escalate",
+    check("a MARKET admin is told: no Other, but may escalate",
       offered.json.data.canUseOther === false && offered.json.data.canEscalate === true, offered.json.data)
     const susOffered = await call("GET", `${M}/reasons?action=${A.LISTING_SUSPEND}`)
     check("a reason is offered only for the actions it applies to",
@@ -214,7 +221,7 @@ async function main() {
       (await prisma.meal.findUniqueOrThrow({ where: { id: mA.id } })).adminHiddenAt === null)
 
     const hid = await call("POST", L(mA.id, "hide"), { reasonCode: rAll.code, expectedHidden: false, expectedStatus: "ACTIVE" })
-    check("a CITY admin hides with a predefined reason, no note", hid.status === 200, hid.json)
+    check("a MARKET admin hides with a predefined reason, no note", hid.status === 200, hid.json)
     const hideAudit = await audit(mA.id, "meal.hidden")
     const meta = hideAudit?.metadata as Json
     check("the audit records a STRUCTURED snapshot: id, code, label, country wording",
@@ -244,9 +251,9 @@ async function main() {
     console.log("\n  ── 2. Other\n")
 
     const otherText = "The dish photo shows a different meal from the one described."
-    as(cityAdmin, CITY)
+    as(marketAdmin, MARKET)
     const cityOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", merchantMessage: otherText })
-    check("CITY cannot use Other", cityOther.status === 403 && cityOther.json.code === "OTHER_REASON_NOT_ALLOWED", cityOther.json)
+    check("MARKET cannot use Other", cityOther.status === 403 && cityOther.json.code === "OTHER_REASON_NOT_ALLOWED", cityOther.json)
     as(countryAdminA, COUNTRY)
     const emptyOther = await call("POST", L(mA.id, "hide"), { reasonCode: "OTHER", merchantMessage: "   " })
     check("an empty Other is refused", emptyOther.json.code === "OTHER_NEEDS_EXPLANATION", emptyOther.json)
@@ -264,22 +271,22 @@ async function main() {
       (await call("POST", L(mB.id, "hide"), { reasonCode: "OTHER", merchantMessage: otherText })).status === 200)
 
     // Authorization is unchanged by reasons: a perfect reason does not make a
-    // CITY admin dish-wide, nor reach another city/country.
-    as(cityAdmin, CITY)
+    // MARKET admin dish-wide, nor reach another market/country.
+    as(marketAdmin, MARKET)
     const cityBan = await call("POST", `${M}/${dishA.id}/status`, { status: "BANNED", reasonCode: rAll.code, expectedStatus: "ACTIVE" })
-    check("a valid reason does not make a CITY admin dish-wide", cityBan.json.code === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE", cityBan.json)
+    check("a valid reason does not make a MARKET admin dish-wide", cityBan.json.code === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE", cityBan.json)
     check("…nor reach a listing in another country", (await call("POST", L(mB.id, "hide"), { reasonCode: rAll.code })).status === 404)
 
     // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 3. CITY → COUNTRY escalation\n")
+    console.log("\n  ── 3. MARKET → COUNTRY escalation\n")
 
-    as(cityAdmin, CITY)
+    as(marketAdmin, MARKET)
     const rec = await call("GET", `${M}/listings/${mA.id}/escalation-recipients`)
     const recIds = ((rec.json.data ?? []) as Json[]).map((r) => r.id)
     check("recipients: the active country admin of the same country with meals:moderate",
       recIds.includes(countryAdminA), recIds)
-    check("…and nobody else: no other country, no global, no unpermitted, no suspended, no city peer",
-      ![countryAdminB, globalAdmin, countryNoPerm, countrySusp, otherCityAdmin, cityAdmin].some((id) => recIds.includes(id)), recIds)
+    check("…and nobody else: no other country, no global, no unpermitted, no suspended, no market peer",
+      ![countryAdminB, globalAdmin, countryNoPerm, countrySusp, otherMarketAdmin, marketAdmin].some((id) => recIds.includes(id)), recIds)
     check("…returning names only", Object.keys((rec.json.data as Json[])[0] ?? {}).sort().join() === "firstName,id,lastName")
 
     const esc = (body: Json, mealId = mA.id) => call("POST", `${M}/listings/${mealId}/escalate`, body)
@@ -297,27 +304,29 @@ async function main() {
       (await esc({ assignedToId: countryAdminA, note, requestedAction: "nuke" })).json.code === "INVALID_REQUESTED_ACTION")
 
     const created = await esc({ assignedToId: countryAdminA, note, requestedAction: A.LISTING_SUSPEND })
-    check("a CITY admin escalates to an eligible country admin", created.status === 201, created.json)
+    check("a MARKET admin escalates to an eligible country admin", created.status === 201, created.json)
     const row = await prisma.mealEscalation.findUniqueOrThrow({ where: { id: created.json.data.id } })
     check("the record keeps target, action, origin and context",
       row.mealId === mA.id && row.menuItemId === dishA.id && row.outletId === oA.id && row.cityId === cityA1.id
       && row.countryId === countryA.id && row.requestedAction === A.LISTING_SUSPEND && row.note === note
-      && row.createdById === cityAdmin && row.assignedToId === countryAdminA && row.status === "PENDING", row)
+      && row.createdById === marketAdmin && row.assignedToId === countryAdminA && row.status === "PENDING", row)
     check("…and is audited", !!(await audit(row.id, "meal_escalation.created")))
     check("a second open escalation for the same listing is refused",
       (await esc({ assignedToId: countryAdminA, note })).json.code === "ESCALATION_ALREADY_PENDING")
 
     as(countryAdminA, COUNTRY)
     check("a COUNTRY admin does not escalate (they can use Other)",
-      (await call("GET", `${M}/listings/${mA.id}/escalation-recipients`)).json.code === "ESCALATION_CITY_ONLY")
+      (await call("GET", `${M}/listings/${mA.id}/escalation-recipients`)).json.code === "ESCALATION_MARKET_ONLY")
     const listA = ((await call("GET", `${M}/escalations?status=PENDING`)).json.data as Json[]).map((e) => e.id)
     check("the country admin sees the pending escalation", listA.includes(row.id), listA)
     as(countryAdminB, COUNTRY_B)
     const listB = ((await call("GET", `${M}/escalations`)).json.data as Json[]).map((e) => e.id)
     check("another country's admin does not", !listB.includes(row.id))
     check("…nor can resolve it", (await call("POST", `${M}/escalations/${row.id}/resolve`, {})).status === 404)
-    as(cityAdmin, CITY)
-    check("the city admin cannot resolve it",
+    as(marketAdmin, MARKET)
+    const listM = ((await call("GET", `${M}/escalations?status=PENDING`)).json.data as Json[]).map((e) => e.id)
+    check("the market admin sees its escalation, its market derived from the outlet at read time", listM.includes(row.id), listM)
+    check("the market admin cannot resolve it",
       (await call("POST", `${M}/escalations/${row.id}/resolve`, {})).json.code === "ESCALATION_RESOLVE_FORBIDDEN")
     // An escalation grants nothing: resolving needs the resolver's OWN current
     // permission and scope, whoever it was addressed to.
@@ -351,8 +360,8 @@ async function main() {
       await code(create({ label: "ZZ_SMOKE_MR_C2", countryId: countryB.id }, countryAdminA, COUNTRY)) === "REASON_SCOPE_FORBIDDEN")
     check("a COUNTRY admin cannot edit a platform-wide reason",
       await code(updateActionReason(rAll.id, { isActive: false }, countryAdminA, COUNTRY, AUTHOR)) === "REASON_SCOPE_FORBIDDEN")
-    check("a CITY admin cannot author reasons at all",
-      await code(create({ label: "ZZ_SMOKE_MR_C3", countryId: countryA.id }, cityAdmin, CITY)) === "REASON_SCOPE_FORBIDDEN")
+    check("a MARKET admin cannot author reasons at all",
+      await code(create({ label: "ZZ_SMOKE_MR_C3", countryId: countryA.id }, marketAdmin, MARKET)) === "REASON_SCOPE_FORBIDDEN")
     check("\"OTHER\" cannot be created as a reason",
       await code(create({ code: "other", label: "x" }, globalAdmin, GLOBAL)) === "RESERVED_REASON_CODE")
 

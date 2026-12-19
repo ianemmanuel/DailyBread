@@ -9,9 +9,13 @@ import { ROLE_SCOPE_RULES } from "./scope-rules"
  */
 
 const perm = (key: string, isActive = true) => ({ permission: { key, isActive } })
-const GLOBAL  = [{ scopeType: "GLOBAL" as const, countryId: null, cityId: null }]
-const KENYA   = [{ scopeType: "COUNTRY" as const, countryId: "ke", cityId: null }]
-const NAIROBI = [{ scopeType: "CITY" as const, countryId: "ke", cityId: "nbo", city: { countryId: "ke", status: "ACTIVE" } }]
+const AUTHORIZED = new Date("2026-12-01T00:00:00.000Z")
+const area = (over: Partial<{ countryId: string; authorizedAt: Date | null; retiredAt: Date | null }> = {}) =>
+  ({ countryId: "ke", authorizedAt: AUTHORIZED, retiredAt: null, ...over })
+const GLOBAL  = [{ scopeType: "GLOBAL" as const, countryId: null, marketplaceAreaId: null }]
+const KENYA   = [{ scopeType: "COUNTRY" as const, countryId: "ke", marketplaceAreaId: null }]
+const NAIROBI_ROW = { scopeType: "MARKET" as const, countryId: "ke", marketplaceAreaId: "nbo", marketplaceArea: area() as ReturnType<typeof area> | null | undefined }
+const NAIROBI = [NAIROBI_ROW]
 
 function subject(over: Partial<PermissionSubject> = {}): PermissionSubject {
   return {
@@ -56,9 +60,11 @@ describe("effectivePermissionKeys", () => {
   it("gives nothing for a missing, doubled, malformed or role-incompatible scope", () => {
     expect(effectivePermissionKeys(subject({ scopes: [] }))).toEqual([])
     expect(effectivePermissionKeys(subject({ scopes: [...KENYA, ...NAIROBI] }))).toEqual([])
-    expect(effectivePermissionKeys(subject({ scopes: [{ scopeType: "COUNTRY", countryId: null, cityId: null }] }))).toEqual([])
-    expect(effectivePermissionKeys(subject({ scopes: [{ scopeType: "CITY", countryId: "ke", cityId: "nbo", city: null }] }))).toEqual([])
-    // identity_admin may not be CITY; super_admin must be GLOBAL
+    expect(effectivePermissionKeys(subject({ scopes: [{ scopeType: "COUNTRY", countryId: null, marketplaceAreaId: null }] }))).toEqual([])
+    expect(effectivePermissionKeys(subject({ scopes: [{ scopeType: "MARKET", countryId: "ke", marketplaceAreaId: "nbo", marketplaceArea: null }] }))).toEqual([])
+    // the retired CITY tier is not reinterpreted
+    expect(effectivePermissionKeys(subject({ scopes: [{ scopeType: "CITY", countryId: "ke", marketplaceAreaId: null }] }))).toEqual([])
+    // identity_admin may not be MARKET; super_admin must be GLOBAL
     const identity = { name: "identity_admin", permissions: [perm("admin_users:profiles:read")] }
     expect(effectivePermissionKeys(subject({ role: identity, permissions: [perm("admin_users:profiles:read")], scopes: NAIROBI }))).toEqual([])
     const sup = { name: "super_admin", permissions: [perm("merchants:meals:read")] }
@@ -78,26 +84,30 @@ describe("resolveAdminScope — invalid scope is not the same as zero grants", (
     expect(resolveAdminScope(subject({ permissions: [] }))).toMatchObject({ valid: true, invalidReason: null, scope: { tier: "COUNTRY", countryIds: ["ke"] } })
   })
   it("names why a scope is invalid, and falls back to nothing — never to another scope", () => {
-    expect(resolveAdminScope(subject({ scopes: [] }))).toMatchObject({ valid: false, invalidReason: "MALFORMED_SCOPE", scope: { isGlobal: false, countryIds: [], cityIds: [] } })
+    expect(resolveAdminScope(subject({ scopes: [] }))).toMatchObject({ valid: false, invalidReason: "MALFORMED_SCOPE", scope: { isGlobal: false, countryIds: [], marketplaceAreaIds: [], tier: "NONE" } })
     expect(resolveAdminScope(subject({ role: null }))).toMatchObject({ valid: false, invalidReason: "NO_ROLE", scope: { isGlobal: false, countryIds: [] } })
     expect(resolveAdminScope(subject({ role: { name: "identity_admin", permissions: [] }, scopes: NAIROBI })))
-      .toMatchObject({ valid: false, invalidReason: "SCOPE_NOT_ALLOWED_FOR_ROLE", scope: { isGlobal: false, cityIds: [] } })
+      .toMatchObject({ valid: false, invalidReason: "SCOPE_NOT_ALLOWED_FOR_ROLE", scope: { isGlobal: false, marketplaceAreaIds: [] } })
   })
-  it("a CITY scope whose city is no longer ACTIVE is invalid — and gives no permissions", () => {
-    const inactive = [{ scopeType: "CITY" as const, countryId: "ke", cityId: "nbo", city: { countryId: "ke", status: "INACTIVE" } }]
-    expect(resolveAdminScope(subject({ scopes: inactive })))
-      .toMatchObject({ valid: false, invalidReason: "SCOPE_CITY_INACTIVE", scope: { isGlobal: false, countryIds: [], cityIds: [] } })
-    expect(effectivePermissionKeys(subject({ scopes: inactive }))).toEqual([])
-    // the same admin in an ACTIVE city is a working admin
+  it("a MARKET scope is valid only while its area is authorized and not retired — re-checked every read", () => {
+    for (const bad of [area({ authorizedAt: null }), area({ retiredAt: new Date("2026-12-10T00:00:00.000Z") })]) {
+      const scopes = [{ ...NAIROBI_ROW, marketplaceArea: bad }]
+      expect(resolveAdminScope(subject({ scopes })))
+        .toMatchObject({ valid: false, invalidReason: "SCOPE_MARKET_INACTIVE", scope: { isGlobal: false, countryIds: [], marketplaceAreaIds: [] } })
+      expect(effectivePermissionKeys(subject({ scopes }))).toEqual([])
+    }
+    // the same admin in an authorized, live area is a working admin
     expect(effectivePermissionKeys(subject({ scopes: NAIROBI }))).toEqual(["merchants:meals:read", "merchants:meals:moderate"])
   })
-  it("a CITY scope whose city status was not loaded fails closed", () => {
-    const unknown = [{ scopeType: "CITY" as const, countryId: "ke", cityId: "nbo", city: { countryId: "ke" } as never }]
-    expect(resolveAdminScope(subject({ scopes: unknown })).invalidReason).toBe("SCOPE_CITY_INACTIVE")
+  it("a MARKET scope whose area was not loaded fails closed", () => {
+    const unknown = [{ ...NAIROBI_ROW, marketplaceArea: undefined }]
+    expect(resolveAdminScope(subject({ scopes: unknown })).valid).toBe(false)
   })
-  it("a CITY scope's country is the city's own", () => {
-    const tampered = [{ scopeType: "CITY" as const, countryId: "ug", cityId: "nbo", city: { countryId: "ke", status: "ACTIVE" } }]
-    expect(resolveAdminScope(subject({ scopes: tampered })).scope).toMatchObject({ tier: "CITY", countryIds: ["ke"], cityIds: ["nbo"] })
+  it("a MARKET scope is never country-wide, and a tampered country fails closed", () => {
+    expect(resolveAdminScope(subject({ scopes: NAIROBI })).scope)
+      .toEqual({ isGlobal: false, countryIds: [], marketplaceAreaIds: ["nbo"], marketCountryId: "ke", tier: "MARKET" })
+    const tampered = [{ ...NAIROBI_ROW, countryId: "ug" }]
+    expect(resolveAdminScope(subject({ scopes: tampered }))).toMatchObject({ valid: false, invalidReason: "MALFORMED_SCOPE" })
   })
 })
 
@@ -120,7 +130,10 @@ describe("effectivelyHoldsWhere — the same rule for queries that SELECT admins
   it("requires a scope row of a tier the holder's role allows — one branch per role rule, nothing else", () => {
     expect(where.OR).toEqual(Object.entries(ROLE_SCOPE_RULES).map(([name, rule]) => ({
       role: { name },
-      scopes: { some: { scopeType: { in: rule.allowedScopes }, OR: [{ cityId: null }, { city: { status: "ACTIVE" } }] } },
+      scopes: { some: {
+        scopeType: { in: rule.allowedScopes },
+        OR       : [{ marketplaceAreaId: null }, { marketplaceArea: { authorizedAt: { not: null }, retiredAt: null } }],
+      } },
     })))
   })
 

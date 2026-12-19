@@ -5,7 +5,7 @@ import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { getFilterableCountries } from "@/lib/countries/filterable-countries"
-import { getScopeTier } from "@/lib/auth/scope-tier"
+import { getScopeTier, isCountryWideTier } from "@/lib/auth/scope-tier"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { TaxCountrySelect } from "./TaxCountrySelect"
 import { CountryTaxPositionCard } from "./CountryTaxPositionCard"
@@ -34,13 +34,13 @@ export async function CountryTaxManager({ searchParams }: Props) {
   if (!session.permissions.includes(AdminPermissions.FINANCE_TAX_READ)) redirect("/overview")
 
   /*
-   * A country's tax position is country-WIDE policy, so a city-tier admin only
+   * A country's tax position is country-WIDE policy, so a market-tier admin only
    * ever reads it. The backend refuses them too (assertCountryTaxScope); this
    * stops rendering controls that could only 403.
    */
   const canManage =
     session.permissions.includes(AdminPermissions.FINANCE_TAX_MANAGE) &&
-    getScopeTier(session) !== "CITY"
+    isCountryWideTier(getScopeTier(session))
 
   const params = await searchParams
   const { countries, showFilter } = await getFilterableCountries(session.scope.isGlobal)
