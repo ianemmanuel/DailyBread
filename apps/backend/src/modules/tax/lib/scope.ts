@@ -1,5 +1,6 @@
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/errors/ApiError"
+import { isCountryWide } from "@/lib/permissions/single-scope"
 
 /*
  * Tax authorization guards — thin wrappers over the existing
@@ -35,20 +36,15 @@ export function isCountryInTaxScope(scope: AdminScopeContext, countryId: string)
 }
 
 /*
- * A country's tax position is country-WIDE policy, so a city-tier admin must
- * not set it.
- *
- * assertCountryInTaxScope alone does not catch this: buildScopeContext folds a
- * CITY scope's own countryId into countryIds (so city-scoped reads stay
- * filtered to their country), which makes a city admin indistinguishable from
- * a country admin to any check reading only countryIds. The tier is what
- * separates them. Same hole, same fix, as the food-tag availability guard.
+ * A country's tax position is country-WIDE policy: only GLOBAL and COUNTRY
+ * tiers set it (an allowlist, never "not MARKET"). A MARKET scope has no
+ * country in countryIds, so assertCountryInTaxScope refuses it too.
  */
 export function assertCountryTaxScope(scope: AdminScopeContext, countryId: string): void {
-  if (!scope.isGlobal && scope.cityIds.length > 0) {
+  if (!isCountryWide(scope)) {
     throw new ApiError(
       403,
-      "City-scoped admins cannot set country tax policy",
+      "Market-scoped admins cannot set country tax policy",
       "TAX_SCOPE_FORBIDDEN",
     )
   }

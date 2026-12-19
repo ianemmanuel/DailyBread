@@ -403,7 +403,7 @@ async function main() {
         ["POST", `/meals/modifier-groups/${NOPE}/send-back`],
       ]
       asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ, AdminPermissions.MERCHANTS_MEALS_MODERATE, AdminPermissions.MERCHANTS_MEALS_ENFORCE],
-        { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
+        { isGlobal: false, countryIds: [countryA.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" })
       const adminUnrouted: string[] = []
       for (const [method, path] of ADMIN_URLS) {
         const r = await call(method, `/api/admin/v1/merchants${path}`, method === "GET" ? undefined : {})
@@ -947,8 +947,8 @@ async function main() {
     const READ = AdminPermissions.MERCHANTS_MEALS_READ
     const MOD  = AdminPermissions.MERCHANTS_MEALS_MODERATE
   const ENF  = AdminPermissions.MERCHANTS_MEALS_ENFORCE  // the split: sanctions need enforce
-    const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" }
-    const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" }
+    const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+    const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
 
     await prisma.menuItem.update({ where: { id: plateId }, data: { reviewStatus: "FLAGGED", flagReasons: ["INAPPROPRIATE_NAME"] } })
 
@@ -1412,7 +1412,7 @@ async function main() {
         list.find((d) => d.id === d2.id)?.appliesNow === true && list.find((d) => d.id === d2x.id)?.appliesNow === false,
         list.map((d) => [d.name, d.appliesNow]))
       asAdmin(admin.id, [AdminPermissions.FINANCE_DISCOUNTS_READ],
-        { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" })
+        { isGlobal: false, countryIds: [countryA.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" })
       const adminList = (await call("GET", `/api/admin/v1/merchants/discounts?merchant=${merchantA.id}&pageSize=50`)).json.data?.discounts as Json[]
       const adminOne = (await call("GET", `/api/admin/v1/merchants/discounts/${d2x.id}`)).json.data as Json
       check("E · the admin's \"applies now\" agrees, on the outlet's clock",
@@ -1518,7 +1518,7 @@ async function main() {
     const bCtx = await call("GET", "/api/merchant/v1/menu/context")
     check("…the merchant meal form refuses rather than guess",
       bCtx.status === 500 && bCtx.json.code === "CURRENCY_NOT_CONFIGURED", { status: bCtx.status, code: bCtx.json.code })
-    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ], { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" })
+    asAdmin(admin.id, [AdminPermissions.MERCHANTS_MEALS_READ], { isGlobal: false, countryIds: [countryB.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" })
     const bAdmin = await call("GET", "/api/admin/v1/merchants/meals")
     check("…and so does the admin meal queue",
       bAdmin.status === 500 && bAdmin.json.code === "CURRENCY_NOT_CONFIGURED", { status: bAdmin.status, code: bAdmin.json.code })

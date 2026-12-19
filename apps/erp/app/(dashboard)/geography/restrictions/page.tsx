@@ -22,7 +22,6 @@ interface Props { searchParams: Promise<{ state?: string }> }
 export default async function RestrictionsPage({ searchParams }: Props) {
   const session = await getAdminSession()
   if (!session.permissions.includes(AdminPermissions.SETTINGS_RESTRICTIONS_READ)) redirect("/overview")
-  const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_RESTRICTIONS_WRITE)
   const { state: rawState } = await searchParams
   const state = STATES.includes(rawState as (typeof STATES)[number]) ? rawState! : "all"
 
@@ -33,6 +32,9 @@ export default async function RestrictionsPage({ searchParams }: Props) {
   } catch {
     failed = true
   }
+  // The server's create rule (the key with a GLOBAL or COUNTRY scope), never
+  // the key alone; a failed list offers no action.
+  const canWrite = list?.canCreate ?? false
   const items = list?.items ?? []
 
   return (

@@ -14,20 +14,20 @@ import { ApiError } from "@/middleware/error"
  * remain, and both are about AUTHORITY:
  *
  *   super_admin    GLOBAL only — and never assignable in-app at all (CLI).
- *   identity_admin GLOBAL | COUNTRY — a CITY admin never provisions.
+ *   identity_admin GLOBAL | COUNTRY — a MARKET admin never provisions.
  *
  * Allowing a role at a tier does NOT make every operation of that role safe
  * at that tier: what an admin can reach is decided by their scope in each
- * module's service. Several modules still read only `countryIds`, which makes
- * a CITY admin country-wide there — the geographic-scope phase closes those.
+ * module's service. A MARKET scope carries no country in `countryIds`, so a
+ * module that reads only `countryIds` gives a market admin nothing (slice 13).
  *
  * An unknown role is REFUSED, not waved through: a role nobody wrote a rule
  * for is not one the delegation policy has reasoned about.
  */
 
-type Tier = "GLOBAL" | "COUNTRY" | "CITY"
+type Tier = "GLOBAL" | "COUNTRY" | "MARKET"
 
-const ANY_TIER: Tier[] = ["GLOBAL", "COUNTRY", "CITY"]
+const ANY_TIER: Tier[] = ["GLOBAL", "COUNTRY", "MARKET"]
 const ANY_TIER_NOTE = "Any scope the provisioning administrator's own scope covers."
 
 export const ROLE_SCOPE_RULES: Record<string, {
@@ -40,7 +40,7 @@ export const ROLE_SCOPE_RULES: Record<string, {
   },
   identity_admin: {
     allowedScopes: ["GLOBAL", "COUNTRY"],
-    description  : "Identity administrators provision staff and are never city-scoped.",
+    description  : "Identity administrators provision staff and are never market-scoped.",
   },
   finance         : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },
   merchant_ops      : { allowedScopes: ANY_TIER, description: ANY_TIER_NOTE },

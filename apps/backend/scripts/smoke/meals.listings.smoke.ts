@@ -2,7 +2,7 @@
  * Smoke test — ERP meal LISTINGS (one dish at one outlet), against the DEV
  * DATABASE.
  *
- *   1. read: list + detail, permission gate, GLOBAL / COUNTRY / CITY scope
+ *   1. read: list + detail, permission gate, GLOBAL / COUNTRY / MARKET scope
  *      through the OUTLET (a city admin sees their city, not their country),
  *      out-of-scope ids 404, filters routed through the real controller,
  *      price source, merchant state, and the blockers ⇔ predicate agreement
@@ -37,6 +37,10 @@ const MARKER = "zz-smoke-listings"
 const SMOKE_REASON = `${MARKER}-reason`
 const TZ     = "Pacific/Kiritimati"
 const POINT  = { latitude: -19.5, longitude: -149.75 }
+/* Each outlet in its own market (geography slice 13): a MARKET admin's reach
+ * is the outlets Geography places in its area. */
+const POINT_A2 = { latitude: -19.5, longitude: -147.75 }
+const POINT_B  = { latitude: -19.5, longitude: -145.75 }
 
 let passed = 0
 let failed = 0
@@ -135,11 +139,11 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
   return { userId: user.id, id: account.id }
 }
 
-async function makeOutlet(merchantId: string, cityId: string, name: string) {
+async function makeOutlet(merchantId: string, cityId: string, name: string, at = POINT) {
   return prisma.outlet.create({
     data: {
       merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
-      latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
+      latitude: at.latitude, longitude: at.longitude, deliveryRadius: 5,
       adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
     },
   })
@@ -202,16 +206,24 @@ async function main() {
   })
   // Geography's fixture rows (Go-owned; geography slice 10): one market over
   // the city, one zone taking orders. Customer reads ask the Go backend.
-  await insertMarket({
+  const areaA1 = await insertMarket({
     id: `${MARKER}-area`, countryId: countryA.id, publicName: "ZZ Listings Area", timezone: TZ, boundary: rect(-150, -149),
     zones: [{ publicName: "ZZ Listings Area", boundary: rect(-150, -149) }],
+  })
+  await insertMarket({
+    id: `${MARKER}-area2`, countryId: countryA.id, publicName: "ZZ Listings Area Two", timezone: TZ, boundary: rect(-148, -147),
+    zones: [{ publicName: "ZZ Listings Area Two", boundary: rect(-148, -147) }],
+  })
+  await insertMarket({
+    id: `${MARKER}-areab`, countryId: countryB.id, publicName: "ZZ Listings Area B", timezone: TZ, boundary: rect(-146, -145),
+    zones: [{ publicName: "ZZ Listings Area B", boundary: rect(-146, -145) }],
   })
 
   const merchantA = await makeMerchant("a", countryA.id, merchantType.id)
   const merchantB = await makeMerchant("b", countryB.id, merchantType.id)
   const o1 = await makeOutlet(merchantA.id, cityA1.id, "Langata")
-  const o2 = await makeOutlet(merchantA.id, cityA2.id, "Westlands")
-  const oB = await makeOutlet(merchantB.id, cityB.id, "Kampala Road")
+  const o2 = await makeOutlet(merchantA.id, cityA2.id, "Westlands", POINT_A2)
+  const oB = await makeOutlet(merchantB.id, cityB.id, "Kampala Road", POINT_B)
 
   clearCurrencyCache()
 
@@ -221,11 +233,12 @@ async function main() {
   const READ = AdminPermissions.MERCHANTS_MEALS_READ
   const MOD  = AdminPermissions.MERCHANTS_MEALS_MODERATE
   const ENF  = AdminPermissions.MERCHANTS_MEALS_ENFORCE  // the split: sanctions need enforce
-  const GLOBAL : AdminScopeContext = { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" }
-  const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [], tier: "COUNTRY" }
-  const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], cityIds: [], tier: "COUNTRY" }
-  // As buildScopeContext builds it: the city's country folded into countryIds.
-  const CITY_A1: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], cityIds: [cityA1.id], tier: "CITY" }
+  const GLOBAL : AdminScopeContext = { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }
+  const SCOPE_A: AdminScopeContext = { isGlobal: false, countryIds: [countryA.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+  const SCOPE_B: AdminScopeContext = { isGlobal: false, countryIds: [countryB.id], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }
+  // As buildScopeContext builds it: no country in countryIds, its area's
+  // country only as a label.
+  const MARKET_A1: AdminScopeContext = { isGlobal: false, countryIds: [], marketplaceAreaIds: [areaA1.id], marketCountryId: countryA.id, tier: "MARKET" }
   const L = "/api/admin/v1/merchants/meals/listings"
   const q = `search=${encodeURIComponent(MARKER)}&pageSize=100`
 
@@ -275,13 +288,13 @@ async function main() {
     check("GLOBAL sees all four listings", [w1, w2, rolex].every((id) => g.ids.includes(id)) && g.ids.length === 4, g.ids)
     const a = await ids(SCOPE_A)
     check("COUNTRY A sees its country's listings, not B's", a.ids.includes(w1) && a.ids.includes(w2) && !a.ids.includes(rolex), a.ids)
-    const c = await ids(CITY_A1)
-    check("CITY A1 sees its city only — not the other city in its country",
+    const c = await ids(MARKET_A1)
+    check("MARKET A1 sees its market only — not the other market in its country",
       c.ids.includes(w1) && !c.ids.includes(w2) && !c.ids.includes(rolex), c.ids)
-    check("counts follow the same scope (CITY A1: 2 current)", c.data?.counts?.current === 2, c.data?.counts)
+    check("counts follow the same scope (MARKET A1: 2 current)", c.data?.counts?.current === 2, c.data?.counts)
 
-    asAdmin(admin.id, [READ], CITY_A1)
-    check("CITY A1 opening a listing in its own country's other city → 404",
+    asAdmin(admin.id, [READ], MARKET_A1)
+    check("MARKET A1 opening a listing in its own country's other market → 404",
       (await call("GET", `${L}/${w2}`)).status === 404)
     asAdmin(admin.id, [READ], SCOPE_B)
     check("COUNTRY B opening A's listing → 404, identical to missing",
@@ -415,7 +428,7 @@ async function main() {
     const w1Before   = await state(w1)
 
     // ── permission and scope
-    asAdmin(admin.id, [READ], CITY_A1)
+    asAdmin(admin.id, [READ], MARKET_A1)
     const readOnly = await call("POST", A(w1, "hide"), { reasonCode: SMOKE_REASON })
     check("meals:read alone cannot hide (403)", readOnly.status === 403 && readOnly.json.code === "FORBIDDEN", readOnly.json)
     check("meals:read alone cannot suspend (403)",
@@ -423,17 +436,17 @@ async function main() {
     check("…and nothing changed", (await state(w1)).adminHiddenAt === null && (await state(w1)).adminStatus === "ACTIVE")
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_B)
     check("moderate but out of country scope → 404", (await call("POST", A(w1, "hide"), { reasonCode: SMOKE_REASON })).status === 404)
-    asAdmin(admin.id, [READ, MOD, ENF], CITY_A1)
-    check("city moderator, other city in the same country → 404", (await call("POST", A(w2, "hide"), { reasonCode: SMOKE_REASON })).status === 404)
+    asAdmin(admin.id, [READ, MOD, ENF], MARKET_A1)
+    check("market moderator, other market in the same country → 404", (await call("POST", A(w2, "hide"), { reasonCode: SMOKE_REASON })).status === 404)
     check("unknown action → 404", (await call("POST", A(w1, "ban"), { reasonCode: SMOKE_REASON, internalNote: "x" })).status === 404)
 
-    // ── hide (city moderator, own city)
-    asAdmin(admin.id, [READ, MOD, ENF], CITY_A1)
+    // ── hide (market moderator, own market)
+    asAdmin(admin.id, [READ, MOD, ENF], MARKET_A1)
     let res: Awaited<ReturnType<typeof call>> | null = null
     const hidePurges = await purgesDuring(async () => {
       res = await call("POST", A(w1, "hide"), { reasonCode: SMOKE_REASON, internalNote: "Duplicate of another listing", expectedStatus: "ACTIVE", expectedHidden: false })
     })
-    check("CITY moderator hides a listing in their city", res!.status === 200 && !!res!.json.data.adminHiddenAt, res!.json)
+    check("MARKET moderator hides a listing in their market", res!.status === 200 && !!res!.json.data.adminHiddenAt, res!.json)
     check("hide purges the cached city feeds", hidePurges.includes("city-inventory"), hidePurges)
     const afterHide = await state(w1)
     check("hide leaves merchant availability, price and removal untouched",
@@ -454,7 +467,7 @@ async function main() {
       hideAudit)
     await agree("hidden")
 
-    asAdmin(admin.id, [READ, MOD, ENF], CITY_A1)
+    asAdmin(admin.id, [READ, MOD, ENF], MARKET_A1)
     const again = await purgesDuring(async () => { res = await call("POST", A(w1, "hide"), { reasonCode: SMOKE_REASON }) })
     check("hiding again is refused by name", res!.status === 400 && res!.json.code === "ALREADY_IN_STATE", res!.json)
     check("a refused action purges nothing", again.length === 0, again)
@@ -594,7 +607,7 @@ async function main() {
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 3. dish-wide actions need country authority\n")
 
-    // A dish sold ONLY in city A2 — invisible to a city-A1 admin.
+    // A dish sold ONLY in market A2 — invisible to a market-A1 admin.
     asMerchant(merchantA.userId)
     const westRes = await call("POST", "/api/merchant/v1/menu/items", {
       name: `${MARKER} Westlands Special`, basePriceMinor: 50000, outletIds: [o2.id],
@@ -602,22 +615,22 @@ async function main() {
     const westId = westRes.json.data.id as string
     const D = "/api/admin/v1/merchants/meals"
 
-    asAdmin(admin.id, [READ, MOD, ENF], CITY_A1)
+    asAdmin(admin.id, [READ, MOD, ENF], MARKET_A1)
     const cityDishes = await call("GET", `${D}?search=${encodeURIComponent(MARKER)}&pageSize=100`)
     const cityDishIds = ((cityDishes.json.data?.items ?? []) as Json[]).map((i) => i.id as string)
-    check("CITY admin's dish list holds dishes sold in their city", cityDishIds.includes(wingsId), cityDishIds)
-    check("…and not a dish sold only in another city of their country", !cityDishIds.includes(westId), cityDishIds)
+    check("MARKET admin's dish list holds dishes sold in their market", cityDishIds.includes(wingsId), cityDishIds)
+    check("…and not a dish sold only in another market of their country", !cityDishIds.includes(westId), cityDishIds)
     const cityOutletDrill = await call("GET", `${D}?outlet=${o2.id}&pageSize=100`)
     // o2 sells both the shared wings (in scope through o1) and the A2-only
     // dish. Were the drill-down to overwrite the scope's own `outletMeals`
     // clause, the A2-only dish would appear here.
     const drillIds = ((cityOutletDrill.json.data?.items ?? []) as Json[]).map((i) => i.id as string)
-    check("an outlet drill-down cannot widen a CITY admin's dish scope (no key overwrite)",
+    check("an outlet drill-down cannot widen a MARKET admin's dish scope (no key overwrite)",
       drillIds.includes(wingsId) && !drillIds.includes(westId), drillIds)
-    check("CITY admin opening the other city's dish → 404", (await call("GET", `${D}/${westId}`)).status === 404)
+    check("MARKET admin opening the other market's dish → 404", (await call("GET", `${D}/${westId}`)).status === 404)
 
     const cityDetail = (await call("GET", `${D}/${wingsId}`)).json.data as Json
-    check("CITY admin reads a shared dish, scoped to their own outlet rows",
+    check("MARKET admin reads a shared dish, scoped to their own outlet rows",
       cityDetail.outlets.length === 1 && cityDetail.outlets[0].outletId === o1.id
       && cityDetail.outletCount === 2 && cityDetail.outsideScopeOutletCount === 1, cityDetail.outlets)
     check("…and is told they cannot act dish-wide", cityDetail.canActDishWide === false)
@@ -632,10 +645,15 @@ async function main() {
       ["send back a group", `${D}/modifier-groups/${d1.dish.modifierGroups[0].id}/send-back`, { reasonCode: SMOKE_REASON }],
     ] as const) {
       const r = await call("POST", path, body)
-      check(`CITY admin cannot ${label} dish-wide (403, by name)`,
+      check(`MARKET admin cannot ${label} dish-wide (403, by name)`,
         r.status === 403 && r.json.code === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE", r.json)
     }
     check("…and the dish is unchanged", JSON.stringify(await dishSnapshot()) === JSON.stringify(dishBeforeCity))
+    // A group whose dishes are sold nowhere in the admin's market is not
+    // there at all: 404, never the 403 that would confirm it exists.
+    asAdmin(admin.id, [READ, MOD, ENF], { isGlobal: false, countryIds: [], marketplaceAreaIds: [`${MARKER}-areab`], marketCountryId: countryB.id, tier: "MARKET" })
+    const foreignGroup = await call("POST", `${D}/modifier-groups/${d1.dish.modifierGroups[0].id}/approve`, {})
+    check("another market's admin approving the group → 404", foreignGroup.status === 404 && foreignGroup.json.code === "NOT_FOUND", foreignGroup.json)
 
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     const countryDetail = (await call("GET", `${D}/${wingsId}`)).json.data as Json

@@ -21,7 +21,6 @@ interface Props { searchParams: Promise<{ state?: string }> }
 export default async function MarketplaceAreasPage({ searchParams }: Props) {
   const session = await getAdminSession()
   if (!session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_READ)) redirect("/overview")
-  const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
   const { state: rawState } = await searchParams
   const state = STATES.includes(rawState as (typeof STATES)[number]) ? rawState! : "all"
 
@@ -33,6 +32,9 @@ export default async function MarketplaceAreasPage({ searchParams }: Props) {
     failed = true
   }
   const items = list?.items ?? []
+  // The server's create rule, not the key alone: a MARKET admin holding the
+  // write key creates nothing (slice 13). A failed list offers no action.
+  const canWrite = list?.canCreate ?? false
 
   return (
     <div className="page-content animate-slide-up">

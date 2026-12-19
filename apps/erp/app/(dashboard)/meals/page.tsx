@@ -68,7 +68,7 @@ export default async function MealsOverviewPage() {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold text-foreground">Open escalations</h2>
               <span className="text-xs text-muted-foreground">
-                City admins escalate a listing when no standard reason fits
+                Market admins escalate a listing when no standard reason fits
               </span>
             </div>
             {data.escalations.latest.length === 0 ? (

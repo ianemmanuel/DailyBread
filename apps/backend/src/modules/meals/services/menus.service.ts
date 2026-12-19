@@ -1,7 +1,8 @@
 import { prisma } from "@repo/db"
 import type { Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
-import { outletScopeWhere } from "../lib/listings.rules"
+import { outletScopeWhere, type MarketReach } from "../lib/listings.rules"
+import { resolveMarketReach } from "./marketReach"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { normalizeOptionalText } from "@/lib/text/optionalText"
@@ -381,15 +382,15 @@ export async function updateMenu(merchantId: string, menuId: string, input: Upda
  * The ERP reads merchant menus under the existing MERCHANTS_MEALS_READ permission
  * — menus are a view of meals, and a reader of meals already sees everything
  * a menu contains. A menu belongs to ONE outlet, so it is scoped exactly like
- * a listing (outletScopeWhere): a CITY admin reads their city's menus, not
- * their country's. Out of scope is a 404. There are deliberately no admin
+ * a listing (outletScopeWhere): a MARKET admin reads the menus of the outlets
+ * Geography places in their market, not their country's. Out of scope is a 404. There are deliberately no admin
  * write functions here.
  *
  * An AND list, not one `outlet` object: the lifecycle clause and the scope
  * clause both constrain `outlet` (recurring bug class #2).
  */
-function scopeWhere(scope: AdminScopeContext): Prisma.MenuWhereInput {
-  const scoped = outletScopeWhere(scope)
+function scopeWhere(scope: AdminScopeContext, reach?: MarketReach): Prisma.MenuWhereInput {
+  const scoped = outletScopeWhere(scope, reach)
   return {
     AND: [
       { outlet: { deletedAt: null, merchant: { deletedAt: null } } },
@@ -407,7 +408,7 @@ export async function listMenusForAdmin(
   // have replaced the scope's).
   const where: Prisma.MenuWhereInput = {
     AND: [
-      scopeWhere(scope),
+      scopeWhere(scope, await resolveMarketReach(scope)),
       ...(typeof params.outletId === "string" && params.outletId ? [{ outletId: params.outletId }] : []),
       ...(typeof params.merchantId === "string" && params.merchantId ? [{ outlet: { merchantId: params.merchantId } }] : []),
     ],
@@ -421,7 +422,7 @@ export async function listMenusForAdmin(
 
 export async function getMenuForAdmin(menuId: string, scope: AdminScopeContext) {
   const menu = await prisma.menu.findFirst({
-    where : { id: menuId, ...scopeWhere(scope) },
+    where : { AND: [{ id: menuId }, scopeWhere(scope, await resolveMarketReach(scope))] },
     select: { ...MENU_SELECT, outlet: { select: { id: true, name: true, merchantId: true, merchant: { select: { countryId: true } } } } },
   })
   if (!menu) throw new ApiError(404, "Menu not found", "NOT_FOUND")

@@ -40,10 +40,10 @@ const MARKER = "zz-smoke-cuisine"
 let ACTOR = ""
 
 const GLOBAL_SCOPE: AdminScopeContext = {
-  isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL",
+  isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL",
 }
 const COUNTRY_SCOPE: AdminScopeContext = {
-  isGlobal: false, countryIds: ["some-country"], cityIds: [], tier: "COUNTRY",
+  isGlobal: false, countryIds: ["some-country"], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY",
 }
 
 let passed = 0

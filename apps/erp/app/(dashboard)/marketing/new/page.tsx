@@ -27,11 +27,10 @@ export default async function NewHeroPromotionPage() {
         </p>
       </div>
       {reachesFor(tier).length === 0 ? (
-        /* The server refuses every reach to a city-tier admin (lib/scope.ts
-         * in the marketing module); saying so beats a form that 403s. */
+        /* No valid scope: the server refuses every reach (lib/scope.ts in
+         * the marketing module); saying so beats a form that 403s. */
         <p className="admin-card text-sm text-muted-foreground">
-          Your scope is a single city. Hero promotions are placed by market,
-          country or globally, so a country or global admin places them for now.
+          Your account has no valid scope, so it cannot place hero promotions.
         </p>
       ) : (
         <HeroPromotionForm countries={countries} tier={tier} />

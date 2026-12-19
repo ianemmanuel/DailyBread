@@ -7,7 +7,7 @@ import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { getFilterableCountries } from "@/lib/countries/filterable-countries"
-import { getScopeTier } from "@/lib/auth/scope-tier"
+import { getScopeTier, isCountryWideTier } from "@/lib/auth/scope-tier"
 import { TableFilterBar, type FilterStatusOption } from "@/components/shared/TableFilterBar"
 import { TablePagination } from "@/components/shared/TablePagination"
 import { OfferAllSwitch } from "./OfferAllSwitch"
@@ -62,11 +62,11 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
   const canManageCatalog = hasWrite && session.scope.isGlobal
 
   /*
-   * What a market offers is a country-wide decision, so a city-tier admin only
+   * What a country offers is a country-wide decision, so a market-tier admin only
    * ever reads it. The backend refuses them too (assertCountryPolicyScope) —
    * this just stops rendering a switch that could only 403.
    */
-  const canManageCountry = hasWrite && getScopeTier(session) !== "CITY"
+  const canManageCountry = hasWrite && isCountryWideTier(getScopeTier(session))
 
   const { countries, showFilter } = await getFilterableCountries(session.scope.isGlobal)
   const selectedSlug = params.country ?? "all"

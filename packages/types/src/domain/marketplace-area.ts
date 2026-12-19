@@ -47,6 +47,9 @@ export interface MarketplaceArea {
 export interface MarketplaceAreaList {
   items: MarketplaceArea[]
   total: number
+  /** Whether this viewer may create one: the server's create rule (the write
+   *  key and a GLOBAL or COUNTRY scope; a MARKET admin creates none). */
+  canCreate: boolean
 }
 
 export type MarketplaceAreaRevisionAction =

@@ -54,8 +54,8 @@ export default async function CityDetailPage({ params }: Props) {
     }).catch(() => null),
   ])
 
-  // The permission, and what Go says this admin may do to this city: a CITY-scoped
-  // admin reads its own city only.
+  // The permission, and what Go says this admin may do to this city: a MARKET-scoped
+  // admin reads its country's ACTIVE cities only, and writes none.
   const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE) && (city.actions?.edit ?? false)
 
   const outletCards = [

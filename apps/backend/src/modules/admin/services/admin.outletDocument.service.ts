@@ -147,7 +147,7 @@ export async function approveOutletDocument(documentId: string, actorId: string,
     void notifyMerchantOutletCompliance("RESOLVED", {
       outletId: doc.outletId, outletName: doc.outlet.name, merchantId: doc.outlet.merchantId,
       merchantEmail: doc.outlet.merchant.businessEmail, countryId: doc.outlet.merchant.countryId,
-      cityId: doc.outlet.cityId, documentTypeName: doc.documentType.name,
+      documentTypeName: doc.documentType.name,
       severity: doc.documentType.complianceSeverity,
     })
   }

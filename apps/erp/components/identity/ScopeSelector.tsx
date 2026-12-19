@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SearchableSelect } from "@/components/shared/SearchableSelect"
-import type { Country, City, ScopeEntry, ScopeTier } from "@/types"
+import type { Country, ScopeMarket, ScopeEntry, ScopeTier } from "@/types"
 
 interface Props {
   isGlobalActor : boolean
@@ -33,27 +33,33 @@ interface Props {
 /**
  * ScopeSelector — assigns an admin's ONE geographic scope.
  *
- * An admin has exactly one scope: global, one country, or one city (the
- * backend refuses anything else — SINGLE_SCOPE_REQUIRED). The value stays an
+ * An admin has exactly one scope: global, one country, or one market (a
+ * Geography marketplace area; the backend refuses anything else —
+ * SINGLE_SCOPE_REQUIRED). A City is never a scope. The value stays an
  * array for the request contract, but it is never longer than one: there is
  * no "Add another", because two scopes used to be read as the union of both.
  *
  * Rules:
- *   - Super admin (isGlobalActor): can assign GLOBAL, COUNTRY, or CITY
- *   - Identity admin (country-scoped): can only assign COUNTRY or CITY
+ *   - Super admin (isGlobalActor): can assign GLOBAL, COUNTRY, or MARKET
+ *   - Identity admin (country-scoped): can only assign COUNTRY or MARKET
  *     within their own countries
  *
- * Countries and cities are fetched via /api/countries and /api/geography/cities (Go, ACTIVE only).
+ * Countries come from /api/countries; markets from
+ * /api/geography/marketplace-areas (Go, AUTHORIZED only — the backend refuses
+ * a draft or retired area, and revalidates it on every request).
  * Used both during creation (CreateUserForm) and editing (AssignmentForm).
  */
 export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, showHeader = true, allowedTiers }: Props) {
   // A tier is offered only if the role may hold it AND the actor may assign
   // it (never broader than the actor's own scope). The backend decides; this
   // only keeps impossible choices off the screen.
-  const actorTiers: ScopeTier[] = isGlobalActor ? ["GLOBAL", "COUNTRY", "CITY"] : ["COUNTRY", "CITY"]
+  const actorTiers: ScopeTier[] = isGlobalActor ? ["GLOBAL", "COUNTRY", "MARKET"] : ["COUNTRY", "MARKET"]
   const tiers = actorTiers.filter((t) => (allowedTiers ?? []).includes(t))
   const [countries, setCountries] = useState<Country[]>([])
-  const [cities,    setCities]    = useState<Record<string, City[]>>({})
+  const [markets,   setMarkets]   = useState<Record<string, ScopeMarket[]>>({})
+  // Countries whose market list failed to load: shown as a failure, never as
+  // "no markets" (a failed read must not look like an empty one).
+  const [marketsFailed, setMarketsFailed] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     // /api/countries proxies the paginated backend list ({ countries, total, ... }),
@@ -69,20 +75,36 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
       .catch(() => setCountries([]))
   }, [isGlobalActor, actorCountries.join(",")])
 
-  async function fetchCities(countryId: string) {
-    if (cities[countryId]) return
-    // ACTIVE cities from the Go backend (geography slice 11): { items, total, ... },
-    // by country id. A City here is only a locality; it grants nothing by itself.
-    const res  = await fetch(`/api/geography/cities?countryId=${encodeURIComponent(countryId)}&pageSize=200&status=ACTIVE`)
-    const data = await res.json()
-    setCities((prev) => ({ ...prev, [countryId]: data.data?.items ?? [] }))
+  async function fetchMarkets(countryId: string) {
+    if (markets[countryId]) return
+    // AUTHORIZED marketplace areas from the Go backend: { items, total }, by
+    // country id. A failed read offers nothing rather than guessing.
+    try {
+      const res  = await fetch(`/api/geography/marketplace-areas?countryId=${encodeURIComponent(countryId)}&state=authorized`)
+      const data = await res.json()
+      if (!res.ok) throw new Error("markets")
+      const items: ScopeMarket[] = (data.data?.items ?? []).map((a: ScopeMarket) => ({ id: a.id, name: a.name, countryId: a.countryId }))
+      setMarkets((prev) => ({ ...prev, [countryId]: items }))
+      setMarketsFailed((prev) => ({ ...prev, [countryId]: false }))
+    } catch {
+      // Not cached: choosing the country again retries.
+      setMarketsFailed((prev) => ({ ...prev, [countryId]: true }))
+    }
   }
+
+  // An existing MARKET scope (the edit form) arrives with its country already
+  // chosen: load that country's markets so the current market is shown.
+  const marketCountry = value[0]?.scopeType === "MARKET" ? value[0].countryId : undefined
+  useEffect(() => {
+    if (marketCountry) void fetchMarkets(marketCountry)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marketCountry])
 
   function addScope() {
     const first = tiers[0]
     if (!first) return
     onChange([first === "GLOBAL" ? { scopeType: "GLOBAL" } : { scopeType: first, countryId: isGlobalActor ? undefined : actorCountries[0] }])
-    if (!isGlobalActor && actorCountries[0]) fetchCities(actorCountries[0])
+    if (!isGlobalActor && actorCountries[0]) fetchMarkets(actorCountries[0])
   }
 
   function removeScope(index: number) {
@@ -99,7 +121,7 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
         <>
           <Label>Geographic Scope</Label>
           <p className="text-xs text-muted-foreground">
-            One scope per admin: global, one country, or one city.
+            One scope per admin: global, one country, or one market.
             {!isGlobalActor && " You can only assign a scope within your own country."}
           </p>
         </>
@@ -114,8 +136,8 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
           {/* Scope type */}
           <Select
             value={scope.scopeType}
-            onValueChange={(v: "GLOBAL" | "COUNTRY" | "CITY") => {
-              updateScope(index, { scopeType: v, countryId: undefined, cityId: undefined })
+            onValueChange={(v: ScopeTier) => {
+              updateScope(index, { scopeType: v, countryId: undefined, marketplaceAreaId: undefined })
             }}
           >
             <SelectTrigger
@@ -127,20 +149,20 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
             <SelectContent style={{ backgroundColor: "var(--popover)", color: "var(--popover-foreground)" }}>
               {tiers.includes("GLOBAL")  && <SelectItem value="GLOBAL">Global</SelectItem>}
               {tiers.includes("COUNTRY") && <SelectItem value="COUNTRY">Country</SelectItem>}
-              {tiers.includes("CITY")    && <SelectItem value="CITY">City</SelectItem>}
+              {tiers.includes("MARKET")  && <SelectItem value="MARKET">Market</SelectItem>}
             </SelectContent>
           </Select>
 
           {/* Country picker — searchable: this list is every country the actor
               can assign, up to 193 of them, which is unusable as a scroll. */}
-          {(scope.scopeType === "COUNTRY" || scope.scopeType === "CITY") && (
+          {(scope.scopeType === "COUNTRY" || scope.scopeType === "MARKET") && (
             <div className="flex-1">
               <SearchableSelect
                 options={countries.map((c) => ({ value: c.id, label: c.name }))}
                 value={scope.countryId ?? ""}
                 onChange={(v) => {
-                  updateScope(index, { countryId: v, cityId: undefined })
-                  fetchCities(v)
+                  updateScope(index, { countryId: v, marketplaceAreaId: undefined })
+                  fetchMarkets(v)
                 }}
                 placeholder="Select country…"
                 searchPlaceholder="Search countries…"
@@ -151,19 +173,18 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
             </div>
           )}
 
-          {/* City picker — same treatment, since it sits in the same row and a
-              large country's city list is just as long. */}
-          {scope.scopeType === "CITY" && scope.countryId && (
+          {/* Market picker — the country's authorized marketplace areas. */}
+          {scope.scopeType === "MARKET" && scope.countryId && (
             <div className="flex-1">
               <SearchableSelect
-                options={(cities[scope.countryId] ?? []).map((c) => ({ value: c.id, label: c.name }))}
-                value={scope.cityId ?? ""}
-                onChange={(v) => updateScope(index, { cityId: v })}
-                placeholder="Select city…"
-                searchPlaceholder="Search cities…"
-                emptyLabel="No city found."
+                options={(markets[scope.countryId] ?? []).map((m) => ({ value: m.id, label: m.name }))}
+                value={scope.marketplaceAreaId ?? ""}
+                onChange={(v) => updateScope(index, { marketplaceAreaId: v })}
+                placeholder="Select market…"
+                searchPlaceholder="Search markets…"
+                emptyLabel={marketsFailed[scope.countryId] ? "Markets could not be loaded. Try again." : "No authorized market found."}
                 className="rounded-md"
-                aria-label="City"
+                aria-label="Market"
               />
             </div>
           )}

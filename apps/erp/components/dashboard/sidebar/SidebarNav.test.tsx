@@ -17,11 +17,14 @@ afterEach(cleanup)
 
 const MANAGE = AdminPermissions.ADMIN_USERS_PERMISSIONS_MANAGE
 
-function session(tier: "GLOBAL" | "COUNTRY" | "CITY", permissions: string[]): AdminSessionData {
+function session(tier: "GLOBAL" | "COUNTRY" | "MARKET" | "NONE", permissions: string[]): AdminSessionData {
   return {
     id: "me", email: "me@example.test", firstName: "Me", lastName: "Lead", role: null,
     permissions: permissions as AdminSessionData["permissions"],
-    scope: { isGlobal: tier === "GLOBAL", countryIds: tier === "GLOBAL" ? [] : ["ke"], cityIds: tier === "CITY" ? ["nbo"] : [], tier },
+    scope: {
+      isGlobal: tier === "GLOBAL", countryIds: tier === "COUNTRY" ? ["ke"] : [],
+      marketplaceAreaIds: tier === "MARKET" ? ["nbo"] : [], marketCountryId: tier === "MARKET" ? "ke" : null, tier,
+    },
   }
 }
 
@@ -53,10 +56,13 @@ describe("SidebarNav pending setup count", () => {
     expect(link("Pending setup")?.textContent).toBe("Pending setup")
   })
 
-  it("a CITY-tier admin holding the management key gets neither the queue nor the permissions link", () => {
-    renderNav(session("CITY", [MANAGE]), 2)
-    expect(link("Pending setup")).toBeNull()
-    expect(link("Permissions")).toBeNull()
+  it("a MARKET-tier admin, or one with no scope, holding the management key gets neither the queue nor the permissions link", () => {
+    for (const tier of ["MARKET", "NONE"] as const) {
+      renderNav(session(tier, [MANAGE]), 2)
+      expect(link("Pending setup")).toBeNull()
+      expect(link("Permissions")).toBeNull()
+      cleanup()
+    }
   })
 
   it("not offered without the management or recovery key", () => {

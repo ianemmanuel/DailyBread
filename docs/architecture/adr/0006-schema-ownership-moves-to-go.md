@@ -30,7 +30,8 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
 
    | Object | Kind | Rule |
    |---|---|---|
-   | `AdminUserScope_shape_check` | CHECK | scope type matches which of `countryId`/`cityId` is set |
+   | `AdminUserScope_shape_check` | CHECK | scope type matches which of `countryId`/`marketplaceAreaId` is set (GLOBAL neither, COUNTRY the country, MARKET both; slice 13 replaced `cityId`) |
+   | `AdminUserScope_marketplaceAreaId_countryId_fkey` | composite FK → `MarketplaceArea(id, countryId)` (`MarketplaceArea_id_countryId_key`) | a MARKET scope's country is its area's; ON DELETE RESTRICT. Prisma mirrors it as a relation, so `db:check` compares it |
    | `AdminUserScope_one_scope_per_admin` | partial unique index | one scope per admin (`WHERE "adminUserId" IS NOT NULL`) |
    | `CountryTaxRate_one_standard_per_country` | partial unique index | one ACTIVE standard rate per country |
    | `ConsumerMarket_one_default_per_customer` | partial unique index | one default market per customer |

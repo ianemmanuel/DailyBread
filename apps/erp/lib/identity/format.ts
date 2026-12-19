@@ -16,7 +16,10 @@ export function scopeLabel(scopes: AdminUserScope[] | undefined): string {
   if (!s) return "No scope"
   if (s.scopeType === "GLOBAL") return "Global"
   if (s.scopeType === "COUNTRY") return s.country?.name ?? "Country"
-  return [s.city?.name, s.country?.name].filter(Boolean).join(", ") || "City"
+  // MARKET: the market, then its country. A market that is no longer
+  // authorized confers nothing (the session reports SCOPE_MARKET_INACTIVE).
+  const name = [s.market?.name, s.country?.name].filter(Boolean).join(", ") || "Market"
+  return s.market?.status && s.market.status !== "AUTHORIZED" ? `${name} (${s.market.status.toLowerCase()})` : name
 }
 
 export function detailHref(userId: string): string {

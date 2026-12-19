@@ -42,7 +42,7 @@ export interface AdminUserScope {
   adminUserId : string
   scopeType   : AdminScopeType
   countryId   : string | null
-  cityId      : string | null
+  marketplaceAreaId : string | null
 }
 
 export interface AdminUser {
@@ -97,25 +97,26 @@ export interface AdminUserProfile extends AdminUser {
 export type AdminUserRef = Pick<AdminUser, "id" | "firstName" | "lastName" | "email">
 
 
+export type AdminScopeTier = "GLOBAL" | "COUNTRY" | "MARKET" | "NONE"
+
 export interface AdminScopeContext {
   isGlobal : boolean
+  /** A COUNTRY scope's country, and nothing else: a MARKET scope never folds
+   *  its area's country in here (slice 13), so a check that reads countryIds
+   *  can never treat a market admin as country-wide. */
   countryIds : string[]
-  cityIds : string[]
+  /** A MARKET scope's marketplace area (Geography). Empty for every other tier. */
+  marketplaceAreaIds : string[]
+  /** A MARKET scope's area's country: a label, never authority. Null otherwise. */
+  marketCountryId : string | null
   /**
-   * Coarse tier, mirroring the frontend's getScopeTier.
-   *
-   * Needed because countryIds ALONE cannot tell a country admin from a city
-   * admin: buildScopeContext folds a CITY scope's own countryId into
-   * countryIds (so city-scoped reads stay correctly filtered), which means a
-   * Nairobi-only admin looks country-scoped to any check that only reads
-   * countryIds. Anything that is a country-WIDE policy decision has to gate on
-   * this instead — see assertCountryPolicyScope in admin.foodTag.service.ts.
-   *
+   * The tier, from buildScopeContext. Country-wide and dish-wide decisions
+   * name the tiers they allow (GLOBAL, COUNTRY): never "not MARKET".
    * Optional so the handful of hand-built contexts (system jobs, unit tests)
-   * don't all have to declare it; absent is treated as "not city tier", which
-   * is correct for every one of them (they are global or country contexts).
+   * don't all have to declare it; an absent tier is GLOBAL or COUNTRY by
+   * isGlobal / countryIds, never MARKET.
    */
-  tier? : "GLOBAL" | "COUNTRY" | "CITY"
+  tier? : AdminScopeTier
   scopes? : AdminUserScope[]
 }
 
@@ -194,18 +195,14 @@ export interface UpdateAdminUserRoleRequest {
 }
 
 /*
- * GLOBAL scopes carry no countryId/cityId — a globally-scoped admin
- * isn't tied to a specific country or city row. COUNTRY scope needs
- * countryId; CITY scope needs both cityId and its parent countryId.
- * This is why countryId/cityId are both optional here rather than
- * required — the valid combinations depend on scopeType, and the
- * service layer (resolveScopes / validateScopeForRole) is what
- * actually enforces which combinations are legal per role.
+ * GLOBAL carries no ids; COUNTRY needs countryId; MARKET needs
+ * marketplaceAreaId and its area's countryId. The Go backend decides which
+ * combinations are legal per role.
  */
 export interface ScopeEntry {
-  scopeType : "GLOBAL" | "COUNTRY" | "CITY"
+  scopeType : "GLOBAL" | "COUNTRY" | "MARKET"
   countryId?: string
-  cityId?   : string
+  marketplaceAreaId?: string
 }
 
 export interface UpdateAdminUserScopesRequest {
@@ -234,24 +231,30 @@ export interface SessionRole {
 export interface SessionScope {
   id : string
   adminUserId : string
-  scopeType : "GLOBAL" | "COUNTRY" | "CITY"
+  scopeType : "GLOBAL" | "COUNTRY" | "MARKET"
   countryId : string | null
-  cityId : string | null
+  marketplaceAreaId : string | null
 }
 
 export interface SessionScopeContext {
   isGlobal   : boolean
+  /** COUNTRY only; a MARKET scope never carries its country here. */
   countryIds : string[]
-  cityIds : string[]
-  /** The SERVER's tier (buildScopeContext). The ERP reads this rather than
-   *  re-deriving one from the raw rows. */
-  tier?   : "GLOBAL" | "COUNTRY" | "CITY"
+  marketplaceAreaIds : string[]
+  /** A MARKET scope's area's country (a label). */
+  marketCountryId : string | null
+  /** A valid MARKET scope's area, named for display (Go's session only:
+   *  Express may not read an area's name). A label, never authority. */
+  market? : { id: string; name: string }
+  /** The SERVER's tier. The ERP reads this rather than re-deriving one from
+   *  the raw rows; NONE when the scope is invalid. */
+  tier?   : AdminScopeTier
   scopes? : SessionScope[]
   /** False when the assignment is missing, malformed or not allowed for the
    *  role: the admin then has NO operational permissions until it is fixed —
    *  a different state from a valid scope with no grants yet. */
   valid?  : boolean
-  invalidReason?: "NO_ROLE" | "MALFORMED_SCOPE" | "SCOPE_NOT_ALLOWED_FOR_ROLE" | "SCOPE_CITY_INACTIVE" | null
+  invalidReason?: "NO_ROLE" | "MALFORMED_SCOPE" | "SCOPE_NOT_ALLOWED_FOR_ROLE" | "SCOPE_MARKET_INACTIVE" | null
 }
 
 //* Full session shape

@@ -204,7 +204,7 @@ export function CreateUserForm({ roles: allRoles, session }: Props) {
       <div className="admin-card space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Geographic Scope</h2>
         <p className="text-xs text-muted-foreground">
-          Required. One scope: global, one country, or one city — only those this role may hold
+          Required. One scope: global, one country, or one market — only those this role may hold
           {isGlobalActor ? "" : ", inside your own country"}. It is never filled in from yours.
         </p>
         <form.Subscribe selector={(s) => s.values.roleId}>

@@ -19,7 +19,7 @@ vi.mock("./admin.merchant.service", () => ({ buildMerchantScopeFilter: () => ({}
 
 const { listCitiesForFinance } = await import("./admin.finance.service")
 
-const scope = { isGlobal: true, countryIds: [], cityIds: [] } as never
+const scope = { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null } as never
 
 beforeEach(() => { cityFindMany.mockReset(); groupBy.mockReset() })
 

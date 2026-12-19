@@ -31,7 +31,7 @@ export interface City {
 /** The country a city belongs to, as the city endpoints return it. */
 export interface CityCountryRef { id: string; name: string; code: string; slug: string }
 
-/** What the signed-in admin may do to this city (GLOBAL and COUNTRY write; CITY reads). */
+/** What the signed-in admin may do to this city (GLOBAL and COUNTRY write; MARKET reads its country's ACTIVE cities). */
 export interface CityActions { edit: boolean; activate: boolean; deactivate: boolean }
 
 /** GET /geography/cities/{id}, and each item of the list. */
@@ -46,6 +46,9 @@ export interface CityList {
     page      : number
     pageSize  : number
     totalPages: number
+    /** Whether this viewer may create a city: the server's create rule (the
+     *  write key and a GLOBAL or COUNTRY scope; a MARKET admin creates none). */
+    canCreate : boolean
 }
 
 export interface CreateCityRequest {

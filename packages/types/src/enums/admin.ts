@@ -187,20 +187,21 @@ export const AdminPermissions = {
   // what separates them: the category CATALOG (what distinctions the platform
   // can express) requires GLOBAL scope, while a country's own RATES and tax
   // position need only own-country scope — a statutory rate is that country's
-  // finance admin's record. City tier is refused for both.
+  // finance admin's record. Market tier is refused for both.
   FINANCE_TAX_READ  : "finance:tax:read",
   FINANCE_TAX_MANAGE: "finance:tax:manage",
 
   // ── Marketing ─────────────────────────────────────────────────────────────
-  // Storefront hero promotions, scoped CITY -> COUNTRY -> GLOBAL. Its own
+  // Storefront hero promotions, scoped MARKET -> COUNTRY -> GLOBAL. Its own
   // namespace rather than borrowing a merchant or finance key: this is
   // customer-facing merchandising, and the people who write it are not
   // necessarily the people who approve merchants or set tax rates.
   //
   // Scope is enforced per call in the service, not by the permission:
   //   - a GLOBAL promotion requires GLOBAL admin scope;
-  //   - a COUNTRY promotion requires that country, and refuses CITY tier;
-  //   - a CITY promotion requires that city.
+  //   - a COUNTRY promotion requires GLOBAL or COUNTRY scope of that country;
+  //   - a MARKET promotion requires GLOBAL, COUNTRY of its country, or MARKET
+  //     scope of exactly that marketplace area.
   MARKETING_PROMOTIONS_READ   : "marketing:promotions:read",
   MARKETING_PROMOTIONS_MANAGE : "marketing:promotions:manage",
   MARKETING_PROMOTIONS_PUBLISH: "marketing:promotions:publish",
@@ -310,7 +311,7 @@ export type AdminUserStatus = typeof AdminUserStatus[keyof typeof AdminUserStatu
 export enum AdminScopeType {
   GLOBAL  = "GLOBAL",
   COUNTRY = "COUNTRY",
-  CITY    = "CITY",
+  MARKET  = "MARKET",
 }
 
 //* Review-workload availability — independent of AdminUserStatus/isActive.

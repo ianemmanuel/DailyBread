@@ -28,11 +28,11 @@ function CountryCell({ scopes }: { scopes: AdminUserScope[] }) {
   const country = s.country
   if (!country) return <span className="text-xs text-muted-foreground">—</span>
   return (
-    <span className={PLACE_CHIP} title={s.scopeType === "CITY" && s.city ? `${s.city.name}, ${country.name}` : country.name}>
-      {s.scopeType === "CITY"
+    <span className={PLACE_CHIP} title={s.scopeType === "MARKET" && s.market ? `${s.market.name}, ${country.name}` : country.name}>
+      {s.scopeType === "MARKET"
         ? <Building2 aria-hidden className="h-3.5 w-3.5 text-violet-600" />
         : <MapPin aria-hidden className="h-3.5 w-3.5 text-emerald-600" />}
-      {s.scopeType === "CITY" && s.city ? s.city.name : country.name}
+      {s.scopeType === "MARKET" && s.market ? s.market.name : country.name}
       <span className="font-mono text-[10px] uppercase text-muted-foreground">{country.code}</span>
     </span>
   )

@@ -1,7 +1,9 @@
 // Frontend-local types for the identity module.
 // Matches the updated AdminUser schema (firstName/lastName/employeeId).
 
-export type ScopeTier = "GLOBAL" | "COUNTRY" | "CITY"
+/** An admin's scope tier (Go ADR-0002 §7): MARKET is one Geography
+ *  marketplace area; it replaced CITY in slice 13. */
+export type ScopeTier = "GLOBAL" | "COUNTRY" | "MARKET"
 
 export interface AdminRole {
   id         : string
@@ -23,12 +25,14 @@ export interface AdminPermission {
 }
 
 export interface AdminUserScope {
-  id         : string
-  scopeType  : "GLOBAL" | "COUNTRY" | "CITY"
-  countryId  : string | null
-  cityId     : string | null
-  country?   : { id: string; name: string; code: string } | null
-  city?      : { id: string; name: string; status?: string } | null
+  id               : string
+  scopeType        : ScopeTier
+  countryId        : string | null
+  marketplaceAreaId: string | null
+  country?         : { id: string; name: string; code: string } | null
+  /** The scope's market (the directory sends id + name; the details page
+   *  adds its country and lifecycle: DRAFT, AUTHORIZED or RETIRED). */
+  market?          : { id: string; name: string; countryId?: string; status?: string } | null
 }
 
 export interface AdminUserListItem {
@@ -119,7 +123,7 @@ export interface AssignmentTarget {
   email     : string
   status    : string
   role      : { id: string; name: string; displayName: string } | null
-  scope     : { tier: ScopeTier; countryId: string | null; cityId: string | null } | null
+  scope     : { tier: ScopeTier; countryId: string | null; marketplaceAreaId: string | null } | null
   scopeLabel: string | null
 }
 
@@ -208,9 +212,9 @@ export interface ListAdminUsersResult {
 export type { AdminSessionData } from "@repo/types/admin-app"
 
 export interface ScopeEntry {
-  scopeType : "GLOBAL" | "COUNTRY" | "CITY"
-  countryId?: string
-  cityId?   : string
+  scopeType         : ScopeTier
+  countryId?        : string
+  marketplaceAreaId?: string
 }
 
 export interface Country {
@@ -219,7 +223,8 @@ export interface Country {
   code : string
 }
 
-export interface City {
+/** A market a scope can name: an AUTHORIZED marketplace area of a country. */
+export interface ScopeMarket {
   id        : string
   name      : string
   countryId : string

@@ -2,41 +2,36 @@ import type { AdminScopeContext, ScopeEntry } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 
 /*
- * ONE ADMIN → ONE ROLE → many permissions → ONE SCOPE.
+ * ONE ADMIN → ONE ROLE → many permissions → ONE SCOPE (Go ADR-0002 §2.4, §7).
  *
- * Role (AdminUser.roleId) is already single. Scope was stored as a LIST of
- * AdminUserScope rows and read as a UNION: COUNTRY Kenya + CITY Kampala made
- * the admin a COUNTRY-tier admin of Kenya AND Uganda (the city's country was
- * folded in, and any COUNTRY row set the tier). This file is the single rule
- * that replaces that:
+ *   GLOBAL  — no country, no market
+ *   COUNTRY — exactly one country, no market
+ *   MARKET  — exactly one marketplace area (Geography); its country is the
+ *             AREA'S country, read from the area row, and must equal the
+ *             stored countryId (the composite foreign key already holds them
+ *             together; a disagreement fails closed)
  *
- *   GLOBAL  — no country, no city
- *   COUNTRY — exactly one country, no city
- *   CITY    — exactly one city; its country is the CITY'S country, read from
- *             the city row, never from the request or the stored column
+ * Anything else — zero rows, two rows, a malformed row, the retired CITY tier —
+ * is NOT reinterpreted. It fails closed to NO_SCOPE (tier NONE).
  *
- * Anything else — zero rows, two rows, a malformed row — is NOT reinterpreted.
- * It fails closed to an empty scope (no country, no city), and the database
- * forbids it going forward (migration 20261006090000_admin_single_scope).
- *
- * A CITY admin's countryIds still holds their city's ONE country: modules that
- * have not narrowed to city keep reading their own country as before. What
- * changed is that it can only ever be that one country, and `tier` says CITY,
- * which is what country-wide and dish-wide writes gate on.
+ * A MARKET scope is never country-wide: its countryIds is EMPTY and its area's
+ * country is only the `marketCountryId` label. A module that filters by
+ * countryIds alone therefore gives a market admin nothing, never its country
+ * (slice 13 removed the country fold that made a CITY admin country-wide).
  */
 
-/** A stored scope row as loaded for the request, with the city's own country. */
+/** A stored scope row as loaded for the request, with its area's own facts. */
 export interface StoredScopeRow {
-  scopeType    : "GLOBAL" | "COUNTRY" | "CITY"
-  countryId    : string | null
-  cityId       : string | null
-  /** city.countryId — the authority for a CITY row's country. */
-  cityCountryId: string | null
+  scopeType        : string
+  countryId        : string | null
+  marketplaceAreaId: string | null
+  /** marketplaceArea.countryId — the authority for a MARKET row's country. */
+  areaCountryId    : string | null
 }
 
-/** The scope a malformed assignment resolves to: nothing at all. */
+/** The scope a malformed or invalid assignment resolves to: nothing at all. */
 export const NO_SCOPE: AdminScopeContext = Object.freeze({
-  isGlobal: false, countryIds: [], cityIds: [], tier: "CITY",
+  isGlobal: false, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "NONE",
 }) as AdminScopeContext
 
 /** Pure. Exactly one well-formed row → its context; anything else → NO_SCOPE. */
@@ -47,48 +42,52 @@ export function deriveScopeContext(rows: readonly StoredScopeRow[]): {
   if (rows.length !== 1) return { scope: NO_SCOPE, valid: false }
   const [row] = rows as [StoredScopeRow]
 
-  if (row.scopeType === "GLOBAL" && !row.countryId && !row.cityId) {
-    return { scope: { isGlobal: true, countryIds: [], cityIds: [], tier: "GLOBAL" }, valid: true }
+  if (row.scopeType === "GLOBAL" && !row.countryId && !row.marketplaceAreaId) {
+    return { scope: { isGlobal: true, countryIds: [], marketplaceAreaIds: [], marketCountryId: null, tier: "GLOBAL" }, valid: true }
   }
-  if (row.scopeType === "COUNTRY" && row.countryId && !row.cityId) {
-    return { scope: { isGlobal: false, countryIds: [row.countryId], cityIds: [], tier: "COUNTRY" }, valid: true }
+  if (row.scopeType === "COUNTRY" && row.countryId && !row.marketplaceAreaId) {
+    return { scope: { isGlobal: false, countryIds: [row.countryId], marketplaceAreaIds: [], marketCountryId: null, tier: "COUNTRY" }, valid: true }
   }
-  if (row.scopeType === "CITY" && row.cityId && row.cityCountryId) {
+  if (row.scopeType === "MARKET" && row.marketplaceAreaId && row.areaCountryId && row.countryId === row.areaCountryId) {
     return {
-      scope: { isGlobal: false, countryIds: [row.cityCountryId], cityIds: [row.cityId], tier: "CITY" },
+      scope: { isGlobal: false, countryIds: [], marketplaceAreaIds: [row.marketplaceAreaId], marketCountryId: row.areaCountryId, tier: "MARKET" },
       valid: true,
     }
   }
   return { scope: NO_SCOPE, valid: false }
 }
 
+/** GLOBAL or COUNTRY: the only tiers that act country-wide. An allowlist. */
+export function isCountryWide(scope: Pick<AdminScopeContext, "isGlobal" | "countryIds" | "tier">): boolean {
+  if (scope.tier !== undefined) return scope.tier === "GLOBAL" || scope.tier === "COUNTRY"
+  return scope.isGlobal || scope.countryIds.length > 0
+}
+
 /**
  * Pure. Validates a REQUESTED assignment: exactly one entry of the right shape.
- * A CITY entry's country is resolved later from the city itself; a supplied
- * one is only allowed if it agrees (checked by the caller once the city is
- * read).
+ * Assignment is the Go backend's (identity); kept for scripts and tests.
  */
 export function assertSingleScopeShape(entries: readonly ScopeEntry[] | undefined): ScopeEntry {
   if (!entries || entries.length !== 1) {
-    throw new ApiError(400, "An admin has exactly one scope: global, one country, or one city", "SINGLE_SCOPE_REQUIRED")
+    throw new ApiError(400, "An admin has exactly one scope: global, one country, or one market", "SINGLE_SCOPE_REQUIRED")
   }
   const [entry] = entries as [ScopeEntry]
   switch (entry.scopeType) {
     case "GLOBAL":
-      if (entry.countryId || entry.cityId) {
-        throw new ApiError(400, "A global scope names no country or city", "INVALID_SCOPE_SHAPE")
+      if (entry.countryId || entry.marketplaceAreaId) {
+        throw new ApiError(400, "A global scope names no country or market", "INVALID_SCOPE_SHAPE")
       }
       return { scopeType: "GLOBAL" }
     case "COUNTRY":
-      if (!entry.countryId || entry.cityId) {
-        throw new ApiError(400, "A country scope names exactly one country and no city", "INVALID_SCOPE_SHAPE")
+      if (!entry.countryId || entry.marketplaceAreaId) {
+        throw new ApiError(400, "A country scope names exactly one country and no market", "INVALID_SCOPE_SHAPE")
       }
       return { scopeType: "COUNTRY", countryId: entry.countryId }
-    case "CITY":
-      if (!entry.cityId) {
-        throw new ApiError(400, "A city scope names exactly one city", "INVALID_SCOPE_SHAPE")
+    case "MARKET":
+      if (!entry.marketplaceAreaId) {
+        throw new ApiError(400, "A market scope names exactly one market", "INVALID_SCOPE_SHAPE")
       }
-      return { scopeType: "CITY", cityId: entry.cityId, ...(entry.countryId ? { countryId: entry.countryId } : {}) }
+      return { scopeType: "MARKET", marketplaceAreaId: entry.marketplaceAreaId, ...(entry.countryId ? { countryId: entry.countryId } : {}) }
     default:
       throw new ApiError(400, "Unknown scope type", "INVALID_SCOPE_SHAPE")
   }

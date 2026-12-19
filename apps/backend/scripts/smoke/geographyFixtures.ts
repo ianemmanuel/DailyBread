@@ -79,11 +79,13 @@ export async function insertOrderingRestriction(id: string, countryId: string, b
 }
 
 /** Remove every area (and its zones and restrictions) whose id starts with the
- *  marker. A customer's chosen market points at its area with RESTRICT
- *  (areas retire, never delete), so the fixture customers' rows for these
- *  areas go first. */
+ *  marker. A customer's chosen market and a MARKET admin scope point at
+ *  their area with RESTRICT (areas retire, never delete), so the fixture
+ *  rows naming these areas go first. */
 export async function sweepGeography(marker: string): Promise<void> {
   await prisma.consumerMarket.deleteMany({ where: { marketplaceAreaId: { startsWith: marker } } })
+  // A MARKET admin scope names its area with RESTRICT too (slice 13).
+  await prisma.adminUserScope.deleteMany({ where: { marketplaceAreaId: { startsWith: marker } } })
   await prisma.heroPromotion.deleteMany({ where: { marketplaceAreaId: { startsWith: marker } } })
   await prisma.$executeRaw`DELETE FROM "GeographicRestriction" WHERE "id" LIKE ${marker + "%"}`
   await prisma.$executeRaw`DELETE FROM "OperationalZone" WHERE "marketplaceAreaId" LIKE ${marker + "%"}`

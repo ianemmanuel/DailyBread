@@ -5,11 +5,15 @@
  *   (2 and 2b, assignment and delegation, moved with admin identity to the
  *   Go backend in 8F-2; its dual run and live check cover them)
  *   3. the scope the real middleware derives from real rows, applied to the
- *      Meals listing and dish services: CITY in its city only, never
- *      dish-wide; COUNTRY across its country only
+ *      Meals listing and dish services: MARKET at the outlets Geography
+ *      places in its area only, never dish-wide; COUNTRY across its country
+ *      only (geography slice 13)
  *
- * Builds its own throwaway countries, cities and admin users; cleans up after
- * itself and sweeps strays from an aborted run first. Sends no Clerk calls.
+ * Builds its own throwaway countries, cities (localities), marketplace areas
+ * (Go-owned fixture rows, geographyFixtures.ts) and admin users; cleans up
+ * after itself and sweeps strays from an aborted run first. Sends no Clerk
+ * calls. Needs the Go backend running (GO_INTERNAL_URL, INTERNAL_API_SECRET):
+ * a MARKET admin's outlets are placed by Geography's point policy.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/admin.scope.smoke.ts
  */
@@ -23,6 +27,7 @@ import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
 import { listListingsForAdmin, applyListingControl } from "@/modules/meals/services/listings.service"
 import { setMenuItemStatus } from "@/modules/meals/services/moderation.service"
 import { listMenusForAdmin, getMenuForAdmin } from "@/modules/meals/services/menus.service"
+import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-adminscope"
 const SMOKE_REASON = `${MARKER}-reason`
@@ -58,6 +63,7 @@ async function sweep() {
   const admins = await prisma.adminUser.findMany({ where: { email: { startsWith: MARKER } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: admins.map((a) => a.id) } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: admins.map((a) => a.id) } } })
+  await sweepGeography(MARKER)
   const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
   const meals = await prisma.meal.findMany({ where: { outlet: { merchantId: { in: merchants.map((v) => v.id) } } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: meals.map((m) => m.id) } } })
@@ -73,7 +79,7 @@ async function sweep() {
 async function scopeOf(adminUserId: string): Promise<AdminScopeContext> {
   const adminUser = await prisma.adminUser.findUniqueOrThrow({
     where  : { id: adminUserId },
-    include: { role: true, scopes: { include: { city: { select: { countryId: true, status: true } } } } },
+    include: { role: true, scopes: { include: { marketplaceArea: { select: { countryId: true, authorizedAt: true, retiredAt: true } } } } },
   })
   const req = { adminUser } as unknown as Request
   buildScopeContext(req, {} as Response, () => undefined)
@@ -111,45 +117,57 @@ async function main() {
   const cityA1 = await mkCity(countryA.id, "a1")
   const cityA2 = await mkCity(countryA.id, "a2")
   const cityB1 = await mkCity(countryB.id, "b1")
+  // Three markets side by side in an empty stretch of the Pacific; one point
+  // inside each. A City is only a locality: the outlets still name one.
+  const mkArea = (tag: string, countryId: string, west: number) => insertMarket({
+    id: `${MARKER}-${tag}`, countryId, publicName: `ZZ Scope ${tag}`, timezone: TZ, boundary: rect(west, west + 1), zones: [],
+  })
+  const areaA1 = await mkArea("a1", countryA.id, -150)
+  const areaA2 = await mkArea("a2", countryA.id, -148)
+  const areaB1 = await mkArea("b1", countryB.id, -146)
+  const pointIn = (west: number) => ({ latitude: -19.5, longitude: west + 0.5 })
 
-  const mkAdmin = (tag: string, scope: Prisma.AdminUserScopeCreateWithoutAdminUserInput) => prisma.adminUser.create({
+  const mkAdmin = (tag: string, scope: Prisma.AdminUserScopeUncheckedCreateWithoutAdminUserInput) => prisma.adminUser.create({
     data: {
       email: `${MARKER}-${tag}@example.test`, firstName: "Smoke", lastName: tag, roleId: merchantOps.id,
       status: "active", isActive: true, scopes: { create: scope },
     },
   })
-  const cityAdmin    = await mkAdmin("city", { scopeType: "CITY", city: { connect: { id: cityA1.id } }, country: { connect: { id: countryA.id } } })
-  const countryAdmin = await mkAdmin("country", { scopeType: "COUNTRY", country: { connect: { id: countryA.id } } })
-  const target       = await mkAdmin("target", { scopeType: "COUNTRY", country: { connect: { id: countryA.id } } })
+  const marketAdmin  = await mkAdmin("market", { scopeType: "MARKET", marketplaceAreaId: areaA1.id, countryId: countryA.id })
+  const countryAdmin = await mkAdmin("country", { scopeType: "COUNTRY", countryId: countryA.id })
+  const target       = await mkAdmin("target", { scopeType: "COUNTRY", countryId: countryA.id })
 
   try {
     // ════════════════════════════════════════════════════════════════════
     console.log("  ── 1. the database holds one well-formed scope per admin\n")
 
     const second = await refusal(prisma.adminUserScope.create({
-      data: { adminUserId: target.id, scopeType: "CITY", cityId: cityB1.id, countryId: countryB.id },
+      data: { adminUserId: target.id, scopeType: "MARKET", marketplaceAreaId: areaB1.id, countryId: countryB.id },
     }))
     check("a second scope row is refused by the unique index", second === "P2002", second)
     const malformed = await refusal(prisma.$executeRaw`
-      UPDATE "AdminUserScope" SET "cityId" = ${cityA1.id} WHERE "adminUserId" = ${target.id}`)
-    check("a COUNTRY row with a city is refused by the shape check", malformed !== "NO_ERROR", malformed)
+      UPDATE "AdminUserScope" SET "marketplaceAreaId" = ${areaA1.id} WHERE "adminUserId" = ${target.id}`)
+    check("a COUNTRY row with a market is refused by the shape check", malformed !== "NO_ERROR", malformed)
+    const crossed = await refusal(prisma.$executeRaw`
+      UPDATE "AdminUserScope" SET "countryId" = ${countryB.id} WHERE "adminUserId" = ${marketAdmin.id}`)
+    check("a MARKET row naming another country than its area's is refused by the composite foreign key", crossed !== "NO_ERROR", crossed)
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 3. the derived scope, applied to Meals\n")
 
-    const CITY    = await scopeOf(cityAdmin.id)
+    const MARKET  = await scopeOf(marketAdmin.id)
     const COUNTRY = await scopeOf(countryAdmin.id)
-    check("CITY derives tier CITY, its city, and ONLY its city's country",
-      CITY.tier === "CITY" && CITY.cityIds.join() === cityA1.id && CITY.countryIds.join() === countryA.id, CITY)
+    check("MARKET derives tier MARKET, its area, its area's country as a label, and NO countryIds",
+      MARKET.tier === "MARKET" && MARKET.marketplaceAreaIds.join() === areaA1.id &&
+      MARKET.marketCountryId === countryA.id && MARKET.countryIds.length === 0, MARKET)
     check("COUNTRY derives tier COUNTRY and exactly one country",
-      COUNTRY.tier === "COUNTRY" && COUNTRY.countryIds.join() === countryA.id && COUNTRY.cityIds.length === 0, COUNTRY)
+      COUNTRY.tier === "COUNTRY" && COUNTRY.countryIds.join() === countryA.id && COUNTRY.marketplaceAreaIds.length === 0, COUNTRY)
 
-    // A tampered row: stored country B on a city-A1 row. The derived country
-    // must still be A — the city's.
-    await prisma.$executeRaw`UPDATE "AdminUserScope" SET "countryId" = ${countryB.id} WHERE "adminUserId" = ${cityAdmin.id}`
-    check("a CITY scope's country comes from the city even when the row is tampered",
-      (await scopeOf(cityAdmin.id)).countryIds.join() === countryA.id)
-    await prisma.$executeRaw`UPDATE "AdminUserScope" SET "countryId" = ${countryA.id} WHERE "adminUserId" = ${cityAdmin.id}`
+    // Revalidated on every request: a retired area gives no scope at all.
+    await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "retiredAt" = now() WHERE "id" = ${areaA1.id}`
+    const retired = await scopeOf(marketAdmin.id)
+    check("a MARKET admin whose area retired derives no scope (tier NONE)", retired.tier === "NONE" && retired.marketplaceAreaIds.length === 0, retired)
+    await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "retiredAt" = NULL WHERE "id" = ${areaA1.id}`
 
     // Meals fixtures: a merchant in A with one dish at an A1 outlet and an A2
     // outlet, and a merchant in B.
@@ -167,12 +185,15 @@ async function main() {
     }
     const vA = await mkMerchant("va", countryA.id)
     const vB = await mkMerchant("vb", countryB.id)
-    const mkOutlet = (merchantId: string, cityId: string, name: string) => prisma.outlet.create({
-      data: { merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Road", latitude: 0, longitude: 0, deliveryRadius: 5 },
+    const mkOutlet = (merchantId: string, cityId: string, name: string, at: { latitude: number; longitude: number }) => prisma.outlet.create({
+      data: { merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Road", ...at, deliveryRadius: 5 },
     })
-    const oA1 = await mkOutlet(vA.id, cityA1.id, "A1")
-    const oA2 = await mkOutlet(vA.id, cityA2.id, "A2")
-    const oB1 = await mkOutlet(vB.id, cityB1.id, "B1")
+    const oA1 = await mkOutlet(vA.id, cityA1.id, "A1", pointIn(-150))
+    // In city A1 by its locality, but placed by Geography in market A2: the
+    // locality grants nothing (a City is never a scope).
+    const oA2 = await mkOutlet(vA.id, cityA1.id, "A2", pointIn(-148))
+    const oB1 = await mkOutlet(vB.id, cityB1.id, "B1", pointIn(-146))
+    void cityA2
     const dishA = await prisma.menuItem.create({ data: { merchantId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
     const dishB = await prisma.menuItem.create({ data: { merchantId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
     const mA1 = await prisma.meal.create({ data: { outletId: oA1.id, menuItemId: dishA.id } })
@@ -181,27 +202,29 @@ async function main() {
 
     const listed = async (scope: AdminScopeContext) =>
       (await listListingsForAdmin(scope, { search: MARKER, pageSize: 100 })).items.map((i) => i.id)
-    const cityIds = await listed(CITY)
-    check("CITY lists its city's listing only", cityIds.length === 1 && cityIds[0] === mA1.id, cityIds)
+    const marketIds = await listed(MARKET)
+    check("MARKET lists the listing at the outlet placed in its market only", marketIds.length === 1 && marketIds[0] === mA1.id, marketIds)
     const countryIds = await listed(COUNTRY)
     check("COUNTRY lists its country's listings only",
       countryIds.includes(mA1.id) && countryIds.includes(mA2.id) && !countryIds.includes(mB1.id), countryIds)
 
     // Manipulated filters cannot widen the scope.
-    const viaMerchant = await listListingsForAdmin(CITY, { search: MARKER, merchantId: vA.id, outletId: oA2.id })
-    check("CITY + an outlet filter naming another city returns nothing", viaMerchant.items.length === 0)
-    check("CITY + a country filter naming another country is a 404",
-      await refusal(listListingsForAdmin(CITY, { countrySlug: countryB.slug })) === "COUNTRY_NOT_FOUND")
+    const viaMerchant = await listListingsForAdmin(MARKET, { search: MARKER, merchantId: vA.id, outletId: oA2.id })
+    check("MARKET + an outlet filter naming another market's outlet returns nothing", viaMerchant.items.length === 0)
+    check("MARKET + a country filter, even its own area's country, is a 404 (never country-wide)",
+      await refusal(listListingsForAdmin(MARKET, { countrySlug: countryA.slug })) === "COUNTRY_NOT_FOUND")
+    check("MARKET + a country filter naming another country is a 404",
+      await refusal(listListingsForAdmin(MARKET, { countrySlug: countryB.slug })) === "COUNTRY_NOT_FOUND")
 
     // Acting.
-    check("CITY can hide a listing in its own city",
-      await refusal(applyListingControl(mA1.id, "hide", R, superAdmin.id, CITY)) === "NO_ERROR")
-    check("CITY cannot act on a listing in another city of its country (404)",
-      await refusal(applyListingControl(mA2.id, "hide", R, superAdmin.id, CITY)) === "NOT_FOUND")
-    check("CITY cannot act in another country (404)",
-      await refusal(applyListingControl(mB1.id, "hide", R, superAdmin.id, CITY)) === "NOT_FOUND")
-    check("CITY cannot suspend the DISH (dish-wide, 403)",
-      await refusal(setMenuItemStatus(dishA.id, "SUSPENDED", R, superAdmin.id, CITY, "ACTIVE")) === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE")
+    check("MARKET can hide a listing in its own market",
+      await refusal(applyListingControl(mA1.id, "hide", R, superAdmin.id, MARKET)) === "NO_ERROR")
+    check("MARKET cannot act on a listing in another market of its country (404)",
+      await refusal(applyListingControl(mA2.id, "hide", R, superAdmin.id, MARKET)) === "NOT_FOUND")
+    check("MARKET cannot act in another country (404)",
+      await refusal(applyListingControl(mB1.id, "hide", R, superAdmin.id, MARKET)) === "NOT_FOUND")
+    check("MARKET cannot suspend the DISH (dish-wide, 403)",
+      await refusal(setMenuItemStatus(dishA.id, "SUSPENDED", R, superAdmin.id, MARKET, "ACTIVE")) === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE")
 
     check("COUNTRY can act on a single listing anywhere in its country",
       await refusal(applyListingControl(mA2.id, "suspend", R, superAdmin.id, COUNTRY)) === "NO_ERROR")
@@ -214,7 +237,7 @@ async function main() {
       await refusal(setMenuItemStatus(dishB.id, "SUSPENDED", R, superAdmin.id, COUNTRY, "ACTIVE")) === "NOT_FOUND")
 
     // Menus belong to one outlet: scoped like a listing, not by the merchant's
-    // country (a CITY admin used to read every menu in their country).
+    // country (a MARKET admin reads only its market's outlets' menus).
     const mkMenu = (outletId: string, tag: string) => prisma.menu.create({
       data: {
         outletId, name: `${MARKER} Menu ${tag}`,
@@ -224,11 +247,11 @@ async function main() {
     })
     const menuA1 = await mkMenu(oA1.id, "a1")
     const menuA2 = await mkMenu(oA2.id, "a2")
-    const cityMenus = (await listMenusForAdmin(CITY, { merchantId: vA.id })).map((m) => m.id)
-    check("CITY reads its city's menus only (merchant drill-down kept inside the scope)",
-      cityMenus.includes(menuA1.id) && !cityMenus.includes(menuA2.id), cityMenus)
-    check("CITY opening another city's menu is a 404",
-      await refusal(getMenuForAdmin(menuA2.id, CITY)) === "NOT_FOUND")
+    const marketMenus = (await listMenusForAdmin(MARKET, { merchantId: vA.id })).map((m) => m.id)
+    check("MARKET reads its market's menus only (merchant drill-down kept inside the scope)",
+      marketMenus.includes(menuA1.id) && !marketMenus.includes(menuA2.id), marketMenus)
+    check("MARKET opening another market's menu is a 404",
+      await refusal(getMenuForAdmin(menuA2.id, MARKET)) === "NOT_FOUND")
     const countryMenus = (await listMenusForAdmin(COUNTRY, { merchantId: vA.id })).map((m) => m.id)
     check("COUNTRY reads every menu in its country", countryMenus.includes(menuA1.id) && countryMenus.includes(menuA2.id))
 
@@ -250,7 +273,7 @@ async function main() {
         data: {
           email: `${MARKER}-eff-${tag}@example.test`, firstName: "Smoke", lastName: `eff-${tag}`, roleId,
           status: opts.status ?? "active", isActive: (opts.status ?? "active") === "active",
-          ...(opts.scope === false ? {} : { scopes: { create: { scopeType: "COUNTRY", country: { connect: { id: countryA.id } } } } }),
+          ...(opts.scope === false ? {} : { scopes: { create: { scopeType: "COUNTRY", countryId: countryA.id } } }),
           permissions: { create: (opts.keys ?? [MOD]).map((key) => ({ permission: { connect: { key } }, grantedBy: { connect: { id: superAdmin.id } } })) },
         },
       })
@@ -276,7 +299,7 @@ async function main() {
         include: {
           role       : { include: { permissions: { select: { permission: { select: { key: true, isActive: true } } } } } },
           permissions: { include: { permission: true } },
-          scopes     : { include: { city: { select: { countryId: true, status: true } } } },
+          scopes     : { include: { marketplaceArea: { select: { countryId: true, authorizedAt: true, retiredAt: true } } } },
         },
       })
       const req = { adminUser } as unknown as Request & { adminPermissions: string[]; adminScopeValid: boolean }

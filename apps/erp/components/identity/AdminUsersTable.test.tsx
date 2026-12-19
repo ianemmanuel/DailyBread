@@ -25,9 +25,9 @@ const result = (users: AdminUserListItem[]): ListAdminUsersResult => ({
 
 const KE = { id: "ke", name: "Kenya", code: "KE" }
 const users = [
-  row("g", [{ id: "1", scopeType: "GLOBAL", countryId: null, cityId: null }]),
-  row("c", [{ id: "2", scopeType: "COUNTRY", countryId: "ke", cityId: null, country: KE }]),
-  row("n", [{ id: "3", scopeType: "CITY", countryId: "ke", cityId: "nbo", country: KE, city: { id: "nbo", name: "Nairobi" } }]),
+  row("g", [{ id: "1", scopeType: "GLOBAL", countryId: null, marketplaceAreaId: null }]),
+  row("c", [{ id: "2", scopeType: "COUNTRY", countryId: "ke", marketplaceAreaId: null, country: KE }]),
+  row("n", [{ id: "3", scopeType: "MARKET", countryId: "ke", marketplaceAreaId: "nbo", country: KE, market: { id: "nbo", name: "Nairobi" } }]),
 ]
 const headers = () => [...document.querySelectorAll("th")].map((th) => th.textContent)
 
