@@ -649,6 +649,11 @@ async function main() {
         r.status === 403 && r.json.code === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE", r.json)
     }
     check("…and the dish is unchanged", JSON.stringify(await dishSnapshot()) === JSON.stringify(dishBeforeCity))
+    // A group whose dishes are sold nowhere in the admin's market is not
+    // there at all: 404, never the 403 that would confirm it exists.
+    asAdmin(admin.id, [READ, MOD, ENF], { isGlobal: false, countryIds: [], marketplaceAreaIds: [`${MARKER}-areab`], marketCountryId: countryB.id, tier: "MARKET" })
+    const foreignGroup = await call("POST", `${D}/modifier-groups/${d1.dish.modifierGroups[0].id}/approve`, {})
+    check("another market's admin approving the group → 404", foreignGroup.status === 404 && foreignGroup.json.code === "NOT_FOUND", foreignGroup.json)
 
     asAdmin(admin.id, [READ, MOD, ENF], SCOPE_A)
     const countryDetail = (await call("GET", `${D}/${wingsId}`)).json.data as Json

@@ -652,13 +652,25 @@ async function getGroupWithScope(groupId: string, scope: AdminScopeContext) {
     select: {
       id: true, name: true, merchantId: true, reviewStatus: true, deletedAt: true,
       merchant   : { select: { countryId: true, deletedAt: true } },
-      menuItems: { where: { menuItem: { deletedAt: null } }, select: { menuItemId: true } },
+      menuItems: {
+        where : { menuItem: { deletedAt: null } },
+        select: {
+          menuItemId: true,
+          // Where its dishes are sold: a market admin reads a group only
+          // through a dish it can read (dishInReadScope), as getItemWithScope.
+          menuItem: { select: { outletMeals: { select: { outlet: { select: { id: true, latitude: true, longitude: true } } } } } },
+        },
+      },
     },
   })
   if (!group || group.deletedAt || group.merchant.deletedAt) {
     throw new ApiError(404, "Option group not found", "NOT_FOUND")
   }
-  if (!scope.isGlobal && !scope.countryIds.includes(group.merchant.countryId)) {
+  const outlets = [...new Map(
+    group.menuItems.flatMap((m) => m.menuItem.outletMeals.map((om) => [om.outlet.id, om.outlet] as const)),
+  ).values()]
+  const reach = await marketReachForOutlets(scope, outlets)
+  if (!dishInReadScope(scope, { countryId: group.merchant.countryId, outletIds: outlets.map((o) => o.id) }, reach)) {
     throw new ApiError(404, "Option group not found", "NOT_FOUND")
   }
   // A group's verdict moves its dish at every outlet — dish-wide, like the
