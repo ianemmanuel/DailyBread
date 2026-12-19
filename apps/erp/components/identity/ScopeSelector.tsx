@@ -57,6 +57,9 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
   const tiers = actorTiers.filter((t) => (allowedTiers ?? []).includes(t))
   const [countries, setCountries] = useState<Country[]>([])
   const [markets,   setMarkets]   = useState<Record<string, ScopeMarket[]>>({})
+  // Countries whose market list failed to load: shown as a failure, never as
+  // "no markets" (a failed read must not look like an empty one).
+  const [marketsFailed, setMarketsFailed] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     // /api/countries proxies the paginated backend list ({ countries, total, ... }),
@@ -79,12 +82,23 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
     try {
       const res  = await fetch(`/api/geography/marketplace-areas?countryId=${encodeURIComponent(countryId)}&state=authorized`)
       const data = await res.json()
-      const items: ScopeMarket[] = res.ok ? (data.data?.items ?? []).map((a: ScopeMarket) => ({ id: a.id, name: a.name, countryId: a.countryId })) : []
+      if (!res.ok) throw new Error("markets")
+      const items: ScopeMarket[] = (data.data?.items ?? []).map((a: ScopeMarket) => ({ id: a.id, name: a.name, countryId: a.countryId }))
       setMarkets((prev) => ({ ...prev, [countryId]: items }))
+      setMarketsFailed((prev) => ({ ...prev, [countryId]: false }))
     } catch {
-      setMarkets((prev) => ({ ...prev, [countryId]: [] }))
+      // Not cached: choosing the country again retries.
+      setMarketsFailed((prev) => ({ ...prev, [countryId]: true }))
     }
   }
+
+  // An existing MARKET scope (the edit form) arrives with its country already
+  // chosen: load that country's markets so the current market is shown.
+  const marketCountry = value[0]?.scopeType === "MARKET" ? value[0].countryId : undefined
+  useEffect(() => {
+    if (marketCountry) void fetchMarkets(marketCountry)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marketCountry])
 
   function addScope() {
     const first = tiers[0]
@@ -168,7 +182,7 @@ export function ScopeSelector({ isGlobalActor, actorCountries, value, onChange, 
                 onChange={(v) => updateScope(index, { marketplaceAreaId: v })}
                 placeholder="Select market…"
                 searchPlaceholder="Search markets…"
-                emptyLabel="No authorized market found."
+                emptyLabel={marketsFailed[scope.countryId] ? "Markets could not be loaded. Try again." : "No authorized market found."}
                 className="rounded-md"
                 aria-label="Market"
               />

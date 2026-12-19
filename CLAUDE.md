@@ -206,6 +206,7 @@ R2 grants public access per BUCKET, so a public path in the private bucket would
 ### ERP specifics
 
 - Neutral, dense, operational; light-only. Pages call `getAdminSession()` (`lib/auth/session.ts`) and gate on its permission keys only for navigation; **per-record actions come from server `capabilities`**.
+- **Create actions come from the server too.** The Geography lists (areas, zones, restrictions, cities) return `canCreate`, the create rule itself; "New area", "New zone", "New restriction" and "Add City" show only when it is true (a MARKET admin holding a write key creates nothing). A MARKET scope is labelled by the session's `scope.market.name` (Go only), never by its area id.
 - Marketing routes: `/marketing/[id]` read-only, `/marketing/[id]/edit` the form. Cuisines: pages (`/food-tags/cuisines/[slug]`, `/edit`); dietary tags: Sheet.
 
 ### Merchant dashboard specifics

@@ -243,6 +243,9 @@ export interface SessionScopeContext {
   marketplaceAreaIds : string[]
   /** A MARKET scope's area's country (a label). */
   marketCountryId : string | null
+  /** A valid MARKET scope's area, named for display (Go's session only:
+   *  Express may not read an area's name). A label, never authority. */
+  market? : { id: string; name: string }
   /** The SERVER's tier. The ERP reads this rather than re-deriving one from
    *  the raw rows; NONE when the scope is invalid. */
   tier?   : AdminScopeTier

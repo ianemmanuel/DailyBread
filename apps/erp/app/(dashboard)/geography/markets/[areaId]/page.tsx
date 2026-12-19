@@ -42,7 +42,7 @@ export default async function MarketplaceAreaPage({ params }: Props) {
       <AreaDetail key={area.updatedAt} area={area} context={context} history={history} />
       {canReadZones && (
         <ZonesPanel key={`zones-${area.updatedAt}`} area={area} zones={zones?.items ?? null}
-          canWrite={session.permissions.includes(AdminPermissions.SETTINGS_ZONES_WRITE)} />
+          canWrite={zones?.canCreate ?? false} />
       )}
     </div>
   )

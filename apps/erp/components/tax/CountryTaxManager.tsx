@@ -34,13 +34,24 @@ export async function CountryTaxManager({ searchParams }: Props) {
   if (!session.permissions.includes(AdminPermissions.FINANCE_TAX_READ)) redirect("/overview")
 
   /*
-   * A country's tax position is country-WIDE policy, so a market-tier admin only
-   * ever reads it. The backend refuses them too (assertCountryTaxScope); this
-   * stops rendering controls that could only 403.
+   * A country's tax position is country-WIDE policy. A MARKET (or NONE) scope
+   * reaches no country: the backend answers its read with a 404, so ask
+   * nothing and say why, rather than showing a refusal as a failed request.
    */
-  const canManage =
-    session.permissions.includes(AdminPermissions.FINANCE_TAX_MANAGE) &&
-    isCountryWideTier(getScopeTier(session))
+  if (!isCountryWideTier(getScopeTier(session))) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Header showFilter={false} countries={[]} selectedSlug={undefined} />
+        <EmptyState
+          icon={Receipt}
+          title="Set country-wide"
+          description="A country's tax position and rates are managed by country-wide admins. A market scope does not reach them."
+        />
+      </div>
+    )
+  }
+
+  const canManage = session.permissions.includes(AdminPermissions.FINANCE_TAX_MANAGE)
 
   const params = await searchParams
   const { countries, showFilter } = await getFilterableCountries(session.scope.isGlobal)

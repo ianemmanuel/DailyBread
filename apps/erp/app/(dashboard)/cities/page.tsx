@@ -112,7 +112,7 @@ export default async function CitiesPage({ searchParams }: PageProps) {
             </Link>
           </p>
         </div>
-        {canWrite && (
+        {(tableResult?.canCreate ?? false) && (
           <CreateCityDialog
             countryId={selected.id}
             countryName={selected.name}

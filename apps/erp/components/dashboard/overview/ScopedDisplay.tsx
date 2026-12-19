@@ -126,21 +126,19 @@ function MarketScope({
   scope  : SessionScopeContext
   variant: "badge" | "card" | "inline"
 }) {
-  const count = scope.marketplaceAreaIds.length
+  // One scope per admin, so one market. Its name comes from the session;
+  // without it (an older server) say "Your market", never the raw area id.
+  const label = scope.market?.name ?? "Your market"
 
   if (variant === "inline") {
-    return (
-      <span className="text-xs font-medium text-foreground">
-        {count === 1 ? scope.marketplaceAreaIds[0] : `${count} Markets`}
-      </span>
-    )
+    return <span className="text-xs font-medium text-foreground">{label}</span>
   }
 
   if (variant === "badge") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
         <Building2 className="h-3 w-3" aria-hidden="true" />
-        {count === 1 ? scope.marketplaceAreaIds[0] : `${count} Markets`}
+        {label}
       </span>
     )
   }
@@ -151,12 +149,8 @@ function MarketScope({
         <Building2 className="h-5 w-5 text-blue-600" aria-hidden="true" />
       </div>
       <div>
-        <p className="text-sm font-semibold text-foreground">
-          {count === 1 ? "Market Scope" : `${count} Markets`}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {scope.marketplaceAreaIds.slice(0, 3).join(", ") + (count > 3 ? ` +${count - 3}` : "")}
-        </p>
+        <p className="text-sm font-semibold text-foreground">Market Scope</p>
+        <p className="text-xs text-muted-foreground">{label}</p>
       </div>
     </div>
   )
