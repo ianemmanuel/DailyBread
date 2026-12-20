@@ -7,6 +7,7 @@ import { startDocumentExpiryCron } from "@/jobs/merchant/document-expiry.job"
 import { startOutletComplianceCron } from "@/jobs/merchant/outlet-compliance.job"
 import { startComplianceCaseSyncCron } from "@/jobs/merchant/compliance-case-sync.job"
 import { startMerchantOpsNotificationsCron } from "@/jobs/merchant/merchant-ops-notifications.job"
+import { startProfileFlagDeliveryCron } from "@/jobs/merchant/profile-flag-delivery.job"
 import { registerProviderAdapters } from "@/modules/finance/providers/register-adapters"
 // TODO: point this at your real audit deletion job function
 // import { runAuditDeletionJob } from "@/services/audit"
@@ -16,6 +17,7 @@ let documentExpiryCronTask: ReturnType<typeof cron.schedule> | undefined
 let outletComplianceCronTask: ReturnType<typeof cron.schedule> | undefined
 let complianceCaseSyncCronTask: ReturnType<typeof cron.schedule> | undefined
 let merchantOpsNotificationsCronTask: ReturnType<typeof cron.schedule> | undefined
+let profileFlagDeliveryCronTask: ReturnType<typeof cron.schedule> | undefined
 
 //* R2 client — construction is synchronous and doesn't touch the
 //* network, so there's nothing to await. Kept as a singleton here so
@@ -62,6 +64,7 @@ export async function initExternalServices() {
   outletComplianceCronTask = startOutletComplianceCron()
   complianceCaseSyncCronTask = startComplianceCaseSyncCron()
   merchantOpsNotificationsCronTask = startMerchantOpsNotificationsCron()
+  profileFlagDeliveryCronTask = startProfileFlagDeliveryCron()
 }
 
 //* Called from shutdown.ts so a scheduled job doesn't fire mid-shutdown
@@ -72,4 +75,5 @@ export function stopExternalServices() {
   outletComplianceCronTask?.stop()
   complianceCaseSyncCronTask?.stop()
   merchantOpsNotificationsCronTask?.stop()
+  profileFlagDeliveryCronTask?.stop()
 }
