@@ -1,14 +1,11 @@
 import { prisma, OutletAdminStatus, OutletReviewStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
-import { logger } from "@/lib/pino/logger"
-import { auditService } from "@/services/audit"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { getOutletGoLiveStatus, getOutletMealPlanReadiness } from "@/modules/merchant"
 import { toCsv } from "@/lib/csv"
 import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
 
-const serviceLog = logger.child({ module: "admin-outlet-service" })
 
 /*
  * Admin-side outlet moderation — the gap documented throughout CLAUDE.md's
@@ -199,71 +196,9 @@ export async function getOutletForAdmin(outletId: string, scope: AdminScopeConte
   }
 }
 
-//* Review — resolves a merchant-side flag. Approve doesn't undo the flag
-//* history (flagReasons stays as an audit trail); reject requires a
-//* reason and is a pure content-moderation verdict — it deliberately does
-//* NOT touch adminStatus, same "the flag is visible, the operational
-//* action is separate" pattern as compliance issues never auto-suspending.
-
-export async function approveOutlet(outletId: string, actorId: string, scope: AdminScopeContext) {
-  const outlet = await getOutletWithScope(outletId, scope)
-  if (outlet.reviewStatus === OutletReviewStatus.MANUALLY_APPROVED) {
-    throw new ApiError(400, "This outlet is already approved", "ALREADY_APPROVED")
-  }
-
-  const updated = await prisma.outlet.update({
-    where: { id: outletId },
-    data : {
-      reviewStatus   : OutletReviewStatus.MANUALLY_APPROVED,
-      reviewedAt      : new Date(),
-      adminReviewedBy: actorId,
-      rejectionReason: null,
-    },
-  })
-
-  serviceLog.info({ outletId, actorId }, "Outlet approved")
-  auditService.log({
-    adminUserId: actorId,
-    action     : "outlet.approved",
-    entityType : "Outlet",
-    entityId   : outletId,
-    changes    : { before: { reviewStatus: outlet.reviewStatus }, after: { reviewStatus: "MANUALLY_APPROVED" } },
-  })
-
-  return updated
-}
-
-export async function rejectOutlet(outletId: string, reason: string, actorId: string, scope: AdminScopeContext) {
-  if (!reason?.trim()) throw new ApiError(400, "A reason is required to reject an outlet", "REASON_REQUIRED")
-
-  const outlet = await getOutletWithScope(outletId, scope)
-  if (outlet.reviewStatus === OutletReviewStatus.MANUALLY_REJECTED) {
-    throw new ApiError(400, "This outlet is already rejected", "ALREADY_REJECTED")
-  }
-
-  const updated = await prisma.outlet.update({
-    where: { id: outletId },
-    data : {
-      reviewStatus   : OutletReviewStatus.MANUALLY_REJECTED,
-      reviewedAt      : new Date(),
-      adminReviewedBy: actorId,
-      rejectionReason: reason.trim(),
-    },
-  })
-
-  serviceLog.warn({ outletId, actorId }, "Outlet rejected")
-  auditService.log({
-    adminUserId: actorId,
-    action     : "outlet.rejected",
-    entityType : "Outlet",
-    entityId   : outletId,
-    changes    : { before: { reviewStatus: outlet.reviewStatus }, after: { reviewStatus: "MANUALLY_REJECTED" } },
-    metadata   : { reason: reason.trim() },
-  })
-
-  return updated
-}
-
+//* The review decision (approve / reject) is the Go backend's too (merchant PLAN
+//* 1.8): it is the single writer of Outlet.reviewStatus.
+//*
 //* Operational status — suspend/reinstate/decommission/activate — is the Go
 //* backend's (merchant PLAN 1.8): /admin/v1/merchants/outlets/:id/{suspend,
 //* reinstate,ban,decommission,unban,activate} are routed to it by the gateway.

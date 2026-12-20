@@ -59,15 +59,11 @@ import {
   handleListMerchantProfiles,
   handleExportMerchantProfilesCsv,
   handleGetMerchantProfileForAdmin,
-  handleApproveMerchantProfile,
-  handleRejectMerchantProfile,
 } from "../../controllers/admin.merchantProfile.controller"
 import {
   handleListOutlets,
   handleExportOutletsCsv,
   handleGetOutletForAdmin,
-  handleApproveOutlet,
-  handleRejectOutlet,
 } from "../../controllers/admin.outlet.controller"
 import {
   handleGetOutletDocuments,
@@ -264,9 +260,9 @@ merchantRouter.get("/profiles", requirePermission(AdminPermissions.MERCHANTS_PRO
 // Must be registered before "/profiles/:merchantId".
 merchantRouter.get("/profiles/export", requirePermission(AdminPermissions.MERCHANTS_PROFILES_READ), handleExportMerchantProfilesCsv)
 merchantRouter.get("/profiles/:merchantId", requirePermission(AdminPermissions.MERCHANTS_PROFILES_READ), handleGetMerchantProfileForAdmin)
-merchantRouter.post("/profiles/:merchantId/approve", requirePermission(AdminPermissions.MERCHANTS_PROFILES_MODERATE), handleApproveMerchantProfile)
-merchantRouter.post("/profiles/:merchantId/reject", requirePermission(AdminPermissions.MERCHANTS_PROFILES_MODERATE), handleRejectMerchantProfile)
 
+// Outlet review (approve/reject) and the profile review are the Go backend's
+// (merchant PLAN 1.7, 1.8), routed by the gateway.
 // Outlet moderation — Roadmap "Admin-side outlet moderation" (CLAUDE.md).
 // Review resolves a merchant-side flag (approve/reject). The operational
 // lifecycle (suspend/reinstate/ban(=decommission)/unban/activate) and the
@@ -276,8 +272,6 @@ merchantRouter.get("/outlets", requirePermission(AdminPermissions.MERCHANTS_OUTL
 // Must be registered before "/outlets/:outletId".
 merchantRouter.get("/outlets/export", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleExportOutletsCsv)
 merchantRouter.get("/outlets/:outletId", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletForAdmin)
-merchantRouter.post("/outlets/:outletId/approve", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleApproveOutlet)
-merchantRouter.post("/outlets/:outletId/reject", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleRejectOutlet)
 
 //* OUTLET-scoped documents — review (approve / send back for revision).
 merchantRouter.get("/outlets/:outletId/documents", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletDocuments)

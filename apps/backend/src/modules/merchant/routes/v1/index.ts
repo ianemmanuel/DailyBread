@@ -4,7 +4,6 @@ import documentRouter from './merchant.documents.routes'
 import accountDocumentRouter from './merchant.accountDocuments.routes'
 import outletRouter from "./merchant.outlet.routes"
 import payoutRouter from "./merchant.payout.routes"
-import profileRouter from "./merchant.profile.routes"
 import discountRouter from './merchant.discount.routes'
 import authRouter from "../merchant.auth.routes"
 import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage, memberOutletFilter, requireAllOutlets } from "../../middlewares"
@@ -32,7 +31,8 @@ v1Router.use('/documents', documentRouter)
 v1Router.use('/account-documents', requireMerchantPermission("documents.manage"), accountDocumentRouter)
 v1Router.use('/outlets',outletRouter)
 v1Router.use('/payouts', requireMerchantPermission("finance.manage"), payoutRouter)
-v1Router.use('/profile', requireReadOrManage("merchant.profile.read", "merchant.profile.manage"), profileRouter)
+//* /profile (the merchant's public profile: read, save, media, publish, food tags) is the
+//* Go backend's (merchant PLAN 1.7), routed there by the gateway.
 /*
  * The menu API is owned by the meals module; the merchant module keeps what is
  * genuinely its own at this mount: the ACTIVE authoring gate (a merchant builds

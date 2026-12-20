@@ -3,13 +3,10 @@ import {
   handleListOutlets,
   handleListOutletCities,
   handleGetOutlet,
-  handleCreateOutlet,
-  handleUpdateOutlet,
   handleDeactivateOutlet,
   handleReactivateOutlet,
   handleCloseOutletTemporarily,
   handleReopenOutlet,
-  handleSetPrimaryOutlet,
   handleSetOperatingHours,
 } from "../../controllers/merchant.outlet.controller"
 import {
@@ -28,10 +25,9 @@ const outletRouter: Router = Router()
 
 outletRouter.get("/",    requireMerchantPermission("outlets.read"), handleListOutlets)
 outletRouter.get("/cities", requireMerchantPermission("outlets.read"), handleListOutletCities)
-outletRouter.post("/",   requireMerchantPermission("outlets.manage"), handleCreateOutlet)
+//* POST /, PATCH /:id and POST /:id/set-primary are the Go backend's (merchant PLAN 1.8), routed by the gateway.
 
 outletRouter.get("/:id",    requireOutletPermission("outlets.read"), handleGetOutlet)
-outletRouter.patch("/:id",  requireOutletPermission("outlets.manage"), handleUpdateOutlet)
 
 //* Activation / closure
 outletRouter.post("/:id/deactivate",         requireOutletPermission("outlets.availability.manage"), handleDeactivateOutlet)
@@ -40,7 +36,6 @@ outletRouter.post("/:id/close-temporarily",  requireOutletPermission("outlets.av
 outletRouter.post("/:id/reopen",             requireOutletPermission("outlets.availability.manage"), handleReopenOutlet)
 
 //* Other operations
-outletRouter.post("/:id/set-primary",        requireOutletPermission("outlets.manage"), handleSetPrimaryOutlet)
 outletRouter.put("/:id/operating-hours",     requireOutletPermission("outlets.hours.manage"), handleSetOperatingHours)
 
 //* OUTLET-scoped documents (health permit, etc.)

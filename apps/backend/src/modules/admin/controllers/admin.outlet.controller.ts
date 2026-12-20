@@ -2,13 +2,10 @@ import type { RequestHandler } from "express"
 import type { AdminRequest } from "@repo/types/backend"
 import type { OutletReviewStatus, OutletAdminStatus } from "@repo/db"
 import { sendSuccess } from "@/helpers/api-response/response"
-import { ApiError } from "@/middleware/error"
 import {
   listOutlets,
   exportOutletsCsv,
   getOutletForAdmin,
-  approveOutlet,
-  rejectOutlet,
 } from "../services/admin.outlet.service"
 
 export const handleListOutlets: RequestHandler = async (req, res, next) => {
@@ -53,26 +50,6 @@ export const handleGetOutletForAdmin: RequestHandler = async (req, res, next) =>
     const { outletId } = req.params as { outletId: string }
     const data = await getOutletForAdmin(outletId, adminScope)
     return sendSuccess(res, data, "Outlet fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleApproveOutlet: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { outletId } = req.params as { outletId: string }
-    const data = await approveOutlet(outletId, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Outlet approved")
-  } catch (err) { next(err) }
-}
-
-export const handleRejectOutlet: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { outletId } = req.params as { outletId: string }
-    const { reason } = req.body as { reason?: string }
-    if (!reason?.trim()) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const data = await rejectOutlet(outletId, reason, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Outlet rejected")
   } catch (err) { next(err) }
 }
 
