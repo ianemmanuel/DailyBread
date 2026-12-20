@@ -52,11 +52,17 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
 
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_READ)) redirect("/merchants")
 
+  // The merchant's own data is the Go backend's; its documents, compliance
+  // issues and payout accounts (Compliance and Finance) are the Express
+  // backend's. One page, two reads, merged: the shape the page always saw.
   let account: any
   try {
-    account = await adminFetch(`/admin/v1/merchants/accounts/${id}`, {
-      next: { revalidate: 60, tags: [`merchant-account-${id}`] },
-    })
+    const next = { revalidate: 60, tags: [`merchant-account-${id}`] }
+    const [own, operations] = await Promise.all([
+      adminFetch<any>(`/admin/v1/merchants/accounts/${id}`, { next }),
+      adminFetch<{ documents: unknown[]; payoutAccounts: unknown[]; compliance: unknown }>(`/admin/v1/merchants/accounts/${id}/operations`, { next }),
+    ])
+    account = { ...own, ...operations }
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err

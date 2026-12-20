@@ -1145,151 +1145,22 @@ export async function rejectDocument(
   return updated
 }
 
-//* List merchant accounts
-
-const MERCHANT_SORT_COLUMNS: Record<string, string> = {
-  legalBusinessName: "legalBusinessName",
-  status            : "status",
-  createdAt         : "createdAt",
-}
-
-interface MerchantAccountFilters {
-  status?      : MerchantStatus
-  countrySlug? : string
-  search?      : string
-  merchantTypeId?: string
-  bannedOnly?  : boolean
-}
-
-//* Shared where-builder — used by both listMerchantAccounts and
-//* exportMerchantAccountsCsv (same "export can never drift from the page"
-//* convention as buildApplicationsWhere above).
-async function buildMerchantAccountsWhere(filters: MerchantAccountFilters, adminScope: AdminScopeContext) {
-  const { status, countrySlug, search, merchantTypeId, bannedOnly } = filters
-  // countrySlug is optional — most admins browse across their entire
-  // scope, not one country at a time. Only resolve/narrow when one was
-  // actually requested; resolving unconditionally (the previous
-  // behavior here) meant an unscoped request silently fell back to
-  // Prisma's findFirst() and narrowed every list to a single arbitrary
-  // country — the same bug listApplications had and was fixed for.
-  const countryId = countrySlug
-    ? await getCountryIdFromSlug(countrySlug, adminScope)
-    : undefined
-
-  const where: any = {
-    deletedAt: null,
-    ...buildMerchantScopeFilter(adminScope, countryId),
-    ...(status ? { status } : {}),
-    ...(merchantTypeId ? { merchantTypeId } : {}),
-    // Two OR lists (ban, search) must not share a key: AND them (bug class 2).
-    AND: [
-      ...(bannedOnly ? [{ OR: [{ status: "BANNED" }, { user: { isBanned: true } }] }] : []),
-      ...(search ? [{
-        OR: [
-          { legalBusinessName: { contains: search, mode: "insensitive" } },
-          { businessEmail    : { contains: search, mode: "insensitive" } },
-        ],
-      }] : []),
-    ],
-  }
-  return where
-}
-
-export async function listMerchantAccounts(
-  filters: MerchantAccountFilters & { sort?: string; dir?: string; page?: number; pageSize?: number },
-  adminScope: AdminScopeContext,
-) {
-  const { sort, dir, page = 1, pageSize = 20 } = filters
-  const sortColumn = MERCHANT_SORT_COLUMNS[sort ?? ""] ?? "createdAt"
-  const sortDir     = dir === "asc" ? "asc" : "desc"
-  const skip = (page - 1) * pageSize
-
-  const where = await buildMerchantAccountsWhere(filters, adminScope)
-
-  const [accounts, total] = await Promise.all([
-    prisma.merchantAccount.findMany({
-      where,
-      skip,
-      take   : pageSize,
-      orderBy: { [sortColumn]: sortDir },
-      include: {
-        country   : { select: { id: true, name: true, code: true } },
-        merchantType: { select: { id: true, name: true } },
-        user      : { select: { isBanned: true } },
-        _count    : { select: { outlets: true } },
-      },
-    }),
-    prisma.merchantAccount.count({ where }),
-  ])
-
-  return { accounts, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }
-}
-
-const MAX_MERCHANT_ACCOUNTS_EXPORT_ROWS = 5000
-
-export async function exportMerchantAccountsCsv(filters: MerchantAccountFilters, adminScope: AdminScopeContext): Promise<string> {
-  const where = await buildMerchantAccountsWhere(filters, adminScope)
-  const rows = await prisma.merchantAccount.findMany({
-    where,
-    take   : MAX_MERCHANT_ACCOUNTS_EXPORT_ROWS,
-    orderBy: { createdAt: "desc" },
-    include: {
-      country   : { select: { name: true } },
-      merchantType: { select: { name: true } },
-      user      : { select: { isBanned: true } },
-      _count    : { select: { outlets: true } },
-    },
-  })
-  return toCsv(rows.map((v) => ({
-    legalBusinessName: v.legalBusinessName,
-    businessEmail    : v.businessEmail,
-    country          : v.country?.name ?? "",
-    merchantType       : v.merchantType?.name ?? "",
-    status           : v.user?.isBanned ? "BANNED" : v.status,
-    outletCount      : v._count.outlets,
-    // Exported as a human percentage, not raw basis points: a spreadsheet
-    // cell reading 1500 for a 15% commission is a support ticket.
-    commissionRate   : v.commissionRateBps != null ? `${v.commissionRateBps / 100}%` : "",
-    createdAt        : v.createdAt.toISOString().slice(0, 10),
-  })), [
-    { key: "legalBusinessName", label: "Business Name" },
-    { key: "businessEmail",     label: "Business Email" },
-    { key: "country",           label: "Country" },
-    { key: "merchantType",        label: "Category" },
-    { key: "status",            label: "Status" },
-    { key: "outletCount",       label: "Outlets" },
-    { key: "commissionRate",    label: "Commission Rate" },
-    { key: "createdAt",         label: "Joined" },
-  ])
-}
+//* The account directory (list, export, one account's own data) is the Go
+//* backend's (merchant PLAN 1.6), routed to it by the gateway. What stays here
+//* is what belongs to Compliance and Finance, until their modules move.
 
 //* Get one merchant account
 
-export async function getMerchantAccount(merchantId: string, actorScope: AdminScopeContext, actorPermissions: AdminPermissionKey[] = []) {
+/*
+ * One account's Compliance and Finance slice: its documents, the compliance
+ * issues computed from them, and its payout accounts (identifiers masked).
+ * The ERP merges it with the Go backend's account read (the merchant's own
+ * data: identity, outlets, readiness, suspensions). Out of scope is 404.
+ */
+export async function getMerchantAccountOperations(merchantId: string, actorScope: AdminScopeContext, actorPermissions: AdminPermissionKey[] = []) {
   const account = await prisma.merchantAccount.findUnique({
     where  : { id: merchantId },
     include: {
-      country    : true,
-      merchantType : true,
-      application: true,
-      // Banning is identity-level (MerchantUser.isBanned) — surfaced here so
-      // the detail page can show it correctly (MerchantAccount.status alone
-      // never reflects a ban, see banMerchant/unbanMerchant).
-      user       : { select: { isBanned: true, banReason: true, bannedAt: true } },
-      outlets    : {
-        where  : { deletedAt: null },
-        select : {
-          id          : true,
-          name        : true,
-          adminStatus : true,
-          reviewStatus: true,
-          cityId      : true,
-          latitude    : true,
-          longitude   : true,
-          addressLine1: true,
-          createdAt   : true,
-        },
-      },
       documents: {
         where  : { supersededAt: null },
         include: { documentType: { select: { id: true, name: true, expiryWarningDays: true } } },
@@ -1303,32 +1174,16 @@ export async function getMerchantAccount(merchantId: string, actorScope: AdminSc
           },
         },
       },
-      merchantProfile: true,
     },
   })
 
-  if (!account || account.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId)) {
-    throw new ApiError(403, "This merchant is outside your scope", "SCOPE_FORBIDDEN")
+  if (!account || account.deletedAt || (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId))) {
+    throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
   }
-
-  // City names are batch-fetched separately rather than N+1ing. (Outlet.city
-  // has been a relation since geography slice 9; this read predates it.)
-  const cityIds = [...new Set(account.outlets.map((o) => o.cityId))]
-  const cities = cityIds.length
-    ? await prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true } })
-    : []
-  const cityById = new Map(cities.map((c) => [c.id, c]))
-  const outlets = account.outlets.map((o) => ({ ...o, city: cityById.get(o.cityId) ?? null }))
 
   // Compliance visibility is its own permission (MERCHANTS_COMPLIANCE_READ) —
   // an admin who can read the merchant directory but wasn't granted
   // compliance access gets no `compliance` field at all, not an empty one.
-  // Includes MISSING (no document uploaded at all for something required)
-  // alongside EXPIRED/EXPIRING_SOON — account.documents alone can't tell
-  // you about a document that was never uploaded, which is exactly the
-  // blind spot this used to have (see getMerchantComplianceIssues).
   const canReadCompliance = actorPermissions.includes(AdminPermissions.MERCHANTS_COMPLIANCE_READ)
   const [complianceIssues, operationalIssues] = canReadCompliance
     ? await Promise.all([getMerchantComplianceIssues(merchantId, actorScope), getMerchantOperationalIssues(merchantId, actorScope)])
@@ -1344,30 +1199,20 @@ export async function getMerchantAccount(merchantId: string, actorScope: AdminSc
     hasMissingPayoutAccount: !!operationalIssues?.hasMissingPayoutAccount,
   }
 
-  // Roadmap VM-P2-02 (CLAUDE.md) — duplicate bank/mobile-money account
-  // detection, gated the same way as compliance above: only computed (and
-  // only ever shown) for an admin who actually holds payout-management
-  // access, not exposed as a side channel to anyone who can merely view
-  // the merchant.
+  // Duplicate bank/mobile-money account detection, only for an admin who holds
+  // payout-management access (not a side channel to anyone who can view).
   const canManagePayouts = actorPermissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE)
   const duplicateFlags = canManagePayouts
     ? await getDuplicatePayoutFlags(merchantId, account.countryId)
     : new Map<string, number>()
-  // CLAUDE.md #7 — payout account identifiers are encrypted at rest;
-  // presentPayoutAccount() strips the ciphertext and attaches `masked`,
-  // the same boundary the merchant-facing endpoints use.
+  // Payout account identifiers are encrypted at rest; presentPayoutAccount()
+  // strips the ciphertext and attaches `masked`.
   const payoutAccounts = account.payoutAccounts.map((p) => ({
     ...presentPayoutAccount(p, { includeRiskSignals: canManagePayouts }),
     duplicateElsewhere: duplicateFlags.get(p.id) ?? 0,
   }))
 
-  // Merchant-level selling readiness — the SAME authoritative getMerchantGoLiveStatus
-  // the merchant dashboard renders, never a re-derivation here. Gated only by the
-  // MERCHANTS_ACCOUNTS_READ this endpoint already requires; the underlying facts
-  // (payout / profile / outlet) are all already in this response.
-  const goLiveStatus = await getMerchantGoLiveStatus(merchantId)
-
-  return { ...account, outlets, compliance, payoutAccounts, goLiveStatus }
+  return { documents: account.documents, payoutAccounts, compliance }
 }
 
 //* The account lifecycle (suspend, reinstate, ban; unban is refused: a ban

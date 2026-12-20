@@ -20,9 +20,7 @@ import {
   handleReassignApplication,
   handleEscalateApplication,
   handleListEligibleReviewTargets,
-  handleListMerchantAccounts,
-  handleExportMerchantAccountsCsv,
-  handleGetMerchantAccount,
+  handleGetMerchantAccountOperations,
   handleApproveDocument,
   handleRejectDocument,
 } from "../../controllers/admin.merchant.controller"
@@ -133,14 +131,9 @@ merchantRouter.post("/applications/:id/escalate", requirePermission(AdminPermiss
 merchantRouter.get("/applications/:id/eligible-reviewers", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW), handleListEligibleReviewTargets)
 
 // Accounts
-merchantRouter.get("/accounts", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_READ ), handleListMerchantAccounts)
-// merchants:accounts:export already existed in the permission catalog and
-// merchant_ops's pool (pre-provisioned, never wired to an actual endpoint
-// until now) — its own dedicated permission, distinct from READ, matching
-// its description ("Export merchant account data as CSV..."). Must be
-// registered before "/accounts/:id".
-merchantRouter.get("/accounts/export", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_EXPORT), handleExportMerchantAccountsCsv)
-merchantRouter.get("/accounts/:id", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_READ), handleGetMerchantAccount)
+// The directory (list, export, one account) is the Go backend's; this is the
+// Compliance and Finance slice the ERP merges into its account page.
+merchantRouter.get("/accounts/:id/operations", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_READ), handleGetMerchantAccountOperations)
 
 // Payout account verification — Roadmap Phase 1 (CLAUDE.md): the manual
 // path that lets a merchant's payout account ever actually reach VERIFIED.
