@@ -136,9 +136,9 @@ export async function getMerchantKPIs( scope: AdminScopeContext ): Promise<Merch
     prisma.merchantAccount.count({ where: { ...where, deletedAt: null } }),
     prisma.merchantAccount.count({ where: { ...where, deletedAt: null, status: "ACTIVE" } }),
     prisma.merchantAccount.count({ where: { ...where, deletedAt: null, status: "SUSPENDED" } }),
-    // Ban is identity-level (MerchantUser.isBanned), not MerchantAccount.status
-    // — see schema-changes.md / admin.merchant.service.ts's banMerchant.
-    prisma.merchantAccount.count({ where: { ...where, deletedAt: null, user: { isBanned: true } } }),
+    // A ban is MerchantAccount.status BANNED (merchant PLAN 1.6); a person-level
+    // ban recorded before it still counts.
+    prisma.merchantAccount.count({ where: { ...where, deletedAt: null, OR: [{ status: "BANNED" }, { user: { isBanned: true } }] } }),
     // Pending = submitted OR currently under review — both need admin action
     prisma.merchantApplication.count({
       where: {...where, status: { in: ["SUBMITTED", "UNDER_REVIEW"] }},

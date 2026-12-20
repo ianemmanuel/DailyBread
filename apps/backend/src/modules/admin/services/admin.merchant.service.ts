@@ -1181,13 +1181,16 @@ async function buildMerchantAccountsWhere(filters: MerchantAccountFilters, admin
     ...buildMerchantScopeFilter(adminScope, countryId),
     ...(status ? { status } : {}),
     ...(merchantTypeId ? { merchantTypeId } : {}),
-    ...(bannedOnly ? { user: { isBanned: true } } : {}),
-    ...(search ? {
-      OR: [
-        { legalBusinessName: { contains: search, mode: "insensitive" } },
-        { businessEmail    : { contains: search, mode: "insensitive" } },
-      ],
-    } : {}),
+    // Two OR lists (ban, search) must not share a key: AND them (bug class 2).
+    AND: [
+      ...(bannedOnly ? [{ OR: [{ status: "BANNED" }, { user: { isBanned: true } }] }] : []),
+      ...(search ? [{
+        OR: [
+          { legalBusinessName: { contains: search, mode: "insensitive" } },
+          { businessEmail    : { contains: search, mode: "insensitive" } },
+        ],
+      }] : []),
+    ],
   }
   return where
 }
