@@ -205,7 +205,7 @@ export function CreateOutletForm({ cities }: Props) {
       toast.success("Outlet created!", {
         description: data.data?.clearanceStatus === "PENDING_DOCUMENTS"
           ? "Upload the required document under Documents to bring it live."
-          : "Your new location is live once you publish your storefront.",
+          : "Your new location is registered. We activate it once it meets the requirements, then it goes live with your storefront.",
       })
 
       /*

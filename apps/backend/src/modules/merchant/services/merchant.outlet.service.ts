@@ -194,12 +194,14 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
       isMainOutlet  : existingCount === 0,
       adminStatus   : OutletAdminStatus.ACTIVE,
       /*
-       * Interim (merchant PLAN §F, G-1): until outlet registration moves to
-       * the Go backend with Part 4's readiness, a new outlet starts ACTIVE as
-       * it always has. Go owns every later lifecycle change.
+       * A new outlet is PENDING_ACTIVATION (architecture §2.3, §6): approval is
+       * not trading. The Go backend activates it (merchant PLAN 1.8: manual
+       * activation, gated by readiness and Geography) and owns every later
+       * lifecycle change. This registration write stays here, with the
+       * Compliance clearance rule and the moderation it depends on, until
+       * those move (PLAN G-1).
        */
-      status        : "ACTIVE",
-      activatedAt   : new Date(),
+      status        : "PENDING_ACTIVATION",
       reviewStatus  : isFlagged ? OutletReviewStatus.FLAGGED : OutletReviewStatus.AUTO_APPROVED,
       flagReasons,
       flaggedAt     : isFlagged ? new Date() : null,
