@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { outletDisplayStatus, OUTLET_STATUS_BADGE, OUTLET_STATUS_LABEL } from "@/lib/merchants/outletStatus"
 import { redirect, notFound } from "next/navigation"
 import { BackButton } from "@/components/shared/BackButton"
 import Link from "next/link"
@@ -29,12 +30,6 @@ const REVIEW_BADGE: Record<OutletReviewStatus, string> = {
 }
 const REVIEW_LABEL: Record<OutletReviewStatus, string> = {
   AUTO_APPROVED: "Auto-approved", FLAGGED: "Flagged", MANUALLY_APPROVED: "Approved", MANUALLY_REJECTED: "Rejected",
-}
-const ADMIN_STATUS_BADGE: Record<string, string> = {
-  ACTIVE: "badge-success", SUSPENDED: "badge-warning", SUSPENDED_COMPLIANCE: "badge-warning", BANNED: "badge-danger",
-}
-const ADMIN_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active", SUSPENDED: "Suspended", SUSPENDED_COMPLIANCE: "Suspended · document expired", BANNED: "Banned",
 }
 const FLAG_REASON_LABEL: Record<string, string> = {
   INAPPROPRIATE_NAME    : "Inappropriate name",
@@ -130,7 +125,7 @@ export default async function OutletDetailPage({ params }: Props) {
             )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className={REVIEW_BADGE[outlet.reviewStatus]}>{REVIEW_LABEL[outlet.reviewStatus]}</span>
-              <span className={ADMIN_STATUS_BADGE[outlet.adminStatus]}>{ADMIN_STATUS_LABEL[outlet.adminStatus] ?? outlet.adminStatus}</span>
+              <span className={OUTLET_STATUS_BADGE[outletDisplayStatus(outlet)]}>{OUTLET_STATUS_LABEL[outletDisplayStatus(outlet)] ?? outletDisplayStatus(outlet)}</span>
               {outlet.clearanceStatus === "PENDING_DOCUMENTS" && <span className="badge-warning">Pending document</span>}
               {outlet.isMainOutlet && <span className="badge-neutral">Main outlet</span>}
               {outlet.isTemporarilyClosed && <span className="badge-warning">Temporarily closed</span>}
@@ -161,7 +156,7 @@ export default async function OutletDetailPage({ params }: Props) {
         </div>
       )}
 
-      {outlet.adminStatus === "SUSPENDED" && (
+      {outlet.status === "SUSPENDED" && (
         <div className="rounded-2xl border border-warning/30 bg-warning-bg px-5 py-4">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0 text-warning" />
@@ -175,7 +170,7 @@ export default async function OutletDetailPage({ params }: Props) {
         </div>
       )}
 
-      {outlet.adminStatus === "SUSPENDED_COMPLIANCE" && (
+      {outlet.adminStatus === "SUSPENDED_COMPLIANCE" && outlet.status !== "DECOMMISSIONED" && (
         <div className="rounded-2xl border border-warning/30 bg-warning-bg px-5 py-4">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0 text-warning" />
@@ -189,14 +184,14 @@ export default async function OutletDetailPage({ params }: Props) {
         </div>
       )}
 
-      {outlet.adminStatus === "BANNED" && (
+      {outlet.status === "DECOMMISSIONED" && (
         <div className="rounded-2xl border border-destructive/30 bg-destructive-bg px-5 py-4">
           <div className="flex items-center gap-2">
             <Ban className="h-4 w-4 shrink-0 text-destructive" />
-            <p className="text-sm font-semibold text-destructive">Banned</p>
+            <p className="text-sm font-semibold text-destructive">Decommissioned</p>
           </div>
-          <p className="mt-0.5 text-sm text-foreground">{outlet.adminBanReason ?? "No reason on record"}</p>
-          {outlet.adminBannedAt && <p className="mt-1 text-xs text-muted-foreground">Since {new Date(outlet.adminBannedAt).toLocaleDateString()}</p>}
+          <p className="mt-0.5 text-sm text-foreground">{outlet.decommissionReason ?? outlet.adminBanReason ?? "No reason on record"}</p>
+          {(outlet.decommissionedAt ?? outlet.adminBannedAt) && <p className="mt-1 text-xs text-muted-foreground">Since {new Date((outlet.decommissionedAt ?? outlet.adminBannedAt)!).toLocaleDateString()}</p>}
         </div>
       )}
 

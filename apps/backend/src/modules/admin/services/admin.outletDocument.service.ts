@@ -134,7 +134,9 @@ export async function approveOutletDocument(documentId: string, actorId: string,
   if (doc.outlet.adminStatus === "SUSPENDED_COMPLIANCE" && clearance === "CLEARED") {
     await prisma.outlet.update({
       where: { id: doc.outletId },
-      data : { adminStatus: "ACTIVE", adminSuspendedAt: null, adminSuspendUntil: null, adminSuspensionReason: null },
+      // The marker only: adminSuspend* belong to the Go backend's platform
+      // suspension (merchant PLAN G-1(b)).
+      data : { adminStatus: "ACTIVE" },
     })
     auditService.log({
       adminUserId: SYSTEM_USER_ID,

@@ -19,10 +19,6 @@ import {
   listMerchantAccounts,
   exportMerchantAccountsCsv,
   getMerchantAccount,
-  suspendMerchant,
-  reinstateMerchant,
-  banMerchant,
-  unbanMerchant,
   approveDocument,
   rejectDocument,
 } from "../services/admin.merchant.service"
@@ -269,45 +265,5 @@ export const handleGetMerchantAccount: RequestHandler = async (req, res, next) =
     const { id }         = req.params as { id: string }
     const account        = await getMerchantAccount(id, adminScope, adminPermissions)
     return sendSuccess(res, account, "Merchant account fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleSuspendMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const { reason }                = req.body
-    if (!reason) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const result = await suspendMerchant(id, reason, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant suspended")
-  } catch (err) { next(err) }
-}
-
-export const handleReinstateMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const result = await reinstateMerchant(id, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant reinstated")
-  } catch (err) { next(err) }
-}
-
-export const handleBanMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const { reason }                = req.body
-    if (!reason) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const result = await banMerchant(id, reason, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant banned")
-  } catch (err) { next(err) }
-}
-
-export const handleUnbanMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const result = await unbanMerchant(id, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant unbanned")
   } catch (err) { next(err) }
 }

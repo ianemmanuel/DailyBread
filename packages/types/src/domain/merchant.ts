@@ -439,7 +439,8 @@ export type OutletGoLiveBlocker =
   | "REVIEW_REJECTED"            // an admin rejected the outlet in content review
   | "OUTLET_SUSPENDED"           // admin-suspended
   | "OUTLET_SUSPENDED_COMPLIANCE"// auto-suspended over an expired CRITICAL document
-  | "OUTLET_BANNED"
+  | "OUTLET_BANNED"              // decommissioned (terminal; the legacy name is kept)
+  | "OUTLET_PENDING_ACTIVATION"  // registered, not yet activated by DailyBread
   | "TEMPORARILY_CLOSED"         // merchant closed it temporarily
   | "MERCHANT_NOT_LIVE"            // the merchant hasn't published their storefront
   | "OUTLET_DEACTIVATED"        // the merchant deactivated this outlet themselves (Outlet.merchantDisabledAt)

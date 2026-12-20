@@ -352,7 +352,8 @@ export async function getMerchantGoLiveStatus(merchantId: string): Promise<Merch
       where: {
         merchantId, deletedAt: null,
         merchantDisabledAt  : null,                       // a merchant-deactivated outlet doesn't count
-        adminStatus       : OutletAdminStatus.ACTIVE,
+        status            : "ACTIVE",                  // the lifecycle (Go's)
+        adminStatus       : OutletAdminStatus.ACTIVE,  // the compliance marker
         clearanceStatus   : "CLEARED",
         reviewStatus      : { not: "MANUALLY_REJECTED" },
         ...notTemporarilyClosedWhere(new Date()),

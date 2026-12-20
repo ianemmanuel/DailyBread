@@ -193,6 +193,13 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
       deliveryFeeMinor  : deliveryFeeMinor  ?? null,
       isMainOutlet  : existingCount === 0,
       adminStatus   : OutletAdminStatus.ACTIVE,
+      /*
+       * Interim (merchant PLAN §F, G-1): until outlet registration moves to
+       * the Go backend with Part 4's readiness, a new outlet starts ACTIVE as
+       * it always has. Go owns every later lifecycle change.
+       */
+      status        : "ACTIVE",
+      activatedAt   : new Date(),
       reviewStatus  : isFlagged ? OutletReviewStatus.FLAGGED : OutletReviewStatus.AUTO_APPROVED,
       flagReasons,
       flaggedAt     : isFlagged ? new Date() : null,
@@ -214,10 +221,11 @@ export async function createOutlet(merchantId: string, input: CreateOutletReques
 export async function updateOutlet(merchantId: string, outletId: string, input: UpdateOutletRequest) {
   const existing = await assertMerchantOwnsOutlet(outletId, merchantId)
 
-  if (existing.adminStatus === OutletAdminStatus.BANNED) {
-    throw new ApiError(403, "This outlet has been banned and cannot be edited", "OUTLET_BANNED")
+  // The lifecycle is Outlet.status (the Go backend's, merchant PLAN 1.8).
+  if (existing.status === "DECOMMISSIONED") {
+    throw new ApiError(403, "This outlet has been decommissioned and cannot be edited", "OUTLET_DECOMMISSIONED")
   }
-  if (existing.adminStatus === OutletAdminStatus.SUSPENDED) {
+  if (existing.status === "SUSPENDED") {
     throw new ApiError(403, "This outlet is suspended and cannot be edited", "OUTLET_SUSPENDED")
   }
   if (existing.adminStatus === "SUSPENDED_COMPLIANCE") {
@@ -380,7 +388,7 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
     where : { id: outletId },
     select: {
       id: true, deletedAt: true, merchantDisabledAt: true, latitude: true, longitude: true,
-      clearanceStatus: true, adminStatus: true, reviewStatus: true, temporarilyClosedUntil: true,
+      clearanceStatus: true, adminStatus: true, status: true, reviewStatus: true, temporarilyClosedUntil: true,
       merchant: { select: { country: { select: { outletInspectionPolicy: true } } } },
     },
   })
@@ -406,6 +414,7 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
   // lockstep so a merchant-deactivated outlet can't look meal-plan-eligible.
   const clearedToServe =
     outlet.clearanceStatus === "CLEARED" &&
+    outlet.status === "ACTIVE" &&
     outlet.adminStatus === OutletAdminStatus.ACTIVE &&
     outlet.reviewStatus !== OutletReviewStatus.MANUALLY_REJECTED &&
     !isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()) &&
@@ -451,7 +460,7 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
     where : { id: outletId },
     select: {
       id: true, merchantId: true, deletedAt: true, merchantDisabledAt: true, latitude: true, longitude: true,
-      clearanceStatus: true, adminStatus: true, reviewStatus: true, temporarilyClosedUntil: true,
+      clearanceStatus: true, adminStatus: true, status: true, reviewStatus: true, temporarilyClosedUntil: true,
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
@@ -470,9 +479,10 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
 
   if (outlet.clearanceStatus === "PENDING_DOCUMENTS")                blockers.push("PENDING_DOCUMENTS")
   if (outlet.reviewStatus === OutletReviewStatus.MANUALLY_REJECTED)  blockers.push("REVIEW_REJECTED")
-  if (outlet.adminStatus === OutletAdminStatus.SUSPENDED)            blockers.push("OUTLET_SUSPENDED")
+  if (outlet.status === "PENDING_ACTIVATION")                        blockers.push("OUTLET_PENDING_ACTIVATION")
+  if (outlet.status === "SUSPENDED")                                 blockers.push("OUTLET_SUSPENDED")
   if (outlet.adminStatus === "SUSPENDED_COMPLIANCE")                 blockers.push("OUTLET_SUSPENDED_COMPLIANCE")
-  if (outlet.adminStatus === OutletAdminStatus.BANNED)               blockers.push("OUTLET_BANNED")
+  if (outlet.status === "DECOMMISSIONED")                            blockers.push("OUTLET_BANNED")
   if (outlet.merchantDisabledAt)                                       blockers.push("OUTLET_DEACTIVATED")
   if (isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date())) blockers.push("TEMPORARILY_CLOSED")
 
@@ -526,11 +536,29 @@ export async function listOutletInspectionsForMerchant(merchantId: string, outle
 export interface ListOutletsParams {
   /** Free text over outlet name and address. */
   search?: string
-  /** Outlet.adminStatus — ACTIVE | SUSPENDED | SUSPENDED_COMPLIANCE | BANNED. */
+  /** ACTIVE | SUSPENDED | SUSPENDED_COMPLIANCE | BANNED (= DECOMMISSIONED) | PENDING_ACTIVATION. */
   status?: string
+  /** A RESTRICTED member's outlets (merchant PLAN 1.3); null/undefined = all. */
+  outletIds?: string[] | null
   cityId?: string
   page?  : number
   pageSize?: number
+}
+
+/*
+ * The list's status filter keeps its values; the lifecycle is Outlet.status
+ * (the Go backend's) and adminStatus only the compliance marker.
+ */
+function merchantLifecycleWhere(v: string): Prisma.OutletWhereInput {
+  switch (v) {
+    case "ACTIVE"              : return { status: "ACTIVE", adminStatus: OutletAdminStatus.ACTIVE }
+    case "SUSPENDED"           : return { status: "SUSPENDED" }
+    case "SUSPENDED_COMPLIANCE": return { adminStatus: "SUSPENDED_COMPLIANCE" }
+    case "BANNED"              :
+    case "DECOMMISSIONED"      : return { status: "DECOMMISSIONED" }
+    case "PENDING_ACTIVATION"  : return { status: "PENDING_ACTIVATION" }
+    default                    : return { id: { in: [] } }
+  }
 }
 
 /**
@@ -548,7 +576,8 @@ export async function listOutlets(merchantId: string, params: ListOutletsParams 
 
   const where: Prisma.OutletWhereInput = { merchantId, deletedAt: null }
   if (params.cityId) where.cityId = params.cityId
-  if (params.status) where.adminStatus = params.status as Prisma.OutletWhereInput["adminStatus"]
+  if (params.outletIds) where.id = { in: params.outletIds }
+  if (params.status) Object.assign(where, merchantLifecycleWhere(params.status))
   if (params.search?.trim()) {
     const q = params.search.trim()
     where.OR = [
@@ -587,9 +616,9 @@ export async function listOutlets(merchantId: string, params: ListOutletsParams 
 }
 
 /** The merchant's cities, for the list page's city filter. */
-export async function listOutletCities(merchantId: string) {
+export async function listOutletCities(merchantId: string, outletIds?: string[] | null) {
   const rows = await prisma.outlet.findMany({
-    where : { merchantId, deletedAt: null },
+    where : { merchantId, deletedAt: null, ...(outletIds ? { id: { in: outletIds } } : {}) },
     select: { cityId: true },
     distinct: ["cityId"],
   })
@@ -606,8 +635,8 @@ export async function listOutletCities(merchantId: string) {
 export async function deactivateOutlet(merchantId: string, outletId: string) {
   const existing = await assertMerchantOwnsOutlet(outletId, merchantId)
 
-  if (existing.adminStatus === OutletAdminStatus.BANNED) {
-    throw new ApiError(403, "This outlet has been banned", "OUTLET_BANNED")
+  if (existing.status === "DECOMMISSIONED") {
+    throw new ApiError(403, "This outlet has been decommissioned", "OUTLET_DECOMMISSIONED")
   }
   if (existing.merchantDisabledAt) {
     throw new ApiError(400, "This outlet is already deactivated", "ALREADY_DEACTIVATED")
@@ -633,7 +662,7 @@ export async function reactivateOutlet(merchantId: string, outletId: string) {
   if (!existing.merchantDisabledAt) {
     throw new ApiError(400, "This outlet is not deactivated", "NOT_DEACTIVATED")
   }
-  if (existing.adminStatus !== OutletAdminStatus.ACTIVE) {
+  if (existing.status === "SUSPENDED" || existing.status === "DECOMMISSIONED" || existing.adminStatus !== OutletAdminStatus.ACTIVE) {
     throw new ApiError(403, "This outlet cannot be reactivated — contact support", "OUTLET_NOT_ACTIVE")
   }
 
@@ -651,7 +680,7 @@ export async function reactivateOutlet(merchantId: string, outletId: string) {
 export async function closeOutletTemporarily(merchantId: string, outletId: string, reopenAt: Date) {
   const existing = await assertMerchantOwnsOutlet(outletId, merchantId)
 
-  if (existing.adminStatus !== OutletAdminStatus.ACTIVE) {
+  if (existing.status !== "ACTIVE" || existing.adminStatus !== OutletAdminStatus.ACTIVE) {
     throw new ApiError(403, "This outlet is not active", "OUTLET_NOT_ACTIVE")
   }
   if (existing.merchantDisabledAt) {
@@ -694,7 +723,10 @@ export async function reopenOutlet(merchantId: string, outletId: string) {
 //*Set primary outlet
 
 export async function setPrimaryOutlet(merchantId: string, outletId: string) {
-  await assertMerchantOwnsOutlet(outletId, merchantId)
+  const existing = await assertMerchantOwnsOutlet(outletId, merchantId)
+  if (existing.status === "DECOMMISSIONED") {
+    throw new ApiError(403, "This outlet has been decommissioned", "OUTLET_DECOMMISSIONED")
+  }
 
   await prisma.$transaction([
     prisma.outlet.updateMany({

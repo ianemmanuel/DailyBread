@@ -9,10 +9,6 @@ import {
   getOutletForAdmin,
   approveOutlet,
   rejectOutlet,
-  suspendOutlet,
-  reinstateOutlet,
-  banOutlet,
-  unbanOutlet,
 } from "../services/admin.outlet.service"
 
 export const handleListOutlets: RequestHandler = async (req, res, next) => {
@@ -80,42 +76,3 @@ export const handleRejectOutlet: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-export const handleSuspendOutlet: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { outletId } = req.params as { outletId: string }
-    const { reason, suspendUntil } = req.body as { reason?: string; suspendUntil?: string }
-    if (!reason?.trim()) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const data = await suspendOutlet(outletId, reason, adminUser.id, adminScope, suspendUntil ? new Date(suspendUntil) : undefined)
-    return sendSuccess(res, data, "Outlet suspended")
-  } catch (err) { next(err) }
-}
-
-export const handleReinstateOutlet: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { outletId } = req.params as { outletId: string }
-    const data = await reinstateOutlet(outletId, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Outlet reinstated")
-  } catch (err) { next(err) }
-}
-
-export const handleBanOutlet: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { outletId } = req.params as { outletId: string }
-    const { reason } = req.body as { reason?: string }
-    if (!reason?.trim()) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const data = await banOutlet(outletId, reason, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Outlet banned")
-  } catch (err) { next(err) }
-}
-
-export const handleUnbanOutlet: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { outletId } = req.params as { outletId: string }
-    const data = await unbanOutlet(outletId, adminUser.id, adminScope)
-    return sendSuccess(res, data, "Outlet unbanned")
-  } catch (err) { next(err) }
-}

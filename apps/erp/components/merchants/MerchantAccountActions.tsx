@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm } from "@tanstack/react-form"
 import { toast } from "sonner"
-import { Ban, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Ban, RefreshCw, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,21 +14,22 @@ import { suspendMerchantSchema } from "@/lib/zod/merchant"
 interface Props {
   merchantId     : string
   currentStatus: string
-  /** MerchantUser.isBanned — ban is identity-level, not reflected in currentStatus. */
+  /** The merchant is banned (status BANNED, terminal: there is no unban). */
   isBanned     : boolean
   /** MERCHANTS_ACCOUNTS_SUSPEND */
   canSuspend   : boolean
   /** MERCHANTS_ACCOUNTS_REINSTATE — distinct from canSuspend; the backend checks it separately */
   canReinstate : boolean
-  /** MERCHANTS_ACCOUNTS_BAN — also gates unban, same permission both directions */
+  /** MERCHANTS_ACCOUNTS_BAN */
   canBan       : boolean
 }
 
 type ActiveForm = "suspend" | "ban" | null
 
 /**
- * MerchantAccountActions — suspend / reinstate / ban / unban controls.
- * Suspend/ban require a reason before confirming. Reinstate/unban are a
+ * MerchantAccountActions — suspend / reinstate / ban controls. A ban is
+ * permanent (merchant PLAN 1.6): there is no unban.
+ * Suspend/ban require a reason before confirming. Reinstate is a
  * single click (no reason required).
  */
 export function MerchantAccountActions({ merchantId, currentStatus, isBanned, canSuspend, canReinstate, canBan }: Props) {
@@ -48,22 +49,6 @@ export function MerchantAccountActions({ merchantId, currentStatus, isBanned, ca
             } else {
                 const data = await res.json()
                 toast.error("Failed to reinstate", { description: data.message })
-            }
-        })
-    }
-
-    async function doUnban() {
-        startTransition(async () => {
-            const res = await fetch(`/api/merchants/accounts/${merchantId}/unban`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-            })
-            if (res.ok) {
-                toast.success("Merchant unbanned")
-                router.refresh()
-            } else {
-                const data = await res.json()
-                toast.error("Failed to unban", { description: data.message })
             }
         })
     }
@@ -114,12 +99,6 @@ export function MerchantAccountActions({ merchantId, currentStatus, isBanned, ca
             <Button size="sm" variant="destructive" className="rounded-full" onClick={() => setActive("ban")}>
               <Ban className="mr-2 h-4 w-4" />
               Ban
-            </Button>
-          )}
-          {canBan && isBanned && (
-            <Button size="sm" variant="outline" className="rounded-full" disabled={isPending} onClick={doUnban}>
-              <ShieldCheck className="mr-2 h-4 w-4" />
-              {isPending ? "Unbanning…" : "Unban"}
             </Button>
           )}
         </div>

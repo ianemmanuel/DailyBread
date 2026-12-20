@@ -23,10 +23,6 @@ import {
   handleListMerchantAccounts,
   handleExportMerchantAccountsCsv,
   handleGetMerchantAccount,
-  handleSuspendMerchant,
-  handleReinstateMerchant,
-  handleBanMerchant,
-  handleUnbanMerchant,
   handleApproveDocument,
   handleRejectDocument,
 } from "../../controllers/admin.merchant.controller"
@@ -74,10 +70,6 @@ import {
   handleGetOutletForAdmin,
   handleApproveOutlet,
   handleRejectOutlet,
-  handleSuspendOutlet,
-  handleReinstateOutlet,
-  handleBanOutlet,
-  handleUnbanOutlet,
 } from "../../controllers/admin.outlet.controller"
 import {
   handleGetOutletDocuments,
@@ -149,10 +141,6 @@ merchantRouter.get("/accounts", requirePermission(AdminPermissions.MERCHANTS_ACC
 // registered before "/accounts/:id".
 merchantRouter.get("/accounts/export", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_EXPORT), handleExportMerchantAccountsCsv)
 merchantRouter.get("/accounts/:id", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_READ), handleGetMerchantAccount)
-merchantRouter.post("/accounts/:id/suspend", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_SUSPEND), handleSuspendMerchant)
-merchantRouter.post("/accounts/:id/reinstate", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_REINSTATE), handleReinstateMerchant)
-merchantRouter.post("/accounts/:id/ban", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_BAN), handleBanMerchant)
-merchantRouter.post("/accounts/:id/unban", requirePermission(AdminPermissions.MERCHANTS_ACCOUNTS_BAN), handleUnbanMerchant)
 
 // Payout account verification — Roadmap Phase 1 (CLAUDE.md): the manual
 // path that lets a merchant's payout account ever actually reach VERIFIED.
@@ -287,18 +275,16 @@ merchantRouter.post("/profiles/:merchantId/approve", requirePermission(AdminPerm
 merchantRouter.post("/profiles/:merchantId/reject", requirePermission(AdminPermissions.MERCHANTS_PROFILES_MODERATE), handleRejectMerchantProfile)
 
 // Outlet moderation — Roadmap "Admin-side outlet moderation" (CLAUDE.md).
-// Review resolves a merchant-side flag (approve/reject); suspend/reinstate/
-// ban/unban is the operational lifecycle, independent of review.
+// Review resolves a merchant-side flag (approve/reject). The operational
+// lifecycle (suspend/reinstate/ban(=decommission)/unban/activate) and the
+// merchant account's suspend/reinstate/ban/unban are the Go backend's
+// (merchant PLAN 1.6, 1.8), routed to it by the gateway.
 merchantRouter.get("/outlets", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleListOutlets)
 // Must be registered before "/outlets/:outletId".
 merchantRouter.get("/outlets/export", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleExportOutletsCsv)
 merchantRouter.get("/outlets/:outletId", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletForAdmin)
 merchantRouter.post("/outlets/:outletId/approve", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleApproveOutlet)
 merchantRouter.post("/outlets/:outletId/reject", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleRejectOutlet)
-merchantRouter.post("/outlets/:outletId/suspend", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleSuspendOutlet)
-merchantRouter.post("/outlets/:outletId/reinstate", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleReinstateOutlet)
-merchantRouter.post("/outlets/:outletId/ban", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleBanOutlet)
-merchantRouter.post("/outlets/:outletId/unban", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleUnbanOutlet)
 
 //* OUTLET-scoped documents — review (approve / send back for revision).
 merchantRouter.get("/outlets/:outletId/documents", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletDocuments)

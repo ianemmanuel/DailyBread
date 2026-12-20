@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { outletDisplayStatus, OUTLET_STATUS_BADGE, OUTLET_STATUS_LABEL } from "@/lib/merchants/outletStatus"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { Store, Flag, ShieldAlert, Ban, FileDown, FileClock } from "lucide-react"
@@ -50,7 +51,8 @@ const ADMIN_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "ACTIVE",               label: "Active" },
   { value: "SUSPENDED",            label: "Suspended" },
   { value: "SUSPENDED_COMPLIANCE", label: "Suspended · document expired" },
-  { value: "BANNED",               label: "Banned" },
+  { value: "PENDING_ACTIVATION",   label: "Pending activation" },
+  { value: "DECOMMISSIONED",       label: "Decommissioned" },
 ]
 
 const REVIEW_BADGE: Record<OutletReviewStatus, string> = {
@@ -64,12 +66,6 @@ const REVIEW_LABEL: Record<OutletReviewStatus, string> = {
   AUTO_APPROVED: "Auto-approved", FLAGGED: "Flagged", MANUALLY_APPROVED: "Approved", MANUALLY_REJECTED: "Rejected",
 }
 
-const ADMIN_STATUS_BADGE: Record<string, string> = {
-  ACTIVE: "badge-success", SUSPENDED: "badge-warning", SUSPENDED_COMPLIANCE: "badge-warning", BANNED: "badge-danger",
-}
-const ADMIN_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active", SUSPENDED: "Suspended", SUSPENDED_COMPLIANCE: "Doc expired", BANNED: "Banned",
-}
 
 const FLAG_REASON_LABEL: Record<string, string> = {
   INAPPROPRIATE_NAME    : "Inappropriate name",
@@ -275,7 +271,7 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
                       <span className={REVIEW_BADGE[outlet.reviewStatus]}>{REVIEW_LABEL[outlet.reviewStatus]}</span>
                     </TableCell>
                     <TableCell>
-                      <span className={ADMIN_STATUS_BADGE[outlet.adminStatus]}>{ADMIN_STATUS_LABEL[outlet.adminStatus] ?? outlet.adminStatus}</span>
+                      <span className={OUTLET_STATUS_BADGE[outletDisplayStatus(outlet)]}>{OUTLET_STATUS_LABEL[outletDisplayStatus(outlet)] ?? outletDisplayStatus(outlet)}</span>
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                       {outlet.flagReasons.length > 0

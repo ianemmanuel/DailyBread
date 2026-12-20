@@ -51,7 +51,8 @@ export function sellableOutletWhere(now: Date, narrowing: Prisma.OutletWhereInpu
 const SELLABLE_OUTLET_BASE = {
   deletedAt          : null,
   merchantDisabledAt   : null,
-  adminStatus        : OutletAdminStatus.ACTIVE,
+  status             : "ACTIVE",                  // the lifecycle (the Go backend's, merchant PLAN 1.8)
+  adminStatus        : OutletAdminStatus.ACTIVE,  // the interim compliance marker
   clearanceStatus    : "CLEARED",
   reviewStatus       : {
     in: [OutletReviewStatus.AUTO_APPROVED, OutletReviewStatus.MANUALLY_APPROVED],

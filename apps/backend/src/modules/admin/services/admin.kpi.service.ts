@@ -194,7 +194,7 @@ export async function getOutletKPIs( scope: AdminScopeContext ): Promise<OutletK
 
   const [total, active, totalLastMonth] = await prisma.$transaction([
     prisma.outlet.count({ where: { ...where, deletedAt: null } }),
-    prisma.outlet.count({ where: { ...where, deletedAt: null, adminStatus: "ACTIVE" } }),
+    prisma.outlet.count({ where: { ...where, deletedAt: null, status: "ACTIVE", adminStatus: "ACTIVE" } }),
     prisma.outlet.count({ where: { ...where, deletedAt: null, createdAt: { lt: thisMonth } } }),
   ])
 
