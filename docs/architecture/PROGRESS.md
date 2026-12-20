@@ -128,6 +128,13 @@ What each slice built in the Go backend (moved from `backend/CLAUDE.md`, 2026-12
 - **8E** merchant and customer Clerk webhooks (per-realm Svix verification, the `ClerkWebhookEvent` inbox, out-of-order guard on `clerkUpdatedAt`), first-request provisioning from Clerk's Backend API, monitoring (unmatched-path error log, startup check, `iam.WebhookHealth`). Go's first writes: its inbox, plus IAM's columns of `MerchantUser` and `ConsumerAccount` under the column-disjoint exception.
 - **8F-1** the eight admin identity reads from `iam/internal/realms/admin/identity`: Prisma-shaped queries (same statements, same row order), the delegation policy and setup lanes ported with Express's codes, and the JavaScript rules the bytes depend on (`localeCompare`, `parseInt`, NaN as `null`) in `jsrules.go`.
 
+## Merchant Management in the Go backend (`backend/docs/merchant/PLAN.md`)
+
+| Part | Status |
+|---|---|
+| 1 Foundation | **Partly done 2026-12-20**, branches `merchant-part-1` (Go and DailyBread), not pushed or merged. Built: the foundation migration, membership with the fixed roles MERCHANT_ADMIN / OUTLET_MANAGER / STAFF, invitations, the merchant lifecycle (suspension records, terminal ban), legal entities, the outlet lifecycle (suspend, reinstate, decommission, manual activation), audit and outbox events; Express acts through membership with role gates. Routed to Go (`@goMerchantTeam`, `@goMerchantLifecycle`): the team and invitation API and the account and outlet lifecycle writes. Not yet: profiles (1.7, 1.9), the outlet registration and editing port (1.8), the dashboard Team pages, an authenticated gateway pass. Record and gaps: PLAN.md *Part 1 record* |
+| 2–4 | Not started |
+
 ## Product state
 
 Moved from `DailyBread/CLAUDE.md` (2026-12-05).
