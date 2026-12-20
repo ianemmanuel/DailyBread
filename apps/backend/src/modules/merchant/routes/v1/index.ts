@@ -7,7 +7,7 @@ import payoutRouter from "./merchant.payout.routes"
 import profileRouter from "./merchant.profile.routes"
 import discountRouter from './merchant.discount.routes'
 import authRouter from "../merchant.auth.routes"
-import { requireMerchantState, NON_BANNED_STATES } from "../../middlewares"
+import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage } from "../../middlewares"
 import { createMealsMerchantRouter } from "@/modules/meals"
 import { getMerchantOfferSource } from "../../services/merchant.discount.service"
 
@@ -24,10 +24,15 @@ v1Router.use(requireMerchantState(...NON_BANNED_STATES))
 
 v1Router.use('/application', applicationRouter)
 v1Router.use('/documents', documentRouter)
-v1Router.use('/account-documents', accountDocumentRouter)
+/*
+ * Role gates (merchant PLAN 1.3; the Go backend's table, access/permissions.ts).
+ * /application and /documents are the applicant's own and take none; the
+ * outlet routes gate per route, with the member's outlet scope.
+ */
+v1Router.use('/account-documents', requireMerchantPermission("documents.manage"), accountDocumentRouter)
 v1Router.use('/outlets',outletRouter)
-v1Router.use('/payouts',payoutRouter)
-v1Router.use('/profile',profileRouter)
+v1Router.use('/payouts', requireMerchantPermission("finance.manage"), payoutRouter)
+v1Router.use('/profile', requireReadOrManage("merchant.profile.read", "merchant.profile.manage"), profileRouter)
 /*
  * The menu API is owned by the meals module; the merchant module keeps what is
  * genuinely its own at this mount: the ACTIVE authoring gate (a merchant builds
@@ -35,9 +40,9 @@ v1Router.use('/profile',profileRouter)
  * and its offer preview, composed onto every dish response. Offers stay a
  * merchant concern until pricing (Phase 6) settles their home.
  */
-v1Router.use('/menu', requireMerchantState("ACTIVE"), createMealsMerchantRouter({ offerPreview: getMerchantOfferSource }))
+v1Router.use('/menu', requireMerchantState("ACTIVE"), requireReadOrManage("outlets.read", "menu.manage"), createMealsMerchantRouter({ offerPreview: getMerchantOfferSource }))
 //* Merchant-funded offers. Authoring tier, like the menu.
-v1Router.use('/discounts', discountRouter)
+v1Router.use('/discounts', requireMerchantPermission("discounts.manage"), discountRouter)
 
 // Merchant module info endpoint (optional)
 v1Router.get('/', (req: Request, res: Response) => {

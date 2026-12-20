@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express"
 import { getMerchantAccount } from "@/helpers/auth/merchantAuth"
+import { memberOutletFilter } from "../middlewares"
 import { ApiError } from "@/middleware/error"
 import { sendSuccess } from "@/helpers/api-response/response"
 import {
@@ -28,6 +29,7 @@ export const handleListOutlets = async (req: Request, res: Response, next: NextF
     const { search, status, cityId, page, pageSize } = req.query as Record<string, string>
     const outlets = await listOutlets(auth.merchantAccount.id, {
       search, status, cityId,
+      outletIds: memberOutletFilter(req),
       page    : page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     })
@@ -208,7 +210,7 @@ export const handleSetOperatingHours = async (req: Request, res: Response, next:
 export const handleListOutletCities = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const auth = await getMerchantAccount(req)
-    const cities = await listOutletCities(auth.merchantAccount.id)
+    const cities = await listOutletCities(auth.merchantAccount.id, memberOutletFilter(req))
     return sendSuccess(res, cities, "Outlet cities fetched")
   } catch (err) { next(err) }
 }

@@ -38,3 +38,10 @@ export const merchantAuthChain = [
   verifyMerchantToken,
   loadMerchantContext,
 ] as const
+export {
+  requireMerchantPermission,
+  requireOutletPermission,
+  requireReadOrManage,
+  memberCoversOutlet,
+  memberOutletFilter,
+} from "./requireMerchantPermission"
