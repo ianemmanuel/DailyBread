@@ -6,7 +6,7 @@ import { auditService } from "@/services/audit"
 import { R2Service } from "@/lib/r2"
 import { SYSTEM_USER_ID } from "@/constants/system"
 import { getOutletDocumentRequirements } from "@/modules/merchant"
-import { recomputeOutletClearance } from "@/modules/merchant"
+import { recomputeOutletClearance, holdOutletClearance } from "@/modules/merchant"
 import { notifyMerchantOutletCompliance } from "./admin.outlet.notification.service"
 
 const serviceLog = logger.child({ module: "admin-outlet-document-service" })
@@ -188,6 +188,10 @@ export async function rejectOutletDocument(
 
   const doc = await loadDocInScope(documentId, scope)
   if (doc.status === DocumentStatus.REJECTED) throw new ApiError(400, "Document is already rejected", "ALREADY_REJECTED")
+
+  // A rejection can take clearance away: Go closes the outlet first, and the
+  // rejection is refused if Go cannot be asked (hold-before-write).
+  await holdOutletClearance(doc.outletId)
 
   const now = new Date()
   const updated = await prisma.outletDocument.update({

@@ -1752,7 +1752,7 @@ model Outlet {
   //* outlet's required CRITICAL documents (a later stage wires that); until
   //* then every outlet is CLEARED, preserving today's "live immediately"
   //* behaviour for existing rows.
-  clearanceStatus    OutletClearanceStatus @default(CLEARED)
+  clearanceStatus    OutletClearanceStatus @default(PENDING_DOCUMENTS)
   clearanceUpdatedAt DateTime?
   isMainOutlet       Boolean               @default(false)
   ratings            Float                 @default(0)
@@ -3460,6 +3460,16 @@ model OutboxMessage {
 
   @@index([nextAttemptAt])
   @@index([topic, key])
+}
+
+//* TEMPORARY migration bridge (merchant PLAN 1.7): the merchant.profile.flagged
+//* outbox messages Express has already turned into admin notifications. Written
+//* ONLY by Express's delivery job (jobs/merchant/profile-flag-delivery.job.ts);
+//* Go never touches it. No FK to OutboxMessage, on purpose. Dropped when the
+//* fan-out moves to Go.
+model ProfileFlagDelivery {
+  outboxMessageId String   @id
+  deliveredAt     DateTime @default(now())
 }
 
 //* ─── Geography slice 5: marketplace areas (Go ADR-0003 §2.4) ────────────────

@@ -1,4 +1,5 @@
 import { prisma, DocumentStatus, type OutletClearanceStatus } from "@repo/db"
+import { compliance, ComplianceUnavailableError, type OutletClearanceItem } from "@/lib/compliance"
 import path from "node:path"
 import { ApiError } from "@/errors/ApiError"
 import { logger } from "@/lib/pino/logger"
@@ -7,12 +8,6 @@ import { R2Service } from "@/lib/r2"
 import { assertOwnedKey, merchantDocumentKeyPrefix } from "@/lib/r2/ownedKeys"
 import { SYSTEM_USER_ID } from "@/constants/system"
 import { getOutletDocumentRequirements } from "./merchant.document.service"
-import {
-  selectEnforcedCriticalRequired,
-  outletCriticalDocumentsAllClear,
-  computeOutletCriticalDocuments,
-  type OutletCriticalDocument,
-} from "./merchant.outletClearance"
 
 /*
  * Row shape returned to the merchant dashboard — kept as a local type (not the
@@ -188,6 +183,15 @@ export async function upsertOutletDocument(merchantId: string, outletId: string,
     where: { outletId, documentTypeId: input.documentTypeId, supersededAt: null, status: { not: DocumentStatus.WITHDRAWN } },
   })
 
+  /*
+   * A replacement can take away the outlet's only approved critical document,
+   * so Go's Compliance closes the outlet BEFORE the change (hold-before-write).
+   * If it cannot be reached the upload is refused: a document change must never
+   * leave a stale CLEARED behind for the readers that trust the column. A first
+   * upload for a type with no current document can only help, so it needs none.
+   */
+  if (existing) await holdOutletClearance(outletId)
+
   const now = new Date()
   const [newDoc] = await prisma.$transaction([
     prisma.outletDocument.create({
@@ -225,9 +229,8 @@ export async function upsertOutletDocument(merchantId: string, outletId: string,
     metadata   : { merchantId, merchantUserId: outlet.merchantUserId },
   })
 
-  // A pending replacement can only ever move clearance the "still blocked" way,
-  // but recompute anyway so an outlet that lost its only approved CRITICAL doc
-  // (replaced → back to PENDING) flips to PENDING_DOCUMENTS immediately.
+  // Go decides the new verdict now that the document has committed. If it cannot,
+  // the outlet stays closed (the hold) and Go's reconciliation repairs it.
   await recomputeOutletClearance(outletId)
 
   return newDoc
@@ -243,80 +246,60 @@ export async function getOutletDocumentViewUrl(merchantId: string, outletId: str
 // ─── Clearance ───────────────────────────────────────────────────────────────
 
 /*
- * The single source of truth for Outlet.clearanceStatus: an outlet is
- * PENDING_DOCUMENTS iff it has ≥1 required CRITICAL-severity OUTLET document
- * type that isn't currently APPROVED (and unexpired); otherwise CLEARED.
- * Idempotent — only writes (and audit-logs) when the value actually changes.
- * Called on every outlet-document upsert / admin review, on outlet creation
- * (build order #3), and on any change to the outlet's city or the document
- * requirements.
+ * Outlet.clearanceStatus is decided and written ONLY by the Go backend's
+ * Compliance module (merchant PLAN 1.7/1.8): Express never computes or writes
+ * it. These two calls are how the document workflows stay safe while the
+ * workflows themselves are still Express's:
+ *
+ *   holdOutletClearance      — BEFORE a change that can reduce clearance. Go
+ *                              closes the outlet first; if Go cannot be asked
+ *                              the change is refused (503).
+ *   recomputeOutletClearance — AFTER the change commits. Best effort: a failure
+ *                              leaves the outlet closed (never approval), and
+ *                              Go's reconciliation repairs it.
  */
-export async function recomputeOutletClearance(outletId: string): Promise<OutletClearanceStatus> {
-  const outlet = await prisma.outlet.findUnique({
-    where : { id: outletId },
-    select: {
-      id: true, cityId: true, clearanceStatus: true,
-      merchant: { select: { countryId: true, merchantTypeId: true } },
-    },
-  })
-  if (!outlet) return "CLEARED"
+const CLEARANCE_UNAVAILABLE_MESSAGE = "Document clearance can't be updated right now. Please try again in a moment."
 
-  const reqs = await getOutletDocumentRequirements({
-    countryId: outlet.merchant.countryId, merchantTypeId: outlet.merchant.merchantTypeId, cityId: outlet.cityId,
-  })
-  const criticalRequired = selectEnforcedCriticalRequired(reqs)
-
-  let next: OutletClearanceStatus = "CLEARED"
-  if (criticalRequired.length > 0) {
-    const docs = await prisma.outletDocument.findMany({
-      where : { outletId, documentTypeId: { in: criticalRequired.map((r) => r.id) }, supersededAt: null },
-      select: { documentTypeId: true, status: true, expiryDate: true },
-    })
-    next = outletCriticalDocumentsAllClear(criticalRequired, docs) ? "CLEARED" : "PENDING_DOCUMENTS"
+export async function holdOutletClearance(outletId: string): Promise<void> {
+  try {
+    await compliance.hold(outletId)
+  } catch (err) {
+    if (err instanceof ComplianceUnavailableError) {
+      serviceLog.error({ outletId, cause: err.reason, status: err.status }, "Clearance hold unavailable; document change refused")
+      throw new ApiError(503, CLEARANCE_UNAVAILABLE_MESSAGE, "CLEARANCE_UNAVAILABLE")
+    }
+    throw err
   }
+}
 
-  if (next !== outlet.clearanceStatus) {
-    await prisma.outlet.update({
-      where: { id: outletId },
-      data : { clearanceStatus: next, clearanceUpdatedAt: new Date() },
-    })
-    serviceLog.info({ outletId, from: outlet.clearanceStatus, to: next }, "Outlet clearance recomputed")
-    auditService.log({
-      adminUserId: SYSTEM_USER_ID,
-      action     : "outlet.clearance_changed",
-      entityType : "Outlet",
-      entityId   : outletId,
-      changes    : { before: { clearanceStatus: outlet.clearanceStatus }, after: { clearanceStatus: next } },
-    })
+/** Go's verdict after the change, or null when it could not be obtained. */
+export async function recomputeOutletClearance(outletId: string): Promise<OutletClearanceStatus | null> {
+  try {
+    const v = await compliance.recompute(outletId)
+    return v?.status ?? null
+  } catch (err) {
+    if (err instanceof ComplianceUnavailableError) {
+      serviceLog.warn({ outletId, cause: err.reason, status: err.status }, "Clearance recompute unavailable; the outlet stays closed until reconciled")
+      return null
+    }
+    throw err
   }
-
-  return next
 }
 
 /*
  * The per-document breakdown behind an outlet's PENDING_DOCUMENTS clearance —
- * every required, in-force, CRITICAL-severity OUTLET document type and where
- * it currently stands. Same requirement resolution + enforcedFrom rule as
- * recomputeOutletClearance (which decides the single clearanceStatus flag);
- * this is the itemised view getOutletGoLiveStatus surfaces. Returns [] when
- * the outlet has no CRITICAL required outlet documents at all.
+ * Go's LIVE itemised verdict (never the stored value). Fails closed: when Go
+ * cannot be asked the caller gets a 503, never a guess.
  */
-export async function getOutletCriticalDocuments(outletId: string): Promise<OutletCriticalDocument[]> {
-  const outlet = await prisma.outlet.findUnique({
-    where : { id: outletId },
-    select: { cityId: true, merchant: { select: { countryId: true, merchantTypeId: true } } },
-  })
-  if (!outlet) return []
-
-  const reqs = await getOutletDocumentRequirements({
-    countryId: outlet.merchant.countryId, merchantTypeId: outlet.merchant.merchantTypeId, cityId: outlet.cityId,
-  })
-  const criticalRequired = selectEnforcedCriticalRequired(reqs)
-  if (criticalRequired.length === 0) return []
-
-  const docs = await prisma.outletDocument.findMany({
-    where : { outletId, documentTypeId: { in: criticalRequired.map((r) => r.id) }, supersededAt: null },
-    select: { documentTypeId: true, status: true, expiryDate: true },
-  })
-  return computeOutletCriticalDocuments(criticalRequired, docs)
+export async function getOutletCriticalDocuments(outletId: string): Promise<OutletClearanceItem[]> {
+  try {
+    const v = await compliance.check(outletId)
+    return v?.documents ?? []
+  } catch (err) {
+    if (err instanceof ComplianceUnavailableError) {
+      serviceLog.error({ outletId, cause: err.reason, status: err.status }, "Clearance check unavailable")
+      throw new ApiError(503, CLEARANCE_UNAVAILABLE_MESSAGE, "CLEARANCE_UNAVAILABLE")
+    }
+    throw err
+  }
 }
