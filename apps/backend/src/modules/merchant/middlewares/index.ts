@@ -40,6 +40,7 @@ export const merchantAuthChain = [
 ] as const
 export {
   requireMerchantPermission,
+  requireAllOutlets,
   requireOutletPermission,
   requireReadOrManage,
   memberCoversOutlet,

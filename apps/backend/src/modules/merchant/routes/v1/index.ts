@@ -7,8 +7,8 @@ import payoutRouter from "./merchant.payout.routes"
 import profileRouter from "./merchant.profile.routes"
 import discountRouter from './merchant.discount.routes'
 import authRouter from "../merchant.auth.routes"
-import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage } from "../../middlewares"
-import { createMealsMerchantRouter } from "@/modules/meals"
+import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage, memberOutletFilter, requireAllOutlets } from "../../middlewares"
+import { createMealsMerchantRouter, createMealsAvailabilityRouter } from "@/modules/meals"
 import { getMerchantOfferSource } from "../../services/merchant.discount.service"
 
 const v1Router: Router = Router()
@@ -40,6 +40,12 @@ v1Router.use('/profile', requireReadOrManage("merchant.profile.read", "merchant.
  * and its offer preview, composed onto every dish response. Offers stay a
  * merchant concern until pricing (Phase 6) settles their home.
  */
+//* 86-ing is not a menu edit: its own, narrower permission (OUTLET_MANAGER has it), mounted first.
+v1Router.use('/menu', requireMerchantState("ACTIVE"), createMealsAvailabilityRouter({
+  gate      : requireMerchantPermission("listings.availability.manage"),
+  outletIds : memberOutletFilter,
+  allOutlets: requireAllOutlets,
+}))
 v1Router.use('/menu', requireMerchantState("ACTIVE"), requireReadOrManage("outlets.read", "menu.manage"), createMealsMerchantRouter({ offerPreview: getMerchantOfferSource }))
 //* Merchant-funded offers. Authoring tier, like the menu.
 v1Router.use('/discounts', requireMerchantPermission("discounts.manage"), discountRouter)

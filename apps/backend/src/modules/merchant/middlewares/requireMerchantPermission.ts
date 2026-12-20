@@ -53,6 +53,13 @@ export function memberOutletFilter(req: Request): string[] | null {
   return member.outletScope === "ALL" ? null : member.outletIds
 }
 
+/** A member who reaches every outlet; otherwise the permission refusal (the action is merchant-wide). */
+export function requireAllOutlets(req: Request, _res: Response, next: NextFunction) {
+  const member = (req as MerchantRequest).merchant?.member
+  if (member?.outletScope === "ALL") return next()
+  next(new ApiError(HttpStatus.FORBIDDEN, "Your role does not allow this action.", "MERCHANT_PERMISSION_DENIED"))
+}
+
 /** The permission, on the outlet named by the route's `param`. */
 export function requireOutletPermission(permission: MerchantPermission, param = "id") {
   const gate = requireMerchantPermission(permission)

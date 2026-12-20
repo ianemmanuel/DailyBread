@@ -1,4 +1,4 @@
-import { Router } from "express"
+import { Router, type Request, type RequestHandler } from "express"
 import {
   menuItemHandlers,
   type OfferPreview,
@@ -95,12 +95,34 @@ export function createMealsMerchantRouter(deps: { offerPreview: OfferPreview }):
   menuRouter.get ("/menus/:menuId",      handleGetMenu)
   menuRouter.put ("/menus/:menuId",      handleUpdateMenu)
 
-  //* 86-ing one choice mid-shift, the option-level counterpart to meal
-  //* availability below.
-  menuRouter.patch("/modifier-options/:optionId/availability", handleSetModifierOptionAvailability)
-
-  //* 86-ing one dish at one outlet — a service action, not a menu edit.
-  menuRouter.patch("/meals/:mealId/availability", handleSetMealAvailability)
+  // 86-ing (meal and modifier-option availability) is a service action, not a
+  // menu edit: it has its own router and its own, narrower gate below.
 
   return menuRouter
+}
+
+/*
+ * 86-ing, mounted by the merchant module BEFORE the menu router with the
+ * narrower "listings.availability.manage" gate (an OUTLET_MANAGER takes a dish
+ * off at an outlet it manages, but may not edit the menu). Meals imports
+ * nothing from merchant, so the gate and the member's outlet reach arrive as
+ * deps. Anything else falls through to the menu router.
+ *
+ *  - a meal is one dish at ONE outlet: outside a RESTRICTED member's outlets it
+ *    is 404, as someone else's meal is;
+ *  - a modifier option belongs to a dish sold at every outlet, so only a member
+ *    who reaches every outlet may 86 one.
+ */
+export function createMealsAvailabilityRouter(deps: {
+  gate       : RequestHandler
+  outletIds  : (req: Request) => string[] | null
+  allOutlets : RequestHandler
+}): Router {
+  const r: Router = Router()
+  r.patch("/modifier-options/:optionId/availability", deps.gate, deps.allOutlets, handleSetModifierOptionAvailability)
+  r.patch("/meals/:mealId/availability", deps.gate, (req, res, next) => {
+    ;(res.locals as { outletIds?: string[] | null }).outletIds = deps.outletIds(req)
+    next()
+  }, handleSetMealAvailability)
+  return r
 }

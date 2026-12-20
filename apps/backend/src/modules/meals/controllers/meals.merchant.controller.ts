@@ -187,7 +187,8 @@ export const handleSetMealAvailability: RequestHandler = async (req, res, next) 
     if (typeof req.body?.isAvailable !== "boolean") {
       throw new ApiError(400, "isAvailable must be true or false", "MISSING_FIELDS")
     }
-    const result = await setMealAvailability(await merchantIdOf(req), req.params.mealId!, req.body.isAvailable)
+    const outletIds = (res.locals as { outletIds?: string[] | null }).outletIds ?? null
+    const result = await setMealAvailability(await merchantIdOf(req), req.params.mealId!, req.body.isAvailable, outletIds)
     return sendSuccess(res, result, "Availability updated")
   } catch (err) { next(err) }
 }

@@ -1144,13 +1144,17 @@ export async function deleteMenuItem(merchantId: string, itemId: string) {
  * part of the form: taking a dish off is a one-tap service action a kitchen
  * does mid-shift, not a menu edit.
  */
-export async function setMealAvailability(merchantId: string, mealId: string, isAvailable: boolean) {
+export async function setMealAvailability(
+  merchantId: string, mealId: string, isAvailable: boolean,
+  /** A RESTRICTED member's outlets; null reaches every outlet. Outside it the meal is 404. */
+  outletIds: string[] | null = null,
+) {
   await loadActiveMerchant(merchantId)
 
   // A deleted dish's Meal rows are preserved, not gone, so the dish's own
   // deletedAt is checked too — a deleted dish has nothing left to 86.
   const meal = await prisma.meal.findFirst({
-    where : { id: mealId, deletedAt: null, menuItem: { merchantId, deletedAt: null } },
+    where : { id: mealId, deletedAt: null, menuItem: { merchantId, deletedAt: null }, ...(outletIds ? { outletId: { in: outletIds } } : {}) },
     select: { id: true },
   })
   if (!meal) throw new ApiError(404, "Meal not found", "NOT_FOUND")

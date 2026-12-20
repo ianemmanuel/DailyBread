@@ -19,7 +19,7 @@
  *   exports RESOLUTION ONLY to other modules — never authoring
  */
 
-export { createMealsMerchantRouter } from "./routes/merchant.routes"
+export { createMealsMerchantRouter, createMealsAvailabilityRouter } from "./routes/merchant.routes"
 export { type OfferPreview } from "./controllers/meals.merchant.controller"
 export { default as mealsAdminRouter } from "./routes/admin.routes"
 
