@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { DiscountList } from "@/components/discounts/DiscountList"
 import { getMenuContext } from "@/lib/merchant/menu"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Offers" }
 
@@ -17,6 +17,7 @@ export const metadata = { title: "Offers" }
  */
 export default async function OffersPage() {
   await requireSetupAccess()
+  await requirePermission("discounts.manage")
   const context = await getMenuContext()
 
   return (

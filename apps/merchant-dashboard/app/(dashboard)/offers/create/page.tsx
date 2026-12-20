@@ -2,12 +2,13 @@ import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { DiscountForm } from "@/components/discounts/DiscountForm"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "New offer" }
 
 export default async function CreateOfferPage() {
   await requireSetupAccess()
+  await requirePermission("discounts.manage")
 
   return (
     <div className="space-y-6">

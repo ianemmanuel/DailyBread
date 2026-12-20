@@ -5,7 +5,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 import { getDiscount } from "@/lib/merchant/discounts"
 import { getMenuContext } from "@/lib/merchant/menu"
 import { formatPrice } from "@/lib/menu/money"
@@ -33,6 +33,7 @@ export default async function OfferDetailPage({
   params: Promise<{ discountId: string }>
 }) {
   await requireSetupAccess()
+  await requirePermission("discounts.manage")
   const { discountId } = await params
 
   const [offer, context] = await Promise.all([getDiscount(discountId), getMenuContext()])

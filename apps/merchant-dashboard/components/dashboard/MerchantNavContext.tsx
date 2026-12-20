@@ -13,21 +13,29 @@ export interface MerchantIdentity {
   email       : string | null
 }
 
-const MerchantNavContext = createContext<{ sellingReady: boolean; identity: MerchantIdentity }>({
+const MerchantNavContext = createContext<{
+  sellingReady: boolean
+  identity    : MerchantIdentity
+  /** The member's permission codes; undefined = not known (every link shown), null = none. */
+  permissions : readonly string[] | null | undefined
+}>({
   sellingReady: false,
   identity    : { businessName: null, email: null },
+  permissions : undefined,
 })
 
 export function MerchantNavProvider({
   sellingReady,
   identity,
+  permissions,
   children,
 }: {
   sellingReady: boolean
   identity    : MerchantIdentity
+  permissions?: readonly string[] | null
   children    : React.ReactNode
 }) {
-  return <MerchantNavContext.Provider value={{ sellingReady, identity }}>{children}</MerchantNavContext.Provider>
+  return <MerchantNavContext.Provider value={{ sellingReady, identity, permissions }}>{children}</MerchantNavContext.Provider>
 }
 
 export function useMerchantNav() {

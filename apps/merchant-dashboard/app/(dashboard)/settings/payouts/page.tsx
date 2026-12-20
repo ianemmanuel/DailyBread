@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { PayoutPanel } from "@/components/payout/PayoutPanel"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 /*
  * /settings/payouts — server component. The merchant manages the bank / mobile
@@ -12,6 +12,7 @@ import { requireSetupAccess } from "@/lib/merchant/guards"
  */
 export default async function PayoutPage() {
   await requireSetupAccess()
+  await requirePermission("finance.manage")
 
   return (
     <PageGrid>

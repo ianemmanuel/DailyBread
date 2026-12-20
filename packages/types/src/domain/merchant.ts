@@ -636,6 +636,21 @@ export interface MerchantSessionAccount {
   suspensionUntil   : string | null
 }
 
+/**
+ * The signed-in login's membership of its merchant (merchant PLAN 1.2): the
+ * fixed role, what the role allows (the Go backend's table) and the outlets it
+ * reaches. Additive to the session; null when the login acts for no merchant.
+ * The client uses it to show or hide what a member cannot use: it never decides
+ * access, the server does.
+ */
+export interface MerchantSessionMembership {
+  merchantId : string
+  role       : "MERCHANT_ADMIN" | "OUTLET_MANAGER" | "STAFF"
+  permissions: string[]
+  outletScope: "ALL" | "RESTRICTED"
+  outletIds  : string[]
+}
+
 export interface MerchantSessionData {
   state         : MerchantLifecycleState
   merchantUser    : {
@@ -658,6 +673,8 @@ export interface MerchantSessionData {
   //* everywhere else (no account, or SUSPENDED/BANNED). Never recomputed
   //* client-side; the frontend renders straight off this.
   goLiveStatus  : MerchantGoLiveStatus | null
+  /** Optional: the Go backend serves it; an older answer has none. */
+  membership?   : MerchantSessionMembership | null
 }
 
 

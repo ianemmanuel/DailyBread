@@ -6,7 +6,7 @@ import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { ListPagination } from "@/components/dashboard/layout/ListPagination"
 import { MealCard } from "@/components/meals/MealCard"
 import { getMenuItems, getMenuContext } from "@/lib/merchant/menu"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Meals" }
 
@@ -21,6 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
  */
 export default async function MealsPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requireSetupAccess()
+  await requirePermission("menu.manage", "listings.availability.manage")
 
   const sp     = await searchParams
   const search = one(sp.search)

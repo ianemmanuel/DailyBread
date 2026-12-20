@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { DiscountForm } from "@/components/discounts/DiscountForm"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 import { getDiscount } from "@/lib/merchant/discounts"
 
 export const metadata = { title: "Edit offer" }
@@ -14,6 +14,7 @@ export default async function EditOfferFormPage({
   params: Promise<{ discountId: string }>
 }) {
   await requireSetupAccess()
+  await requirePermission("discounts.manage")
   const { discountId } = await params
   const discount = await getDiscount(discountId)
   if (!discount) notFound()

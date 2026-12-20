@@ -2,6 +2,7 @@ import { cache } from "react"
 import { redirect } from "next/navigation"
 import { backendFetch, BackendApiError } from "@/lib/api/server"
 import type { MerchantSessionData } from "@repo/types/merchant-app"
+import { canUse } from "./access"
 
 /*
  * Server-only. The merchant-dashboard's routing/access brain.
@@ -44,6 +45,17 @@ export function isSellingReady(session: MerchantSessionData | null): boolean {
 export async function requireSetupAccess(): Promise<MerchantSessionData> {
   const session = await getMerchantSession()
   if (!session || session.state !== "ACTIVE") redirect("/")
+  return session
+}
+
+/**
+ * A page for members holding ANY of the permissions; another member goes back
+ * to "/". A UX boundary like the guards above: the routes behind the page
+ * refuse the same member (403 / 404) whatever this page showed.
+ */
+export async function requirePermission(...anyOf: string[]): Promise<MerchantSessionData> {
+  const session = await requireSetupAccess()
+  if (!canUse(session.membership, ...anyOf)) redirect("/")
   return session
 }
 

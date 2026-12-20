@@ -3,12 +3,13 @@ import { ArrowLeft } from "lucide-react"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { MealForm } from "@/components/meals/MealForm"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Add a meal" }
 
 export default async function CreateMealPage() {
   await requireSetupAccess()
+  await requirePermission("menu.manage")
 
   return (
     <PageGrid>

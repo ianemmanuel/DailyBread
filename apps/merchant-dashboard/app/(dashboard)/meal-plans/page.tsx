@@ -1,12 +1,13 @@
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { ComingSoon } from "@/components/dashboard/layout/ComingSoon"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Meal Plans" }
 
 export default async function MealPlansPage() {
   await requireSetupAccess()
+  await requirePermission("menu.manage")
 
   return (
     <PageGrid>

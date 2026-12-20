@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { MenuArranger } from "@/components/meals/MenuArranger"
 import { getMenuContext } from "@/lib/merchant/menu"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Arrange menu" }
 
@@ -16,6 +16,7 @@ export const metadata = { title: "Arrange menu" }
  */
 export default async function ArrangeMenuPage() {
   await requireSetupAccess()
+  await requirePermission("menu.manage")
   const context = await getMenuContext()
 
   return (

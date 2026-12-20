@@ -55,6 +55,7 @@ export type {
   MerchantSessionApplication,
   MerchantSessionAccount,
   MerchantSessionData,
+  MerchantSessionMembership,
   ApplicationResponse,
   ApplicationDocumentSummary,
   CreateMerchantApplicationRequest,
