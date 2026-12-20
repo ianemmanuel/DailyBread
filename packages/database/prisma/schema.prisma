@@ -58,6 +58,17 @@ model AdminUser {
   permissionSetup          AdminPermissionSetup?  @relation("PermissionSetupSubject")
   permissionSetupsResolved AdminPermissionSetup[] @relation("PermissionSetupResolvedBy")
 
+
+  legalEntitiesCreated        LegalEntity[]
+  operatingFormatsCreated     OperatingFormat[]
+  businessCategoriesCreated   BusinessCategory[]
+  merchantMembersRemoved      MerchantMember[]     @relation("MerchantMemberRemovedByAdmin")
+  merchantSuspensionsCreated  MerchantSuspension[] @relation("MerchantSuspensionCreatedBy")
+  merchantSuspensionsLifted   MerchantSuspension[] @relation("MerchantSuspensionLiftedBy")
+  outletSuspensionsCreated    OutletSuspension[]   @relation("OutletSuspensionCreatedBy")
+  outletSuspensionsLifted     OutletSuspension[]   @relation("OutletSuspensionLiftedBy")
+  outletsActivated            Outlet[]             @relation("OutletActivatedBy")
+  outletsDecommissioned       Outlet[]             @relation("OutletDecommissionedBy")
   @@index([externalAuthId])
   @@index([roleId])
   @@index([status])
@@ -256,10 +267,16 @@ model AuditLog {
   changes     Json?
   metadata    Json?
   createdAt   DateTime @default(now())
+  //* The acting merchant user, for a write a merchant made (Go backend,
+  //* merchant PLAN I-1). At most one of adminUserId / merchantUserId is set
+  //* (CHECK "AuditLog_one_actor_check"); neither = a system action.
+  merchantUserId String?
 
-  adminUser AdminUser? @relation(fields: [adminUserId], references: [id])
+  adminUser    AdminUser?    @relation(fields: [adminUserId], references: [id])
+  merchantUser MerchantUser? @relation(fields: [merchantUserId], references: [id])
 
   @@index([adminUserId, createdAt])
+  @@index([merchantUserId, createdAt])
   @@index([action, createdAt])
   @@index([entityType, entityId])
   @@index([createdAt])
@@ -274,7 +291,8 @@ model AuditLog {
  */
 model AuditLogArchive {
   id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  adminUserId String
+  adminUserId String?
+  merchantUserId String?
   action      String
   entityType  String
   entityId    String?
@@ -383,6 +401,10 @@ model Country {
   marketplaceAreas MarketplaceArea[]
   geographicRestrictions GeographicRestriction[]
 
+
+  legalEntities             LegalEntity[]
+  operatingFormatCountries  OperatingFormatCountry[]
+  businessCategoryCountries BusinessCategoryCountry[]
   @@index([status])
   @@index([slug])
   @@index([currencyCode])
@@ -1168,6 +1190,14 @@ model MerchantUser {
 
   merchantAccount MerchantAccount?
   application   MerchantApplication?
+  //* Memberships (Go backend, merchant PLAN 1.1): the merchants this person
+  //* belongs to. MerchantAccount.userId is the applicant, not the authority.
+  memberships           MerchantMember[]     @relation("MerchantMemberUser")
+  membersRemoved        MerchantMember[]     @relation("MerchantMemberRemovedBy")
+  invitationsSent       MerchantInvitation[] @relation("MerchantInvitationInvitedBy")
+  invitationsAccepted   MerchantInvitation[] @relation("MerchantInvitationAcceptedBy")
+  invitationsRevoked    MerchantInvitation[] @relation("MerchantInvitationRevokedBy")
+  auditLogs             AuditLog[]
 
   @@index([externalAuthId])
   @@index([email])
@@ -1220,8 +1250,17 @@ model MerchantAccount {
   payoutHoldPlacedBy String? // adminUserId
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @default(now()) @updatedAt
+  //* The legal entity behind the merchant (Go backend, merchant PLAN I-7).
+  //* The per-country registration/tax uniques live on LegalEntity now.
+  legalEntityId      String?
+  //* BANNED is terminal; set with it (CHECK "MerchantAccount_banned_check").
+  bannedAt           DateTime?
+  banReason          String?
 
   country               Country                       @relation(fields: [countryId], references: [id])
+  legalEntity           LegalEntity?                  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  members               MerchantMember[]
+  suspensions           MerchantSuspension[]
   user                  MerchantUser?                   @relation(fields: [userId], references: [id])
   merchantType            MerchantType                    @relation(fields: [merchantTypeId], references: [id])
   application           MerchantApplication?            @relation("ApplicationToAccount", fields: [applicationId], references: [id])
@@ -1239,9 +1278,8 @@ model MerchantAccount {
   modifierGroups        ModifierGroup[]
   discounts             Discount[]
 
-  @@unique([companyRegNumber, countryId])
-  @@unique([taxRegistrationNumber, countryId])
   @@unique([businessPhone, countryId])
+  @@index([legalEntityId])
   @@index([userId])
   @@index([countryId])
   @@index([status])
@@ -1321,6 +1359,8 @@ model MerchantProfile {
   cuisines       MerchantProfileCuisine[]
   dietaryTags    MerchantProfileDietaryTag[]
 
+
+  businessCategories MerchantProfileBusinessCategory[]
   @@index([merchantAccountId])
   @@index([displayName])
   @@index([primaryCuisineId])
@@ -1741,8 +1781,31 @@ model Outlet {
   deletedAt             DateTime?
   merchantUpdatedAt       DateTime?
   createdAt             DateTime  @default(now())
+  //* The outlet lifecycle (Go backend, merchant PLAN 1.1, architecture §2.3),
+  //* written by the Go backend only. SUSPENDED while any OutletSuspension is
+  //* active. adminStatus above is reduced to Express compliance's interim
+  //* marker (ACTIVE / SUSPENDED_COMPLIANCE) until Compliance moves to Go.
+  status                  OutletStatus @default(PENDING_ACTIVATION)
+  updatedAt               DateTime     @default(now()) @updatedAt
+  activatedAt             DateTime?
+  activatedByAdminId      String?
+  //* DECOMMISSIONED carries both (CHECK "Outlet_decommissioned_check").
+  decommissionedAt        DateTime?
+  decommissionReason      String?
+  decommissionedByAdminId String?
+  operatingFormatId       String?
 
-  merchant                   MerchantAccount               @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  //* Restrict: an outlet ends by lifecycle, never by deleting its merchant.
+  merchant                   MerchantAccount               @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  operatingFormat            OperatingFormat?              @relation(fields: [operatingFormatId], references: [id], onDelete: Restrict)
+  activatedBy                AdminUser?                    @relation("OutletActivatedBy", fields: [activatedByAdminId], references: [id], onDelete: SetNull)
+  decommissionedBy           AdminUser?                    @relation("OutletDecommissionedBy", fields: [decommissionedByAdminId], references: [id], onDelete: SetNull)
+  memberScopes               MerchantMemberOutlet[]
+  invitationScopes           MerchantInvitationOutlet[]
+  suspensions                OutletSuspension[]
+  //* At most one (outletId is OutletProfile's key); a list because the FK is
+  //* the composite (outletId, merchantId), which Prisma reads as one-to-many.
+  profiles                   OutletProfile[]
   //* Outlet_cityId_fkey (Go migration 20261216113801, geography slice 9): a
   //* city with outlets cannot be deleted. The city's country must equal the
   //* merchant's (MerchantAccount.countryId), checked by createOutlet.
@@ -1757,7 +1820,9 @@ model Outlet {
   inheritedMerchantDocuments OutletDocumentInheritance[]
 
   @@unique([merchantId, name])
+  @@unique([id, merchantId])
   @@index([merchantId])
+  @@index([status])
   @@index([cityId])
   @@index([slug])
   @@index([adminStatus])
@@ -1932,6 +1997,8 @@ model Cuisine {
   countries      CuisineCountry[]
   merchantProfiles MerchantProfileCuisine[]
 
+
+  outletProfileOverrides OutletProfileCuisine[]
   @@index([status])
   @@index([deletedAt])
 }
@@ -2800,9 +2867,55 @@ enum ConsumerStatus {
   DELETED
 }
 
+//* The outlet lifecycle (architecture §2.3; Go backend, merchant PLAN 1.1).
+enum OutletStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  SUSPENDED
+  DECOMMISSIONED
+}
+
+//* The three fixed merchant roles (merchant PLAN G.0). No custom roles.
+enum MerchantRole {
+  MERCHANT_ADMIN
+  OUTLET_MANAGER
+  STAFF
+}
+
+enum MerchantMemberStatus {
+  INVITED
+  ACTIVE
+  REMOVED
+}
+
+enum OutletScopeType {
+  ALL
+  RESTRICTED
+}
+
+//* Expiry is derived from MerchantInvitation.expiresAt, never stored.
+enum MerchantInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum SuspensionSource {
+  PLATFORM
+  COMPLIANCE
+}
+
+//* An outlet's override of an inherited merchant value; no row = inherit.
+enum ProfileOverrideMode {
+  ADD
+  EXCLUDE
+}
+
 enum MerchantStatus {
   ACTIVE
   SUSPENDED
+  //* Terminal (architecture §2.1). Written by the Go backend only.
+  BANNED
 }
 
 enum MerchantTypeStatus {
@@ -3496,4 +3609,270 @@ model GeographyRevision {
   createdAt    DateTime @default(now())
 
   @@index([entityType, entityId, createdAt])
+}
+
+//* ==============MERCHANT MANAGEMENT (Go backend; merchant PLAN Part 1)====================
+//* Every table below is written by the Go backend only (docs/table-ownership.md).
+//* Partial unique indexes and CHECKs Prisma cannot express are named in comments.
+
+//* The legal person behind one or more merchants (architecture §2.2).
+model LegalEntity {
+  id                    String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  legalName             String
+  jurisdictionCountryId String
+  registrationNumber    String?
+  taxRegistrationNumber String?
+  createdByAdminId      String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
+
+  jurisdictionCountry Country           @relation(fields: [jurisdictionCountryId], references: [id], onDelete: Restrict)
+  createdBy           AdminUser?        @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  merchants           MerchantAccount[]
+
+  @@unique([jurisdictionCountryId, registrationNumber])
+  @@unique([jurisdictionCountryId, taxRegistrationNumber])
+}
+
+//* How an outlet trades (architecture §3, §6). ERP-managed, enabled per country.
+model OperatingFormat {
+  id               String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  code             String         @unique
+  name             String
+  description      String?
+  status           TaxonomyStatus @default(ACTIVE)
+  createdByAdminId String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @default(now()) @updatedAt
+
+  createdBy AdminUser?               @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  countries OperatingFormatCountry[]
+  outlets   Outlet[]
+}
+
+model OperatingFormatCountry {
+  operatingFormatId String
+  countryId         String
+  status            GeoStatus @default(ACTIVE)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  operatingFormat OperatingFormat @relation(fields: [operatingFormatId], references: [id], onDelete: Restrict)
+  country         Country         @relation(fields: [countryId], references: [id], onDelete: Restrict)
+
+  @@id([operatingFormatId, countryId])
+  @@index([countryId])
+}
+
+//* A customer-facing discovery category (architecture §3; PLAN G-6), separate
+//* from the business type (MerchantType) and dietary tags.
+model BusinessCategory {
+  id               String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  code             String         @unique
+  name             String
+  slug             String         @unique
+  description      String?
+  status           TaxonomyStatus @default(ACTIVE)
+  createdByAdminId String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @default(now()) @updatedAt
+
+  createdBy        AdminUser?                        @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  countries        BusinessCategoryCountry[]
+  merchantProfiles MerchantProfileBusinessCategory[]
+  outletOverrides  OutletProfileBusinessCategory[]
+}
+
+model BusinessCategoryCountry {
+  businessCategoryId String
+  countryId          String
+  status             GeoStatus @default(ACTIVE)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+
+  businessCategory BusinessCategory @relation(fields: [businessCategoryId], references: [id], onDelete: Restrict)
+  country          Country          @relation(fields: [countryId], references: [id], onDelete: Restrict)
+
+  @@id([businessCategoryId, countryId])
+  @@index([countryId])
+}
+
+//* A person's membership of a merchant (architecture §2.4). INVITED has no
+//* merchantUserId yet. CHECKs: MERCHANT_ADMIN => outletScope ALL; status
+//* shape. Partial uniques: one ACTIVE membership per merchantUserId
+//* ("MerchantMember_merchantUserId_active_key"); (merchantId, merchantUserId)
+//* while not REMOVED ("MerchantMember_merchantId_merchantUserId_key").
+model MerchantMember {
+  id                      String               @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId              String
+  merchantUserId          String?
+  role                    MerchantRole
+  status                  MerchantMemberStatus
+  outletScope             OutletScopeType
+  joinedAt                DateTime?
+  removedAt               DateTime?
+  removedByMerchantUserId String?
+  removedByAdminId        String?
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @default(now()) @updatedAt
+
+  merchant        MerchantAccount        @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  merchantUser    MerchantUser?          @relation("MerchantMemberUser", fields: [merchantUserId], references: [id], onDelete: Restrict)
+  removedByMember MerchantUser?          @relation("MerchantMemberRemovedBy", fields: [removedByMerchantUserId], references: [id], onDelete: SetNull)
+  removedByAdmin  AdminUser?             @relation("MerchantMemberRemovedByAdmin", fields: [removedByAdminId], references: [id], onDelete: SetNull)
+  outlets         MerchantMemberOutlet[]
+  invitations     MerchantInvitation[]
+
+  @@unique([id, merchantId])
+  @@index([merchantId, status])
+}
+
+model MerchantMemberOutlet {
+  memberId   String
+  merchantId String
+  outletId   String
+  createdAt  DateTime @default(now())
+
+  member MerchantMember @relation(fields: [memberId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet Outlet         @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+
+  @@id([memberId, outletId])
+  @@index([outletId])
+}
+
+//* One offer of membership (PLAN I-5); only the token's SHA-256 is stored.
+//* Partial unique: one PENDING invitation per (merchantId, email)
+//* ("MerchantInvitation_merchantId_email_pending_key"). CHECKs: lower-case
+//* email; MERCHANT_ADMIN => ALL; status shape.
+model MerchantInvitation {
+  id                       String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId               String
+  memberId                 String
+  email                    String
+  role                     MerchantRole
+  outletScope              OutletScopeType
+  tokenHash                String                   @unique
+  expiresAt                DateTime
+  status                   MerchantInvitationStatus @default(PENDING)
+  invitedByMerchantUserId  String
+  acceptedAt               DateTime?
+  acceptedByMerchantUserId String?
+  revokedAt                DateTime?
+  revokedByMerchantUserId  String?
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @default(now()) @updatedAt
+
+  member     MerchantMember             @relation(fields: [memberId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  invitedBy  MerchantUser               @relation("MerchantInvitationInvitedBy", fields: [invitedByMerchantUserId], references: [id], onDelete: Restrict)
+  acceptedBy MerchantUser?              @relation("MerchantInvitationAcceptedBy", fields: [acceptedByMerchantUserId], references: [id], onDelete: Restrict)
+  revokedBy  MerchantUser?              @relation("MerchantInvitationRevokedBy", fields: [revokedByMerchantUserId], references: [id], onDelete: SetNull)
+  outlets    MerchantInvitationOutlet[]
+
+  @@index([memberId])
+}
+
+model MerchantInvitationOutlet {
+  invitationId String
+  merchantId   String
+  outletId     String
+
+  invitation MerchantInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  outlet     Outlet             @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+
+  @@id([invitationId, outletId])
+}
+
+//* One suspension of a merchant (PLAN I-4). SUSPENDED while any is active
+//* (not lifted, not past endsAt). Partial index on open rows.
+model MerchantSuspension {
+  id               String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId       String
+  source           SuspensionSource
+  reason           String
+  startsAt         DateTime
+  endsAt           DateTime?
+  createdByAdminId String?
+  liftedAt         DateTime?
+  liftedByAdminId  String?
+  liftReason       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @default(now()) @updatedAt
+
+  merchant  MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  createdBy AdminUser?      @relation("MerchantSuspensionCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  liftedBy  AdminUser?      @relation("MerchantSuspensionLiftedBy", fields: [liftedByAdminId], references: [id], onDelete: SetNull)
+}
+
+//* One suspension of an outlet (PLAN I-4).
+model OutletSuspension {
+  id               String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  outletId         String
+  merchantId       String
+  source           SuspensionSource
+  reason           String
+  startsAt         DateTime
+  endsAt           DateTime?
+  createdByAdminId String?
+  liftedAt         DateTime?
+  liftedByAdminId  String?
+  liftReason       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @default(now()) @updatedAt
+
+  outlet    Outlet     @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  createdBy AdminUser? @relation("OutletSuspensionCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  liftedBy  AdminUser? @relation("OutletSuspensionLiftedBy", fields: [liftedByAdminId], references: [id], onDelete: SetNull)
+}
+
+model MerchantProfileBusinessCategory {
+  merchantProfileId  String
+  businessCategoryId String
+
+  merchantProfile  MerchantProfile  @relation(fields: [merchantProfileId], references: [id], onDelete: Cascade)
+  businessCategory BusinessCategory @relation(fields: [businessCategoryId], references: [id], onDelete: Restrict)
+
+  @@id([merchantProfileId, businessCategoryId])
+  @@index([businessCategoryId])
+}
+
+//* An outlet's overrides of its merchant's profile (architecture §3); a null
+//* field inherits.
+model OutletProfile {
+  outletId        String   @id
+  merchantId      String
+  displayName     String?
+  tagline         String?
+  description     String?
+  publicEmail     String?
+  publicPhone     String?
+  logoStorageKey  String?
+  coverStorageKey String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  outlet             Outlet                          @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  businessCategories OutletProfileBusinessCategory[]
+  cuisines           OutletProfileCuisine[]
+}
+
+model OutletProfileBusinessCategory {
+  outletId           String
+  businessCategoryId String
+  mode               ProfileOverrideMode
+
+  outletProfile    OutletProfile    @relation(fields: [outletId], references: [outletId], onDelete: Cascade)
+  businessCategory BusinessCategory @relation(fields: [businessCategoryId], references: [id], onDelete: Restrict)
+
+  @@id([outletId, businessCategoryId])
+}
+
+model OutletProfileCuisine {
+  outletId  String
+  cuisineId String
+  mode      ProfileOverrideMode
+
+  outletProfile OutletProfile @relation(fields: [outletId], references: [outletId], onDelete: Cascade)
+  cuisine       Cuisine       @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
+
+  @@id([outletId, cuisineId])
 }
