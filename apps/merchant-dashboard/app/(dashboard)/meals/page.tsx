@@ -7,6 +7,7 @@ import { ListPagination } from "@/components/dashboard/layout/ListPagination"
 import { MealCard } from "@/components/meals/MealCard"
 import { getMenuItems, getMenuContext } from "@/lib/merchant/menu"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
+import { canUse } from "@/lib/merchant/access"
 
 export const metadata = { title: "Meals" }
 
@@ -21,7 +22,10 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
  */
 export default async function MealsPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requireSetupAccess()
-  await requirePermission("menu.manage", "listings.availability.manage")
+  const session = await requirePermission("menu.manage", "listings.availability.manage")
+  // An OUTLET_MANAGER can 86 a dish but not author the menu: no Add button
+  // (display only; the routes refuse the writes regardless).
+  const canEditMenu = canUse(session.membership, "menu.manage")
 
   const sp     = await searchParams
   const search = one(sp.search)
@@ -46,12 +50,14 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
           title="Meals"
           description="Write a dish once and sell it at whichever locations serve it."
         />
-        <Button asChild className="gap-1.5 rounded-full">
-          <Link href="/meals/create">
-            <Plus className="size-4" />
-            Add a meal
-          </Link>
-        </Button>
+        {canEditMenu && (
+          <Button asChild className="gap-1.5 rounded-full">
+            <Link href="/meals/create">
+              <Plus className="size-4" />
+              Add a meal
+            </Link>
+          </Button>
+        )}
       </div>
 
       {list.items.length === 0 ? (
@@ -65,9 +71,11 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
           <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-(--muted-foreground)">
             {search
               ? "Try a different word, or clear the search to see everything."
-              : "Add your first dish. You can build the whole menu now — it goes live with your storefront."}
+              : canEditMenu
+                ? "Add your first dish. You can build the whole menu now — it goes live with your storefront."
+                : "A merchant admin adds the dishes; you can mark them sold out here once they exist."}
           </p>
-          {!search && (
+          {!search && canEditMenu && (
             <Button asChild className="mt-4 gap-1.5 rounded-full">
               <Link href="/meals/create">
                 <Plus className="size-4" />
