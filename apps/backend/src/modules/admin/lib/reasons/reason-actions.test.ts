@@ -37,6 +37,7 @@ describe("REASON_ACTION_PERMISSIONS", () => {
       "meal.hidden", "meal.suspended", "menu_item.banned", "menu_item.sent_back", "menu_item.suspended",
       "merchant_account.banned", "merchant_account.suspended", "merchant_application.needs_revision",
       "merchant_application.rejected", "modifier_group.sent_back", "outlet.suspended",
+      "outlet_application.needs_revision", "outlet_application.rejected",
     ])
   })
 })

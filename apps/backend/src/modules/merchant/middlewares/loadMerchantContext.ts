@@ -55,6 +55,7 @@ function deriveState(
     case "UNDER_REVIEW"   : return "PENDING_REVIEW"
     case "NEEDS_REVISION" : return "NEEDS_REVISION"
     case "REJECTED"       : return "REJECTED"
+    case "WITHDRAWN"      : return "WITHDRAWN"
     default:
       // APPROVED with no account row — shouldn't happen, approveApplication
       // creates both atomically. Logged by the caller below.
@@ -117,10 +118,6 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
           merchant   : { select: ACCOUNT_SELECT },
         },
       },
-      merchantAccount: {
-        where : { deletedAt: null },
-        select: { ...ACCOUNT_SELECT, members: { where: { merchantUserId: { not: null } }, select: { merchantUserId: true } } },
-      },
     },
   })
 
@@ -166,18 +163,10 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
     return next()
   }
 
-  /*
-   * The membership decides the merchant. Interim (until the Go backend has
-   * reconciled it, which its session does on first load): an applicant whose
-   * approved account has no membership row for them at all is its admin, as
-   * Go's reconciliation will record. A REMOVED row is a row: no fallback.
-   */
+  // The membership alone decides the merchant (merchant PLAN 1.3, 2.4): an
+  // approval creates it in the same transaction as the account.
   const membership = merchantUser.memberships[0] ?? null
-  const own = merchantUser.merchantAccount
-  const unreconciled = !membership && own && !own.members.some((m) => m.merchantUserId === merchantUser.id)
-    ? own
-    : null
-  const rawAccount = membership?.merchant ?? (unreconciled ? { ...unreconciled, members: undefined } : null)
+  const rawAccount = membership?.merchant ?? null
 
   const account: MerchantSessionAccount | null = rawAccount
     ? {
@@ -192,14 +181,14 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
       }
     : null
 
-  const role: MerchantRole | null = membership ? (membership.role as MerchantRole) : unreconciled ? "MERCHANT_ADMIN" : null
-  const member: MerchantMemberContext | null = role
+  const role = (membership?.role ?? null) as MerchantRole | null
+  const member: MerchantMemberContext | null = membership && role
     ? {
-        id         : membership?.id ?? null,
+        id         : membership.id,
         role,
         permissions: permissionsOf(role),
-        outletScope: membership ? (membership.outletScope as "ALL" | "RESTRICTED") : "ALL",
-        outletIds  : membership?.outletScope === "RESTRICTED" ? membership.outlets.map((o) => o.outletId) : [],
+        outletScope: membership.outletScope as "ALL" | "RESTRICTED",
+        outletIds  : membership.outletScope === "RESTRICTED" ? membership.outlets.map((o) => o.outletId) : [],
       }
     : null
 
@@ -207,11 +196,11 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
   let application: MerchantSessionApplication | null = null
 
   if (!account) {
-    // Queried directly against MerchantApplication by userId — not via
-    // a MerchantUser relation traversal — so this doesn't depend on
-    // the `applications` → `application` relation rename.
-    const rawApplication = await prisma.merchantApplication.findUnique({
-      where : { userId: merchantUser.id },
+    // The open application, else the latest: a new one can only be started
+    // once the last is finished, so the newest is always it.
+    const rawApplication = await prisma.merchantApplication.findFirst({
+      where  : { userId: merchantUser.id },
+      orderBy: { createdAt: "desc" },
       select: {
         id             : true,
         status         : true,

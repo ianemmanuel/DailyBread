@@ -4,23 +4,33 @@ import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
 /*
- * Merchant Management Part 1 guard (Go backend docs/merchant/PLAN.md 1.10):
- * the Go backend is the ONLY writer of membership, invitations, suspension
- * records and legal entities. No source under apps/backend/src or
+ * Merchant Management guard (Go backend docs/merchant/PLAN.md 1.10, 2.8): the
+ * Go backend is the ONLY writer of membership, invitations, suspension records,
+ * legal entities, merchant and outlet applications, their review record,
+ * appeals and operating formats. No source under apps/backend/src or
  * packages/database/src may write them, through Prisma or raw SQL. Express
  * READS MerchantMember (loadMerchantContext). Unit tests are exempt.
  */
 
 const MODELS = ["merchantMember", "merchantMemberOutlet", "merchantInvitation", "merchantInvitationOutlet",
-  "merchantSuspension", "outletSuspension", "legalEntity"]
+  "merchantSuspension", "outletSuspension", "legalEntity",
+  "merchantApplication", "outletApplication", "reviewCase", "reviewSubmission", "reviewDecision", "reviewRevisionItem", "reviewAssignment",
+  "merchantAppeal", "operatingFormat", "operatingFormatCountry"]
 const TABLES = ["MerchantMember", "MerchantMemberOutlet", "MerchantInvitation", "MerchantInvitationOutlet",
-  "MerchantSuspension", "OutletSuspension", "LegalEntity"]
+  "MerchantSuspension", "OutletSuspension", "LegalEntity",
+  "MerchantApplication", "OutletApplication", "ReviewCase", "ReviewSubmission", "ReviewDecision", "ReviewRevisionItem", "ReviewAssignment",
+  "MerchantAppeal", "OperatingFormat", "OperatingFormatCountry"]
 const WRITE_METHODS = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]
 
 const prismaWrite = new RegExp(`\\.(${MODELS.join("|")})\\s*\\.\\s*(${WRITE_METHODS.join("|")})\\s*\\(`, "g")
 const rawWrite = new RegExp(`(INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+\\\\?"(${TABLES.join("|")})\\\\?"`, "gi")
 
+// An account is born only from an approved application; Express still updates
+// its commission and payout hold.
+const accountBirth = /\.merchantAccount\s*\.\s*(create|createMany|createManyAndReturn|upsert|delete|deleteMany)\s*\(/g
+
 const repoRoot = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "..")
+const FORMAT_SEED = "packages/database/src/seed/merchant/business-taxonomy.seed.ts"
 const ROOTS = ["apps/backend/src", "packages/database/src"]
 
 function sources(dir: string): string[] {
@@ -34,11 +44,12 @@ function sources(dir: string): string[] {
 function writesIn(src: string): string[] {
   return [
     ...[...src.matchAll(prismaWrite)].map((m) => `prisma ${m[1]}.${m[2]}`),
+    ...[...src.matchAll(accountBirth)].map((m) => `prisma merchantAccount.${m[1]}`),
     ...[...src.matchAll(rawWrite)].map((m) => `SQL ${m[1].toUpperCase()} "${m[2]}"`),
   ]
 }
 
-describe("Merchant membership, suspension and legal-entity writes are the Go backend's", () => {
+describe("Merchant membership, suspension, legal-entity, application, review and appeal writes are the Go backend's", () => {
   const files = ROOTS.flatMap((r) => sources(join(repoRoot, r)))
   const rel = (p: string) => relative(repoRoot, p).split(sep).join("/")
 
@@ -50,9 +61,18 @@ describe("Merchant membership, suspension and legal-entity writes are the Go bac
   it("no Express or packages/database source writes them", () => {
     const offenders: string[] = []
     for (const f of files) {
-      for (const w of writesIn(readFileSync(f, "utf8"))) offenders.push(`${rel(f)}: ${w}`)
+      for (const w of writesIn(readFileSync(f, "utf8"))) {
+        // The bootstrap seed creates a missing format and never changes one.
+        if (rel(f) === FORMAT_SEED && w === "prisma operatingFormat.upsert") continue
+        offenders.push(`${rel(f)}: ${w}`)
+      }
     }
     expect(offenders).toEqual([])
+  })
+
+  it("the format seed only creates", () => {
+    const src = readFileSync(join(repoRoot, FORMAT_SEED), "utf8")
+    expect(src.slice(src.indexOf("operatingFormat.upsert"))).toMatch(/update: \{\},/)
   })
 
   it("the patterns catch what they must and nothing else", () => {
@@ -63,5 +83,9 @@ describe("Merchant membership, suspension and legal-entity writes are the Go bac
     expect(writesIn(`UPDATE "OutletSuspension" SET "liftedAt" = now()`)).toEqual([`SQL UPDATE "OutletSuspension"`])
     expect(writesIn(`INSERT INTO \\"MerchantInvitation\\" (id)`)).toEqual([`SQL INSERT INTO "MerchantInvitation"`])
     expect(writesIn(`SELECT * FROM "MerchantMember"`)).toEqual([])
+    expect(writesIn(`tx.merchantAccount.create({})`)).toEqual(["prisma merchantAccount.create"])
+    expect(writesIn(`tx.merchantAccount.update({})`)).toEqual([])
+    expect(writesIn(`tx.merchantAppeal.updateMany({})`)).toEqual(["prisma merchantAppeal.updateMany"])
+    expect(writesIn(`SELECT "status" FROM "MerchantApplication" WHERE "id" = $1 FOR UPDATE`)).toEqual([])
   })
 })

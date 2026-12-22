@@ -38,13 +38,6 @@ export const DEFAULT_EXPIRY_LOOKAHEAD_DAYS = 30
 export const MAX_COMPLIANCE_MERCHANT_SCAN = 1500
 export const MAX_COMPLIANCE_DOCUMENT_SCAN = 3000
 
-// listApplications' sort=priority mode ranks by status urgency (needs
-// action first, terminal last) rather than a single column — Postgres
-// can't express that custom bucket order in a plain Prisma orderBy, so it
-// scans a bounded window and ranks in application code, same "admin-tool
-// scale, documented ceiling" convention as the compliance scan caps above.
-export const MAX_APPLICATION_PRIORITY_SCAN = 3000
-
 // Roadmap Phase 2 (CLAUDE.md) — a compliance case sitting OPEN
 // (unclaimed, not yet escalated) this long gets auto-escalated by
 // compliance-case-sync.job.ts, so a stale issue nobody's touched
@@ -60,20 +53,6 @@ export const COMPLIANCE_CASE_STALE_DAYS = 7
 // (see MerchantComplianceCase.staleNotifiedAt). Independent of the 7-day
 // auto-escalation — this doesn't change the case's status at all.
 export const COMPLIANCE_CASE_STALE_NOTIFY_HOURS = 24
-
-// Appeal workflow rework (2026-08-28) — same "softer, earlier nudge" shape
-// as COMPLIANCE_CASE_STALE_NOTIFY_HOURS: an appeal still OPEN (unclaimed)
-// past this many hours gets an in-app AdminNotification to designated
-// staff (MERCHANTS_APPEALS_RECEIVE_STALE_ALERT holders, country-scoped),
-// once per appeal (see MerchantAppeal.staleNotifiedAt).
-export const APPEAL_STALE_NOTIFY_HOURS = 24
-
-// An appeal still OPEN (unclaimed) past this many days gets auto-escalated
-// (merchant-ops-notifications.job.ts), same mechanism as
-// COMPLIANCE_CASE_STALE_DAYS. Deliberately shorter than compliance's 7
-// days — an appeal is a formal dispute a merchant is actively waiting on,
-// not a routine document-expiry issue, and warrants a tighter SLA.
-export const APPEAL_STALE_ESCALATE_DAYS = 5
 
 // A merchant public-profile flag sitting unactioned this long gets an
 // in-app AdminNotification to MERCHANTS_PROFILES_MODERATE holders,

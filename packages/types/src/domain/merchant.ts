@@ -599,7 +599,8 @@ export type MerchantLifecycleState =
   | "DRAFT"           // application exists, status DRAFT
   | "PENDING_REVIEW"  // status SUBMITTED or UNDER_REVIEW
   | "NEEDS_REVISION"  // status NEEDS_REVISION — editable, resubmit flow
-  | "REJECTED"        // status REJECTED — terminal, no resubmission
+  | "REJECTED"        // status REJECTED — terminal; reopened only by a new application after an overturned appeal
+  | "WITHDRAWN"       // status WITHDRAWN — the applicant withdrew it; they may start a new one
   | "ACTIVE"          // MerchantAccount exists and is ACTIVE
   | "SUSPENDED"       // MerchantAccount exists and is SUSPENDED
   | "BANNED"          // MerchantAccount exists and is BANNED

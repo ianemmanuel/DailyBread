@@ -3,12 +3,12 @@ import { ApiError } from "@/errors/ApiError"
 import path from "node:path"
 import { R2Service } from "@/lib/r2"
 import { assertOwnedKey, merchantDocumentKeyPrefix } from "@/lib/r2/ownedKeys"
-import { ensureApplicationEditable } from "./merchant.application.guards"
+import { assertApplicationEditable, replacePlan } from "./applicationDocument.rules"
 import type { MerchantApplication, MerchantApplicationStatus } from "@repo/db"
 
 //* Shared with merchant.payoutProof.ts — one allow-list for every merchant upload.
 export const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"]
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10MB — adjust to your actual requirement docs
+export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10MB — adjust to your actual requirement docs
 
 interface PresignInput {
   fileName      : string
@@ -128,6 +128,7 @@ export async function getRequirementsWithStatus(application: {
     prisma.merchantDocument.findMany({
       where: {
         applicationId: application.id,
+        supersededAt : null,
         status       : { in: [DocumentStatus.PENDING, DocumentStatus.APPROVED] },
       },
     }),
@@ -172,53 +173,6 @@ export async function getUploadProgress(application: {
   }
 }
 
-/*
- * Throws with the specific missing document names — used by submit.
- * Deliberately replaces a bare "progress < 100%" check with a message
- * that actually names what's missing.
- */
-export async function assertDocumentsReadyForSubmission(application: {
-  id          : string
-  countryId   : string
-  merchantTypeId: string
-}): Promise<void> {
-  const requirements = await getRequirementsWithStatus(application)
-  const missing = requirements.filter((r) => r.isRequired && !r.uploaded)
-
-  if (missing.length > 0) {
-    throw new ApiError(
-      400,
-      `Missing required documents: ${missing.map((d) => d.name).join(", ")}`,
-      "MISSING_REQUIRED_DOCUMENTS",
-    )
-  }
-}
-
-/*
- * Every required document type must have an uploaded document whose
- * status is specifically APPROVED — not merely uploaded/pending.
- * Used by admin's application approval gate.
- */
-export async function assertAllRequiredDocumentsApproved(application: {
-  id          : string
-  countryId   : string
-  merchantTypeId: string
-}): Promise<void> {
-  const requirements = await getRequirementsWithStatus(application)
-  const notApproved = requirements.filter(
-    (r) => r.isRequired && r.uploadedDocument?.status !== DocumentStatus.APPROVED,
-  )
-
-  if (notApproved.length > 0) {
-    throw new ApiError(
-      400,
-      `Cannot approve — these required documents are not yet approved: ${notApproved.map((d) => d.name).join(", ")}`,
-      "DOCUMENTS_NOT_APPROVED",
-    )
-  }
-}
-
-
 export async function presignDocumentUpload(
   merchantUserId: string,
   application : { id: string; countryId: string; merchantTypeId: string; status: MerchantApplicationStatus },
@@ -228,7 +182,7 @@ export async function presignDocumentUpload(
     throw new ApiError(400, "Unsupported file type", "UNSUPPORTED_FILE_TYPE")
   }
 
-  ensureApplicationEditable(application.status)
+  assertApplicationEditable(application.status)
   await assertDocumentTypeAllowed(application, input.documentTypeId)
 
   const extension  = path.extname(input.fileName).replace(".", "")
@@ -242,11 +196,10 @@ export async function presignDocumentUpload(
 }
 
 /*
- * Confirms an upload, or replaces an existing document for the same
- * (application, documentType) pair. Pre-submission this is a
- * straight in-place update — the merchant is still assembling a DRAFT,
- * there's nothing to audit yet. supersededBy/version are for
- * post-approval document renewal, not this flow.
+ * Confirms an upload, or replaces the application's document of that type
+ * (applicationDocument.rules decides how). The application row is locked and
+ * its status read again under the lock, so nothing changes once the Go
+ * backend, which locks the same row, has taken a submission.
  */
 export async function upsertMerchantDocument(application: MerchantApplication, input: UpsertDocumentInput) {
   if (input.mimeType && !ALLOWED_MIME_TYPES.includes(input.mimeType)) {
@@ -256,67 +209,62 @@ export async function upsertMerchantDocument(application: MerchantApplication, i
     throw new ApiError(400, "File exceeds the maximum allowed size", "FILE_TOO_LARGE")
   }
 
-  ensureApplicationEditable(application.status)
+  assertApplicationEditable(application.status)
   await assertDocumentTypeAllowed(application, input.documentTypeId)
   // Only a key presigned for this applicant and type — before the old object is deleted below.
   if (!application.userId) throw new ApiError(404, "Application not found", "NOT_FOUND")
   assertOwnedKey(input.storageKey, merchantDocumentKeyPrefix(application.userId, input.documentTypeId))
 
-  const existingDoc = await prisma.merchantDocument.findFirst({
-    where: {
-      applicationId : application.id,
-      documentTypeId: input.documentTypeId,
-      supersededAt  : null,
-      status        : { not: DocumentStatus.WITHDRAWN },
-    },
-  })
+  const { document, plan } = await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ status: string; submittedAt: Date | null }[]>`
+      SELECT "status"::text AS "status", "submittedAt" FROM "MerchantApplication" WHERE "id" = ${application.id} FOR UPDATE`
+    if (!row) throw new ApiError(404, "Application not found", "NOT_FOUND")
+    assertApplicationEditable(row.status)
 
-  let document
-  if (existingDoc) {
-    // Old R2 object must be removed on replace, or every replace
-    // leaks an orphaned object in the bucket forever.
-    await R2Service.deleteObject(existingDoc.storageKey).catch(() => {
-      // best-effort — a storage hiccup shouldn't block the replace
+    const current = await tx.merchantDocument.findFirst({
+      where : { applicationId: application.id, documentTypeId: input.documentTypeId, supersededAt: null, status: { not: DocumentStatus.WITHDRAWN } },
+      select: { id: true, storageKey: true, version: true },
     })
-
-    document = await prisma.merchantDocument.update({
-      where: { id: existingDoc.id },
-      data : {
-        storageKey     : input.storageKey,
-        documentName   : input.documentName,
-        fileSize       : input.fileSize,
-        mimeType       : input.mimeType,
-        documentNumber : input.documentNumber,
-        issueDate      : input.issueDate,
-        expiryDate     : input.expiryDate,
-        status         : DocumentStatus.PENDING,
-        reviewedAt     : null,
-        approvedAt     : null,
-        rejectedAt     : null,
-        rejectionReason: null,
-        revisionNotes  : null,
-      },
-    })
-  } else {
-    document = await prisma.merchantDocument.create({
+    const plan = replacePlan(row.submittedAt !== null, current)
+    const fields = {
+      storageKey    : input.storageKey,
+      documentName  : input.documentName,
+      fileSize      : input.fileSize,
+      mimeType      : input.mimeType,
+      documentNumber: input.documentNumber,
+      issueDate     : input.issueDate,
+      expiryDate    : input.expiryDate,
+      status        : DocumentStatus.PENDING,
+    }
+    if (plan.kind === "OVERWRITE") {
+      const document = await tx.merchantDocument.update({
+        where: { id: plan.id },
+        data : { ...fields, reviewedAt: null, approvedAt: null, rejectedAt: null, rejectionReason: null, revisionNotes: null },
+      })
+      return { document, plan }
+    }
+    const document = await tx.merchantDocument.create({
       data: {
-        applicationId : application.id,
-        documentTypeId: input.documentTypeId,
-        storageKey    : input.storageKey,
-        documentName  : input.documentName,
-        fileSize      : input.fileSize,
-        mimeType      : input.mimeType,
-        documentNumber: input.documentNumber,
-        issueDate     : input.issueDate,
-        expiryDate    : input.expiryDate,
-        status        : DocumentStatus.PENDING,
+        ...fields, applicationId: application.id, documentTypeId: input.documentTypeId,
+        ...(plan.kind === "SUPERSEDE" ? { version: plan.version } : {}),
       },
     })
+    if (plan.kind === "SUPERSEDE") {
+      await tx.merchantDocument.update({
+        where: { id: plan.id },
+        data : { status: DocumentStatus.SUPERSEDED, supersededAt: new Date(), supersededBy: document.id },
+      })
+    }
+    return { document, plan }
+  })
+  // Only after the commit, and only a file no submission has named.
+  if (plan.kind === "OVERWRITE" && plan.discardKey !== input.storageKey) {
+    await R2Service.deleteObject(plan.discardKey).catch(() => { /* best effort: an orphan, not a failed upload */ })
   }
 
   const progress = await getUploadProgress(application)
 
-  return { document, progress, replaced: !!existingDoc }
+  return { document, progress, replaced: plan.kind !== "CREATE" }
 }
 
 /** Combined requirements + progress for the document checklist UI. */
@@ -356,10 +304,24 @@ export async function deleteMerchantDocument(merchantUserId: string, documentId:
     throw new ApiError(403, "Unauthorized", "FORBIDDEN")
   }
 
-  ensureApplicationEditable(document.application.status)
-
-  await R2Service.deleteObject(document.storageKey)
-  await prisma.merchantDocument.delete({ where: { id: documentId } })
+  const applicationId = document.application.id
+  const discard = await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ status: string; submittedAt: Date | null }[]>`
+      SELECT "status"::text AS "status", "submittedAt" FROM "MerchantApplication" WHERE "id" = ${applicationId} FOR UPDATE`
+    if (!row) throw new ApiError(404, "Document not found", "DOCUMENT_NOT_FOUND")
+    assertApplicationEditable(row.status)
+    if (row.submittedAt === null) {
+      await tx.merchantDocument.deleteMany({ where: { id: documentId } })
+      return true
+    }
+    // A submission names this file: it is withdrawn, not destroyed.
+    await tx.merchantDocument.updateMany({
+      where: { id: documentId, supersededAt: null },
+      data : { status: DocumentStatus.WITHDRAWN, supersededAt: new Date() },
+    })
+    return false
+  })
+  if (discard) await R2Service.deleteObject(document.storageKey).catch(() => { /* best effort */ })
 
   return getUploadProgress(document.application)
 }

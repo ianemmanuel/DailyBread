@@ -1,6 +1,6 @@
 import { Router } from "express"
 import { AdminPermissions } from "@repo/types/enums"
-import { requirePermission } from "@/modules/admin/middleware"
+import { requirePermission, requireAnyPermission } from "@/modules/admin/middleware"
 import {
   handleListDiscounts,
   handleGetDiscount,
@@ -9,17 +9,6 @@ import {
   handleLiftSuspension,
 } from "../../controllers/admin.discount.controller"
 import {
-  handleListApplications,
-  handleExportApplicationsCsv,
-  handleGetApplication,
-  handleApproveApplication,
-  handleRejectApplication,
-  handleMarkApplicationNeedsRevision,
-  handleMarkUnderReview,
-  handleClaimApplication,
-  handleReassignApplication,
-  handleEscalateApplication,
-  handleListEligibleReviewTargets,
   handleGetMerchantAccountOperations,
   handleApproveDocument,
   handleRejectDocument,
@@ -44,17 +33,6 @@ import {
   handleListEligibleComplianceTargets,
   handleNotifyMerchantAboutComplianceIssue,
 } from "../../controllers/admin.merchant.compliance.controller"
-import {
-  handleLogAppeal,
-  handleListAppeals,
-  handleExportAppealsCsv,
-  handleGetAppeal,
-  handleClaimAppeal,
-  handleEscalateAppeal,
-  handleReassignAppeal,
-  handleListEligibleAppealTargets,
-  handleResolveAppeal,
-} from "../../controllers/admin.merchant.appeal.controller"
 import {
   handleListMerchantProfiles,
   handleExportMerchantProfilesCsv,
@@ -88,43 +66,8 @@ import {
  
 const merchantRouter: Router = Router()
 
-// Applications
-merchantRouter.get("/applications", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_READ ), handleListApplications)
-// Must be registered before "/applications/:id" — otherwise Express would
-// match "export" as an :id value first.
-merchantRouter.get("/applications/export", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_READ), handleExportApplicationsCsv)
-merchantRouter.get("/applications/:id", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_READ ), handleGetApplication)
-merchantRouter.post("/applications/:id/review", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW ), handleMarkUnderReview)
-// review = fundamental capability to participate in merchant application review.
-// The specific-action permission (approve/reject/claim) stays as an additional
-// gate on top — merchants_ops admins granted only e.g. discount/promo permissions
-// via the individual AdminUserPermission mechanism must not be able to act here
-// even though the merchant_ops role's pool includes these keys.
-merchantRouter.post(
-  "/applications/:id/approve",
-  requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW),
-  requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_APPROVE),
-  handleApproveApplication,
-)
-merchantRouter.post(
-  "/applications/:id/reject",
-  requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW),
-  requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REJECT),
-  handleRejectApplication,
-)
-merchantRouter.post("/applications/:id/needs-revision", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW), handleMarkApplicationNeedsRevision)
-merchantRouter.post(
-  "/applications/:id/claim",
-  requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW),
-  requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_CLAIM),
-  handleClaimApplication,
-)
-merchantRouter.post("/applications/:id/reassign", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REASSIGN), handleReassignApplication)
-merchantRouter.post("/applications/:id/escalate", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_ESCALATE), handleEscalateApplication)
-// ?for=escalate returns admins with RECEIVE_ESCALATION instead of REVIEW —
-// gated on the base REVIEW permission since both dialogs need this list
-// and neither necessarily implies the other.
-merchantRouter.get("/applications/:id/eligible-reviewers", requirePermission(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW), handleListEligibleReviewTargets)
+//* Applications (merchant and outlet), their review, appeals and operating
+//* formats are the Go backend's (merchant PLAN Part 2), routed by the gateway.
 
 // Accounts
 // The directory (list, export, one account) is the Go backend's; this is the
@@ -218,24 +161,8 @@ merchantRouter.post(
   handleClaimAllComplianceIssuesForMerchant,
 )
 
-// Appeals — Roadmap VM-P1-04 (CLAUDE.md), brought to claim/escalate/
-// reassign parity with compliance cases in a 2026-08-28 rework — see
-// admin.merchant.appeal.service.ts's file-level comment.
-merchantRouter.get("/appeals", requirePermission(AdminPermissions.MERCHANTS_APPEALS_READ), handleListAppeals)
-// Must be registered before "/appeals/:id".
-merchantRouter.get("/appeals/export", requirePermission(AdminPermissions.MERCHANTS_APPEALS_READ), handleExportAppealsCsv)
-merchantRouter.get("/appeals/eligible-targets", requirePermission(AdminPermissions.MERCHANTS_APPEALS_READ), handleListEligibleAppealTargets)
-merchantRouter.get("/appeals/:id", requirePermission(AdminPermissions.MERCHANTS_APPEALS_READ), handleGetAppeal)
-merchantRouter.post("/appeals", requirePermission(AdminPermissions.MERCHANTS_APPEALS_MANAGE), handleLogAppeal)
-merchantRouter.post("/appeals/:id/claim", requirePermission(AdminPermissions.MERCHANTS_APPEALS_CLAIM), handleClaimAppeal)
-merchantRouter.post("/appeals/:id/escalate", requirePermission(AdminPermissions.MERCHANTS_APPEALS_ESCALATE), handleEscalateAppeal)
-merchantRouter.post("/appeals/:id/reassign", requirePermission(AdminPermissions.MERCHANTS_APPEALS_REASSIGN), handleReassignAppeal)
-merchantRouter.patch("/appeals/:id/resolve", requirePermission(AdminPermissions.MERCHANTS_APPEALS_MANAGE), handleResolveAppeal)
-
 // Public-profile moderation — deliberately simple, no claim/escalate
-// machinery, direct approve/reject-with-reason (unlike Appeals, which
-// gained a full claim/escalate/reassign workflow in a 2026-08-28 rework —
-// see admin.merchant.appeal.service.ts). Profile flags are a single fast
+// machinery, direct approve/reject-with-reason. Profile flags are a single fast
 // binary verdict on an auto-detected issue, not a multi-step
 // investigation — see admin.merchantProfile.service.ts's file comment.
 //* Meals — /merchants/meals/* is owned by the meals module (mealsAdminRouter),
@@ -273,11 +200,13 @@ merchantRouter.get("/outlets", requirePermission(AdminPermissions.MERCHANTS_OUTL
 merchantRouter.get("/outlets/export", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleExportOutletsCsv)
 merchantRouter.get("/outlets/:outletId", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletForAdmin)
 
-//* OUTLET-scoped documents — review (approve / send back for revision).
+//* OUTLET-scoped documents — review (approve / send back for revision). Either
+//* key opens the route; the service requires the one for the document's owner
+//* (an outlet's: MERCHANTS_OUTLETS_*; an application's: OUTLET_APPLICATIONS_*).
 merchantRouter.get("/outlets/:outletId/documents", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletDocuments)
-merchantRouter.get("/outlet-documents/:documentId/signed-url", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletDocumentSignedUrl)
-merchantRouter.post("/outlet-documents/:documentId/approve", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleApproveOutletDocument)
-merchantRouter.post("/outlet-documents/:documentId/reject", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_MODERATE), handleRejectOutletDocument)
+merchantRouter.get("/outlet-documents/:documentId/signed-url", requireAnyPermission([AdminPermissions.MERCHANTS_OUTLETS_READ, AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_READ]), handleGetOutletDocumentSignedUrl)
+merchantRouter.post("/outlet-documents/:documentId/approve", requireAnyPermission([AdminPermissions.MERCHANTS_OUTLETS_MODERATE, AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_REVIEW]), handleApproveOutletDocument)
+merchantRouter.post("/outlet-documents/:documentId/reject", requireAnyPermission([AdminPermissions.MERCHANTS_OUTLETS_MODERATE, AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_REVIEW]), handleRejectOutletDocument)
 
 //* Outlet premises inspections — the meal-plan-eligibility gate.
 merchantRouter.get("/outlet-inspections", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleListInspections)

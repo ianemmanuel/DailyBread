@@ -4,7 +4,8 @@ import { BUSINESS_CATEGORIES, OPERATING_FORMATS } from './data/business-taxonomy
 /*
  * Idempotent, keyed on the stable `code`. `status` is left untouched on update
  * so a re-run never re-activates an entry an admin withdrew. Per-country
- * enablement is not seeded (see the data file).
+ * enablement is not seeded (see the data file). An existing operating format
+ * is never touched: the ERP edits it through the Go backend (merchant PLAN 2.5).
  */
 export async function seedBusinessTaxonomy(): Promise<{ categories: number; formats: number }> {
   for (const c of BUSINESS_CATEGORIES) {
@@ -17,7 +18,7 @@ export async function seedBusinessTaxonomy(): Promise<{ categories: number; form
   for (const f of OPERATING_FORMATS) {
     await prisma.operatingFormat.upsert({
       where : { code: f.code },
-      update: { name: f.name, description: f.description },
+      update: {},
       create: { code: f.code, name: f.name, description: f.description },
     })
   }

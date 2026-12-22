@@ -12,8 +12,7 @@ import { HttpStatus } from "@/constants/httpStatus"
  * populates req.merchant before any controller runs. This just resolves
  * the full MerchantUser row for req.merchant.user.id, since req.merchant.user
  * is deliberately a narrow request-context shape (no clerkId, etc.) and
- * callers (e.g. merchant.application.service.ts, for Clerk metadata
- * mirroring) need the full row.
+ * some callers need the full row.
  */
 export async function getMerchantUser(req: Request): Promise<MerchantUser> {
   const { merchant } = req as MerchantRequest
@@ -42,7 +41,9 @@ export async function getMerchantApplication(req: Request, merchantUser?: Mercha
   const resolvedMerchantUser = merchantUser ?? await getMerchantUser(req)
 
   const application = await prisma.merchantApplication.findFirst({
-    where: { userId: resolvedMerchantUser.id },
+    where  : { userId: resolvedMerchantUser.id },
+    // The open application, else the latest (loadMerchantContext's rule).
+    orderBy: { createdAt: "desc" },
   })
 
   if (!application) {

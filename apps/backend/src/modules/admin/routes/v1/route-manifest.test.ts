@@ -87,7 +87,7 @@ describe("admin route manifest", () => {
   })
 
   it("reads a non-trivial route table off the real routers", () => {
-    expect(manifest.length).toBeGreaterThan(215)
+    expect(manifest.length).toBeGreaterThan(190)
     expect(new Set(manifest.map((e) => e.route)).size).toBe(manifest.length)
   })
 

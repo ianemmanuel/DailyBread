@@ -14,8 +14,6 @@ export { getOutletGoLiveStatus, getOutletMealPlanReadiness } from "./services/me
 export { presentPayoutAccount } from "./services/merchant.payoutPresentation"
 export {
   getAllowedDocumentTypes,
-  assertAllRequiredDocumentsApproved,
   getOutletDocumentRequirements,
 } from "./services/merchant.document.service"
-export { REQUIRED_APPLICATION_FIELDS } from "./schemas/merchant.application.schema"
 export { recomputeOutletClearance, holdOutletClearance } from "./services/merchant.outletDocument.service"
