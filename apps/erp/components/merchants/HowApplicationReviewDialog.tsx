@@ -18,19 +18,19 @@ const STEPS = [
     icon : UserCheck,
     badge: "icon-badge-primary",
     title: "1. Claim",
-    body : "Claiming an application makes you its reviewer — everyone else's action buttons stay hidden until it's reassigned.",
+    body : "Claiming makes you the reviewer. Nobody else can act on it, or on its documents, unless it is reassigned.",
   },
   {
     icon : Clock,
     badge: "icon-badge-warning",
     title: "2. Review",
-    body : "Mark it under review, check documents, and request revisions if something's missing or unclear.",
+    body : "Start the review, decide each document, and send the application back with a list of what must change.",
   },
   {
     icon : CheckCircle2,
     badge: "icon-badge-success",
     title: "3. Decide",
-    body : "Approve to create the merchant account automatically, or reject with a reason the applicant can act on.",
+    body : "Approve to create the merchant, or reject with a reason. A high-risk application needs a second person's approval.",
   },
 ]
 
@@ -43,7 +43,7 @@ const FALLBACKS = [
   {
     icon: TriangleAlert,
     title: "Escalate",
-    body: "Send it up for higher-level attention. You lose access to it once escalated — only the receiving team, country-scoped, can pick it up from there.",
+    body: "Send it to the admins who receive escalations in this country. You can't act on it afterwards.",
   },
 ]
 

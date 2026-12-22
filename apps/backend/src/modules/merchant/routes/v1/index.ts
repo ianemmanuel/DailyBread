@@ -1,5 +1,4 @@
 import { Request, Response, Router } from "express"
-import applicationRouter from './merchant.application.routes'
 import documentRouter from './merchant.documents.routes'
 import accountDocumentRouter from './merchant.accountDocuments.routes'
 import outletRouter from "./merchant.outlet.routes"
@@ -18,14 +17,16 @@ v1Router.use('/auth', authRouter)
 
 // Every other merchant route requires a non-banned identity. Beyond
 // that, state-appropriateness for application/document mutations is
-// already enforced at the service layer (ensureApplicationEditable).
+// already enforced at the service layer (applicationDocument.rules).
 v1Router.use(requireMerchantState(...NON_BANNED_STATES))
 
-v1Router.use('/application', applicationRouter)
+//* /application* and /outlet-applications* are the Go backend's (merchant PLAN Part 2), routed by the
+//* gateway. Their document uploads are still here.
 v1Router.use('/documents', documentRouter)
 /*
  * Role gates (merchant PLAN 1.3; the Go backend's table, access/permissions.ts).
- * /application and /documents are the applicant's own and take none; the
+ * /documents are the applicant's own and take none (an outlet application's
+ * are gated in its router); the
  * outlet routes gate per route, with the member's outlet scope.
  */
 v1Router.use('/account-documents', requireMerchantPermission("documents.manage"), accountDocumentRouter)
@@ -56,18 +57,12 @@ v1Router.get('/', (req: Request, res: Response) => {
     module: 'merchant',
     version: 'v1',
     endpoints: {
-      applications: {
-        GET: '/applications',
-        POST: '/applications',
-        submit: 'POST /applications/submit'
-      },
       documents: {
         POST: '/documents',
         DELETE: '/documents/:id'
       },
       outlets: {
-        GET: '/outlets',
-        POST: '/outlets'
+        GET: '/outlets'
       }
     }
   })

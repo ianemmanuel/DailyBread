@@ -14,9 +14,8 @@
 //*   - anything Express-dependent (only in ../backend/merchant.ts, which
 //*     frontend apps must never import — it depends on the express
 //*     Request type)
-//*   - assignedReviewerId / reviewedById — internal reviewer-ownership
-//*     ids the merchant-facing backend endpoints never return (reviewer
-//*     ownership is an admin-side accountability mechanism only)
+//*   - reviewer ownership — an admin-side accountability mechanism the
+//*     merchant-facing endpoints never return
 
 export { MerchantApplicationStatus } from "../enums/merchant"
 
@@ -97,20 +96,127 @@ export type {
 } from "../domain/geography-evaluation"
 
 
-import type { MerchantApplicationWithDetails } from "../domain/merchant"
+import type { MerchantApplication, DocumentProgress, UploadedDocumentInfo } from "../domain/merchant"
+import type { MerchantApplicationStatus } from "../enums/merchant"
 
 /*
- * GET /merchant/v1/application/get and GET /merchant/v1/application/preview
- * response shape. Matches MerchantApplicationWithDetails exactly minus
- * assignedReviewerId/reviewedById, which the backend strips before
- * returning an application to the merchant that owns it — see
- * merchant.application.service.ts's getApplication/previewApplication.
- *
- * Not the same as MerchantSessionApplication, which is the slim shape
- * loaded on every request by loadMerchantContext and returned by
- * GET /merchant/v1/auth/session.
+ * Applications, as the Go backend serves them to their applicant (merchant
+ * PLAN 2.3-2.5). Never a reviewer, an internal note or a risk signal.
  */
-export type MerchantApplicationDetail = Omit<MerchantApplicationWithDetails, "assignedReviewerId" | "reviewedById">
+
+/** One thing a reviewer asked to be changed. */
+export interface ApplicationRevisionItem {
+  target          : "FIELD" | "DOCUMENT" | "GENERAL"
+  field           : string | null
+  documentTypeId  : string | null
+  documentTypeName: string | null
+  message         : string
+}
+
+export interface ApplicationTimelineEntry {
+  event  : "SUBMITTED" | "RESUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED"
+  at     : string
+  message: string | null
+  items  : ApplicationRevisionItem[]
+}
+
+/** GET /merchant/v1/application. */
+export interface MerchantApplicationDetail extends MerchantApplication {
+  withdrawnAt          : string | null
+  previousApplicationId: string | null
+  /** The overturned appeal this application was opened from; its details are carried over. */
+  appealId             : string | null
+  country     : { id: string; name: string; code: string; slug: string; currency: string; currencySymbol?: string | null; phoneCode: string }
+  merchantType: { id: string; name: string; slug: string }
+  timeline    : ApplicationTimelineEntry[]
+  canWithdraw : boolean
+  /** The application is finished without a merchant: a new one may be started. */
+  canStartNew : boolean
+}
+
+/** A document an application is asked for, and where the applicant's own stands. */
+export interface ApplicationRequirement {
+  documentTypeId  : string
+  name            : string
+  description     : string | null
+  instructions    : string | null
+  requiresExpiry  : boolean
+  isRequired      : boolean
+  uploaded        : boolean
+  uploadedDocument: (UploadedDocumentInfo & { expiryDate: string | null; rejectionReason: string | null; revisionNotes: string | null }) | null
+}
+
+interface ApplicationReadiness {
+  requirements   : ApplicationRequirement[]
+  progress       : DocumentProgress
+  missingRequired: { documentTypeId: string; name: string }[]
+  missingFields  : { field: string; message: string }[]
+  canSubmit      : boolean
+}
+
+/** GET /merchant/v1/application/preview. */
+export interface MerchantApplicationPreview extends ApplicationReadiness {
+  application: Omit<MerchantApplicationDetail, "timeline" | "canWithdraw" | "canStartNew">
+}
+
+/** GET /merchant/v1/operating-formats: those the merchant's country offers. */
+export interface OperatingFormatOption {
+  id         : string
+  code       : string
+  name       : string
+  description: string | null
+}
+
+export type OutletApplicationKind = "NEW_OUTLET" | "REASSESSMENT"
+
+/** A row of GET /merchant/v1/outlet-applications. */
+export interface OutletApplicationSummary {
+  id                 : string
+  kind               : OutletApplicationKind
+  outletId           : string | null
+  name               : string | null
+  status             : `${MerchantApplicationStatus}`
+  cityName           : string | null
+  operatingFormatName: string | null
+  submittedAt        : string | null
+  createdAt          : string
+  updatedAt          : string
+}
+
+/** The fields an applicant writes. In a request an absent one is untouched, an empty one cleared. */
+export interface OutletApplicationFields {
+  operatingFormatId: string | null
+  cityId           : string | null
+  name             : string | null
+  addressLine1     : string | null
+  addressLine2     : string | null
+  neighborhood     : string | null
+  postalCode       : string | null
+  latitude         : number | null
+  longitude        : number | null
+  phone            : string | null
+  email            : string | null
+  bio              : string | null
+  deliveryRadius   : number | null
+  deliveryFeeMinor : number | null
+  minimumOrderMinor: number | null
+}
+
+/** GET /merchant/v1/outlet-applications/{id}. */
+export interface OutletApplicationDetail extends OutletApplicationFields, ApplicationReadiness {
+  id             : string
+  kind           : OutletApplicationKind
+  /** The outlet this application reopens, or the one its approval created. */
+  outletId       : string | null
+  status         : `${MerchantApplicationStatus}`
+  submittedAt    : string | null
+  createdAt      : string
+  city           : { id: string; name: string } | null
+  operatingFormat: { id: string; name: string; code: string } | null
+  timeline       : ApplicationTimelineEntry[]
+  canEdit        : boolean
+  canWithdraw    : boolean
+}
 
 //* Represents a country for onboarding dropdowns — the exact shape of
 //* GET /meta/v1/onboarding/countries. Not domain/country.ts's Country,

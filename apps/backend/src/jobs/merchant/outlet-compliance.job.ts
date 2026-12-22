@@ -71,7 +71,10 @@ export function startOutletComplianceCron(): ReturnType<typeof cron.schedule> {
           },
         })
 
-        for (const doc of docs) {
+        for (const row of docs) {
+          // The filter names an outlet, so an application's document never reaches here.
+          if (!row.outlet) continue
+          const doc = { ...row, outlet: row.outlet }
           const expiry = doc.expiryDate as Date
           const daysOut = Math.ceil((expiry.getTime() - now.getTime()) / DAY_MS)
           const severity = doc.documentType.complianceSeverity as "LOW" | "MEDIUM" | "CRITICAL"

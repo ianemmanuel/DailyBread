@@ -23,8 +23,7 @@ import { ClientApiError } from "@/lib/api/client"
 import type { MerchantApplicationDetail } from "@repo/types/merchant-app"
 
 //* Changing country/merchant type after data exists is destructive — the
-//* backend clears uploaded documents when the scope actually changes
-//* (changeApplicationScope). This dialog is the explicit confirmation
+//* backend clears uploaded documents when the scope actually changes. This dialog is the explicit confirmation
 //* the backend contract requires the frontend to surface, not a
 //* frontend-invented safeguard.
 export function ChangeScopeDialog({ application }: { application: MerchantApplicationDetail }) {
@@ -41,10 +40,7 @@ export function ChangeScopeDialog({ application }: { application: MerchantApplic
 
   async function handleConfirm() {
     try {
-      const result = await changeScope.mutateAsync({ countryId, merchantTypeId })
-      if (result.documentsCleared) {
-        toast.warning("Your previously uploaded documents were cleared for the new business type.")
-      }
+      await changeScope.mutateAsync({ countryId, merchantTypeId })
       setOpen(false)
       router.push("/onboarding/requirements")
     } catch (err) {
@@ -74,8 +70,7 @@ export function ChangeScopeDialog({ application }: { application: MerchantApplic
             <TriangleAlert className="size-4 text-warning" /> Change country or business type
           </AlertDialogTitle>
           <AlertDialogDescription>
-            If the business type changes, your uploaded documents will be cleared, since document
-            requirements differ by business type. Your business details are kept.
+            Your uploaded documents will be cleared, since requirements differ by country and business type. Your business details are kept.
           </AlertDialogDescription>
         </AlertDialogHeader>
 

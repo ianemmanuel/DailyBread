@@ -8,6 +8,7 @@
 // needs-revision requests) come from @repo/types/admin-app instead.
 
 import type { MerchantApplicationStatus, DocumentStatus } from "@repo/types/admin-app"
+import type { ReviewedRecord, RiskLevel, ReviewCapabilities } from "./review.types"
 
 export interface Doc {
   id          : string
@@ -27,54 +28,51 @@ export type ViewerState =
 
 
 export interface MerchantApplicationListItem {
-  id                : string
-  legalBusinessName : string
-  businessEmail     : string
-  ownerFirstName    : string
-  ownerLastName     : string
-  status            : MerchantApplicationStatus
-  submittedAt       : string | null
-  createdAt         : string
-  revisionCount     : number
-  countryId         : string
-  country?          : { id: string; name: string; code: string }
+  id                  : string
+  legalBusinessName   : string | null
+  businessEmail       : string | null
+  ownerFirstName      : string | null
+  ownerLastName       : string | null
+  status              : MerchantApplicationStatus
+  submittedAt         : string | null
+  createdAt           : string
+  revisionCount       : number
+  countryId           : string
+  country?            : { id: string; name: string; code: string }
   merchantType?       : { id: string; name: string }
-  _count?           : { documents: number }
-}
-
-// What GET /admin/v1/merchants/applications/:id actually returns —
-// full MerchantApplication row + country/merchantType/documents relations.
-export interface ApplicationDetail {
-  id                : string
-  legalBusinessName : string | null
-  businessEmail     : string | null
-  businessPhone     : string | null
-  ownerFirstName    : string | null
-  ownerLastName     : string | null
-  ownerEmail        : string | null
-  ownerPhone        : string | null
-  registrationNumber: string | null
-  taxId             : string | null
-  businessAddress   : string | null
-  addressLine2      : string | null
-  postalCode        : string | null
-  status            : MerchantApplicationStatus
-  submittedAt       : string | null
-  revisionCount     : number
-  rejectionReason   : string | null
-  revisionNotes     : string | null
-  reasonCode        : string | null
-  termsVersion      : string | null
-  termsAcceptedAt   : string | null
-  assignedReviewerId: string | null
+  assignedReviewerId  : string | null
   assignedReviewerName: string | null
   escalatedByAdminId  : string | null
-  escalatedByAdminName: string | null
-  escalatedAt         : string | null
-  escalationReason    : string | null
-  country           : { id: string; name: string; code: string } | null
-  merchantType        : { id: string; name: string } | null
-  documents         : Doc[]
+  riskLevel           : RiskLevel
+  _count?             : { documents: number }
+}
+
+// GET /admin/v1/merchants/applications/:id (Go): the application, its
+// documents and its review case.
+export interface ApplicationDetail extends ReviewedRecord {
+  id                   : string
+  legalBusinessName    : string | null
+  businessEmail        : string | null
+  businessPhone        : string | null
+  ownerFirstName       : string | null
+  ownerLastName        : string | null
+  ownerEmail           : string | null
+  ownerPhone           : string | null
+  registrationNumber   : string | null
+  taxId                : string | null
+  businessAddress      : string | null
+  addressLine2         : string | null
+  postalCode           : string | null
+  status               : MerchantApplicationStatus
+  submittedAt          : string | null
+  revisionCount        : number
+  termsVersion         : string | null
+  termsAcceptedAt      : string | null
+  /** The earlier application of the same login, and the appeal that let it start again. */
+  previousApplicationId: string | null
+  appealId             : string | null
+  country              : { id: string; name: string; code: string } | null
+  merchantType         : { id: string; name: string } | null
 }
 
 export interface EligibleReviewer {
@@ -325,8 +323,19 @@ export interface MerchantAppeal {
   resolutionNote      : string | null
   createdByAdminId    : string
   createdByAdminName  : string | null
+  /** Null when nobody is on record as having taken the appealed decision. */
+  originalDecisionByAdminId  : string | null
+  originalDecisionByAdminName: string | null
+  sameReviewerJustification  : string | null
   createdAt           : string
   updatedAt           : string
+  /** What the viewer may do now, decided by the backend. */
+  capabilities        : Pick<ReviewCapabilities, "canClaim" | "canEscalate" | "canReassign"> & {
+    canResolve        : boolean
+    /** The viewer took the appealed decision, or nobody knows who did: resolving it needs a justification. */
+    needsJustification: boolean
+    canOverturn       : boolean
+  }
 }
 
 export interface MerchantAppealListResult {

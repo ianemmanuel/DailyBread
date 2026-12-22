@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const findUnique = vi.fn()
 const findApplication = vi.fn()
 vi.mock("@repo/db", () => ({
-  prisma: { merchantUser: { findUnique: (...a: unknown[]) => findUnique(...a) }, merchantApplication: { findUnique: (...a: unknown[]) => findApplication(...a) } },
+  prisma: { merchantUser: { findUnique: (...a: unknown[]) => findUnique(...a) }, merchantApplication: { findFirst: (...a: unknown[]) => findApplication(...a) } },
   MerchantApplicationStatus: { APPROVED: "APPROVED" },
 }))
 vi.mock("@/lib/pino/logger", () => {
@@ -57,11 +57,31 @@ describe("loadMerchantContext resolves the merchant through membership", () => {
     expect(ctx.member).toBeNull()
   })
 
-  it("an applicant not yet reconciled by the Go backend is its MERCHANT_ADMIN", async () => {
+  it("an applied-for account without a membership gives nothing: approval creates both", async () => {
     findUnique.mockResolvedValue(user({ merchantAccount: { ...account("acc-1"), members: [] } }))
     const { ctx } = await run()
-    expect(ctx.account.id).toBe("acc-1")
-    expect(ctx.member).toMatchObject({ id: null, role: "MERCHANT_ADMIN", outletScope: "ALL" })
+    expect(ctx.account).toBeNull()
+    expect(ctx.member).toBeNull()
+  })
+
+  it("reads the newest application, and a withdrawn one as WITHDRAWN", async () => {
+    findUnique.mockResolvedValue(user({}))
+    findApplication.mockResolvedValue({ id: "a2", status: "WITHDRAWN", submittedAt: null, reviewedAt: null, approvedAt: null })
+    const { ctx } = await run()
+    expect(ctx.state).toBe("WITHDRAWN")
+    expect(findApplication.mock.calls[0]![0].orderBy).toEqual({ createdAt: "desc" })
+  })
+
+  it("an overturned ban leaves nothing in progress: they may apply again", async () => {
+    findUnique.mockResolvedValue(user({}))
+    const approved = { id: "a1", status: "APPROVED", submittedAt: null, reviewedAt: null, approvedAt: null }
+    findApplication.mockResolvedValue({ ...approved, merchantAccount: { identityReleasedAt: new Date() } })
+    expect((await run()).ctx).toMatchObject({ state: "NOT_STARTED", application: null, account: null })
+    // Any other merchant they no longer act for stays as it was, and the relation never leaks.
+    findApplication.mockResolvedValue({ ...approved, merchantAccount: { identityReleasedAt: null } })
+    const { ctx } = await run()
+    expect(ctx.state).toBe("PENDING_REVIEW")
+    expect(ctx.application).not.toHaveProperty("merchantAccount")
   })
 
   it("a banned merchant reads as BANNED", async () => {

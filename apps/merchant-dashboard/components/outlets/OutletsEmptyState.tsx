@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
  * outlets at all needs a call to action, a merchant whose filters matched
  * nothing needs to know their filters are why.
  */
-export function OutletsEmptyState({ filtered }: { filtered: boolean }) {
+export function OutletsEmptyState({ filtered, canAdd }: { filtered: boolean; canAdd: boolean }) {
   return (
     <div
       className="flex flex-col items-center justify-center rounded-2xl border border-dashed py-20 text-center"
@@ -27,15 +27,14 @@ export function OutletsEmptyState({ filtered }: { filtered: boolean }) {
       <p className="mb-6 max-w-xs text-sm text-[var(--muted-foreground)]">
         {filtered
           ? "Try a different search term, status or city."
-          : "Add your first kitchen location to start receiving orders."}
+          : "Approved outlets appear here. Apply for your first kitchen location to get started."}
       </p>
-      {!filtered && (
+      {!filtered && canAdd && (
         <Button
           asChild
           className="gap-2 rounded-xl"
-          style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
         >
-          <Link href="/outlets/create"><Plus className="size-4" />Create your first outlet</Link>
+          <Link href="/outlets/create"><Plus className="size-4" />Add your first outlet</Link>
         </Button>
       )}
     </div>

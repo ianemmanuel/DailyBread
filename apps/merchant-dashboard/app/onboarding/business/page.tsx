@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation"
 import { backendFetch } from "@/lib/api/server"
 import { BusinessForm } from "@/components/onboarding/business/BusinessForm"
-import { RevisionBanner } from "@/components/onboarding/business/RevisionBanner"
+import { RevisionNotice } from "@/components/applications/RevisionNotice"
 import type { MerchantApplicationDetail } from "@repo/types/merchant-app"
 
 export default async function BusinessPage() {
-  const application = await backendFetch<MerchantApplicationDetail>("/merchant/v1/application/get")
+  const application = await backendFetch<MerchantApplicationDetail>("/merchant/v1/application")
 
   // The backend is the authorization boundary for editability
   // (ensureApplicationEditable) — this is a routing convenience only,
@@ -27,11 +27,13 @@ export default async function BusinessPage() {
       </div>
 
       {application.status === "NEEDS_REVISION" && (
-        <RevisionBanner
-          reasonCode={application.reasonCode}
-          rejectionReason={application.rejectionReason}
-          revisionNotes={application.revisionNotes}
-        />
+        <RevisionNotice timeline={application.timeline} fallback={application.revisionNotes ?? application.rejectionReason} />
+      )}
+      {application.status === "DRAFT" && application.appealId && (
+        <p className="rounded-xl bg-primary-subtle p-4 text-sm text-primary-subtle-fg">
+          Your appeal was accepted, so we&apos;ve carried your previous details over. Check them, then upload your
+          documents again before submitting.
+        </p>
       )}
 
       <BusinessForm application={application} />

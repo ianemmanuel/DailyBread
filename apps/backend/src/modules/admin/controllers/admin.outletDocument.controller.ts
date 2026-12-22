@@ -20,29 +20,29 @@ export const handleGetOutletDocuments: RequestHandler = async (req, res, next) =
 
 export const handleGetOutletDocumentSignedUrl: RequestHandler = async (req, res, next) => {
   try {
-    const { adminScope } = req as unknown as AdminRequest
+    const { adminScope, adminPermissions } = req as unknown as AdminRequest
     const { documentId } = req.params as { documentId: string }
-    const result = await getOutletDocumentSignedUrlForAdmin(documentId, adminScope)
+    const result = await getOutletDocumentSignedUrlForAdmin(documentId, adminScope, adminPermissions)
     return sendSuccess(res, result, "Signed URL generated")
   } catch (err) { next(err) }
 }
 
 export const handleApproveOutletDocument: RequestHandler = async (req, res, next) => {
   try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
+    const { adminUser, adminScope, adminPermissions } = req as unknown as AdminRequest
     const { documentId } = req.params as { documentId: string }
-    const data = await approveOutletDocument(documentId, adminUser.id, adminScope)
+    const data = await approveOutletDocument(documentId, adminUser.id, adminScope, adminPermissions)
     return sendSuccess(res, data, "Document approved")
   } catch (err) { next(err) }
 }
 
 export const handleRejectOutletDocument: RequestHandler = async (req, res, next) => {
   try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
+    const { adminUser, adminScope, adminPermissions } = req as unknown as AdminRequest
     const { documentId } = req.params as { documentId: string }
     const { rejectionReason, revisionNotes } = req.body
     if (!rejectionReason?.trim()) throw new ApiError(400, "rejectionReason is required", "MISSING_FIELDS")
-    const data = await rejectOutletDocument(documentId, rejectionReason, revisionNotes, adminUser.id, adminScope)
+    const data = await rejectOutletDocument(documentId, rejectionReason, revisionNotes, adminUser.id, adminScope, adminPermissions)
     return sendSuccess(res, data, "Document sent back for revision")
   } catch (err) { next(err) }
 }

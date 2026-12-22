@@ -179,12 +179,6 @@ export interface MerchantApplication {
   submittedAt : string | null
   reviewedAt : string | null
   approvedAt : string | null
-  //* Reviewer ownership — see admin.merchant.service.ts's claimApplication/
-  //* reassignApplication. Plain ids, not relations (matches this
-  //* codebase's admin-actor-reference convention).
-  assignedReviewerId : string | null
-  assignedAt : string | null
-  reviewedById : string | null
   createdAt : string
   updatedAt : string
 }
@@ -599,7 +593,8 @@ export type MerchantLifecycleState =
   | "DRAFT"           // application exists, status DRAFT
   | "PENDING_REVIEW"  // status SUBMITTED or UNDER_REVIEW
   | "NEEDS_REVISION"  // status NEEDS_REVISION — editable, resubmit flow
-  | "REJECTED"        // status REJECTED — terminal, no resubmission
+  | "REJECTED"        // status REJECTED — terminal; reopened only by a new application after an overturned appeal
+  | "WITHDRAWN"       // status WITHDRAWN — the applicant withdrew it; they may start a new one
   | "ACTIVE"          // MerchantAccount exists and is ACTIVE
   | "SUSPENDED"       // MerchantAccount exists and is SUSPENDED
   | "BANNED"          // MerchantAccount exists and is BANNED
@@ -749,9 +744,9 @@ export interface UpdateMerchantApplicationRequest {
 }
 
 /*
-  * PATCH /api/merchant/v1/application/scope — separate, destructive
-  * action (clears uploaded documents), DRAFT-only. Same shape as
-  * create. Matches changeApplicationScopeSchema in the backend.
+  * PATCH /api/merchant/v1/application/change-scope — separate, destructive
+  * action (clears uploaded documents), for a draft that was never submitted.
+  * Same shape as create.
 */
 export type ChangeMerchantApplicationScopeRequest = CreateMerchantApplicationRequest
 

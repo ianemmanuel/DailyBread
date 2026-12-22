@@ -109,6 +109,24 @@ export const AdminPermissions = {
   // up by someone actually meant to handle escalations, and the admin
   // who escalated it can never claim/reassign it back to themselves.
   MERCHANTS_APPLICATIONS_RECEIVE_ESCALATION: "merchants:applications:receive_escalation",
+  // The second of the two people a high-risk approval needs, and approving
+  // without a non-critical requirement (justified and recorded). The Go
+  // backend decides both (merchant PLAN 2.2).
+  MERCHANTS_APPLICATIONS_APPROVE_HIGH_RISK: "merchants:applications:approve_high_risk",
+  MERCHANTS_APPLICATIONS_OVERRIDE: "merchants:applications:override_requirements",
+
+  // ── Merchants — outlet applications ────────────────────────────────────────
+  // Their own queue: reviewing merchants does not imply reviewing outlets.
+  MERCHANTS_OUTLET_APPLICATIONS_READ     : "merchants:outlet_applications:read",
+  MERCHANTS_OUTLET_APPLICATIONS_REVIEW   : "merchants:outlet_applications:review",
+  MERCHANTS_OUTLET_APPLICATIONS_APPROVE  : "merchants:outlet_applications:approve",
+  MERCHANTS_OUTLET_APPLICATIONS_REJECT   : "merchants:outlet_applications:reject",
+  MERCHANTS_OUTLET_APPLICATIONS_CLAIM    : "merchants:outlet_applications:claim",
+  MERCHANTS_OUTLET_APPLICATIONS_REASSIGN : "merchants:outlet_applications:reassign",
+  MERCHANTS_OUTLET_APPLICATIONS_ESCALATE : "merchants:outlet_applications:escalate",
+  MERCHANTS_OUTLET_APPLICATIONS_RECEIVE_ESCALATION: "merchants:outlet_applications:receive_escalation",
+  MERCHANTS_OUTLET_APPLICATIONS_APPROVE_HIGH_RISK : "merchants:outlet_applications:approve_high_risk",
+  MERCHANTS_OUTLET_APPLICATIONS_OVERRIDE : "merchants:outlet_applications:override_requirements",
 
   // ── Merchants — reviewers ───────────────────────────────────────────────────
   MERCHANTS_REVIEWERS_MANAGE_AVAILABILITY: "merchants:reviewers:manage_availability",
@@ -261,6 +279,10 @@ export const AdminPermissions = {
   SETTINGS_FOOD_TAGS_READ    : "settings:food_tags:read",
   SETTINGS_FOOD_TAGS_WRITE   : "settings:food_tags:write",
   SETTINGS_ACTION_REASONS_WRITE: "settings:action_reasons:write",
+  // Operating formats (restaurant, cloud kitchen, …): the catalog is GLOBAL,
+  // a country admin switches a format on or off for its country.
+  SETTINGS_OPERATING_FORMATS_READ  : "settings:operating_formats:read",
+  SETTINGS_OPERATING_FORMATS_MANAGE: "settings:operating_formats:manage",
 
   // ── Settings — operational zones ─────────────────────────────────────────
   // Operational zones (the Go backend's geography module, Go ADR-0003 §2.5,

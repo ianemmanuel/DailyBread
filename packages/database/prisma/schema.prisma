@@ -69,6 +69,15 @@ model AdminUser {
   outletSuspensionsLifted     OutletSuspension[]   @relation("OutletSuspensionLiftedBy")
   outletsActivated            Outlet[]             @relation("OutletActivatedBy")
   outletsDecommissioned       Outlet[]             @relation("OutletDecommissionedBy")
+  reviewCasesAssigned      ReviewCase[]       @relation("ReviewCaseAssigned")
+  reviewCasesEscalated     ReviewCase[]       @relation("ReviewCaseEscalated")
+  reviewCasesFlagged       ReviewCase[]       @relation("ReviewCaseFlagged")
+  reviewDecisions          ReviewDecision[]   @relation("ReviewDecisionBy")
+  reviewFirstApprovals     ReviewDecision[]   @relation("ReviewDecisionFirst")
+  reviewAssignmentsFrom    ReviewAssignment[] @relation("ReviewAssignmentFrom")
+  reviewAssignmentsTo      ReviewAssignment[] @relation("ReviewAssignmentTo")
+  reviewAssignmentsBy      ReviewAssignment[] @relation("ReviewAssignmentBy")
+
   @@index([externalAuthId])
   @@index([roleId])
   @@index([status])
@@ -404,6 +413,7 @@ model Country {
 
   legalEntities             LegalEntity[]
   operatingFormatCountries  OperatingFormatCountry[]
+  outletApplications        OutletApplication[]
   businessCategoryCountries BusinessCategoryCountry[]
   @@index([status])
   @@index([slug])
@@ -432,6 +442,7 @@ model City {
   country         Country              @relation(fields: [countryId], references: [id])
   documentTypes   DocumentTypeConfig[]
   outlets         Outlet[]
+  outletApplications OutletApplication[]
 
   @@unique([countryId, name])
   @@index([countryId])
@@ -990,6 +1001,7 @@ model DocumentTypeConfig {
   merchantDocuments   MerchantDocument[]
   complianceWaivers MerchantComplianceWaiver[]
   complianceCases   MerchantComplianceCase[]
+  revisionItems ReviewRevisionItem[]
 
   @@unique([code, countryId, cityId])
   @@index([countryId])
@@ -1188,8 +1200,10 @@ model MerchantUser {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
 
-  merchantAccount MerchantAccount?
-  application   MerchantApplication?
+  //* The merchants this login applied for: one, plus any whose ban was
+  //* overturned on appeal (MerchantAccount.identityReleasedAt).
+  merchantAccounts MerchantAccount[]
+  applications   MerchantApplication[]
   //* Memberships (Go backend, merchant PLAN 1.1): the merchants this person
   //* belongs to. MerchantAccount.userId is the applicant, not the authority.
   memberships           MerchantMember[]     @relation("MerchantMemberUser")
@@ -1198,6 +1212,8 @@ model MerchantUser {
   invitationsAccepted   MerchantInvitation[] @relation("MerchantInvitationAcceptedBy")
   invitationsRevoked    MerchantInvitation[] @relation("MerchantInvitationRevokedBy")
   auditLogs             AuditLog[]
+  outletApplicationsCreated OutletApplication[]
+  reviewSubmissions         ReviewSubmission[]
 
   @@index([externalAuthId])
   @@index([email])
@@ -1205,14 +1221,18 @@ model MerchantUser {
 
 model MerchantAccount {
   id                    String         @id @default(dbgenerated("(gen_random_uuid())::text"))
-  userId                String?        @unique
+  //* userId, businessEmail and [businessPhone, countryId] are unique among the
+  //* accounts whose identityReleasedAt is null: partial indexes
+  //* "MerchantAccount_{userId,businessEmail,businessPhone_countryId}_key" (Go
+  //* backend, ADR-0006 §6), which Prisma cannot express.
+  userId                String?
   merchantTypeId          String
   otherMerchantType       String?
   countryId             String
   applicationId         String         @unique
   status                MerchantStatus   @default(ACTIVE)
   legalBusinessName     String
-  businessEmail         String         @unique
+  businessEmail         String
   businessPhone         String
   companyRegNumber      String?
   taxRegistrationNumber String?
@@ -1256,6 +1276,10 @@ model MerchantAccount {
   //* BANNED is terminal; set with it (CHECK "MerchantAccount_banned_check").
   bannedAt           DateTime?
   banReason          String?
+  //* The ban was overturned on appeal: the business may apply again with this
+  //* login, email and phone. The account stays BANNED (CHECK
+  //* "MerchantAccount_identity_released_check").
+  identityReleasedAt DateTime?
 
   country               Country                       @relation(fields: [countryId], references: [id])
   legalEntity           LegalEntity?                  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
@@ -1265,6 +1289,7 @@ model MerchantAccount {
   merchantType            MerchantType                    @relation(fields: [merchantTypeId], references: [id])
   application           MerchantApplication?            @relation("ApplicationToAccount", fields: [applicationId], references: [id])
   outlets               Outlet[]
+  outletApplications    OutletApplication[]
   documents             MerchantDocument[]
   payoutAccounts        MerchantPayoutAccount[]
   merchantProfile         MerchantProfile?
@@ -1278,7 +1303,6 @@ model MerchantAccount {
   modifierGroups        ModifierGroup[]
   discounts             Discount[]
 
-  @@unique([businessPhone, countryId])
   @@index([legalEntityId])
   @@index([userId])
   @@index([countryId])
@@ -1381,7 +1405,9 @@ enum ProfileReviewStatus {
 
 model MerchantApplication {
   id                 String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
-  userId             String?                 @unique
+  //* One OPEN application per login, not one ever: the partial unique
+  //* MerchantApplication_userId_open_key (Go schema) enforces it.
+  userId             String?
   countryId          String
   merchantTypeId       String
   otherMerchantType    String?
@@ -1417,6 +1443,13 @@ model MerchantApplication {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now()) @updatedAt
 
+  withdrawnAt           DateTime?
+  //* The finished application this one follows, and the overturned appeal
+  //* that allowed it. The Go backend is the only writer of this table.
+  previousApplicationId String?
+  appealId              String?   @unique
+
+  //* LEGACY (merchant PLAN 2.2): custody lives in ReviewCase since Part 2.
   //* Reviewer ownership — plain ids, not Prisma relations to AdminUser,
   //* matching this schema's existing convention for admin-actor
   //* references (see createdByAdminId on Country/City/MerchantType/...).
@@ -1444,10 +1477,18 @@ model MerchantApplication {
   merchantAccount MerchantAccount?   @relation("ApplicationToAccount")
   country       Country          @relation(fields: [countryId], references: [id])
   user          MerchantUser?      @relation(fields: [userId], references: [id])
+  previousApplication MerchantApplication?  @relation("FollowsApplication", fields: [previousApplicationId], references: [id], onDelete: Restrict)
+  nextApplications    MerchantApplication[] @relation("FollowsApplication")
+  allowedByAppeal     MerchantAppeal?       @relation("ApplicationAllowedByAppeal", fields: [appealId], references: [id], onDelete: Restrict)
+  //* At most one (ReviewCase_merchantApplicationId_key).
+  reviewCases         ReviewCase[]
   merchantType    MerchantType       @relation(fields: [merchantTypeId], references: [id])
   documents     MerchantDocument[]
-  appeals       MerchantAppeal[]
+  appeals       MerchantAppeal[]   @relation("ApplicationAppeals")
 
+  @@unique([id, countryId])
+  @@index([userId])
+  @@index([previousApplicationId])
   @@index([status])
   @@index([countryId])
   @@index([assignedReviewerId, status])
@@ -1521,11 +1562,18 @@ model MerchantAppeal {
   //* submission doesn't exist yet (see model comment above).
   createdByAdminId String
 
+  //* Who took the appealed decision (null: not recorded), and why that same
+  //* person resolved its appeal, when they did.
+  originalDecisionByAdminId String?
+  sameReviewerJustification String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  application MerchantApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  merchant      MerchantAccount?     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  application MerchantApplication? @relation("ApplicationAppeals", fields: [applicationId], references: [id], onDelete: Restrict)
+  merchant      MerchantAccount?     @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  allowedApplication MerchantApplication? @relation("ApplicationAllowedByAppeal")
+  assignments        ReviewAssignment[]
 
   @@index([applicationId])
   @@index([merchantId])
@@ -1815,6 +1863,7 @@ model Outlet {
   menus                    Menu[]
   discounts                DiscountOutlet[]
   documents                OutletDocument[]
+  applications             OutletApplication[]
   inspections              OutletInspection[]
   operatingHours           OutletOperatingHours[]
   inheritedMerchantDocuments OutletDocumentInheritance[]
@@ -1851,7 +1900,11 @@ model OutletOperatingHours {
 
 model OutletDocument {
   id                        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
-  outletId                  String
+  //* An outlet's document, or an outlet application's before the outlet
+  //* exists (CHECK OutletDocument_owner_check). Approval sets outletId; only
+  //* the Go backend's Compliance does.
+  outletId                  String?
+  outletApplicationId       String?
   documentTypeId            String
   documentNumber            String?
   storageKey                String
@@ -1878,10 +1931,12 @@ model OutletDocument {
   updatedAt                 DateTime       @default(now()) @updatedAt
 
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id])
-  outlet       Outlet             @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  outletApplication OutletApplication? @relation(fields: [outletApplicationId], references: [id], onDelete: Restrict)
+  outlet       Outlet?            @relation(fields: [outletId], references: [id], onDelete: Cascade)
 
   @@unique([outletId, documentTypeId, supersededAt])
   @@index([outletId])
+  @@index([outletApplicationId])
   @@index([documentTypeId])
   @@index([status])
   @@index([expiryDate])
@@ -2930,6 +2985,7 @@ enum MerchantApplicationStatus {
   NEEDS_REVISION
   APPROVED
   REJECTED
+  WITHDRAWN
 }
 
 enum OutletAdminStatus {
@@ -3658,6 +3714,7 @@ model OperatingFormat {
   createdBy AdminUser?               @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
   countries OperatingFormatCountry[]
   outlets   Outlet[]
+  outletApplications OutletApplication[]
 }
 
 model OperatingFormatCountry {
@@ -3885,4 +3942,215 @@ model OutletProfileCuisine {
   cuisine       Cuisine       @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
 
   @@id([outletId, cuisineId])
+}
+
+//* ---------------------------------------------------------------------------
+//* Applications and review (merchant PLAN Part 2). Written only by the Go
+//* backend's merchant module; Express reads OutletApplication for document
+//* uploads. Partial unique indexes and CHECKs live in the Go schema.
+
+enum OutletApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  NEEDS_REVISION
+  WITHDRAWN
+}
+
+enum OutletApplicationKind {
+  NEW_OUTLET
+  REASSESSMENT
+}
+
+enum ReviewRiskLevel {
+  STANDARD
+  HIGH
+}
+
+enum ReviewAssignmentAction {
+  CLAIMED
+  REASSIGNED
+  ESCALATED
+  RECOMMENDED
+  MIGRATED
+}
+
+enum ReviewDecisionKind {
+  APPROVAL_RECOMMENDED
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+}
+
+enum ReviewItemTarget {
+  FIELD
+  DOCUMENT
+  GENERAL
+}
+
+model OutletApplication {
+  id                      String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId              String
+  countryId               String
+  kind                    OutletApplicationKind   @default(NEW_OUTLET)
+  //* The outlet approval created, or the one being reassessed.
+  outletId                String?
+  status                  OutletApplicationStatus @default(DRAFT)
+  operatingFormatId       String?
+  cityId                  String?
+  name                    String?
+  addressLine1            String?
+  addressLine2            String?
+  neighborhood            String?
+  postalCode              String?
+  latitude                Float?
+  longitude               Float?
+  phone                   String?
+  email                   String?
+  bio                     String?
+  deliveryRadius          Float?
+  deliveryFeeMinor        Int?
+  minimumOrderMinor       Int?
+  revisionCount           Int                     @default(0)
+  submittedAt             DateTime?
+  reviewedAt              DateTime?
+  withdrawnAt             DateTime?
+  createdByMerchantUserId String?
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @default(now()) @updatedAt
+
+  merchant              MerchantAccount  @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  country               Country          @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  outlet                Outlet?          @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  operatingFormat       OperatingFormat? @relation(fields: [operatingFormatId], references: [id], onDelete: Restrict)
+  city                  City?            @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  createdByMerchantUser MerchantUser?    @relation(fields: [createdByMerchantUserId], references: [id], onDelete: SetNull)
+  documents             OutletDocument[]
+  //* At most one (ReviewCase_outletApplicationId_key).
+  reviewCases           ReviewCase[]
+
+  @@unique([id, countryId])
+  @@index([merchantId, status])
+  @@index([countryId, status])
+}
+
+//* Exactly one of the two applications (CHECK ReviewCase_subject_check).
+model ReviewCase {
+  id                    String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantApplicationId String?         @unique
+  outletApplicationId   String?         @unique
+  countryId             String
+  assignedReviewerId    String?
+  assignedAt            DateTime?
+  escalatedAt           DateTime?
+  escalatedByAdminId    String?
+  escalationReason      String?
+  riskLevel             ReviewRiskLevel @default(STANDARD)
+  riskReasons           String[]        @default([])
+  riskFlaggedByAdminId  String?
+  riskNote              String?
+  migratedAt            DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @default(now()) @updatedAt
+
+  merchantApplication MerchantApplication? @relation(fields: [merchantApplicationId, countryId], references: [id, countryId], onDelete: Restrict)
+  outletApplication   OutletApplication?   @relation(fields: [outletApplicationId, countryId], references: [id, countryId], onDelete: Restrict)
+  assignedReviewer    AdminUser?           @relation("ReviewCaseAssigned", fields: [assignedReviewerId], references: [id], onDelete: SetNull)
+  escalatedBy         AdminUser?           @relation("ReviewCaseEscalated", fields: [escalatedByAdminId], references: [id], onDelete: SetNull)
+  riskFlaggedBy       AdminUser?           @relation("ReviewCaseFlagged", fields: [riskFlaggedByAdminId], references: [id], onDelete: SetNull)
+  submissions         ReviewSubmission[]
+  decisions           ReviewDecision[]
+  assignments         ReviewAssignment[]
+
+  @@index([assignedReviewerId])
+  @@index([countryId])
+}
+
+//* Append-only: what was submitted, exactly as it was sent.
+model ReviewSubmission {
+  id                        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  caseId                    String
+  round                     Int
+  submittedAt               DateTime
+  submittedByMerchantUserId String?
+  snapshot                  Json
+  documents                 Json
+  riskMatches               Json     @default("[]")
+  termsVersion              String?
+  migrated                  Boolean  @default(false)
+  createdAt                 DateTime @default(now())
+
+  case                    ReviewCase       @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  submittedByMerchantUser MerchantUser?    @relation(fields: [submittedByMerchantUserId], references: [id], onDelete: SetNull)
+  decisions               ReviewDecision[]
+
+  @@unique([caseId, round])
+  @@unique([id, caseId])
+}
+
+//* Append-only.
+model ReviewDecision {
+  id                   String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  caseId               String
+  submissionId         String?
+  kind                 ReviewDecisionKind
+  decidedByAdminId     String?
+  decidedAt            DateTime
+  reasonCode           String?
+  message              String?
+  internalNote         String?
+  riskLevel            ReviewRiskLevel    @default(STANDARD)
+  firstApproverAdminId String?
+  overrides            Json               @default("[]")
+  migrated             Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+
+  case          ReviewCase           @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  submission    ReviewSubmission?    @relation(fields: [submissionId, caseId], references: [id, caseId], onDelete: Restrict)
+  decidedBy     AdminUser?           @relation("ReviewDecisionBy", fields: [decidedByAdminId], references: [id], onDelete: Restrict)
+  firstApprover AdminUser?           @relation("ReviewDecisionFirst", fields: [firstApproverAdminId], references: [id], onDelete: Restrict)
+  items         ReviewRevisionItem[]
+
+  @@index([caseId, decidedAt])
+}
+
+//* Append-only: one thing a revision asked for.
+model ReviewRevisionItem {
+  id             String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  decisionId     String
+  position       Int
+  target         ReviewItemTarget
+  field          String?
+  documentTypeId String?
+  message        String
+  createdAt      DateTime         @default(now())
+
+  decision     ReviewDecision      @relation(fields: [decisionId], references: [id], onDelete: Restrict)
+  documentType DocumentTypeConfig? @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([decisionId, position])
+}
+
+//* Append-only: every hand-over of a case or an appeal (exactly one of them).
+model ReviewAssignment {
+  id          String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
+  caseId      String?
+  appealId    String?
+  action      ReviewAssignmentAction
+  fromAdminId String?
+  toAdminId   String?
+  byAdminId   String?
+  reason      String?
+  createdAt   DateTime               @default(now())
+
+  case      ReviewCase?     @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  appeal    MerchantAppeal? @relation(fields: [appealId], references: [id], onDelete: Restrict)
+  fromAdmin AdminUser?      @relation("ReviewAssignmentFrom", fields: [fromAdminId], references: [id], onDelete: SetNull)
+  toAdmin   AdminUser?      @relation("ReviewAssignmentTo", fields: [toAdminId], references: [id], onDelete: SetNull)
+  byAdmin   AdminUser?      @relation("ReviewAssignmentBy", fields: [byAdminId], references: [id], onDelete: SetNull)
+
+  @@index([caseId, createdAt])
+  @@index([appealId, createdAt])
 }

@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation"
 import { backendFetch } from "@/lib/api/server"
 import { ReviewSummary } from "@/components/onboarding/review/ReviewSummary"
-import type { ApplicationPreview } from "@/lib/api/types"
+import type { MerchantApplicationPreview } from "@repo/types/merchant-app"
 
 export default async function ReviewPage() {
-  const preview = await backendFetch<ApplicationPreview>("/merchant/v1/application/preview")
+  const preview = await backendFetch<MerchantApplicationPreview>("/merchant/v1/application/preview")
 
   if (preview.application.status !== "DRAFT" && preview.application.status !== "NEEDS_REVISION") {
     redirect("/application/status")

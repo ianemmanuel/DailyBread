@@ -31,6 +31,8 @@ export const REASON_ACTION_PERMISSIONS: Readonly<Record<string, AdminPermissionK
   // Merchant applications and accounts
   "merchant_application.rejected"      : AdminPermissions.MERCHANTS_APPLICATIONS_REJECT,
   "merchant_application.needs_revision": AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW,
+  "outlet_application.rejected"        : AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_REJECT,
+  "outlet_application.needs_revision"  : AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_REVIEW,
   "merchant_account.suspended"         : AdminPermissions.MERCHANTS_ACCOUNTS_SUSPEND,
   "merchant_account.banned"            : AdminPermissions.MERCHANTS_ACCOUNTS_BAN,
   // Outlets

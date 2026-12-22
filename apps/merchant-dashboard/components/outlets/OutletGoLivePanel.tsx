@@ -38,8 +38,8 @@ const BLOCKER_COPY: Record<OutletGoLiveBlocker, BlockerCopy> = {
     action: { label: "Go to Documents", href: "/settings/documents" },
   },
   OUTLET_BANNED: {
-    title : "This outlet has been closed permanently",
-    detail: "DailyBread has decommissioned this outlet. Contact support if you believe this is a mistake.",
+    title : "This outlet is closed",
+    detail: "It can only trade again after a new application is approved.",
   },
   OUTLET_PENDING_ACTIVATION: {
     title : "Waiting for activation",

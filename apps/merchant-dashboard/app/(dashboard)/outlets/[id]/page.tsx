@@ -9,6 +9,8 @@ import { OutletInspectionCard } from "@/components/outlets/OutletInspectionCard"
 import { OutletEditSections } from "@/components/outlets/OutletEditSections"
 import { getOutlet } from "@/lib/merchant/outlets"
 import { requireSetupAccess } from "@/lib/merchant/guards"
+import { canUse } from "@/lib/merchant/access"
+import { ReopenOutletButton } from "@/components/outlets/OutletApplicationActions"
 
 /*
  * Ordered by what the merchant needs first: what's wrong (if anything), what
@@ -20,7 +22,7 @@ export default async function OutletDetailsPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requireSetupAccess()
+  const session = await requireSetupAccess()
 
   const { id } = await params
   const outlet = await getOutlet(id)
@@ -32,6 +34,10 @@ export default async function OutletDetailsPage({
 
       {outlet.reviewStatus === "FLAGGED" && <OutletFlagNotice reasons={outlet.flagReasons} />}
       {outlet.goLiveStatus && <OutletGoLivePanel status={outlet.goLiveStatus} />}
+
+      {outlet.status === "DECOMMISSIONED" && canUse(session.membership, "outlets.manage") && (
+        <div><ReopenOutletButton outletId={outlet.id} /></div>
+      )}
 
       <SectionGrid cols={3}>
         <div className="lg:col-span-2">

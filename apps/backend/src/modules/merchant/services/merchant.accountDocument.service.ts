@@ -3,6 +3,7 @@ import { ApiError } from "@/errors/ApiError"
 import path from "node:path"
 import { R2Service } from "@/lib/r2"
 import { assertOwnedKey, merchantDocumentKeyPrefix } from "@/lib/r2/ownedKeys"
+import { assertExpiryGiven } from "./applicationDocument.rules"
 import { getAllowedDocumentTypes } from "./merchant.document.service"
 
 /*
@@ -178,9 +179,9 @@ export async function upsertAccountDocument(merchantId: string, input: UpsertAcc
 
   const merchant = await loadActiveMerchant(merchantId)
   const allowed = await getAllowedDocumentTypes({ countryId: merchant.countryId, merchantTypeId: merchant.merchantTypeId })
-  if (!allowed.some((t) => t.id === input.documentTypeId)) {
-    throw new ApiError(400, "Invalid document type for your account", "DOCUMENT_TYPE_INVALID")
-  }
+  const type = allowed.find((t) => t.id === input.documentTypeId)
+  if (!type) throw new ApiError(400, "Invalid document type for your account", "DOCUMENT_TYPE_INVALID")
+  assertExpiryGiven(type, input.expiryDate)
   // Same owner segment presignAccountDocumentUpload signs with.
   assertOwnedKey(input.storageKey, merchantDocumentKeyPrefix(merchant.userId ?? merchantId, input.documentTypeId))
 

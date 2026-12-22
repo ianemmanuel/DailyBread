@@ -21,7 +21,8 @@ const STATUSES = [
   { value: "ACTIVE",               label: "Active" },
   { value: "SUSPENDED",            label: "Suspended" },
   { value: "SUSPENDED_COMPLIANCE", label: "Suspended (documents)" },
-  { value: "BANNED",               label: "Banned" },
+  { value: "PENDING_ACTIVATION",   label: "Waiting for activation" },
+  { value: "DECOMMISSIONED",       label: "Closed" },
 ]
 
 const ALL = "__all__"

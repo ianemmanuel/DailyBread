@@ -19,7 +19,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
     redirect("/dashboard")
   }
 
-  if (session.state === "PENDING_REVIEW" || session.state === "REJECTED") {
+  if (["PENDING_REVIEW", "REJECTED", "WITHDRAWN"].includes(session.state)) {
     redirect("/application/status")
   }
 

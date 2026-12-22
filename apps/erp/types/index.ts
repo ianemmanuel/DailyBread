@@ -1,5 +1,6 @@
 export * from "./identity.types"
 export * from "./merchant.types"
+export * from "./review.types"
 export * from "./geography.types"
 export * from "./layout.types"
 export * from "./merchant-type.types"

@@ -3,16 +3,13 @@ import { backendFetch } from "@/lib/api/server"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { ArrowRight, ClipboardList, FileCheck2 } from "lucide-react"
-import type { MerchantApplicationDetail, DocumentRequirementsResponse } from "@repo/types/merchant-app"
+import type { MerchantApplicationPreview } from "@repo/types/merchant-app"
 
 export default async function RequirementsPage() {
-  const [application, docs] = await Promise.all([
-    backendFetch<MerchantApplicationDetail>("/merchant/v1/application/get"),
-    backendFetch<DocumentRequirementsResponse>("/merchant/v1/documents/requirements", { revalidate: 120 }),
-  ])
+  const { application, requirements } = await backendFetch<MerchantApplicationPreview>("/merchant/v1/application/preview")
 
-  const requiredDocs = docs.requirements.filter((r) => r.isRequired)
-  const optionalDocs = docs.requirements.filter((r) => !r.isRequired)
+  const requiredDocs = requirements.filter((r) => r.isRequired)
+  const optionalDocs = requirements.filter((r) => !r.isRequired)
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

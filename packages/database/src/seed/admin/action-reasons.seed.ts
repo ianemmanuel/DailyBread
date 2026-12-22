@@ -37,19 +37,19 @@ const ACTION_REASONS = [
         code: "INCOMPLETE_DOCUMENTS",
         label: "Incomplete documents",
         description: "Required documents are missing or have not been uploaded.",
-        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision"]
+        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision", "outlet_application.rejected", "outlet_application.needs_revision"]
     },
     {
         code: "DOCUMENT_EXPIRED",
         label: "Expired documents",
         description: "One or more submitted documents have expired.",
-        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision"]
+        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision", "outlet_application.rejected", "outlet_application.needs_revision"]
     },
     {
         code: "INVALID_INFORMATION",
         label: "Invalid business info",
         description: "Business details cannot be verified or are inconsistent.",
-        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision"]
+        appliesTo: ["merchant_application.rejected", "merchant_application.needs_revision", "outlet_application.rejected", "outlet_application.needs_revision"]
     },
     {
         code: "INELIGIBLE_TYPE",

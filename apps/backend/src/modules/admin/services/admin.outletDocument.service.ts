@@ -1,5 +1,6 @@
 import { prisma, DocumentStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
+import { AdminPermissions } from "@repo/types/enums"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
@@ -8,6 +9,7 @@ import { SYSTEM_USER_ID } from "@/constants/system"
 import { getOutletDocumentRequirements } from "@/modules/merchant"
 import { recomputeOutletClearance, holdOutletClearance } from "@/modules/merchant"
 import { notifyMerchantOutletCompliance } from "./admin.outlet.notification.service"
+import { decideApplicationDocument } from "./admin.applicationDocument.guard"
 
 const serviceLog = logger.child({ module: "admin-outlet-document-service" })
 
@@ -29,6 +31,46 @@ async function loadOutletInScope(outletId: string, scope: AdminScopeContext) {
   return outlet
 }
 
+/*
+ * An OutletDocument belongs to an outlet, or to an outlet application whose
+ * outlet does not exist yet (merchant PLAN 2.5). Either permission opens the
+ * route, so the one for the owner is required here. An application's document
+ * out of scope or without its permission is 404.
+ */
+async function loadApplicationDoc(documentId: string, scope: AdminScopeContext, permissions: readonly string[]) {
+  const doc = await prisma.outletDocument.findFirst({
+    where  : { id: documentId, outletId: null },
+    include: { outletApplication: { select: { id: true, countryId: true } } },
+  })
+  if (!doc?.outletApplication) return null
+  const inScope = scope.isGlobal || scope.countryIds.includes(doc.outletApplication.countryId)
+  if (!inScope || !permissions.includes(AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_READ)) {
+    throw new ApiError(404, "Document not found", "NOT_FOUND")
+  }
+  return { ...doc, applicationId: doc.outletApplication.id }
+}
+
+function requireOutletKey(permissions: readonly string[], key: string): void {
+  if (!permissions.includes(key)) throw new ApiError(403, "You do not have permission to perform this action", "FORBIDDEN")
+}
+
+async function decideOutletApplicationDocument(
+  doc: { id: string; applicationId: string; status: DocumentStatus }, actorId: string, permissions: readonly string[],
+  data: { status: DocumentStatus; approvedAt: Date | null; rejectedAt?: Date; reviewedAt: Date; rejectionReason: string | null; revisionNotes: string | null },
+) {
+  const updated = await decideApplicationDocument({ kind: "outlet", applicationId: doc.applicationId, documentId: doc.id }, actorId, permissions,
+    (tx) => tx.outletDocument.update({ where: { id: doc.id }, data }))
+  auditService.log({
+    adminUserId: actorId,
+    action     : data.status === DocumentStatus.APPROVED ? "outlet_document.approved" : "outlet_document.rejected",
+    entityType : "OutletDocument",
+    entityId   : doc.id,
+    changes    : { before: { status: doc.status }, after: { status: data.status } },
+    metadata   : { outletApplicationId: doc.applicationId, ...(data.rejectionReason ? { reason: data.rejectionReason } : {}) },
+  })
+  return updated
+}
+
 async function loadDocInScope(documentId: string, scope: AdminScopeContext) {
   const doc = await prisma.outletDocument.findUnique({
     where  : { id: documentId },
@@ -42,11 +84,11 @@ async function loadDocInScope(documentId: string, scope: AdminScopeContext) {
       },
     },
   })
-  if (!doc) throw new ApiError(404, "Document not found", "NOT_FOUND")
+  if (!doc?.outlet || !doc.outletId) throw new ApiError(404, "Document not found", "NOT_FOUND")
   if (!scope.isGlobal && !scope.countryIds.includes(doc.outlet.merchant.countryId)) {
     throw new ApiError(403, "This document is outside your scope", "SCOPE_FORBIDDEN")
   }
-  return doc
+  return { ...doc, outletId: doc.outletId, outlet: doc.outlet }
 }
 
 function severityOf(s: string): "LOW" | "MEDIUM" | "CRITICAL" {
@@ -109,14 +151,25 @@ export async function getOutletDocumentsForAdmin(
   })
 }
 
-export async function getOutletDocumentSignedUrlForAdmin(documentId: string, scope: AdminScopeContext) {
+export async function getOutletDocumentSignedUrlForAdmin(documentId: string, scope: AdminScopeContext, permissions: readonly string[]) {
+  const applied = await loadApplicationDoc(documentId, scope, permissions)
+  if (applied) return { url: await R2Service.generateViewUrl(applied.storageKey) }
+  requireOutletKey(permissions, AdminPermissions.MERCHANTS_OUTLETS_READ)
   const doc = await loadDocInScope(documentId, scope)
   return { url: await R2Service.generateViewUrl(doc.storageKey) }
 }
 
 // ─── Review ──────────────────────────────────────────────────────────────────
 
-export async function approveOutletDocument(documentId: string, actorId: string, scope: AdminScopeContext) {
+export async function approveOutletDocument(documentId: string, actorId: string, scope: AdminScopeContext, permissions: readonly string[]) {
+  const applied = await loadApplicationDoc(documentId, scope, permissions)
+  if (applied) {
+    if (applied.status === DocumentStatus.APPROVED) throw new ApiError(400, "Document is already approved", "ALREADY_APPROVED")
+    const at = new Date()
+    return decideOutletApplicationDocument(applied, actorId, permissions,
+      { status: DocumentStatus.APPROVED, approvedAt: at, reviewedAt: at, rejectionReason: null, revisionNotes: null })
+  }
+  requireOutletKey(permissions, AdminPermissions.MERCHANTS_OUTLETS_MODERATE)
   const doc = await loadDocInScope(documentId, scope)
   if (doc.status === DocumentStatus.APPROVED) throw new ApiError(400, "Document is already approved", "ALREADY_APPROVED")
 
@@ -183,8 +236,20 @@ export async function rejectOutletDocument(
   revisionNotes  : string | undefined,
   actorId        : string,
   scope          : AdminScopeContext,
+  permissions    : readonly string[],
 ) {
   if (!rejectionReason?.trim()) throw new ApiError(400, "A reason is required", "REASON_REQUIRED")
+
+  const applied = await loadApplicationDoc(documentId, scope, permissions)
+  if (applied) {
+    if (applied.status === DocumentStatus.REJECTED) throw new ApiError(400, "Document is already rejected", "ALREADY_REJECTED")
+    const at = new Date()
+    return decideOutletApplicationDocument(applied, actorId, permissions, {
+      status: DocumentStatus.REJECTED, approvedAt: null, rejectedAt: at, reviewedAt: at,
+      rejectionReason: rejectionReason.trim(), revisionNotes: revisionNotes?.trim() || null,
+    })
+  }
+  requireOutletKey(permissions, AdminPermissions.MERCHANTS_OUTLETS_MODERATE)
 
   const doc = await loadDocInScope(documentId, scope)
   if (doc.status === DocumentStatus.REJECTED) throw new ApiError(400, "Document is already rejected", "ALREADY_REJECTED")

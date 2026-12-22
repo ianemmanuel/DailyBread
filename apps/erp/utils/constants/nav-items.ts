@@ -24,6 +24,7 @@ import {
   Building2,
   Flag,
   FileCheck2,
+  FileClock,
   Briefcase,
   Tag,
   Power,
@@ -91,7 +92,7 @@ export const navSections: NavSection[] = [
     title: "Merchants",
     items: [
       { label: "Home",         href: "/merchants",              icon: Store },
-      { label: "Applications", href: "/merchants/applications", icon: FileCheck2 },
+      { label: "Applications", href: "/merchants/applications", icon: FileCheck2, requiredPermission: AdminPermissions.MERCHANTS_APPLICATIONS_READ },
       { label: "Accounts",     href: "/merchants/accounts",     icon: Briefcase },
       // Outlets + Inspections were promoted to their own top-level section —
       // see "Outlets" below. /merchants/outlets and /merchants/inspections still
@@ -135,6 +136,7 @@ export const navSections: NavSection[] = [
     title: "Outlets",
     items: [
       { label: "All outlets",  href: "/outlets",             icon: MapPin,         requiredPermission: AdminPermissions.MERCHANTS_OUTLETS_READ },
+      { label: "Applications", href: "/outlets/applications", icon: FileClock,     requiredPermission: AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_READ },
       { label: "Inspections",  href: "/outlets/inspections", icon: ClipboardCheck, requiredPermission: AdminPermissions.MERCHANTS_OUTLETS_READ },
     ],
   },
@@ -157,6 +159,7 @@ export const navSections: NavSection[] = [
     title: "Catalog",
     items: [
       { label: "Merchant categories", href: "/merchant-categories",          icon: Tag,      requiredPermission: AdminPermissions.SETTINGS_MERCHANT_TYPES_READ },
+      { label: "Operating formats", href: "/outlets/formats",               icon: Store,    requiredPermission: AdminPermissions.SETTINGS_OPERATING_FORMATS_READ },
       { label: "Cuisines",          href: "/food-tags/cuisines",         icon: Utensils, requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Dietary tags",      href: "/food-tags/dietary-tags",     icon: Leaf,     requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Adoption",          href: "/merchant-categories/adoption", icon: PieChart, requiredPermission: AdminPermissions.SETTINGS_MERCHANT_TYPES_READ },
