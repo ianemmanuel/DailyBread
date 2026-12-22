@@ -5,7 +5,8 @@ import { FileText } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { MerchantApplicationsTable } from "@/components/merchants/MerchantApplicationsTable"
-import { TableFilterBar, type FilterStatusOption, type FilterSortOption } from "@/components/shared/TableFilterBar"
+import { REVIEW_STATUS_OPTIONS, queueQuery, readQueueParams, type QueueParams } from "@/components/review/ReviewQueue"
+import { TableFilterBar } from "@/components/shared/TableFilterBar"
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { Country } from "@repo/types/admin-app"
 import type { ApplicationListResult } from "@/types"
@@ -14,23 +15,8 @@ export const revalidate = 60
 
 interface Props {
   params: Promise<{ countrySlug: string }>
-  searchParams: Promise<{ page?: string; search?: string; status?: string; sort?: string; dir?: string }>
+  searchParams: Promise<Partial<QueueParams>>
 }
-
-const STATUS_OPTIONS: FilterStatusOption[] = [
-  { value: "all",            label: "All statuses",   dot: "bg-muted-foreground/40" },
-  { value: "SUBMITTED",      label: "Submitted",      dot: "bg-info" },
-  { value: "UNDER_REVIEW",   label: "Under Review",   dot: "bg-warning" },
-  { value: "NEEDS_REVISION", label: "Needs Revision", dot: "bg-warning" },
-  { value: "APPROVED",       label: "Approved",       dot: "bg-success" },
-  { value: "REJECTED",       label: "Rejected",       dot: "bg-destructive" },
-]
-
-const SORT_OPTIONS: FilterSortOption[] = [
-  { value: "submittedAt",       label: "Date submitted", icon: "updown" },
-  { value: "createdAt",         label: "Date created",   icon: "updown" },
-  { value: "legalBusinessName", label: "Business name",  icon: "az" },
-]
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { countrySlug } = await params
@@ -42,10 +28,10 @@ export default async function CountryMerchantApplicationsPage({ params, searchPa
   if (!session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE) || !session.scope.isGlobal) {
     redirect("/overview")
   }
-  const canReview = session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW)
 
   const { countrySlug } = await params
-  const { page = "1", search = "", status = "", sort = "submittedAt", dir = "desc" } = await searchParams
+  // The country is this page's own, never the query's.
+  const queue = { ...readQueueParams(await searchParams), country: "" }
 
   let country: Country
   try {
@@ -55,19 +41,10 @@ export default async function CountryMerchantApplicationsPage({ params, searchPa
     throw err
   }
 
-  // The endpoint only recognizes countrySlug, not countryId — passing the
-  // wrong param name here silently drops the country filter entirely
-  // (buildMerchantScopeFilter treats "no country" as "every country" for a
-  // global admin), which is why every country's page was showing Kenya's
-  // applications regardless of which country was actually being viewed.
-  const qs = new URLSearchParams({
-    page, pageSize: "20", countrySlug: country.slug, sort, dir,
-    ...(search ? { search } : {}),
-    ...(status ? { status } : {}),
-  })
+  const qs = queueQuery({ ...queue, country: country.slug })
 
   const result = await adminFetch<ApplicationListResult>(`/admin/v1/merchants/applications?${qs}`, {
-    next: { revalidate: 60, tags: [`country-${countrySlug}-merchant-applications`] },
+    next: { revalidate: 60, tags: ["merchant-applications"] },
   }).catch(() => null)
 
   return (
@@ -86,25 +63,12 @@ export default async function CountryMerchantApplicationsPage({ params, searchPa
 
       <TableFilterBar
         searchPlaceholder="Search business or email…"
-        defaultSearch={search}
-        statusOptions={STATUS_OPTIONS}
-        defaultStatus={status}
-        sortOptions={SORT_OPTIONS}
-        defaultSort={sort}
-        defaultDir={dir}
+        defaultSearch={queue.search}
+        statusOptions={REVIEW_STATUS_OPTIONS}
+        defaultStatus={queue.status}
       />
 
-      <MerchantApplicationsTable
-        result={result}
-        page={page}
-        search={search}
-        status={status}
-        sort={sort}
-        dir={dir}
-        canReview={canReview}
-        basePath={`/countries/${country.slug}/merchant-applications`}
-        countryId={country.id}
-      />
+      <MerchantApplicationsTable result={result} params={queue} basePath={`/countries/${country.slug}/merchant-applications`} />
     </div>
   )
 }

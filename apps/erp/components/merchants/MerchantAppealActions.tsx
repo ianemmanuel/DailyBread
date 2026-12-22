@@ -1,294 +1,179 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { toast } from "sonner"
-import { Loader2, UserCheck, Flag, UserCog, Gavel, ArrowUpRight } from "lucide-react"
+import { Flag, Gavel, Loader2, UserCheck, UserCog } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { useAdminSession } from "@/providers/admin-session-provider"
-import { AdminPermissions } from "@repo/types/admin-app"
-import type { MerchantAppeal, EligibleReviewer } from "@/types"
+import type { AppealSubjectType, EligibleReviewer, MerchantAppeal } from "@/types"
 
-interface Props {
-  appeal: MerchantAppeal
-  /** MERCHANTS_APPEALS_MANAGE — log new appeals, resolve one you hold the claim on */
-  canManage: boolean
-  /** MERCHANTS_APPEALS_CLAIM */
-  canClaim: boolean
-  /** MERCHANTS_APPEALS_ESCALATE */
-  canEscalate: boolean
-  /** MERCHANTS_APPEALS_REASSIGN */
-  canReassign: boolean
+type Dialog  = "resolve" | "escalate" | "reassign" | null
+type Outcome = "UPHELD" | "OVERTURNED"
+
+const MIN_JUSTIFICATION = 20
+
+/** What overturning does, as the backend applies it. */
+const OVERTURN_EFFECT: Record<AppealSubjectType, string> = {
+  APPLICATION_REJECTION: "The rejected application stays closed. The applicant can start a new one, filled in with what they sent before.",
+  ACCOUNT_SUSPENSION   : "The platform suspension is lifted now. A suspension by Compliance or by the merchant stays.",
+  ACCOUNT_BAN          : "The banned account stays closed. The ban no longer blocks a new application by the same business.",
 }
 
-type Dialog = "resolve" | "escalate" | "reassign" | null
-
-async function postJson(url: string, body?: unknown) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
-  const data = await res.json()
-  return { ok: res.ok, data }
+const COPY: Record<Exclude<Dialog, null>, { title: string; body: string; confirm: string }> = {
+  resolve : { title: "Resolve appeal",   body: "The outcome is final.", confirm: "Resolve" },
+  escalate: { title: "Escalate appeal",  body: "It goes to the admins who receive escalations in this country. You can't act on it afterwards.", confirm: "Escalate" },
+  reassign: { title: "Assign appeal",    body: "The new owner is responsible immediately.", confirm: "Assign" },
 }
 
-/**
- * Per-row appeal actions. 2026-08-28 rework brought this to claim/escalate/
- * reassign parity with ComplianceIssueActions — see
- * admin.merchant.appeal.service.ts's file-level comment for the reasoning.
- * Resolving now requires you already hold the claim (backend-enforced;
- * this component just hides the button and shows a hint instead of
- * letting an admin hit a 403).
- *
- * Resolving OVERTURNED never auto-reverses the underlying decision — this
- * only offers a shortcut link to where that's actually done (the merchant
- * detail page's existing reinstate/unban actions). A rejected application
- * has no reversal action at all yet (known, documented gap — see
- * CLAUDE.md's VM-P1-04 entry), so no shortcut is shown for that case.
- */
-export function MerchantAppealActions({ appeal, canManage, canClaim, canEscalate, canReassign }: Props) {
+/** One appeal's actions. Which ones show comes from the backend's `capabilities`. */
+export function MerchantAppealActions({ appeal }: { appeal: MerchantAppeal }) {
   const router = useRouter()
-  const session = useAdminSession()
-  const [dialog, setDialog] = useState<Dialog>(null)
-  const [outcome, setOutcome] = useState<"UPHELD" | "OVERTURNED">("UPHELD")
-  const [note, setNote] = useState("")
-  const [reason, setReason] = useState("")
-  const [pending, setPending] = useState<string | null>(null)
-  const [targets, setTargets] = useState<EligibleReviewer[]>([])
-  const [targetAdminId, setTargetAdminId] = useState("")
-  const [loadingTargets, setLoadingTargets] = useState(false)
+  const can    = appeal.capabilities
+  const [dialog, setDialog]   = useState<Dialog>(null)
+  const [outcome, setOutcome] = useState<Outcome>("UPHELD")
+  const [text, setText]       = useState("")
+  const [why, setWhy]         = useState("")
+  const [target, setTarget]   = useState("")
+  const [people, setPeople]   = useState<EligibleReviewer[] | null>(null)
+  const [error, setError]     = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
 
-  const isResolved = appeal.status === "UPHELD" || appeal.status === "OVERTURNED"
-  const isMine = appeal.assignedReviewerId === session.id
-  const isEscalated = appeal.status === "ESCALATED"
-  const isEscalatedByMe = appeal.escalatedByAdminId === session.id
-  const canReceiveEscalation = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_RECEIVE_ESCALATION)
-    && !session.scope.isGlobal && !!appeal.countryId && session.scope.countryIds.includes(appeal.countryId)
-  const isOpenEscalationPool = isEscalated && !appeal.assignedReviewerId
-  const isAssignAction = !appeal.assignedReviewerId
+  const inPool = appeal.status === "ESCALATED" && !appeal.assignedReviewerId
 
   useEffect(() => {
     if (dialog !== "reassign") return
-    setLoadingTargets(true)
-    setTargetAdminId("")
-    fetch(`/api/merchants/appeals/eligible-targets?appealId=${appeal.id}&for=${isOpenEscalationPool ? "escalate" : "reassign"}`)
-      .then((r) => r.json())
-      .then((data) => setTargets(data?.data ?? []))
-      .catch(() => setTargets([]))
-      .finally(() => setLoadingTargets(false))
-  }, [dialog, appeal.id, isOpenEscalationPool])
+    let live = true
+    fetch(`/api/merchants/appeals/eligible-targets?appealId=${appeal.id}&for=${inPool ? "escalate" : "reassign"}`)
+      .then(async (r) => { if (!r.ok) throw new Error(); return r.json() })
+      .then((d) => { if (live) setPeople(d.data ?? []) })
+      .catch(() => { if (live) setError("The admin list could not be loaded. Close and try again.") })
+    return () => { live = false }
+  }, [dialog, appeal.id, inPool])
 
-  async function doClaim() {
-    setPending("claim")
-    const { ok, data } = await postJson(`/api/merchants/appeals/${appeal.id}/claim`)
-    if (ok) { toast.success("Appeal claimed"); router.refresh() }
-    else toast.error("Failed to claim", { description: data.message })
-    setPending(null)
+  function open(d: Exclude<Dialog, null>) {
+    setText(""); setWhy(""); setTarget(""); setPeople(null); setError(null); setOutcome("UPHELD")
+    setDialog(d)
   }
 
-  async function doEscalate() {
-    if (!reason.trim()) return
-    setPending("escalate")
-    const { ok, data } = await postJson(`/api/merchants/appeals/${appeal.id}/escalate`, { reason: reason.trim() })
-    if (ok) { toast.success("Appeal escalated"); setDialog(null); router.refresh() }
-    else toast.error("Failed to escalate", { description: data.message })
-    setPending(null)
-  }
-
-  async function doReassign() {
-    if (!targetAdminId) return
-    setPending("reassign")
-    const { ok, data } = await postJson(`/api/merchants/appeals/${appeal.id}/reassign`, { targetAdminId, reason: reason.trim() || undefined })
-    if (ok) { toast.success("Appeal reassigned"); setDialog(null); router.refresh() }
-    else toast.error("Failed to reassign", { description: data.message })
-    setPending(null)
-  }
-
-  async function doResolve() {
-    setPending("resolve")
-    const res = await fetch(`/api/merchants/appeals/${appeal.id}/resolve`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ outcome, resolutionNote: note.trim() || undefined }),
-    })
-    const data = await res.json()
-    if (res.ok) { toast.success("Appeal resolved"); setDialog(null); router.refresh() }
-    else toast.error("Failed to resolve", { description: data.message })
-    setPending(null)
-  }
-
-  if (isResolved) {
-    if (appeal.status !== "OVERTURNED") return null
-    if (appeal.subjectType === "ACCOUNT_SUSPENSION") {
-      return (
-        <Link href={`/merchants/accounts/${appeal.merchantId}`} className="inline-flex items-center gap-1 rounded-full border border-success/40 px-2.5 py-1 text-xs font-medium text-success hover:bg-success-bg">
-          Reinstate merchant <ArrowUpRight className="h-3 w-3" />
-        </Link>
-      )
+  async function send(action: string, method: string, body: object | undefined, done: string) {
+    setPending(true)
+    setError(null)
+    try {
+      const res  = await fetch(`/api/merchants/appeals/${appeal.id}/${action}`, {
+        method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) {
+        toast.success(done)
+        setDialog(null)
+        router.refresh()
+      } else {
+        setError(data.message ?? "The action failed.")
+        if (action === "claim") toast.error("Claim failed", { description: data.message })
+      }
+    } catch {
+      setError("Network error. Please try again.")
+      if (action === "claim") toast.error("Network error")
+    } finally {
+      setPending(false)
     }
-    if (appeal.subjectType === "ACCOUNT_BAN") {
-      return (
-        <Link href={`/merchants/accounts/${appeal.merchantId}`} className="inline-flex items-center gap-1 rounded-full border border-success/40 px-2.5 py-1 text-xs font-medium text-success hover:bg-success-bg">
-          Unban merchant <ArrowUpRight className="h-3 w-3" />
-        </Link>
-      )
-    }
-    return <span className="text-xs text-muted-foreground">No reopen action exists yet</span>
   }
 
+  function submit() {
+    const words = text.trim() || undefined
+    if (dialog === "resolve") return send("resolve", "PATCH", { outcome, resolutionNote: words, sameReviewerJustification: why.trim() || undefined }, "Appeal resolved")
+    if (dialog === "escalate") return send("escalate", "POST", { reason: words }, "Appeal escalated")
+    return send("reassign", "POST", { targetAdminId: target, reason: words }, "Appeal assigned")
+  }
+
+  const complete = dialog === "resolve"
+    ? !can.needsJustification || why.trim().length >= MIN_JUSTIFICATION
+    : dialog === "escalate" ? !!text.trim() : !!target
+
+  const btn = "gap-1.5 rounded-full"
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {canClaim && !appeal.assignedReviewerId && !isEscalated && (
-        <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doClaim}>
-          {pending === "claim" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
-          Claim
+      {can.canClaim && (
+        <Button type="button" size="sm" className={btn} disabled={pending} onClick={() => send("claim", "POST", undefined, "Appeal claimed")}>
+          {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}Claim
         </Button>
       )}
-      {canReceiveEscalation && isOpenEscalationPool && !isEscalatedByMe && (
-        <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doClaim}>
-          {pending === "claim" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
-          Claim escalation
+      {can.canResolve && (
+        <Button type="button" size="sm" className={btn} disabled={pending} onClick={() => open("resolve")}><Gavel className="h-3.5 w-3.5" />Resolve</Button>
+      )}
+      {can.canEscalate && (
+        <Button type="button" variant="outline" size="sm" className={btn} disabled={pending} onClick={() => open("escalate")}><Flag className="h-3.5 w-3.5" />Escalate</Button>
+      )}
+      {can.canReassign && (
+        <Button type="button" variant="outline" size="sm" className={btn} disabled={pending} onClick={() => open("reassign")}>
+          <UserCog className="h-3.5 w-3.5" />{appeal.assignedReviewerId ? "Reassign" : "Assign"}
         </Button>
-      )}
-      {canEscalate && isMine && !appeal.claimedFromEscalation && !isEscalatedByMe && (
-        <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setReason(""); setDialog("escalate") }}>
-          <Flag className="h-3.5 w-3.5" />
-          Escalate
-        </Button>
-      )}
-      {canEscalate && !isMine && !appeal.assignedReviewerId && !isEscalated && (
-        <span className="text-xs text-muted-foreground">Claim before you can escalate</span>
-      )}
-      {canReassign && (
-        <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setReason(""); setDialog("reassign") }}>
-          <UserCog className="h-3.5 w-3.5" />
-          {isAssignAction ? "Assign" : "Reassign"}
-        </Button>
-      )}
-      {canManage && isMine && (
-        <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setOutcome("UPHELD"); setNote(""); setDialog("resolve") }}>
-          <Gavel className="h-3.5 w-3.5" />
-          Resolve
-        </Button>
-      )}
-      {canManage && !isMine && appeal.assignedReviewerId && (
-        <span className="text-xs text-muted-foreground">Claimed by {appeal.assignedReviewerName ?? "another admin"} — claim to resolve</span>
-      )}
-      {canManage && !appeal.assignedReviewerId && !canClaim && (
-        <span className="text-xs text-muted-foreground">Unclaimed — claim before you can resolve it</span>
       )}
 
-      <AlertDialog open={dialog !== null} onOpenChange={(o) => !pending && !o && setDialog(null)}>
-        <AlertDialogContent className="rounded-2xl">
-          {dialog === "resolve" && (
-            <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-primary h-11 w-11"><Gavel className="h-5 w-5" /></div>
-                <AlertDialogTitle>Resolve appeal</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {appeal.subjectName} — this records the outcome. Overturning does not automatically reverse the original decision; use the shortcut this row shows afterward.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-3">
+      {dialog && (
+        <AlertDialog open onOpenChange={(o) => !o && !pending && setDialog(null)}>
+          <AlertDialogContent className="rounded-2xl text-left">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{COPY[dialog].title}</AlertDialogTitle>
+              <AlertDialogDescription>{appeal.subjectName}. {COPY[dialog].body}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-3">
+              {dialog === "resolve" && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs" htmlFor="appeal-outcome">Outcome *</Label>
+                    <Select value={outcome} onValueChange={(v) => setOutcome(v as Outcome)}>
+                      <SelectTrigger id="appeal-outcome" className="w-full rounded-xl text-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        <SelectItem value="UPHELD">Upheld: the decision stands</SelectItem>
+                        <SelectItem value="OVERTURNED" disabled={!can.canOverturn}>Overturned: the decision was wrong</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {outcome === "OVERTURNED" && <p className="text-xs text-muted-foreground">{OVERTURN_EFFECT[appeal.subjectType]}</p>}
+                    {!can.canOverturn && <p className="text-xs text-muted-foreground">Overturning needs the permission to reinstate merchants. Reassign the appeal if it should be overturned.</p>}
+                  </div>
+                  {can.needsJustification && (
+                    <div className="space-y-1.5 rounded-xl border border-warning/30 bg-warning-bg p-3">
+                      <Label className="text-xs" htmlFor="appeal-why">You took the decision under appeal. Why are you the one resolving it? *</Label>
+                      <Textarea id="appeal-why" value={why} onChange={(e) => setWhy(e.target.value)} className="min-h-16 text-sm" placeholder={`At least ${MIN_JUSTIFICATION} characters`} />
+                    </div>
+                  )}
+                </>
+              )}
+              {dialog === "reassign" && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Outcome *</Label>
-                  <Select value={outcome} onValueChange={(v) => setOutcome(v as "UPHELD" | "OVERTURNED")}>
-                    <SelectTrigger className="w-full rounded-xl text-sm"><SelectValue /></SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                      <SelectItem value="UPHELD">Upheld — original decision stands</SelectItem>
-                      <SelectItem value="OVERTURNED">Overturned — original decision reversed</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Resolution note (optional)</Label>
-                  <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Grounds for the decision…" className="min-h-20 text-sm" />
-                </div>
-              </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doResolve}>
-                  {pending === "resolve" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "resolve" ? "Saving…" : "Confirm"}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          )}
-          {dialog === "escalate" && (
-            <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-danger h-11 w-11"><Flag className="h-5 w-5" /></div>
-                <AlertDialogTitle>Escalate appeal</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {appeal.subjectName}&apos;s appeal will move to the escalation pool for this country&apos;s senior reviewers. Once someone claims it from the pool, they must resolve it directly — it can&apos;t be escalated again.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Reason *</Label>
-                <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why this needs senior review…" className="min-h-20 text-sm" />
-              </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" variant="destructive" className="rounded-full gap-1.5" disabled={pending !== null || !reason.trim()} onClick={doEscalate}>
-                  {pending === "escalate" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "escalate" ? "Saving…" : "Confirm Escalate"}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          )}
-          {dialog === "reassign" && (
-            <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-primary h-11 w-11"><UserCog className="h-5 w-5" /></div>
-                <AlertDialogTitle>{isAssignAction ? "Assign appeal" : "Reassign appeal"}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {appeal.subjectName}&apos;s appeal will be assigned directly — the new owner is responsible immediately, no separate claim step.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Assign to *</Label>
-                  <Select value={targetAdminId} onValueChange={setTargetAdminId} disabled={loadingTargets}>
-                    <SelectTrigger className="w-full rounded-xl text-sm">
-                      <SelectValue placeholder={loadingTargets ? "Loading admins…" : targets.length === 0 ? "No eligible admins found" : "Select an admin…"} />
+                  <Label className="text-xs" htmlFor="appeal-target">Assign to *</Label>
+                  <Select value={target} onValueChange={setTarget}>
+                    <SelectTrigger id="appeal-target" className="w-full rounded-xl text-sm">
+                      <SelectValue placeholder={people === null ? "Loading admins…" : people.length ? "Select an admin…" : "No eligible admin"} />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
-                      {targets.map((t) => (
-                        <SelectItem key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</SelectItem>
-                      ))}
+                      {(people ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.firstName} {p.lastName} ({p.email})</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Note (optional)</Label>
-                  <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={isAssignAction ? "Why this is being assigned…" : "Why this is being reassigned…"} className="min-h-20 text-sm" />
-                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label className="text-xs" htmlFor="appeal-text">{dialog === "resolve" ? "Resolution note (optional)" : dialog === "escalate" ? "Reason *" : "Reason (optional)"}</Label>
+                <Textarea id="appeal-text" value={text} onChange={(e) => setText(e.target.value)} className="min-h-20 text-sm" />
               </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" className="rounded-full gap-1.5" disabled={pending !== null || !targetAdminId} onClick={doReassign}>
-                  {pending === "reassign" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "reassign" ? "Saving…" : isAssignAction ? "Confirm Assign" : "Confirm Reassign"}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            </div>
+            <AlertDialogFooter>
+              <Button type="button" variant="outline" className="rounded-full" disabled={pending} onClick={() => setDialog(null)}>Cancel</Button>
+              <Button type="button" variant={dialog === "escalate" ? "warning" : "default"} className={btn} disabled={pending || !complete} onClick={submit}>
+                {pending && <Loader2 className="h-4 w-4 animate-spin" />}{COPY[dialog].confirm}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   )
 }

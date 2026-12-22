@@ -23,6 +23,7 @@ interface DocumentRowProps {
   /** MERCHANTS_DOCUMENTS_VIEW — the permission the backend checks for approve/reject on a document */
   canActOnDocuments?: boolean
   applicationId     : string
+  source?           : "merchant" | "outlet"
   /**
    * Fired after a successful approve or reject so the parent (DocumentsSection)
    * can re-evaluate whether all documents are APPROVED and unlock the
@@ -34,9 +35,10 @@ interface DocumentRowProps {
 export function DocumentRow({
   doc,
   canActOnDocuments,
-  applicationId,
+  source = "merchant",
   onStatusChange,
 }: DocumentRowProps) {
+  const base = source === "outlet" ? `/api/merchants/outlet-documents/${doc.id}` : `/api/merchants/documents/${doc.id}`
   const [expanded, setExpanded] = useState(false)
   const [state,    setState]    = useState<ViewerState>({ type: "idle" })
   const [blobUrl,  setBlobUrl]  = useState<string | null>(null)
@@ -90,13 +92,14 @@ export function DocumentRow({
   async function loadDocument() {
     setState({ type: "loading" })
     try {
-      const res = await fetch(`/api/merchants/documents/${doc.id}/view`)
+      const res = await fetch(`${base}/${source === "outlet" ? "signed-url" : "view"}`)
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         setState({ type: "error", message: err.message ?? "Could not load document." })
         return
       }
-      const { url } = await res.json()
+      const answer = await res.json()
+      const url: string = answer.url ?? answer.data.url
       if (isPdf) {
         const pdfRes = await fetch(url)
         if (!pdfRes.ok) throw new Error("Failed to fetch PDF bytes")
@@ -117,7 +120,7 @@ export function DocumentRow({
     body?  : object,
   ): Promise<{ ok: boolean; message?: string }> {
     const res = await fetch(
-      `/api/merchants/documents/${doc.id}/${action}`,
+      `${base}/${action}`,
       {
         method : "POST",
         headers: { "Content-Type": "application/json" },

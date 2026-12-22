@@ -16,6 +16,7 @@ import { getFilterableCountries } from "@/lib/countries/filterable-countries"
 import { TableFilterBar } from "@/components/shared/TableFilterBar"
 import { TablePagination } from "@/components/shared/TablePagination"
 import { EmptyState } from "@/components/shared/EmptyState"
+import { FetchError } from "@/components/shared/FetchError"
 import { QueueDot } from "@/components/shared/QueueDot"
 import { MerchantAppealActions } from "@/components/merchants/MerchantAppealActions"
 import { AdminPermissions } from "@repo/types/admin-app"
@@ -76,10 +77,8 @@ export default async function MerchantAppealsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
 
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_READ)) redirect("/merchants")
-  const canManage    = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_MANAGE)
   const canClaim     = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_CLAIM)
   const canEscalate  = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_ESCALATE)
-  const canReassign  = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_REASSIGN)
   const showQueuePills = canClaim || canEscalate
   // Same country-scoped-only eligibility as claimAppeal's actual
   // enforcement — a globally-scoped holder still can't self-claim out of
@@ -263,7 +262,9 @@ export default async function MerchantAppealsPage({ searchParams }: PageProps) {
         defaultCategory={type}
       />
 
-      {!result || result.appeals.length === 0 ? (
+      {!result ? (
+        <FetchError context="appeals" message="The appeals could not be loaded. Reload the page to try again." />
+      ) : result.appeals.length === 0 ? (
         <EmptyState
           icon={Scale}
           title="No appeals logged"
@@ -302,8 +303,9 @@ export default async function MerchantAppealsPage({ searchParams }: PageProps) {
                     <TableCell className="hidden sm:table-cell">
                       <span className={STATUS_BADGE[appeal.status]}>{STATUS_LABEL[appeal.status]}</span>
                     </TableCell>
-                    <TableCell className="hidden max-w-xs truncate text-sm text-muted-foreground lg:table-cell" title={appeal.reason}>
-                      {appeal.reason}
+                    <TableCell className="hidden max-w-xs text-sm text-muted-foreground lg:table-cell">
+                      <p className="truncate" title={appeal.reason}>{appeal.reason}</p>
+                      {appeal.resolutionNote && <p className="truncate text-xs" title={appeal.resolutionNote}>Outcome: {appeal.resolutionNote}</p>}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                       {appeal.assignedReviewerName ?? "Unassigned"}
@@ -312,7 +314,7 @@ export default async function MerchantAppealsPage({ searchParams }: PageProps) {
                       {new Date(appeal.createdAt).toLocaleDateString()}
                     </TableCell>
                     <TableCell className="text-right">
-                      <MerchantAppealActions appeal={appeal} canManage={canManage} canClaim={canClaim} canEscalate={canEscalate} canReassign={canReassign} />
+                      <MerchantAppealActions appeal={appeal} />
                     </TableCell>
                   </TableRow>
                 ))}

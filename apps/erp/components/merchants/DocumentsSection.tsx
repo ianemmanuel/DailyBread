@@ -11,6 +11,8 @@ import { DocumentRow } from "@/components/merchants/DocumentRow"
 import type { Doc } from "@/types/merchant.types"
 
 interface Props {
+  /** Whose documents these are; an outlet's live behind their own routes. */
+  source?           : "merchant" | "outlet"
   docs              : Doc[]
   applicationId     : string
   /** MERCHANTS_DOCUMENTS_VIEW — the permission the backend actually checks for per-document approve/reject */
@@ -34,7 +36,7 @@ interface Props {
  * status without an application needing any documents at all to be
  * reviewable in the first place.
  */
-export function DocumentsSection({ docs, applicationId, canActOnDocuments, statusMap, onStatusChange = () => {} }: Props) {
+export function DocumentsSection({ docs, applicationId, canActOnDocuments, statusMap, source, onStatusChange = () => {} }: Props) {
   const approvedCount = Object.values(statusMap).filter((s) => s === "APPROVED").length
 
   return (
@@ -64,6 +66,7 @@ export function DocumentsSection({ docs, applicationId, canActOnDocuments, statu
               doc={doc}
               canActOnDocuments={canActOnDocuments}
               applicationId={applicationId}
+              source={source}
               onStatusChange={onStatusChange}
             />
           ))}

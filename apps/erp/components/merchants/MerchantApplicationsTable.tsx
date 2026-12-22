@@ -1,73 +1,30 @@
-import Link                      from "next/link"
-import { ArrowUpDown, ArrowUp, ArrowDown, ArrowRight, Inbox } from "lucide-react"
-import { Button }                from "@/components/ui/button"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import Link from "next/link"
+import { Inbox } from "lucide-react"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MerchantApplicationStatusBadge } from "@/components/merchants/MerchantApplicationStatusBadge"
+import type { QueueParams } from "@/components/review/ReviewQueue"
 import { EmptyState } from "@/components/shared/EmptyState"
+import { FetchError } from "@/components/shared/FetchError"
 import { TablePagination } from "@/components/shared/TablePagination"
 import { getInitials } from "@/lib/initials"
 import type { ApplicationListResult } from "@/types"
 
 interface Props {
-  result    : ApplicationListResult | null
-  page      : string
-  search    : string
-  status    : string
-  sort      : string
-  dir       : string
-  /** MERCHANTS_APPLICATIONS_REVIEW — the base capability to open and act on an application */
-  canReview : boolean
-  /** Defaults to /merchants/applications — set on /countries/[slug]/merchant-applications */
-  basePath? : string
-  /** Preserved across sort/pagination links when set (country-scoped page) */
-  countryId?: string
-  /** Country FILTER value (a slug) on the global /merchants/applications list — distinct from countryId above, which is the fixed country of a country-drilldown page */
-  country?  : string
-  /** Operational queue filter ("mine" | "unassigned" | "escalated") — preserved across sort/pagination */
-  queue?    : string
+  /** null when the list could not be loaded */
+  result   : ApplicationListResult | null
+  params   : QueueParams
+  basePath?: string
 }
 
-export function MerchantApplicationsTable({
-  result, page, search, status, sort, dir, canReview, basePath = "/merchants/applications", countryId, country, queue,
-}: Props) {
-  const baseParams = {
-    page: "1", search, status, sort, dir,
-    ...(countryId ? { countryId } : {}),
-    ...(country   ? { country }   : {}),
-    ...(queue     ? { queue }     : {}),
-  }
+const head = "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 
-  function buildHref(params: Record<string, string>) {
-    return `${basePath}?${new URLSearchParams(params).toString()}`
-  }
-
-  function sortHref(column: string) {
-    const newDir = sort === column && dir === "desc" ? "asc" : "desc"
-    return buildHref({ ...baseParams, sort: column, dir: newDir, page: "1" })
-  }
-
-  function SortIcon({ column }: { column: string }) {
-    if (sort !== column) return <ArrowUpDown className="ml-1.5 h-3 w-3 opacity-40" />
-    return dir === "asc"
-      ? <ArrowUp   className="ml-1.5 h-3 w-3 text-primary" />
-      : <ArrowDown className="ml-1.5 h-3 w-3 text-primary" />
-  }
-
-  if (!result || result.applications.length === 0) {
-    return (
-      <EmptyState
-        icon={Inbox}
-        title="No applications found"
-        description="Try adjusting your search or filter criteria."
-      />
-    )
+export function MerchantApplicationsTable({ result, params, basePath = "/merchants/applications" }: Props) {
+  if (!result) return <FetchError context="applications" message="The applications could not be loaded. Reload the page to try again." />
+  const { page, search, status, country, queue } = params
+  if (result.applications.length === 0) {
+    const filtered = search || status || country || queue
+    return <EmptyState icon={Inbox} title={filtered ? "No applications match" : "No applications yet"}
+      description={filtered ? "Try another search or filter." : "Submitted applications appear here."} />
   }
 
   return (
@@ -76,21 +33,11 @@ export function MerchantApplicationsTable({
         <Table>
           <TableHeader>
             <TableRow className="border-border/60 bg-muted/40 hover:bg-muted/40">
-              <TableHead className="py-3">
-                <Link href={sortHref("legalBusinessName")} className="inline-flex items-center text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
-                  Business <SortIcon column="legalBusinessName" />
-                </Link>
-              </TableHead>
-              <TableHead className="hidden text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:table-cell">
-                Type &amp; Country
-              </TableHead>
-              <TableHead className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Status</TableHead>
-              <TableHead className="hidden text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:table-cell">
-                <Link href={sortHref("submittedAt")} className="inline-flex items-center hover:text-foreground">
-                  Submitted <SortIcon column="submittedAt" />
-                </Link>
-              </TableHead>
-              {canReview && <TableHead className="w-px" />}
+              <TableHead className={`py-3 ${head}`}>Business</TableHead>
+              <TableHead className={`hidden sm:table-cell ${head}`}>Type &amp; country</TableHead>
+              <TableHead className={head}>Status</TableHead>
+              <TableHead className={`hidden md:table-cell ${head}`}>Reviewer</TableHead>
+              <TableHead className={`hidden lg:table-cell ${head}`}>Submitted</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -98,13 +45,9 @@ export function MerchantApplicationsTable({
               <TableRow key={app.id} className="group border-border/50 hover:bg-muted/20">
                 <TableCell className="py-3.5">
                   <Link href={`/merchants/applications/${app.id}`} className="flex items-center gap-3">
-                    <div className="avatar-circle h-9 w-9 text-xs">
-                      {getInitials(app.legalBusinessName)}
-                    </div>
+                    <div className="avatar-circle h-9 w-9 text-xs">{getInitials(app.legalBusinessName ?? "?")}</div>
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">
-                        {app.legalBusinessName}
-                      </p>
+                      <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">{app.legalBusinessName ?? "Unnamed business"}</p>
                       <p className="truncate text-xs text-muted-foreground">{app.businessEmail}</p>
                     </div>
                   </Link>
@@ -114,47 +57,25 @@ export function MerchantApplicationsTable({
                   <p className="text-xs text-muted-foreground">{app.country?.name ?? "—"}</p>
                 </TableCell>
                 <TableCell>
-                  <MerchantApplicationStatusBadge status={app.status} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <MerchantApplicationStatusBadge status={app.status} />
+                    {app.riskLevel === "HIGH" && <span className="badge-danger">High risk</span>}
+                    {app.escalatedByAdminId && <span className="badge-warning">Escalated</span>}
+                  </div>
                 </TableCell>
-                <TableCell className="hidden lg:table-cell">
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—"}
-                  </span>
+                <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+                  {app.assignedReviewerId ? app.assignedReviewerName ?? "Assigned" : "Unassigned"}
                 </TableCell>
-                {canReview && (
-                  <TableCell className="text-right">
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="sm"
-                      className="gap-1 rounded-full border-border/70 bg-card text-xs text-foreground shadow-[var(--shadow-xs)] transition-all hover:-translate-y-px hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
-                    >
-                      <Link href={`/merchants/applications/${app.id}`} aria-label={`Review ${app.legalBusinessName}`}>
-                        Review
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </Button>
-                  </TableCell>
-                )}
+                <TableCell className="hidden text-xs tabular-nums text-muted-foreground lg:table-cell">
+                  {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" }) : "—"}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-
-      <TablePagination
-        total={result.total}
-        page={page}
-        totalPages={result.totalPages}
-        basePath={basePath}
-        params={{
-          search, status, sort, dir,
-          ...(countryId ? { countryId } : {}),
-          ...(country   ? { country }   : {}),
-          ...(queue     ? { queue }     : {}),
-        }}
-        itemLabel="applications"
-      />
+      <TablePagination total={result.total} page={page} totalPages={result.totalPages} basePath={basePath}
+        params={Object.fromEntries(Object.entries({ search, status, country, queue }).filter(([, v]) => v))} itemLabel="applications" />
     </div>
   )
 }

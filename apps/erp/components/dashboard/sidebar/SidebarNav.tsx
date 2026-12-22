@@ -65,7 +65,7 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
         // correctly light up the list link.
         : href === "/outlets"
           ? pathname === "/outlets" ||
-            (pathname.startsWith("/outlets/") && !pathname.startsWith("/outlets/inspections"))
+            (pathname.startsWith("/outlets/") && !/^\/outlets\/(inspections|applications|formats)(\/|$)/.test(pathname))
         // "/countries" is a prefix of "/countries/activation" and
         // "/countries/revenue", which have their own nav entries — don't
         // double-light more than one Locations item at once.

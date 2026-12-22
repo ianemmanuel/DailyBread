@@ -1,175 +1,77 @@
-import type { Metadata }         from "next"
-import { redirect, notFound }    from "next/navigation"
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound, redirect } from "next/navigation"
+import { DetailCard } from "@/components/review/DetailCard"
+import { ReviewWorkspace } from "@/components/review/ReviewWorkspace"
+import { LogAppealDialog } from "@/components/merchants/LogAppealDialog"
 import { BackButton } from "@/components/shared/BackButton"
 import { adminFetch, ApiCallError } from "@/lib/api"
-import { getAdminSession }       from "@/lib/auth/session"
-import { MerchantApplicationStatusBadge } from "@/components/merchants/MerchantApplicationStatusBadge"
-import { ApplicationWorkspace }  from "@/components/merchants/ApplicationWorkspace"
-import { LogAppealDialog }       from "@/components/merchants/LogAppealDialog"
-import { AdminPermissions }      from "@repo/types/admin-app"
-import { getInitials }           from "@/lib/initials"
+import { getAdminSession } from "@/lib/auth/session"
+import { getInitials } from "@/lib/initials"
+import { AdminPermissions } from "@repo/types/admin-app"
 import type { ApplicationDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Application Review" }
 
-interface Props { params: Promise<{ id: string }> }
+const day = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-GB", { year: "numeric", month: "short", day: "numeric" }) : "—"
 
-export default async function ApplicationDetailPage({ params }: Props) {
-  const { id }    = await params
-  const session   = await getAdminSession()
+export default async function ApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id }  = await params
+  const session = await getAdminSession()
+  const has     = (p: (typeof AdminPermissions)[keyof typeof AdminPermissions]) => session.permissions.includes(p)
+  if (!has(AdminPermissions.MERCHANTS_APPLICATIONS_READ)) redirect("/merchants")
 
-  if (!session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_READ)) redirect("/merchants")
-
-  let application: ApplicationDetail
-  try {
-    application = await adminFetch<ApplicationDetail>(`/admin/v1/merchants/applications/${id}`, {
-      next: { revalidate: 60, tags: [`merchant-application-${id}`] },
+  // Never cached: the capabilities and findings are only right now.
+  const app = await adminFetch<ApplicationDetail>(`/admin/v1/merchants/applications/${encodeURIComponent(id)}`, { cache: "no-store" })
+    .catch((err) => {
+      if (err instanceof ApiCallError && err.status === 404) notFound()
+      throw err
     })
-  } catch (err) {
-    if (err instanceof ApiCallError && err.status === 404) notFound()
-    throw err
-  }
-
-  // The backend gates each mutation on a distinct permission — the UI
-  // mirrors that instead of one coarse "canApprove" flag (see
-  // admin.merchant.routes.ts): review is the base capability, approve/reject
-  // stack on top of it, and document actions use a separate permission.
-  const canReview          = session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW)
-  const canApprove         = canReview && session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_APPROVE)
-  const canReject          = canReview && session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_REJECT)
-  const canClaim           = canReview && session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_CLAIM)
-  const canReassign        = session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_REASSIGN)
-  const canEscalate        = canReview && session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_ESCALATE)
-  // Escalated applications stay with the local country team — a
-  // globally-scoped holder of this permission can't self-claim out of the
-  // pool (see claimApplication's country-scope block), so the frontend
-  // shouldn't offer the button either. Same pattern as
-  // ComplianceIssueActions' canReceiveEscalation.
-  const canReceiveEscalation = session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_RECEIVE_ESCALATION)
-    && !session.scope.isGlobal && !!application.country?.id && session.scope.countryIds.includes(application.country.id)
-  const canActOnDocuments  = session.permissions.includes(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW)
-  // Roadmap VM-P1-04 (CLAUDE.md) — log a formal appeal against the rejection.
-  const canLogAppeal       = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_MANAGE)
-
-  const displayName  = [application.ownerFirstName, application.ownerLastName].filter(Boolean).join(" ") || "—"
-  const initials     = getInitials(application.legalBusinessName ?? "?")
-  const isRejected   = application.status === "REJECTED"
-  const isRevision   = application.status === "NEEDS_REVISION"
-  const submittedLabel = application.submittedAt
-    ? new Date(application.submittedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
-    : "Not submitted"
-
-  const businessFields: [string, string][] = [
-    ["Business phone",   application.businessPhone ?? "—"],
-    ["Registration No.", application.registrationNumber ?? "—"],
-    ["Tax ID",           application.taxId ?? "—"],
-    ["Address",          application.businessAddress ?? "—"],
-    // Roadmap Phase 2 (CLAUDE.md) — legal/audit trail for terms
-    // acceptance. Stays "Not yet captured" until merchant-dashboard sends
-    // termsVersion on submit — that integration is separate, later work.
-    ["Terms accepted", application.termsAcceptedAt
-      ? `v${application.termsVersion ?? "?"} — ${new Date(application.termsAcceptedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`
-      : "Not yet captured"],
-  ]
-
-  const ownerFields: [string, string][] = [
-    ["Owner",       displayName],
-    ["Owner email", application.ownerEmail ?? "—"],
-    ["Owner phone", application.ownerPhone ?? "—"],
-  ]
 
   return (
     <div className="page-content animate-slide-up">
-
       <BackButton href="/merchants/applications">Back to Applications</BackButton>
 
-      {/* Hero header */}
-      <div className="admin-card flex items-center gap-4">
-        <div className="avatar-circle h-14 w-14 shrink-0 text-lg">
-          {initials}
+      <div className="admin-card flex flex-wrap items-center gap-4">
+        <div className="avatar-circle h-14 w-14 shrink-0 text-lg">{getInitials(app.legalBusinessName ?? "?")}</div>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-2xl font-semibold text-foreground">{app.legalBusinessName ?? "Unnamed business"}</h1>
+          <p className="truncate text-sm text-muted-foreground">{app.businessEmail}</p>
         </div>
-        <div className="min-w-0">
-          <h1 className="truncate font-display text-2xl font-semibold text-foreground">
-            {application.legalBusinessName}
-          </h1>
-          <p className="truncate text-sm text-muted-foreground">{application.businessEmail}</p>
-        </div>
-        <div className="ml-auto shrink-0">
-          <MerchantApplicationStatusBadge status={application.status} />
-        </div>
+        {app.status === "REJECTED" && has(AdminPermissions.MERCHANTS_APPEALS_MANAGE) && (
+          <LogAppealDialog subjectType="APPLICATION_REJECTION" applicationId={id} />
+        )}
       </div>
 
-      {/* Rejection / revision banner — same underlying fields, different terminal meaning */}
-      {(isRejected || isRevision) && application.rejectionReason && (
-        <div
-          className={[
-            "rounded-2xl border px-5 py-4 space-y-1",
-            isRejected ? "border-destructive/30 bg-destructive-bg" : "border-warning/30 bg-warning-bg",
-          ].join(" ")}
-        >
-          <p className={`text-sm font-semibold ${isRejected ? "text-destructive" : "text-warning"}`}>
-            {isRejected ? "Rejected" : "Needs Revision"}
-          </p>
-          <p className="text-sm text-foreground">{application.rejectionReason}</p>
-          {application.revisionNotes && (
-            <p className="text-xs text-muted-foreground">{application.revisionNotes}</p>
-          )}
-          {isRejected && canLogAppeal && (
-            <div className="pt-1">
-              <LogAppealDialog subjectType="APPLICATION_REJECTION" applicationId={id} />
-            </div>
-          )}
-        </div>
+      {app.previousApplicationId && (
+        <p className="rounded-2xl border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
+          {app.appealId ? "Started after an appeal overturned the rejection of " : "The applicant applied before: "}
+          <Link href={`/merchants/applications/${app.previousApplicationId}`} className="font-medium text-primary hover:underline">their previous application</Link>.
+        </p>
       )}
 
-      <ApplicationWorkspace
-        applicationId={id}
-        currentStatus={application.status}
-        docs={application.documents ?? []}
-        canActOnDocuments={canActOnDocuments}
-        canReview={canReview}
-        canApprove={canApprove}
-        canReject={canReject}
-        canClaim={canClaim}
-        canReassign={canReassign}
-        canEscalate={canEscalate}
-        canReceiveEscalation={canReceiveEscalation}
-        assignedReviewerId={application.assignedReviewerId}
-        assignedReviewerName={application.assignedReviewerName}
-        escalatedByAdminId={application.escalatedByAdminId}
-        escalatedByAdminName={application.escalatedByAdminName}
-        escalationReason={application.escalationReason}
-        currentAdminId={session.id}
-        merchantTypeName={application.merchantType?.name}
-        countryName={application.country?.name}
-        submittedLabel={submittedLabel}
-        revisionCount={application.revisionCount ?? 0}
-      >
-        <div className="admin-card space-y-4">
-          <h2 className="text-sm font-semibold text-foreground">Business Details</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {businessFields.map(([label, value]) => (
-              <div key={label}>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-                <p className="mt-0.5 text-sm text-foreground">{value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="admin-card space-y-4">
-          <h2 className="text-sm font-semibold text-foreground">Owner &amp; Contact</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {ownerFields.map(([label, value]) => (
-              <div key={label}>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-                <p className="mt-0.5 text-sm text-foreground">{value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </ApplicationWorkspace>
-
+      <ReviewWorkspace kind="merchant" id={id} status={app.status} record={app} currentAdminId={session.id}
+        canUseDocuments={has(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW)}
+        summary={[
+          ["Type", app.merchantType?.name ?? "—"],
+          ["Country", app.country?.name ?? "—"],
+          ["Submitted", day(app.submittedAt)],
+          ["Revisions", app.revisionCount],
+        ]}>
+        <DetailCard title="Business details" fields={[
+          ["Business phone", app.businessPhone],
+          ["Registration No.", app.registrationNumber],
+          ["Tax ID", app.taxId],
+          ["Address", [app.businessAddress, app.addressLine2, app.postalCode].filter(Boolean).join(", ")],
+          ["Terms accepted", app.termsAcceptedAt ? `v${app.termsVersion ?? "?"}, ${day(app.termsAcceptedAt)}` : "Not captured"],
+        ]} />
+        <DetailCard title="Owner and contact" fields={[
+          ["Owner", [app.ownerFirstName, app.ownerLastName].filter(Boolean).join(" ")],
+          ["Owner email", app.ownerEmail],
+          ["Owner phone", app.ownerPhone],
+        ]} />
+      </ReviewWorkspace>
     </div>
   )
 }
