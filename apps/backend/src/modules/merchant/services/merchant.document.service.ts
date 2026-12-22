@@ -3,7 +3,7 @@ import { ApiError } from "@/errors/ApiError"
 import path from "node:path"
 import { R2Service } from "@/lib/r2"
 import { assertOwnedKey, merchantDocumentKeyPrefix } from "@/lib/r2/ownedKeys"
-import { assertApplicationEditable, replacePlan } from "./applicationDocument.rules"
+import { assertApplicationEditable, assertExpiryGiven, replacePlan } from "./applicationDocument.rules"
 import type { MerchantApplication, MerchantApplicationStatus } from "@repo/db"
 
 //* Shared with merchant.payoutProof.ts — one allow-list for every merchant upload.
@@ -109,13 +109,14 @@ export async function getOutletDocumentRequirements(outlet: {
 export async function assertDocumentTypeAllowed(
   application: { id: string; countryId: string; merchantTypeId: string },
   documentTypeId: string,
-): Promise<void> {
+) {
   const allowed = await getAllowedDocumentTypes(application)
   const match   = allowed.find((type) => type.id === documentTypeId)
 
   if (!match) {
     throw new ApiError(400, "Invalid document type for this application", "DOCUMENT_TYPE_INVALID")
   }
+  return match
 }
 
 export async function getRequirementsWithStatus(application: {
@@ -210,7 +211,7 @@ export async function upsertMerchantDocument(application: MerchantApplication, i
   }
 
   assertApplicationEditable(application.status)
-  await assertDocumentTypeAllowed(application, input.documentTypeId)
+  assertExpiryGiven(await assertDocumentTypeAllowed(application, input.documentTypeId), input.expiryDate)
   // Only a key presigned for this applicant and type — before the old object is deleted below.
   if (!application.userId) throw new ApiError(404, "Application not found", "NOT_FOUND")
   assertOwnedKey(input.storageKey, merchantDocumentKeyPrefix(application.userId, input.documentTypeId))

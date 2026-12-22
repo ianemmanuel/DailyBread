@@ -212,12 +212,16 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
         rejectionReason: true,
         revisionNotes  : true,
         reasonCode     : true,
+        merchantAccount: { select: { identityReleasedAt: true } },
       },
     })
 
-    if (rawApplication) {
+    // The ban of the merchant it created was overturned on appeal: nothing is
+    // in progress, and they may apply again (Go's session says the same).
+    if (rawApplication && !rawApplication.merchantAccount?.identityReleasedAt) {
+      const { merchantAccount: _account, ...fields } = rawApplication
       application = {
-        ...rawApplication,
+        ...fields,
         status     : rawApplication.status as unknown as DomainApplicationStatus,
         submittedAt: toIso(rawApplication.submittedAt),
         reviewedAt : toIso(rawApplication.reviewedAt),

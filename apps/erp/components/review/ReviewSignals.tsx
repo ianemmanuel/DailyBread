@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { AlertTriangle, ShieldAlert } from "lucide-react"
-import { RISK_LABEL, matchedOn } from "@/lib/merchants/review"
+import { RISK_LABEL, matchKind, matchedOn } from "@/lib/merchants/review"
 import type { ReviewCase, ReviewMatch } from "@/types/review.types"
 
 /** Risk, what it matched, and what stands before an approval now. */
@@ -26,8 +26,8 @@ export function ReviewSignals({ review, matches }: { review: ReviewCase; matches
                 <li key={m.id || i} className="text-foreground">
                   {m.hidden
                     ? <span>A record in another country</span>
-                    : <Link className="font-medium hover:underline" href={`/merchants/${m.kind === "REJECTED_APPLICATION" ? "applications" : "accounts"}/${m.id}`}>{m.name}</Link>}
-                  <span className="text-muted-foreground"> · {RISK_LABEL[m.kind]?.replace("Shares details with a ", "") ?? m.kind} · same {matchedOn(m)}</span>
+                    : <Link className="font-medium hover:underline" href={matchKind(m).href}>{m.name || "Unnamed"}</Link>}
+                  <span className="text-muted-foreground"> · {matchKind(m).label} · same {matchedOn(m)}</span>
                   {m.banOverturned && <span className="ml-1.5 badge-info">Ban overturned on appeal</span>}
                 </li>
               ))}

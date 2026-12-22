@@ -10,7 +10,7 @@ export type RiskLevel  = "STANDARD" | "HIGH"
 export interface ReviewFinding { code: string; message: string; overridable: boolean }
 
 export interface ReviewMatch {
-  kind         : "BANNED_MERCHANT" | "SUSPENDED_MERCHANT" | "REJECTED_APPLICATION"
+  kind         : "BANNED_MERCHANT" | "SUSPENDED_MERCHANT" | "REJECTED_APPLICATION" | "DECOMMISSIONED_OUTLET" | "REJECTED_OUTLET_APPLICATION"
   id           : string
   name         : string
   countryId    : string

@@ -84,7 +84,7 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
     : []
   // A ban is the merchant's terminal status (merchant PLAN 1.6); a person-level
   // ban recorded before it is still shown.
-  const accountBan   = account as { status: string; banReason?: string | null; bannedAt?: string | null }
+  const accountBan   = account as { status: string; banReason?: string | null; bannedAt?: string | null; identityReleasedAt?: string | null }
   const isBanned     = accountBan.status === "BANNED" || (account.user?.isBanned ?? false)
   const banReason    = accountBan.banReason ?? account.user?.banReason ?? null
   const bannedAt     = accountBan.bannedAt ?? account.user?.bannedAt ?? null
@@ -185,7 +185,13 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
               Since {new Date(bannedAt).toLocaleDateString()}
             </p>
           )}
-          {canLogAppeal && (
+          {accountBan.identityReleasedAt && (
+            <p className="mt-2 text-sm text-foreground">
+              An appeal overturned this ban on {new Date(accountBan.identityReleasedAt).toLocaleDateString()}. This merchant stays
+              banned; the business can apply again as a new merchant with its original login, email and phone.
+            </p>
+          )}
+          {canLogAppeal && !accountBan.identityReleasedAt && (
             <div className="pt-2">
               <LogAppealDialog subjectType="ACCOUNT_BAN" merchantId={id} />
             </div>

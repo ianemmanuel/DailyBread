@@ -10,8 +10,7 @@ import { cn } from "@/lib/utils"
 import { formatDay } from "@/lib/applications"
 import { validateFile, uploadToPresignedUrl } from "@/lib/onboarding/upload"
 import { ClientApiError, clientFetch } from "@/lib/api/client"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { ExpiryPrompt } from "@/components/documents/ExpiryPrompt"
 import { DocumentPreviewSheet } from "./DocumentPreviewSheet"
 import type { ApplicationRequirement, PresignUploadResponse } from "@repo/types/merchant-app"
 
@@ -39,7 +38,6 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
   const [removing, setRemoving] = React.useState(false)
   // A document with an expiry waits here for its date.
   const [pendingFile, setPendingFile] = React.useState<File | null>(null)
-  const [expiryDate, setExpiryDate] = React.useState("")
 
   const isUploading = progress !== null
   const doc = requirement.uploadedDocument
@@ -79,7 +77,7 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
         documentName: file.name,
         fileSize: file.size,
         mimeType: file.type,
-        ...(expiry ? { expiryDate: new Date(expiry).toISOString() } : {}),
+        ...(expiry ? { expiryDate: expiry } : {}),
       })
 
       toast.success(`${requirement.name} uploaded`)
@@ -88,7 +86,6 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
       toast.error(err instanceof ClientApiError || err instanceof Error ? err.message : "Upload failed")
     } finally {
       setProgress(null)
-      setExpiryDate("")
     }
   }
 
@@ -211,15 +208,7 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
     </div>
 
       {pendingFile && (
-        <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border pt-3">
-          <div className="space-y-1">
-            <Label className="text-xs" htmlFor={`exp-${requirement.documentTypeId}`}>Expiry date on the document</Label>
-            <Input id={`exp-${requirement.documentTypeId}`} type="date" value={expiryDate}
-              onChange={(e) => setExpiryDate(e.target.value)} className="h-9 w-44 text-sm" />
-          </div>
-          <Button type="button" size="sm" disabled={!expiryDate} onClick={() => upload(pendingFile, expiryDate)}>Upload</Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => { setPendingFile(null); setExpiryDate("") }}>Cancel</Button>
-        </div>
+        <ExpiryPrompt id={requirement.documentTypeId} onSubmit={(date) => upload(pendingFile, date)} onCancel={() => setPendingFile(null)} />
       )}
 
       {doc && (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { approvalPlan, blockedMessage, changedFields, formatDuration } from "./review"
+import { approvalPlan, blockedMessage, changedFields, formatDuration, matchKind, matchedOn } from "./review"
+import type { ReviewMatch } from "@/types/review.types"
 
 const f = (code: string, overridable: boolean) => ({ code, message: code, overridable })
 
@@ -24,4 +25,13 @@ it("changedFields treats null and absent alike", () => {
 it("explains only what it knows", () => {
   expect(blockedMessage("ESCALATED_BY_YOU")).toMatch(/escalated/)
   expect(blockedMessage("INVALID_STATUS")).toBeNull()
+})
+
+it("says what a match is and links to it", () => {
+  const m = (kind: ReviewMatch["kind"], on: string[]) => ({ kind, id: "x1", on }) as ReviewMatch
+  expect(matchKind(m("DECOMMISSIONED_OUTLET", []))).toEqual({ label: "decommissioned outlet", href: "/outlets/x1" })
+  expect(matchKind(m("REJECTED_OUTLET_APPLICATION", [])).href).toBe("/outlets/applications/x1")
+  expect(matchKind(m("BANNED_MERCHANT", [])).href).toBe("/merchants/accounts/x1")
+  expect(matchKind(m("REJECTED_APPLICATION", [])).href).toBe("/merchants/applications/x1")
+  expect(matchedOn(m("DECOMMISSIONED_OUTLET", ["LOCATION", "NAME"]))).toBe("location, name")
 })

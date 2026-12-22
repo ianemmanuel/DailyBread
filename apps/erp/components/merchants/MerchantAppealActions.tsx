@@ -22,7 +22,7 @@ const MIN_JUSTIFICATION = 20
 const OVERTURN_EFFECT: Record<AppealSubjectType, string> = {
   APPLICATION_REJECTION: "The rejected application stays closed. The applicant can start a new one, filled in with what they sent before.",
   ACCOUNT_SUSPENSION   : "The platform suspension is lifted now. A suspension by Compliance or by the merchant stays.",
-  ACCOUNT_BAN          : "The banned account stays closed. The ban no longer blocks a new application by the same business.",
+  ACCOUNT_BAN          : "This merchant stays banned, with the ban and this appeal on record, and its members lose access to it. The business can apply again as a new merchant with its original login, email and phone. That application is high risk, so two people must approve it.",
 }
 
 const COPY: Record<Exclude<Dialog, null>, { title: string; body: string; confirm: string }> = {
@@ -43,6 +43,9 @@ export function MerchantAppealActions({ appeal }: { appeal: MerchantAppeal }) {
   const [people, setPeople]   = useState<EligibleReviewer[] | null>(null)
   const [error, setError]     = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+
+  // No recorded decider: the resolver may be the one who decided, so they justify it too.
+  const deciderUnknown = !appeal.originalDecisionByAdminId
 
   const inPool = appeal.status === "ESCALATED" && !appeal.assignedReviewerId
 
@@ -140,7 +143,9 @@ export function MerchantAppealActions({ appeal }: { appeal: MerchantAppeal }) {
                   </div>
                   {can.needsJustification && (
                     <div className="space-y-1.5 rounded-xl border border-warning/30 bg-warning-bg p-3">
-                      <Label className="text-xs" htmlFor="appeal-why">You took the decision under appeal. Why are you the one resolving it? *</Label>
+                      <Label className="text-xs" htmlFor="appeal-why">
+                        {deciderUnknown ? "There is no record of who took the decision under appeal." : "You took the decision under appeal."} Why are you the one resolving it? *
+                      </Label>
                       <Textarea id="appeal-why" value={why} onChange={(e) => setWhy(e.target.value)} className="min-h-16 text-sm" placeholder={`At least ${MIN_JUSTIFICATION} characters`} />
                     </div>
                   )}

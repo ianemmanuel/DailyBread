@@ -323,6 +323,8 @@ export interface MerchantAppeal {
   resolutionNote      : string | null
   createdByAdminId    : string
   createdByAdminName  : string | null
+  /** Null when nobody is on record as having taken the appealed decision. */
+  originalDecisionByAdminId  : string | null
   originalDecisionByAdminName: string | null
   sameReviewerJustification  : string | null
   createdAt           : string
@@ -330,7 +332,7 @@ export interface MerchantAppeal {
   /** What the viewer may do now, decided by the backend. */
   capabilities        : Pick<ReviewCapabilities, "canClaim" | "canEscalate" | "canReassign"> & {
     canResolve        : boolean
-    /** The viewer took the appealed decision and must justify resolving it. */
+    /** The viewer took the appealed decision, or nobody knows who did: resolving it needs a justification. */
     needsJustification: boolean
     canOverturn       : boolean
   }

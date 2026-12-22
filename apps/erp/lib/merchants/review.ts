@@ -47,6 +47,8 @@ export const RISK_LABEL: Record<string, string> = {
   BANNED_MERCHANT     : "Shares details with a banned merchant",
   SUSPENDED_MERCHANT  : "Shares details with a suspended merchant",
   REJECTED_APPLICATION: "Shares details with a rejected application",
+  DECOMMISSIONED_OUTLET      : "Resembles an outlet this merchant closed",
+  REJECTED_OUTLET_APPLICATION: "Resembles an outlet application this merchant was refused",
   OUTLET_REASSESSMENT : "Reopens a decommissioned outlet",
   REVIEWER_FLAGGED    : "Flagged by a reviewer",
 }
@@ -57,7 +59,21 @@ const MATCH_ON: Record<string, string> = {
   LOGIN              : "login",
   EMAIL              : "email",
   PHONE              : "phone",
+  LOCATION           : "location",
+  ADDRESS            : "address",
+  NAME               : "name",
 }
+
+const MATCH_KIND: Record<ReviewMatch["kind"], { label: string; path: string }> = {
+  BANNED_MERCHANT            : { label: "banned merchant",             path: "/merchants/accounts" },
+  SUSPENDED_MERCHANT         : { label: "suspended merchant",          path: "/merchants/accounts" },
+  REJECTED_APPLICATION       : { label: "rejected application",        path: "/merchants/applications" },
+  DECOMMISSIONED_OUTLET      : { label: "decommissioned outlet",       path: "/outlets" },
+  REJECTED_OUTLET_APPLICATION: { label: "rejected outlet application", path: "/outlets/applications" },
+}
+
+/** What a match is, and where to read it. */
+export const matchKind = (m: ReviewMatch) => ({ label: MATCH_KIND[m.kind].label, href: `${MATCH_KIND[m.kind].path}/${m.id}` })
 
 export const matchedOn = (m: ReviewMatch) => m.on.map((c) => MATCH_ON[c] ?? c.toLowerCase()).join(", ")
 

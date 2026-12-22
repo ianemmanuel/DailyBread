@@ -72,6 +72,18 @@ describe("loadMerchantContext resolves the merchant through membership", () => {
     expect(findApplication.mock.calls[0]![0].orderBy).toEqual({ createdAt: "desc" })
   })
 
+  it("an overturned ban leaves nothing in progress: they may apply again", async () => {
+    findUnique.mockResolvedValue(user({}))
+    const approved = { id: "a1", status: "APPROVED", submittedAt: null, reviewedAt: null, approvedAt: null }
+    findApplication.mockResolvedValue({ ...approved, merchantAccount: { identityReleasedAt: new Date() } })
+    expect((await run()).ctx).toMatchObject({ state: "NOT_STARTED", application: null, account: null })
+    // Any other merchant they no longer act for stays as it was, and the relation never leaks.
+    findApplication.mockResolvedValue({ ...approved, merchantAccount: { identityReleasedAt: null } })
+    const { ctx } = await run()
+    expect(ctx.state).toBe("PENDING_REVIEW")
+    expect(ctx.application).not.toHaveProperty("merchantAccount")
+  })
+
   it("a banned merchant reads as BANNED", async () => {
     findUnique.mockResolvedValue(user({
       memberships: [{ id: "m1", role: "MERCHANT_ADMIN", outletScope: "ALL", outlets: [], merchant: account("acc-1", "BANNED") }],

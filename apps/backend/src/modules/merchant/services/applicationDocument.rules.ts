@@ -15,6 +15,13 @@ export function assertApplicationEditable(status: string): void {
   }
 }
 
+/** A type that tracks expiry takes no document without a readable expiry date. */
+export function assertExpiryGiven(type: { requiresExpiry: boolean }, expiryDate: string | Date | null | undefined): void {
+  if (type.requiresExpiry && (!expiryDate || Number.isNaN(new Date(expiryDate).getTime()))) {
+    throw new ApiError(400, "This document requires an expiry date", "EXPIRY_REQUIRED")
+  }
+}
+
 export type ReplacePlan =
   | { kind: "CREATE" }
   /** Never submitted: the row is updated in place and the old file deleted. */

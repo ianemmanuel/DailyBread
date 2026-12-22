@@ -1200,7 +1200,9 @@ model MerchantUser {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
 
-  merchantAccount MerchantAccount?
+  //* The merchants this login applied for: one, plus any whose ban was
+  //* overturned on appeal (MerchantAccount.identityReleasedAt).
+  merchantAccounts MerchantAccount[]
   applications   MerchantApplication[]
   //* Memberships (Go backend, merchant PLAN 1.1): the merchants this person
   //* belongs to. MerchantAccount.userId is the applicant, not the authority.
@@ -1219,14 +1221,18 @@ model MerchantUser {
 
 model MerchantAccount {
   id                    String         @id @default(dbgenerated("(gen_random_uuid())::text"))
-  userId                String?        @unique
+  //* userId, businessEmail and [businessPhone, countryId] are unique among the
+  //* accounts whose identityReleasedAt is null: partial indexes
+  //* "MerchantAccount_{userId,businessEmail,businessPhone_countryId}_key" (Go
+  //* backend, ADR-0006 §6), which Prisma cannot express.
+  userId                String?
   merchantTypeId          String
   otherMerchantType       String?
   countryId             String
   applicationId         String         @unique
   status                MerchantStatus   @default(ACTIVE)
   legalBusinessName     String
-  businessEmail         String         @unique
+  businessEmail         String
   businessPhone         String
   companyRegNumber      String?
   taxRegistrationNumber String?
@@ -1270,6 +1276,10 @@ model MerchantAccount {
   //* BANNED is terminal; set with it (CHECK "MerchantAccount_banned_check").
   bannedAt           DateTime?
   banReason          String?
+  //* The ban was overturned on appeal: the business may apply again with this
+  //* login, email and phone. The account stays BANNED (CHECK
+  //* "MerchantAccount_identity_released_check").
+  identityReleasedAt DateTime?
 
   country               Country                       @relation(fields: [countryId], references: [id])
   legalEntity           LegalEntity?                  @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
@@ -1293,7 +1303,6 @@ model MerchantAccount {
   modifierGroups        ModifierGroup[]
   discounts             Discount[]
 
-  @@unique([businessPhone, countryId])
   @@index([legalEntityId])
   @@index([userId])
   @@index([countryId])

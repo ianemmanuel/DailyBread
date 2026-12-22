@@ -46,7 +46,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
 
       {app.previousApplicationId && (
         <p className="rounded-2xl border border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground">
-          {app.appealId ? "Started after an appeal overturned the rejection of " : "The applicant applied before: "}
+          {app.appealId ? "Started after an appeal overturned the decision that ended " : "The applicant applied before: "}
           <Link href={`/merchants/applications/${app.previousApplicationId}`} className="font-medium text-primary hover:underline">their previous application</Link>.
         </p>
       )}

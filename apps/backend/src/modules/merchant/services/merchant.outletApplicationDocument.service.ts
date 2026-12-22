@@ -4,7 +4,7 @@ import { ApiError } from "@/errors/ApiError"
 import { R2Service } from "@/lib/r2"
 import { assertOwnedKey, merchantDocumentKeyPrefix } from "@/lib/r2/ownedKeys"
 import { ALLOWED_MIME_TYPES, MAX_FILE_SIZE_BYTES, getOutletDocumentRequirements } from "./merchant.document.service"
-import { assertApplicationEditable, replacePlan } from "./applicationDocument.rules"
+import { assertApplicationEditable, assertExpiryGiven, replacePlan } from "./applicationDocument.rules"
 
 /*
  * Documents of an OUTLET APPLICATION, before its outlet exists (merchant PLAN
@@ -82,7 +82,7 @@ export async function upsertOutletApplicationDocument(merchantId: string, applic
   }
   const app = await ownApplication(merchantId, applicationId)
   const type = await requiredType(app, input.documentTypeId)
-  if (type.requiresExpiry && !input.expiryDate) throw new ApiError(400, "This document requires an expiry date", "EXPIRY_REQUIRED")
+  assertExpiryGiven(type, input.expiryDate)
   assertOwnedKey(input.storageKey, merchantDocumentKeyPrefix(app.keyOwner, folder(app.id, input.documentTypeId)))
 
   const { document, plan } = await prisma.$transaction(async (tx) => {
