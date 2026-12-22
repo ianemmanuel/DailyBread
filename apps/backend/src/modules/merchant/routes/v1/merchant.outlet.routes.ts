@@ -3,13 +3,10 @@ import {
   handleListOutlets,
   handleListOutletCities,
   handleGetOutlet,
-  handleCreateOutlet,
-  handleUpdateOutlet,
   handleDeactivateOutlet,
   handleReactivateOutlet,
   handleCloseOutletTemporarily,
   handleReopenOutlet,
-  handleSetPrimaryOutlet,
   handleSetOperatingHours,
 } from "../../controllers/merchant.outlet.controller"
 import {
@@ -20,34 +17,34 @@ import {
   handleGetOutletInspections,
 } from "../../controllers/merchant.outletDocument.controller"
 
+import { requireMerchantPermission, requireOutletPermission } from "../../middlewares"
+
 const outletRouter: Router = Router()
 
 //* /api/merchants/v1/outlets
 
-outletRouter.get("/",    handleListOutlets)
-outletRouter.get("/cities", handleListOutletCities)
-outletRouter.post("/",   handleCreateOutlet)
+outletRouter.get("/",    requireMerchantPermission("outlets.read"), handleListOutlets)
+outletRouter.get("/cities", requireMerchantPermission("outlets.read"), handleListOutletCities)
+//* POST /, PATCH /:id and POST /:id/set-primary are the Go backend's (merchant PLAN 1.8), routed by the gateway.
 
-outletRouter.get("/:id",    handleGetOutlet)
-outletRouter.patch("/:id",  handleUpdateOutlet)
+outletRouter.get("/:id",    requireOutletPermission("outlets.read"), handleGetOutlet)
 
 //* Activation / closure
-outletRouter.post("/:id/deactivate",         handleDeactivateOutlet)
-outletRouter.post("/:id/reactivate",         handleReactivateOutlet)
-outletRouter.post("/:id/close-temporarily",  handleCloseOutletTemporarily)
-outletRouter.post("/:id/reopen",             handleReopenOutlet)
+outletRouter.post("/:id/deactivate",         requireOutletPermission("outlets.availability.manage"), handleDeactivateOutlet)
+outletRouter.post("/:id/reactivate",         requireOutletPermission("outlets.availability.manage"), handleReactivateOutlet)
+outletRouter.post("/:id/close-temporarily",  requireOutletPermission("outlets.availability.manage"), handleCloseOutletTemporarily)
+outletRouter.post("/:id/reopen",             requireOutletPermission("outlets.availability.manage"), handleReopenOutlet)
 
 //* Other operations
-outletRouter.post("/:id/set-primary",        handleSetPrimaryOutlet)
-outletRouter.put("/:id/operating-hours",     handleSetOperatingHours)
+outletRouter.put("/:id/operating-hours",     requireOutletPermission("outlets.hours.manage"), handleSetOperatingHours)
 
 //* OUTLET-scoped documents (health permit, etc.)
-outletRouter.get("/:id/documents/status",             handleGetOutletDocumentStatus)
-outletRouter.post("/:id/documents/presign",           handlePresignOutletDocumentUpload)
-outletRouter.post("/:id/documents/upsert",            handleUpsertOutletDocument)
-outletRouter.get("/:id/documents/:documentId/preview", handleGetOutletDocumentPreview)
+outletRouter.get("/:id/documents/status",             requireOutletPermission("documents.manage"), handleGetOutletDocumentStatus)
+outletRouter.post("/:id/documents/presign",           requireOutletPermission("documents.manage"), handlePresignOutletDocumentUpload)
+outletRouter.post("/:id/documents/upsert",            requireOutletPermission("documents.manage"), handleUpsertOutletDocument)
+outletRouter.get("/:id/documents/:documentId/preview", requireOutletPermission("documents.manage"), handleGetOutletDocumentPreview)
 
 //* Premises inspections (read-only for the merchant)
-outletRouter.get("/:id/inspections", handleGetOutletInspections)
+outletRouter.get("/:id/inspections", requireOutletPermission("outlets.read"), handleGetOutletInspections)
 
 export default outletRouter

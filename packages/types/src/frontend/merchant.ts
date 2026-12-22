@@ -23,6 +23,7 @@ export { MerchantApplicationStatus } from "../enums/merchant"
 export type {
   MerchantLifecycleState,
   MerchantSessionData,
+  MerchantSessionMembership,
   MerchantSessionApplication,
   MerchantSessionAccount,
   MerchantDocument,

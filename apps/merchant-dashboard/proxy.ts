@@ -6,6 +6,8 @@ const isProtectedRoute = createRouteMatcher(
     '/dashboard(.*)',
     '/onboarding(.*)',
     '/application(.*)',
+    // The invitation link: a signed-out visitor signs in and comes back to it.
+    '/invitations(.*)',
   ]
 )
 

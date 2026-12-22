@@ -36,6 +36,7 @@ export async function listOutletsForFinance(
 
   const where = {
     deletedAt  : null,
+    status     : "ACTIVE" as const,
     adminStatus: OutletAdminStatus.ACTIVE,
     ...(cityId ? { cityId } : {}),
     merchant: { ...buildMerchantScopeFilter(scope, countryId), deletedAt: null },
@@ -91,7 +92,7 @@ export async function listCitiesForFinance(scope: AdminScopeContext, countrySlug
 
   const groups = await prisma.outlet.groupBy({
     by    : ["cityId"],
-    where : { cityId: { in: cities.map((c) => c.id) }, deletedAt: null, adminStatus: OutletAdminStatus.ACTIVE },
+    where : { cityId: { in: cities.map((c) => c.id) }, deletedAt: null, status: "ACTIVE", adminStatus: OutletAdminStatus.ACTIVE },
     _count: true,
   })
   const countByCity = new Map(groups.map((g) => [g.cityId, g._count]))

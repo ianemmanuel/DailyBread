@@ -1,13 +1,9 @@
-import { prisma, ProfileReviewStatus, MerchantNotificationType } from "@repo/db"
+import { prisma, ProfileReviewStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 import { signProfileMediaUrls } from "@/modules/merchant"
-import { logger } from "@/lib/pino/logger"
-import { auditService } from "@/services/audit"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { toCsv } from "@/lib/csv"
-
-const serviceLog = logger.child({ module: "admin-merchant-profile-service" })
 
 /*
  * Merchant public-profile moderation queue — deliberately simple, same
@@ -197,91 +193,9 @@ export async function getMerchantProfileForAdmin(merchantId: string, scope: Admi
   }
 }
 
-//* Approve — clears the flag (kept in flagReasons as history, not erased)
-//* and marks it publishable. Does not itself publish — the merchant still
-//* has to hit "Go Live" themselves.
-
-export async function approveMerchantProfile(merchantId: string, actorId: string, scope: AdminScopeContext) {
-  const { profile } = await getProfileWithScope(merchantId, scope)
-  if (profile.reviewStatus === ProfileReviewStatus.MANUALLY_APPROVED) {
-    throw new ApiError(400, "This profile is already approved", "ALREADY_APPROVED")
-  }
-
-  const updated = await prisma.merchantProfile.update({
-    where: { id: profile.id },
-    data : {
-      reviewStatus     : ProfileReviewStatus.MANUALLY_APPROVED,
-      reviewedAt        : new Date(),
-      reviewedByAdminId: actorId,
-      rejectionReason   : null,
-    },
-  })
-
-  serviceLog.info({ merchantId, profileId: profile.id, actorId }, "Merchant profile approved")
-  auditService.log({
-    adminUserId: actorId,
-    action     : "merchant_profile.approved",
-    entityType : "MerchantProfile",
-    entityId   : profile.id,
-    changes    : { before: { reviewStatus: profile.reviewStatus }, after: { reviewStatus: "MANUALLY_APPROVED" } },
-  })
-
-  return updated
-}
-
-//* Reject — blocks publish, and force-unpublishes if it was already live
-//* (same "the flag wins" reasoning as compliance never leaving a known
-//* issue silently live). Notifies the merchant in-app so they know to fix it.
-
-export async function rejectMerchantProfile(
-  merchantId: string,
-  reason  : string,
-  actorId : string,
-  scope   : AdminScopeContext,
-) {
-  if (!reason?.trim()) throw new ApiError(400, "A reason is required to reject a profile", "REASON_REQUIRED")
-
-  const { profile } = await getProfileWithScope(merchantId, scope)
-  if (profile.reviewStatus === ProfileReviewStatus.MANUALLY_REJECTED) {
-    throw new ApiError(400, "This profile is already rejected", "ALREADY_REJECTED")
-  }
-
-  const wasPublished = profile.isPublished
-
-  const [updated] = await prisma.$transaction([
-    prisma.merchantProfile.update({
-      where: { id: profile.id },
-      data : {
-        reviewStatus     : ProfileReviewStatus.MANUALLY_REJECTED,
-        reviewedAt        : new Date(),
-        reviewedByAdminId: actorId,
-        rejectionReason   : reason.trim(),
-        isPublished        : false,
-        publishedAt        : wasPublished ? null : profile.publishedAt,
-      },
-    }),
-    prisma.merchantNotification.create({
-      data: {
-        merchantId,
-        type   : MerchantNotificationType.PROFILE_REJECTED,
-        title  : "Your public profile was rejected",
-        message: reason.trim(),
-      },
-    }),
-  ])
-
-  serviceLog.warn({ merchantId, profileId: profile.id, actorId, wasPublished }, "Merchant profile rejected")
-  auditService.log({
-    adminUserId: actorId,
-    action     : "merchant_profile.rejected",
-    entityType : "MerchantProfile",
-    entityId   : profile.id,
-    changes    : { before: { reviewStatus: profile.reviewStatus, isPublished: wasPublished }, after: { reviewStatus: "MANUALLY_REJECTED", isPublished: false } },
-    metadata   : { reason: reason.trim(), forceUnpublished: wasPublished },
-  })
-
-  return updated
-}
+//* Approve and reject (the moderation decision) are the Go backend's (merchant
+//* PLAN 1.7): it is the single writer of MerchantProfile.reviewStatus, routed by the
+//* gateway. This file keeps the ERP's reads.
 
 //* Powers the sidebar's Profiles nav dot — gated on MERCHANTS_PROFILES_MODERATE
 //* specifically (not the broader READ), per explicit direction: only

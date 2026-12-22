@@ -29,6 +29,8 @@ export default async function DashboardLayout({
         businessName: session?.merchantAccount?.legalBusinessName ?? null,
         email       : session?.merchantUser.email ?? null,
       }}
+      // A session with no membership gives no permission (never "everything").
+      permissions={session?.membership?.permissions ?? null}
     >
       <SidebarStateProvider initialCollapsed={sidebarCollapsed}>
         <div className="min-h-screen bg-background">

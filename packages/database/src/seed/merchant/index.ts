@@ -3,7 +3,8 @@
  * Idempotent — safe to run multiple times.
  *
  * Seeds the global catalogs only — merchant types (Restaurant, Bakery, ...) and
- * the food taxonomy (cuisines + dietary tags).
+ * the food taxonomy (cuisines + dietary tags) and the business categories and
+ * operating formats (merchant PLAN G-6).
  * Deliberately NOT seeded here:
  *   - MerchantTypeCountry / CuisineCountry / DietaryTagCountry (which entries
  *     are available in which country)
@@ -24,17 +25,22 @@ import { pathToFileURL } from 'node:url'
 import { prisma } from '../../index'
 import { seedMerchantTypes } from './merchant-types.seed'
 import { seedFoodTags } from './food-tags.seed'
+import { seedBusinessTaxonomy } from './business-taxonomy.seed'
 
 export async function seedMerchant() {
   console.log("🌱 Seeding DailyBread merchant reference data...\n")
 
-  console.log("  [1/2] Merchant types...")
+  console.log("  [1/3] Merchant types...")
   const merchantTypeCount = await seedMerchantTypes()
   console.log(`        ✓ ${merchantTypeCount} merchant types`)
 
-  console.log("  [2/2] Food taxonomy (cuisines + dietary tags)...")
+  console.log("  [2/3] Food taxonomy (cuisines + dietary tags)...")
   const foodTags = await seedFoodTags()
   console.log(`        ✓ ${foodTags.cuisines} cuisines, ${foodTags.dietaryTags} dietary tags`)
+
+  console.log("  [3/3] Business categories + operating formats...")
+  const biz = await seedBusinessTaxonomy()
+  console.log(`        ✓ ${biz.categories} business categories, ${biz.formats} operating formats`)
 
   console.log("\n✅ Merchant seed complete.")
 }

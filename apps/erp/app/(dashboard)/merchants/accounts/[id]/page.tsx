@@ -52,11 +52,17 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
 
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_READ)) redirect("/merchants")
 
+  // The merchant's own data is the Go backend's; its documents, compliance
+  // issues and payout accounts (Compliance and Finance) are the Express
+  // backend's. One page, two reads, merged: the shape the page always saw.
   let account: any
   try {
-    account = await adminFetch(`/admin/v1/merchants/accounts/${id}`, {
-      next: { revalidate: 60, tags: [`merchant-account-${id}`] },
-    })
+    const next = { revalidate: 60, tags: [`merchant-account-${id}`] }
+    const [own, operations] = await Promise.all([
+      adminFetch<any>(`/admin/v1/merchants/accounts/${id}`, { next }),
+      adminFetch<{ documents: unknown[]; payoutAccounts: unknown[]; compliance: unknown }>(`/admin/v1/merchants/accounts/${id}/operations`, { next }),
+    ])
+    account = { ...own, ...operations }
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
@@ -76,7 +82,12 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
         next: { revalidate: 60, tags: [`merchant-account-${id}-commission`] },
       }).catch(() => [])
     : []
-  const isBanned     = account.user?.isBanned ?? false
+  // A ban is the merchant's terminal status (merchant PLAN 1.6); a person-level
+  // ban recorded before it is still shown.
+  const accountBan   = account as { status: string; banReason?: string | null; bannedAt?: string | null }
+  const isBanned     = accountBan.status === "BANNED" || (account.user?.isBanned ?? false)
+  const banReason    = accountBan.banReason ?? account.user?.banReason ?? null
+  const bannedAt     = accountBan.bannedAt ?? account.user?.bannedAt ?? null
   const ownerName   = `${account.ownerFirstName ?? ""} ${account.ownerLastName ?? ""}`.trim() || "—"
 
   const businessFields: [string, string][] = [
@@ -164,14 +175,14 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
         </div>
       </div>
 
-      {/* Ban notice — identity-level, takes precedence over suspension */}
+      {/* Ban notice — terminal, takes precedence over suspension */}
       {isBanned && (
         <div className="rounded-2xl border border-destructive/30 bg-destructive-bg px-5 py-4">
           <p className="text-sm font-semibold text-destructive">Banned</p>
-          <p className="mt-0.5 text-sm text-foreground">{account.user?.banReason ?? "No reason on record"}</p>
-          {account.user?.bannedAt && (
+          <p className="mt-0.5 text-sm text-foreground">{banReason ?? "No reason on record"}</p>
+          {bannedAt && (
             <p className="mt-1 text-xs text-muted-foreground">
-              Since {new Date(account.user.bannedAt).toLocaleDateString()}
+              Since {new Date(bannedAt).toLocaleDateString()}
             </p>
           )}
           {canLogAppeal && (

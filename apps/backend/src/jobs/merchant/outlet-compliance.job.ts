@@ -97,9 +97,10 @@ export function startOutletComplianceCron(): ReturnType<typeof cron.schedule> {
             await prisma.outlet.update({
               where: { id: doc.outlet.id },
               data : {
-                adminStatus         : "SUSPENDED_COMPLIANCE",
-                adminSuspendedAt     : now,
-                adminSuspensionReason: `${doc.documentType.name} expired on ${expiry.toISOString().slice(0, 10)} (past grace)`,
+                // Only the interim compliance marker (merchant PLAN G-1(b)):
+                // adminSuspend* summarise the Go backend's platform
+                // suspension now; the reason is in the audit row below.
+                adminStatus: "SUSPENDED_COMPLIANCE",
               },
             })
             await recomputeOutletClearance(doc.outlet.id)

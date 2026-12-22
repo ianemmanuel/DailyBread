@@ -17,7 +17,6 @@ import { AdminPermissions, type AdminPermissionKey } from "@repo/types/enums"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { assertAllRequiredDocumentsApproved } from "@/modules/merchant"
 import { REQUIRED_APPLICATION_FIELDS } from "@/modules/merchant"
-import { ClerkMerchantStateService } from "@/lib/clerk"
 import { getMerchantComplianceIssues, getMerchantOperationalIssues } from "./admin.merchant.compliance.service"
 import { getDuplicatePayoutFlags } from "./admin.merchant.payout.service"
 import { presentPayoutAccount } from "@/modules/merchant"
@@ -1146,148 +1145,22 @@ export async function rejectDocument(
   return updated
 }
 
-//* List merchant accounts
-
-const MERCHANT_SORT_COLUMNS: Record<string, string> = {
-  legalBusinessName: "legalBusinessName",
-  status            : "status",
-  createdAt         : "createdAt",
-}
-
-interface MerchantAccountFilters {
-  status?      : MerchantStatus
-  countrySlug? : string
-  search?      : string
-  merchantTypeId?: string
-  bannedOnly?  : boolean
-}
-
-//* Shared where-builder — used by both listMerchantAccounts and
-//* exportMerchantAccountsCsv (same "export can never drift from the page"
-//* convention as buildApplicationsWhere above).
-async function buildMerchantAccountsWhere(filters: MerchantAccountFilters, adminScope: AdminScopeContext) {
-  const { status, countrySlug, search, merchantTypeId, bannedOnly } = filters
-  // countrySlug is optional — most admins browse across their entire
-  // scope, not one country at a time. Only resolve/narrow when one was
-  // actually requested; resolving unconditionally (the previous
-  // behavior here) meant an unscoped request silently fell back to
-  // Prisma's findFirst() and narrowed every list to a single arbitrary
-  // country — the same bug listApplications had and was fixed for.
-  const countryId = countrySlug
-    ? await getCountryIdFromSlug(countrySlug, adminScope)
-    : undefined
-
-  const where: any = {
-    deletedAt: null,
-    ...buildMerchantScopeFilter(adminScope, countryId),
-    ...(status ? { status } : {}),
-    ...(merchantTypeId ? { merchantTypeId } : {}),
-    ...(bannedOnly ? { user: { isBanned: true } } : {}),
-    ...(search ? {
-      OR: [
-        { legalBusinessName: { contains: search, mode: "insensitive" } },
-        { businessEmail    : { contains: search, mode: "insensitive" } },
-      ],
-    } : {}),
-  }
-  return where
-}
-
-export async function listMerchantAccounts(
-  filters: MerchantAccountFilters & { sort?: string; dir?: string; page?: number; pageSize?: number },
-  adminScope: AdminScopeContext,
-) {
-  const { sort, dir, page = 1, pageSize = 20 } = filters
-  const sortColumn = MERCHANT_SORT_COLUMNS[sort ?? ""] ?? "createdAt"
-  const sortDir     = dir === "asc" ? "asc" : "desc"
-  const skip = (page - 1) * pageSize
-
-  const where = await buildMerchantAccountsWhere(filters, adminScope)
-
-  const [accounts, total] = await Promise.all([
-    prisma.merchantAccount.findMany({
-      where,
-      skip,
-      take   : pageSize,
-      orderBy: { [sortColumn]: sortDir },
-      include: {
-        country   : { select: { id: true, name: true, code: true } },
-        merchantType: { select: { id: true, name: true } },
-        user      : { select: { isBanned: true } },
-        _count    : { select: { outlets: true } },
-      },
-    }),
-    prisma.merchantAccount.count({ where }),
-  ])
-
-  return { accounts, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }
-}
-
-const MAX_MERCHANT_ACCOUNTS_EXPORT_ROWS = 5000
-
-export async function exportMerchantAccountsCsv(filters: MerchantAccountFilters, adminScope: AdminScopeContext): Promise<string> {
-  const where = await buildMerchantAccountsWhere(filters, adminScope)
-  const rows = await prisma.merchantAccount.findMany({
-    where,
-    take   : MAX_MERCHANT_ACCOUNTS_EXPORT_ROWS,
-    orderBy: { createdAt: "desc" },
-    include: {
-      country   : { select: { name: true } },
-      merchantType: { select: { name: true } },
-      user      : { select: { isBanned: true } },
-      _count    : { select: { outlets: true } },
-    },
-  })
-  return toCsv(rows.map((v) => ({
-    legalBusinessName: v.legalBusinessName,
-    businessEmail    : v.businessEmail,
-    country          : v.country?.name ?? "",
-    merchantType       : v.merchantType?.name ?? "",
-    status           : v.user?.isBanned ? "BANNED" : v.status,
-    outletCount      : v._count.outlets,
-    // Exported as a human percentage, not raw basis points: a spreadsheet
-    // cell reading 1500 for a 15% commission is a support ticket.
-    commissionRate   : v.commissionRateBps != null ? `${v.commissionRateBps / 100}%` : "",
-    createdAt        : v.createdAt.toISOString().slice(0, 10),
-  })), [
-    { key: "legalBusinessName", label: "Business Name" },
-    { key: "businessEmail",     label: "Business Email" },
-    { key: "country",           label: "Country" },
-    { key: "merchantType",        label: "Category" },
-    { key: "status",            label: "Status" },
-    { key: "outletCount",       label: "Outlets" },
-    { key: "commissionRate",    label: "Commission Rate" },
-    { key: "createdAt",         label: "Joined" },
-  ])
-}
+//* The account directory (list, export, one account's own data) is the Go
+//* backend's (merchant PLAN 1.6), routed to it by the gateway. What stays here
+//* is what belongs to Compliance and Finance, until their modules move.
 
 //* Get one merchant account
 
-export async function getMerchantAccount(merchantId: string, actorScope: AdminScopeContext, actorPermissions: AdminPermissionKey[] = []) {
+/*
+ * One account's Compliance and Finance slice: its documents, the compliance
+ * issues computed from them, and its payout accounts (identifiers masked).
+ * The ERP merges it with the Go backend's account read (the merchant's own
+ * data: identity, outlets, readiness, suspensions). Out of scope is 404.
+ */
+export async function getMerchantAccountOperations(merchantId: string, actorScope: AdminScopeContext, actorPermissions: AdminPermissionKey[] = []) {
   const account = await prisma.merchantAccount.findUnique({
     where  : { id: merchantId },
     include: {
-      country    : true,
-      merchantType : true,
-      application: true,
-      // Banning is identity-level (MerchantUser.isBanned) — surfaced here so
-      // the detail page can show it correctly (MerchantAccount.status alone
-      // never reflects a ban, see banMerchant/unbanMerchant).
-      user       : { select: { isBanned: true, banReason: true, bannedAt: true } },
-      outlets    : {
-        where  : { deletedAt: null },
-        select : {
-          id          : true,
-          name        : true,
-          adminStatus : true,
-          reviewStatus: true,
-          cityId      : true,
-          latitude    : true,
-          longitude   : true,
-          addressLine1: true,
-          createdAt   : true,
-        },
-      },
       documents: {
         where  : { supersededAt: null },
         include: { documentType: { select: { id: true, name: true, expiryWarningDays: true } } },
@@ -1301,32 +1174,16 @@ export async function getMerchantAccount(merchantId: string, actorScope: AdminSc
           },
         },
       },
-      merchantProfile: true,
     },
   })
 
-  if (!account || account.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId)) {
-    throw new ApiError(403, "This merchant is outside your scope", "SCOPE_FORBIDDEN")
+  if (!account || account.deletedAt || (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId))) {
+    throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
   }
-
-  // City names are batch-fetched separately rather than N+1ing. (Outlet.city
-  // has been a relation since geography slice 9; this read predates it.)
-  const cityIds = [...new Set(account.outlets.map((o) => o.cityId))]
-  const cities = cityIds.length
-    ? await prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true } })
-    : []
-  const cityById = new Map(cities.map((c) => [c.id, c]))
-  const outlets = account.outlets.map((o) => ({ ...o, city: cityById.get(o.cityId) ?? null }))
 
   // Compliance visibility is its own permission (MERCHANTS_COMPLIANCE_READ) —
   // an admin who can read the merchant directory but wasn't granted
   // compliance access gets no `compliance` field at all, not an empty one.
-  // Includes MISSING (no document uploaded at all for something required)
-  // alongside EXPIRED/EXPIRING_SOON — account.documents alone can't tell
-  // you about a document that was never uploaded, which is exactly the
-  // blind spot this used to have (see getMerchantComplianceIssues).
   const canReadCompliance = actorPermissions.includes(AdminPermissions.MERCHANTS_COMPLIANCE_READ)
   const [complianceIssues, operationalIssues] = canReadCompliance
     ? await Promise.all([getMerchantComplianceIssues(merchantId, actorScope), getMerchantOperationalIssues(merchantId, actorScope)])
@@ -1342,238 +1199,22 @@ export async function getMerchantAccount(merchantId: string, actorScope: AdminSc
     hasMissingPayoutAccount: !!operationalIssues?.hasMissingPayoutAccount,
   }
 
-  // Roadmap VM-P2-02 (CLAUDE.md) — duplicate bank/mobile-money account
-  // detection, gated the same way as compliance above: only computed (and
-  // only ever shown) for an admin who actually holds payout-management
-  // access, not exposed as a side channel to anyone who can merely view
-  // the merchant.
+  // Duplicate bank/mobile-money account detection, only for an admin who holds
+  // payout-management access (not a side channel to anyone who can view).
   const canManagePayouts = actorPermissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE)
   const duplicateFlags = canManagePayouts
     ? await getDuplicatePayoutFlags(merchantId, account.countryId)
     : new Map<string, number>()
-  // CLAUDE.md #7 — payout account identifiers are encrypted at rest;
-  // presentPayoutAccount() strips the ciphertext and attaches `masked`,
-  // the same boundary the merchant-facing endpoints use.
+  // Payout account identifiers are encrypted at rest; presentPayoutAccount()
+  // strips the ciphertext and attaches `masked`.
   const payoutAccounts = account.payoutAccounts.map((p) => ({
     ...presentPayoutAccount(p, { includeRiskSignals: canManagePayouts }),
     duplicateElsewhere: duplicateFlags.get(p.id) ?? 0,
   }))
 
-  // Merchant-level selling readiness — the SAME authoritative getMerchantGoLiveStatus
-  // the merchant dashboard renders, never a re-derivation here. Gated only by the
-  // MERCHANTS_ACCOUNTS_READ this endpoint already requires; the underlying facts
-  // (payout / profile / outlet) are all already in this response.
-  const goLiveStatus = await getMerchantGoLiveStatus(merchantId)
-
-  return { ...account, outlets, compliance, payoutAccounts, goLiveStatus }
+  return { documents: account.documents, payoutAccounts, compliance }
 }
 
-//* Suspend
-// Also deactivates all payout accounts — merchant should not receive payouts while suspended.
-
-export async function suspendMerchant(
-  merchantId  : string,
-  reason    : string,
-  actorId   : string,
-  actorScope: AdminScopeContext,
-) {
-  const account = await prisma.merchantAccount.findUnique({ where: { id: merchantId } })
-  if (!account || account.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId)) throw new ApiError(403, "Outside your scope", "SCOPE_FORBIDDEN")
-  if (account.status === MerchantStatus.SUSPENDED) throw new ApiError(400, "Merchant is already suspended", "ALREADY_SUSPENDED")
-
-  // Count active payout accounts before deactivating — include in audit
-  const activePayoutCount = await prisma.merchantPayoutAccount.count({
-    where: { merchantId, isActive: true, deletedAt: null },
-  })
-
-  await prisma.$transaction([
-    prisma.merchantAccount.update({
-      where: { id: merchantId },
-      data : { status: MerchantStatus.SUSPENDED, suspensionReason: reason, suspendedAt: new Date() },
-    }),
-    // Deactivate all payout accounts — merchant cannot receive payouts while suspended
-    prisma.merchantPayoutAccount.updateMany({
-      where: { merchantId, deletedAt: null },
-      data : { isActive: false, isDefault: false },
-    }),
-  ])
-
-  serviceLog.warn({ merchantId, actorId, reason }, "Merchant suspended")
-
-  auditService.log({
-    adminUserId: actorId,
-    action     : "merchant_account.suspended",
-    entityType : "MerchantAccount",
-    entityId   : merchantId,
-    changes    : {
-      before: { status: account.status },
-      after : { status: "SUSPENDED" },
-    },
-    metadata: { reason, payoutAccountsDeactivated: activePayoutCount },
-  })
-
-  return { success: true }
-}
-
-/*
-  *Reinstate
-  *Note: payout accounts remain inactive after reinstatement.
-  *The merchant must re-add and re-verify their payout accounts.
-  *This is intentional — account details may have changed during suspension.
-*/
-export async function reinstateMerchant(
-  merchantId  : string,
-  actorId   : string,
-  actorScope: AdminScopeContext,
-) {
-  const account = await prisma.merchantAccount.findUnique({ where: { id: merchantId } })
-  if (!account || account.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId)) throw new ApiError(403, "Outside your scope", "SCOPE_FORBIDDEN")
-  if (account.status !== MerchantStatus.SUSPENDED) throw new ApiError(400, "Only suspended merchants can be reinstated", "INVALID_STATUS")
-
-  await prisma.merchantAccount.update({
-    where: { id: merchantId },
-    data : { status: MerchantStatus.ACTIVE, suspensionReason: null, suspendedAt: null },
-  })
-
-  serviceLog.info({ merchantId, actorId }, "Merchant reinstated")
-
-  auditService.log({
-    adminUserId: actorId,
-    action     : "merchant_account.reinstated",
-    entityType : "MerchantAccount",
-    entityId   : merchantId,
-    changes    : {
-      before: { status: "SUSPENDED" },
-      after : { status: "ACTIVE" },
-    },
-    metadata: { note: "Payout accounts remain inactive — merchant must re-add and verify" },
-  })
-
-  return { success: true }
-}
-
-/*
-* Ban 
-* Also soft-deletes all payout accounts — permanent, no reinstatement.
-* identity-level (MerchantUser.isBanned), not
-* MerchantAccount.status — see schema-changes.md. Signature kept as
-* merchantAccountId so the existing route/controller call site
-* doesn't need to change; resolved to the linked MerchantUser
-* internally.
-*/
-
-export async function banMerchant(
-  merchantAccountId: string,
-  reason         : string,
-  actorId        : string,
-  actorScope     : AdminScopeContext,
-) {
-  const account = await prisma.merchantAccount.findUnique({ where: { id: merchantAccountId } })
-  if (!account || account.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId)) throw new ApiError(403, "Outside your scope", "SCOPE_FORBIDDEN")
-  if (!account.userId) throw new ApiError(400, "Merchant account has no linked user", "MISSING_MERCHANT_USER")
-
-  const merchantUser = await prisma.merchantUser.findUnique({ where: { id: account.userId } })
-  if (!merchantUser) throw new ApiError(404, "Merchant user not found", "MERCHANT_USER_NOT_FOUND")
-  if (merchantUser.isBanned) throw new ApiError(400, "Merchant is already banned", "ALREADY_BANNED")
-
-  const activePayoutCount = await prisma.merchantPayoutAccount.count({
-    where: { merchantId: merchantAccountId, deletedAt: null },
-  })
-
-  const now = new Date()
-
-  await prisma.$transaction([
-    prisma.merchantUser.update({
-      where: { id: merchantUser.id },
-      data : { isBanned: true, banReason: reason, bannedAt: now, isActive: false },
-    }),
-    // Hard soft-delete all payout accounts — merchant is permanently banned
-    prisma.merchantPayoutAccount.updateMany({
-      where: { merchantId: merchantAccountId, deletedAt: null },
-      data : { isActive: false, isDefault: false, deletedAt: now },
-    }),
-  ])
-
-  /* 
-    * Best-effort — the DB-level ban above is the source of truth and
-    * has already succeeded. A Clerk hiccup shouldn't roll that back
-    * or fail the whole request.
-  */
-  if (merchantUser.externalAuthId) {
-    try {
-      await ClerkMerchantStateService.banUser(merchantUser.externalAuthId)
-    } catch (err) {
-      serviceLog.error({ err, merchantUserId: merchantUser.id }, "Clerk ban failed — continuing, DB ban already applied")
-    }
-  }
-
-  serviceLog.warn({ merchantAccountId, merchantUserId: merchantUser.id, actorId, reason }, "Merchant banned")
-
-  auditService.log({
-    adminUserId: actorId,
-    action     : "merchant_account.banned",
-    entityType : "MerchantAccount",
-    entityId   : merchantAccountId,
-    changes    : {
-      before: { isBanned: false },
-      after : { isBanned: true },
-    },
-    metadata: { reason, payoutAccountsDeleted: activePayoutCount },
-  })
-
-  return { success: true }
-}
-
-/*
-* Unban — reverses banMerchant. Payout accounts are NOT restored (same
-* precedent as reinstateMerchant after a suspension): they were hard
-* soft-deleted, account details may be stale, merchant must re-add and
-* re-verify. Best-effort Clerk unban, same treatment as banMerchant's ban.
-*/
-
-export async function unbanMerchant(
-  merchantAccountId: string,
-  actorId        : string,
-  actorScope     : AdminScopeContext,
-) {
-  const account = await prisma.merchantAccount.findUnique({ where: { id: merchantAccountId } })
-  if (!account || account.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.countryId)) throw new ApiError(403, "Outside your scope", "SCOPE_FORBIDDEN")
-  if (!account.userId) throw new ApiError(400, "Merchant account has no linked user", "MISSING_MERCHANT_USER")
-
-  const merchantUser = await prisma.merchantUser.findUnique({ where: { id: account.userId } })
-  if (!merchantUser) throw new ApiError(404, "Merchant user not found", "MERCHANT_USER_NOT_FOUND")
-  if (!merchantUser.isBanned) throw new ApiError(400, "Merchant is not banned", "NOT_BANNED")
-
-  await prisma.merchantUser.update({
-    where: { id: merchantUser.id },
-    data : { isBanned: false, banReason: null, bannedAt: null, isActive: true },
-  })
-
-  if (merchantUser.externalAuthId) {
-    try {
-      await ClerkMerchantStateService.unbanUser(merchantUser.externalAuthId)
-    } catch (err) {
-      serviceLog.error({ err, merchantUserId: merchantUser.id }, "Clerk unban failed — continuing, DB unban already applied")
-    }
-  }
-
-  serviceLog.info({ merchantAccountId, merchantUserId: merchantUser.id, actorId }, "Merchant unbanned")
-
-  auditService.log({
-    adminUserId: actorId,
-    action     : "merchant_account.unbanned",
-    entityType : "MerchantAccount",
-    entityId   : merchantAccountId,
-    changes    : {
-      before: { isBanned: true },
-      after : { isBanned: false },
-    },
-    metadata: { note: "Payout accounts remain deactivated — merchant must re-add and verify" },
-  })
-
-  return { success: true }
-}
+//* The account lifecycle (suspend, reinstate, ban; unban is refused: a ban
+//* is terminal) is the Go backend's (merchant PLAN 1.6), routed to it by
+//* the gateway. It writes neither payout accounts (Finance) nor the person.

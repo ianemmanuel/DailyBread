@@ -18,4 +18,4 @@ export {
   getOutletDocumentRequirements,
 } from "./services/merchant.document.service"
 export { REQUIRED_APPLICATION_FIELDS } from "./schemas/merchant.application.schema"
-export { recomputeOutletClearance } from "./services/merchant.outletDocument.service"
+export { recomputeOutletClearance, holdOutletClearance } from "./services/merchant.outletDocument.service"

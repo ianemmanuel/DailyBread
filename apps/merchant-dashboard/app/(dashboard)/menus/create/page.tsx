@@ -3,12 +3,13 @@ import { ArrowLeft } from "lucide-react"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { MenuForm } from "@/components/menus/MenuForm"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "New menu" }
 
 export default async function CreateMenuPage() {
   await requireSetupAccess()
+  await requirePermission("menu.manage")
   return (
     <PageGrid>
       <Link href="/menus" className="group inline-flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">

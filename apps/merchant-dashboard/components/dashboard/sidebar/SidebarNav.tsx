@@ -38,9 +38,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
  * whatever the server rendered (bug class #12).
  */
 export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {
-  const { sellingReady } = useMerchantNav()
+  const { sellingReady, permissions } = useMerchantNav()
   const pathname = usePathname()
-  const groups = navGroupsFor(sellingReady)
+  const groups = navGroupsFor(sellingReady, permissions)
   const current = activeNavHref(pathname, groups.flatMap((g) => g.links.map((l) => l.href)))
 
   const [closed, setClosed] = useState<Record<string, boolean>>({})

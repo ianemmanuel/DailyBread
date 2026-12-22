@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { ModifierLibrary } from "@/components/meals/ModifierLibrary"
 import { getMenuContext } from "@/lib/merchant/menu"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Options" }
 
@@ -20,6 +20,7 @@ export const metadata = { title: "Options" }
  */
 export default async function MealOptionsPage() {
   await requireSetupAccess()
+  await requirePermission("menu.manage", "listings.availability.manage")
   const context = await getMenuContext()
 
   return (

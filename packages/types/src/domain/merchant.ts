@@ -439,7 +439,8 @@ export type OutletGoLiveBlocker =
   | "REVIEW_REJECTED"            // an admin rejected the outlet in content review
   | "OUTLET_SUSPENDED"           // admin-suspended
   | "OUTLET_SUSPENDED_COMPLIANCE"// auto-suspended over an expired CRITICAL document
-  | "OUTLET_BANNED"
+  | "OUTLET_BANNED"              // decommissioned (terminal; the legacy name is kept)
+  | "OUTLET_PENDING_ACTIVATION"  // registered, not yet activated by DailyBread
   | "TEMPORARILY_CLOSED"         // merchant closed it temporarily
   | "MERCHANT_NOT_LIVE"            // the merchant hasn't published their storefront
   | "OUTLET_DEACTIVATED"        // the merchant deactivated this outlet themselves (Outlet.merchantDisabledAt)
@@ -635,6 +636,21 @@ export interface MerchantSessionAccount {
   suspensionUntil   : string | null
 }
 
+/**
+ * The signed-in login's membership of its merchant (merchant PLAN 1.2): the
+ * fixed role, what the role allows (the Go backend's table) and the outlets it
+ * reaches. Additive to the session; null when the login acts for no merchant.
+ * The client uses it to show or hide what a member cannot use: it never decides
+ * access, the server does.
+ */
+export interface MerchantSessionMembership {
+  merchantId : string
+  role       : "MERCHANT_ADMIN" | "OUTLET_MANAGER" | "STAFF"
+  permissions: string[]
+  outletScope: "ALL" | "RESTRICTED"
+  outletIds  : string[]
+}
+
 export interface MerchantSessionData {
   state         : MerchantLifecycleState
   merchantUser    : {
@@ -657,6 +673,8 @@ export interface MerchantSessionData {
   //* everywhere else (no account, or SUSPENDED/BANNED). Never recomputed
   //* client-side; the frontend renders straight off this.
   goLiveStatus  : MerchantGoLiveStatus | null
+  /** Optional: the Go backend serves it; an older answer has none. */
+  membership?   : MerchantSessionMembership | null
 }
 
 

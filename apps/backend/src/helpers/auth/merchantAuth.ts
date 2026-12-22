@@ -60,12 +60,15 @@ export async function getMerchantApplication(req: Request, merchantUser?: Mercha
 export async function getMerchantAccount(req: Request, merchantUser?: MerchantUser) {
   const resolvedMerchantUser = merchantUser ?? await getMerchantUser(req)
 
-  const merchantAccount = await prisma.merchantAccount.findFirst({
-    where: {
-      userId: resolvedMerchantUser.id,
-      deletedAt: null,
-    },
-  })
+  /*
+   * The merchant the login acts for, as loadMerchantContext resolved it from
+   * its ACTIVE membership (merchant PLAN 1.3) — never MerchantAccount.userId,
+   * which still names the applicant after they were removed.
+   */
+  const actingId = (req as MerchantRequest).merchant?.account?.id
+  const merchantAccount = actingId
+    ? await prisma.merchantAccount.findFirst({ where: { id: actingId, deletedAt: null } })
+    : null
 
   if (!merchantAccount) {
     throw new ApiError(HttpStatus.NOT_FOUND, "Merchant account not found", "MERCHANT_ACCOUNT_NOT_FOUND")

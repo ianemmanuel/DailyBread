@@ -423,7 +423,12 @@ export interface AdminOutlet {
   reviewedAt            : string | null
   adminReviewedBy       : string | null
   rejectionReason       : string | null
+  /** The lifecycle (the Go backend's, merchant PLAN 1.8). */
+  status                : "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED"
+  /** Only the interim compliance marker: ACTIVE | SUSPENDED_COMPLIANCE. */
   adminStatus           : OutletAdminStatus
+  decommissionedAt?     : string | null
+  decommissionReason?   : string | null
   adminSuspendedAt      : string | null
   adminSuspendUntil     : string | null
   adminSuspensionReason : string | null

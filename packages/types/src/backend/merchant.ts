@@ -55,6 +55,7 @@ export type {
   MerchantSessionApplication,
   MerchantSessionAccount,
   MerchantSessionData,
+  MerchantSessionMembership,
   ApplicationResponse,
   ApplicationDocumentSummary,
   CreateMerchantApplicationRequest,
@@ -120,7 +121,23 @@ export interface MerchantContext {
   }
   application: MerchantSessionApplication | null
   account    : MerchantSessionAccount | null
+  /** The membership the login acts through; null when it acts for no merchant. */
+  member     : MerchantMemberContext | null
   state      : MerchantLifecycleState
+}
+
+/*
+ * The login's membership of `account` (merchant PLAN 1.3): its fixed role,
+ * what the role allows (the Go backend's table) and the outlets it reaches.
+ * `id` is null only for an applicant Go has not reconciled yet.
+ */
+export interface MerchantMemberContext {
+  id         : string | null
+  role       : "MERCHANT_ADMIN" | "OUTLET_MANAGER" | "STAFF"
+  permissions: string[]
+  outletScope: "ALL" | "RESTRICTED"
+  /** The outlets a RESTRICTED member reaches; empty for ALL. */
+  outletIds  : string[]
 }
 
 //* After the full chain runs — what controllers receive.

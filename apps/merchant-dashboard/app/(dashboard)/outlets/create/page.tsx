@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { CreateOutletForm } from "@/components/outlets/CreateOutletForm"
 import { backendFetch } from "@/lib/api/server"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 import type { City } from "@/types/outlet"
 
 /*
@@ -20,6 +20,7 @@ async function getCities(): Promise<City[]> {
 
 export default async function OutletCreatePage() {
   await requireSetupAccess()
+  await requirePermission("outlets.manage")
   const cities = await getCities()
 
   return (

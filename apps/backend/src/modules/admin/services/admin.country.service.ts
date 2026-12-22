@@ -41,11 +41,10 @@ export async function getCountryMerchantSnapshot(
       where : { countryId, deletedAt: null },
       _count: true,
     }),
-    // Banning is identity-level (MerchantUser.isBanned), not a MerchantAccount
-    // status — MerchantStatus only has ACTIVE/SUSPENDED, so "BANNED" never
-    // appears in accountGroups above.
+    // A ban is MerchantAccount.status BANNED (the Go backend's, merchant PLAN
+    // 1.6); a person-level ban recorded before it still counts.
     prisma.merchantAccount.count({
-      where: { countryId, deletedAt: null, user: { isBanned: true } },
+      where: { countryId, deletedAt: null, OR: [{ status: "BANNED" }, { user: { isBanned: true } }] },
     }),
     prisma.merchantAccount.groupBy({
       by    : ["merchantTypeId"],

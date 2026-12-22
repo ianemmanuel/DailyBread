@@ -6,6 +6,7 @@ import type {
   MerchantLifecycleState,
   MerchantSessionApplication,
   MerchantSessionAccount,
+  MerchantMemberContext,
 } from "@repo/types/backend"
 import type {
   MerchantApplicationStatus as DomainApplicationStatus,
@@ -13,6 +14,7 @@ import type {
 } from "@repo/types/enums"
 
 import { ApiError } from "@/errors/ApiError"
+import { permissionsOf, type MerchantRole } from "../access/permissions"
 import { HttpStatus } from "@/constants/httpStatus"
 import { logger } from "@/lib/pino/logger"
 
@@ -24,11 +26,23 @@ const authLog = logger.child({ module: "auth:merchant" })
 // date field crossing into req.merchant must be serialized here.
 const toIso = (date: Date | null): string | null => (date ? date.toISOString() : null)
 
+const ACCOUNT_SELECT = {
+  id               : true,
+  status           : true,
+  countryId        : true,
+  merchantTypeId   : true,
+  legalBusinessName: true,
+  suspensionReason : true,
+  suspendedAt      : true,
+  suspensionUntil  : true,
+} as const
+
 function deriveState(
   application: { status: DomainApplicationStatus } | null,
   account    : { status: DomainAccountStatus } | null,
 ): MerchantLifecycleState {
   if (account) {
+    if (account.status === "BANNED") return "BANNED"
     if (account.status === "SUSPENDED") return "SUSPENDED"
     return "ACTIVE"
   }
@@ -86,18 +100,26 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
       isBanned : true,
       banReason: true,
       bannedAt : true,
+      /*
+       * The merchant a login acts for is its ACTIVE membership (merchant PLAN
+       * 1.3; the Go backend's TenantResolver), never MerchantAccount.userId: a
+       * removed applicant must lose access. At most one row (partial unique
+       * MerchantMember_merchantUserId_active_key).
+       */
+      memberships: {
+        where : { status: "ACTIVE", merchant: { deletedAt: null } },
+        take  : 1,
+        select: {
+          id         : true,
+          role       : true,
+          outletScope: true,
+          outlets    : { select: { outletId: true } },
+          merchant   : { select: ACCOUNT_SELECT },
+        },
+      },
       merchantAccount: {
         where : { deletedAt: null },
-        select: {
-          id               : true,
-          status           : true,
-          countryId        : true,
-          merchantTypeId     : true,
-          legalBusinessName: true,
-          suspensionReason : true,
-          suspendedAt      : true,
-          suspensionUntil  : true,
-        },
+        select: { ...ACCOUNT_SELECT, members: { where: { merchantUserId: { not: null } }, select: { merchantUserId: true } } },
       },
     },
   })
@@ -137,22 +159,51 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
       user       : domainUser,
       application: null,
       account    : null,
+      member     : null,
       state      : "BANNED",
     }
 
     return next()
   }
 
-  const account: MerchantSessionAccount | null = merchantUser.merchantAccount
+  /*
+   * The membership decides the merchant. Interim (until the Go backend has
+   * reconciled it, which its session does on first load): an applicant whose
+   * approved account has no membership row for them at all is its admin, as
+   * Go's reconciliation will record. A REMOVED row is a row: no fallback.
+   */
+  const membership = merchantUser.memberships[0] ?? null
+  const own = merchantUser.merchantAccount
+  const unreconciled = !membership && own && !own.members.some((m) => m.merchantUserId === merchantUser.id)
+    ? own
+    : null
+  const rawAccount = membership?.merchant ?? (unreconciled ? { ...unreconciled, members: undefined } : null)
+
+  const account: MerchantSessionAccount | null = rawAccount
     ? {
-        ...merchantUser.merchantAccount,
-        status         : merchantUser.merchantAccount.status as unknown as DomainAccountStatus,
-        suspendedAt    : toIso(merchantUser.merchantAccount.suspendedAt),
-        suspensionUntil: toIso(merchantUser.merchantAccount.suspensionUntil),
+        id               : rawAccount.id,
+        countryId        : rawAccount.countryId,
+        merchantTypeId   : rawAccount.merchantTypeId,
+        legalBusinessName: rawAccount.legalBusinessName,
+        suspensionReason : rawAccount.suspensionReason,
+        status           : rawAccount.status as unknown as DomainAccountStatus,
+        suspendedAt      : toIso(rawAccount.suspendedAt),
+        suspensionUntil  : toIso(rawAccount.suspensionUntil),
       }
     : null
 
-  // Stage 2 — only when no account exists yet
+  const role: MerchantRole | null = membership ? (membership.role as MerchantRole) : unreconciled ? "MERCHANT_ADMIN" : null
+  const member: MerchantMemberContext | null = role
+    ? {
+        id         : membership?.id ?? null,
+        role,
+        permissions: permissionsOf(role),
+        outletScope: membership ? (membership.outletScope as "ALL" | "RESTRICTED") : "ALL",
+        outletIds  : membership?.outletScope === "RESTRICTED" ? membership.outlets.map((o) => o.outletId) : [],
+      }
+    : null
+
+  // Stage 2 — only when the login acts for no merchant
   let application: MerchantSessionApplication | null = null
 
   if (!account) {
@@ -197,6 +248,7 @@ export async function loadMerchantContext(req: Request, _res: Response, next: Ne
     user: domainUser,
     application,
     account,
+    member,
     state: deriveState(application, account),
   }
 

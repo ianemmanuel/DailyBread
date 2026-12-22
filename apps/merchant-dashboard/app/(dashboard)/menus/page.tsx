@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { MenuCard } from "@/components/menus/MenuCard"
 import { getMenus } from "@/lib/merchant/menus"
-import { requireSetupAccess } from "@/lib/merchant/guards"
+import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
 export const metadata = { title: "Menus" }
 
@@ -16,6 +16,7 @@ export const metadata = { title: "Menus" }
  */
 export default async function MenusPage() {
   await requireSetupAccess()
+  await requirePermission("menu.manage")
   const menus = await getMenus()
 
   return (

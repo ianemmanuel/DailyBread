@@ -16,13 +16,7 @@ import {
   reassignApplication,
   escalateApplication,
   listEligibleReviewTargets,
-  listMerchantAccounts,
-  exportMerchantAccountsCsv,
-  getMerchantAccount,
-  suspendMerchant,
-  reinstateMerchant,
-  banMerchant,
-  unbanMerchant,
+  getMerchantAccountOperations,
   approveDocument,
   rejectDocument,
 } from "../services/admin.merchant.service"
@@ -219,95 +213,13 @@ export const handleRejectDocument: RequestHandler = async (req, res, next) => {
 
 //* Merchant accounts
 
-export const handleListMerchantAccounts: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope }  = req as unknown as AdminRequest
-    const { status, countrySlug, search, merchantTypeId, bannedOnly, sort, dir, page, pageSize } = req.query
-
-    const result = await listMerchantAccounts(
-      {
-        status      : status       as MerchantStatus | undefined,
-        countrySlug : countrySlug  as string | undefined,
-        search      : search       as string | undefined,
-        merchantTypeId: merchantTypeId as string | undefined,
-        bannedOnly  : bannedOnly === "true",
-        sort        : sort         as string | undefined,
-        dir         : dir          as string | undefined,
-        page        : page         ? parseInt(page     as string) : undefined,
-        pageSize    : pageSize     ? parseInt(pageSize as string) : undefined,
-      },
-      adminScope,
-    )
-    return sendSuccess(res, result, "Merchant accounts fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleExportMerchantAccountsCsv: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope } = req as unknown as AdminRequest
-    const { status, countrySlug, search, merchantTypeId, bannedOnly } = req.query
-
-    const csv = await exportMerchantAccountsCsv(
-      {
-        status      : status       as MerchantStatus | undefined,
-        countrySlug : countrySlug  as string | undefined,
-        search      : search       as string | undefined,
-        merchantTypeId: merchantTypeId as string | undefined,
-        bannedOnly  : bannedOnly === "true",
-      },
-      adminScope,
-    )
-    res.setHeader("Content-Type", "text/csv; charset=utf-8")
-    res.setHeader("Content-Disposition", `attachment; filename="merchant-accounts-${new Date().toISOString().slice(0, 10)}.csv"`)
-    return res.status(200).send(csv)
-  } catch (err) { next(err) }
-}
-
-export const handleGetMerchantAccount: RequestHandler = async (req, res, next) => {
+//* GET /accounts/:id/operations — an account's Compliance and Finance slice.
+//* The directory itself (list, export, the account's own data) is the Go backend's.
+export const handleGetMerchantAccountOperations: RequestHandler = async (req, res, next) => {
   try {
     const { adminScope, adminPermissions } = req as unknown as AdminRequest
-    const { id }         = req.params as { id: string }
-    const account        = await getMerchantAccount(id, adminScope, adminPermissions)
-    return sendSuccess(res, account, "Merchant account fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleSuspendMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const { reason }                = req.body
-    if (!reason) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const result = await suspendMerchant(id, reason, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant suspended")
-  } catch (err) { next(err) }
-}
-
-export const handleReinstateMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const result = await reinstateMerchant(id, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant reinstated")
-  } catch (err) { next(err) }
-}
-
-export const handleBanMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const { reason }                = req.body
-    if (!reason) throw new ApiError(400, "reason is required", "MISSING_FIELDS")
-    const result = await banMerchant(id, reason, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant banned")
-  } catch (err) { next(err) }
-}
-
-export const handleUnbanMerchant: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminUser, adminScope } = req as unknown as AdminRequest
-    const { id }                    = req.params as { id: string }
-    const result = await unbanMerchant(id, adminUser.id, adminScope)
-    return sendSuccess(res, result, "Merchant unbanned")
+    const { id }   = req.params as { id: string }
+    const slice    = await getMerchantAccountOperations(id, adminScope, adminPermissions)
+    return sendSuccess(res, slice, "Merchant account operations fetched")
   } catch (err) { next(err) }
 }

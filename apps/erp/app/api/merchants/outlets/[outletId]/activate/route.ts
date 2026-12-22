@@ -4,9 +4,9 @@ import { NextRequest, NextResponse } from "next/server"
 
 const BACKEND = process.env.BACKEND_API_URL
 
-/** Body: { reason: string } */
+/** No body. PENDING_ACTIVATION → ACTIVE (merchant PLAN 1.8); served by the Go backend. */
 export async function POST(
-  req    : NextRequest,
+  _req   : NextRequest,
   { params }: { params: Promise<{ outletId: string }> },
 ) {
   try {
@@ -15,19 +15,16 @@ export async function POST(
     const token = await getToken()
     if (!token) return NextResponse.json({ message: "Unauthorized" }, { status: 401 })
 
-    const body = await req.json()
-
-    const res = await fetch(`${BACKEND}/admin/v1/merchants/outlets/${outletId}/ban`, {
+    const res = await fetch(`${BACKEND}/admin/v1/merchants/outlets/${outletId}/activate`, {
       method : "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body   : JSON.stringify(body),
+      headers: { Authorization: `Bearer ${token}` },
     })
 
     const data = await res.json()
     if (res.ok) revalidateTag("merchant-outlets-admin", {})
     return NextResponse.json(data, { status: res.status })
   } catch (err) {
-    console.error("[admin-outlet-ban]", err)
+    console.error("[admin-outlet-activate]", err)
     return NextResponse.json({ message: "Internal error" }, { status: 500 })
   }
 }
