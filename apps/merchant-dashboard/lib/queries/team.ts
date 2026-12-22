@@ -42,7 +42,7 @@ export function useTeam() {
   })
 }
 
-function useTeamMutation<V>(fn: (v: V) => Promise<unknown>) {
+function useTeamMutation<V, R = unknown>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: teamKeys.members }) })
 }
@@ -65,4 +65,4 @@ export const useRevokeInvitation = () =>
   useTeamMutation((id: string) => clientFetch(`/api/team/${id}/invitation`, { method: "DELETE" }))
 
 export const useLeaveTeam = () =>
-  useTeamMutation(() => clientFetch("/api/team/leave", { method: "POST", body: "{}" }))
+  useTeamMutation<void>(() => clientFetch("/api/team/leave", { method: "POST", body: "{}" }))
