@@ -185,7 +185,8 @@ export function BusinessForm({ application }: { application: MerchantApplication
       </Card>
 
       <div className="flex flex-col-reverse items-center justify-between gap-4 sm:flex-row">
-        <ChangeScopeDialog application={application} />
+        {/* Only while nothing was submitted; the backend refuses it afterwards. */}
+        {application.status === "DRAFT" ? <ChangeScopeDialog application={application} /> : <span />}
         <div className="flex w-full items-center gap-3 sm:w-auto">
           <Separator orientation="vertical" className="hidden h-6 sm:block" />
           <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={isSubmitting}>

@@ -15,6 +15,7 @@ export function onboardingRouteForState(state: MerchantLifecycleState): string {
       return "/onboarding/business"
     case "PENDING_REVIEW":
     case "REJECTED":
+    case "WITHDRAWN":
       return "/application/status"
     case "ACTIVE":
     case "SUSPENDED":

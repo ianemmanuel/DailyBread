@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { clientFetch } from "@/lib/api/client"
-import type { ApplicationPreview } from "@/lib/api/types"
 import type {
   MerchantSessionData,
   Country,
@@ -11,12 +10,7 @@ import type {
   CreateMerchantApplicationRequest,
   UpdateMerchantApplicationRequest,
   ChangeMerchantApplicationScopeRequest,
-  DocumentRequirementsResponse,
-  PresignUploadRequest,
-  PresignUploadResponse,
-  UpsertDocumentRequest,
-  UpsertDocumentResponse,
-  DocumentProgress,
+  MerchantApplicationPreview,
 } from "@repo/types/merchant-app"
 
 export const onboardingKeys = {
@@ -25,7 +19,6 @@ export const onboardingKeys = {
   merchantTypes: (countryId: string | undefined) => ["onboarding", "merchantTypes", countryId] as const,
   application: ["onboarding", "application"] as const,
   preview: ["onboarding", "preview"] as const,
-  documentRequirements: ["onboarding", "documentRequirements"] as const,
 }
 
 //* ─── Reads ───────────────────────────────────────────────────────────────
@@ -73,28 +66,8 @@ export function useApplication(options?: { enabled?: boolean }) {
 export function useApplicationPreview(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: onboardingKeys.preview,
-    queryFn: () => clientFetch<ApplicationPreview>("/api/onboarding/application/preview"),
+    queryFn: () => clientFetch<MerchantApplicationPreview>("/api/onboarding/application/preview"),
     enabled: options?.enabled,
-  })
-}
-
-export function useDocumentRequirements(options?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: onboardingKeys.documentRequirements,
-    queryFn: () => clientFetch<DocumentRequirementsResponse>("/api/onboarding/documents"),
-    enabled: options?.enabled,
-  })
-}
-
-// Presigned view URLs expire (R2_VIEW_EXPIRY_SECONDS) — always refetch a
-// fresh one rather than reusing a cached, possibly-expired link.
-export function useDocumentPreview(documentId: string | undefined, enabled: boolean) {
-  return useQuery({
-    queryKey: ["onboarding", "documentPreview", documentId],
-    queryFn: () => clientFetch<{ url: string }>(`/api/onboarding/documents/${documentId}`),
-    enabled: enabled && Boolean(documentId),
-    staleTime: 0,
-    gcTime: 0,
   })
 }
 
@@ -104,12 +77,12 @@ export function useCreateApplication() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: CreateMerchantApplicationRequest) =>
-      clientFetch<MerchantApplicationDetail>("/api/onboarding/application", {
+      clientFetch<unknown>("/api/onboarding/application", {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: (application) => {
-      queryClient.setQueryData(onboardingKeys.application, application)
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: onboardingKeys.application })
       queryClient.invalidateQueries({ queryKey: onboardingKeys.session })
     },
   })
@@ -119,12 +92,12 @@ export function useUpdateApplication() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: UpdateMerchantApplicationRequest) =>
-      clientFetch<MerchantApplicationDetail>("/api/onboarding/application", {
+      clientFetch<unknown>("/api/onboarding/application", {
         method: "PATCH",
         body: JSON.stringify(input),
       }),
-    onSuccess: (application) => {
-      queryClient.setQueryData(onboardingKeys.application, application)
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: onboardingKeys.application })
       queryClient.invalidateQueries({ queryKey: onboardingKeys.preview })
       queryClient.invalidateQueries({ queryKey: onboardingKeys.session })
     },
@@ -135,14 +108,10 @@ export function useChangeApplicationScope() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: ChangeMerchantApplicationScopeRequest) =>
-      clientFetch<{ application: MerchantApplicationDetail; documentsCleared: boolean }>(
-        "/api/onboarding/application/scope",
-        { method: "PATCH", body: JSON.stringify(input) },
-      ),
-    onSuccess: ({ application }) => {
-      queryClient.setQueryData(onboardingKeys.application, application)
+      clientFetch<unknown>("/api/onboarding/application/scope", { method: "PATCH", body: JSON.stringify(input) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: onboardingKeys.application })
       queryClient.invalidateQueries({ queryKey: onboardingKeys.preview })
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.documentRequirements })
       queryClient.invalidateQueries({ queryKey: onboardingKeys.session })
     },
   })
@@ -160,41 +129,10 @@ export function useSubmitApplication() {
   })
 }
 
-export function usePresignUpload() {
-  return useMutation({
-    mutationFn: (input: PresignUploadRequest) =>
-      clientFetch<PresignUploadResponse>("/api/onboarding/documents/presign", {
-        method: "POST",
-        body: JSON.stringify(input),
-      }),
-  })
-}
-
-export function useUpsertDocument() {
+export function useWithdrawApplication() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: UpsertDocumentRequest) =>
-      clientFetch<UpsertDocumentResponse>("/api/onboarding/documents/upsert", {
-        method: "POST",
-        body: JSON.stringify(input),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.documentRequirements })
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.preview })
-    },
-  })
-}
-
-export function useDeleteDocument() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (documentId: string) =>
-      clientFetch<{ progress: DocumentProgress }>(`/api/onboarding/documents/${documentId}`, {
-        method: "DELETE",
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.documentRequirements })
-      queryClient.invalidateQueries({ queryKey: onboardingKeys.preview })
-    },
+    mutationFn: () => clientFetch<unknown>("/api/onboarding/application/withdraw", { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["onboarding"] }),
   })
 }

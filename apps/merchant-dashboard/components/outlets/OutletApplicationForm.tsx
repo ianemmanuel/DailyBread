@@ -43,13 +43,20 @@ const OutletLocationPicker = dynamic(
     ),
   },
 )
-import { createOutletSchema } from "@/lib/validations/create-outlet"
+import { outletApplicationSchema } from "@/lib/validations/outlet-application"
 import type { City } from "@/types/outlet"
-import type { MerchantPlacement } from "@repo/types/merchant-app"
-import { majorToMinor, minorToMajor } from "@/lib/menu/money"
-import { useMerchantCurrency } from "@/lib/queries/menu"
+import type { MerchantPlacement, OperatingFormatOption, OutletApplicationDetail, OutletApplicationFields } from "@repo/types/merchant-app"
+import { majorToMinor, minorToMajor, type MenuCurrency } from "@/lib/menu/money"
+import { ClientApiError, clientFetch } from "@/lib/api/client"
 
-interface Props { cities: City[] }
+interface Props {
+  cities : City[]
+  formats: OperatingFormatOption[]
+  /** The country's currency, read on the server: its scale turns typed amounts into minor units. */
+  currency: MenuCurrency
+  /** The application being edited; absent when starting one. */
+  application?: OutletApplicationDetail
+}
 
 const inputCls =
   "bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] " +
@@ -96,13 +103,17 @@ function InlineError({ errors, touched }: { errors: unknown[]; touched: boolean 
   )
 }
 
-export function CreateOutletForm({ cities }: Props) {
+/*
+ * The details of an outlet application. Saving never submits: documents come
+ * next, on the application's own page, and the merchant submits from there.
+ */
+export function OutletApplicationForm({ cities, formats, currency, application }: Props) {
   const router = useRouter()
 
   /*
    * Geography's verdict for the current pin (Go backend), kept here so the
    * submit button can refuse a location the save would refuse anyway.
-   * Presentation only — createOutlet asks Go the same question and is the gate.
+   * Presentation only — the Go backend asks the same question on submission and approval.
    */
   const [placement, setPlacement] = useState<MerchantPlacement | null>(null)
   const outsideCoverage = placement != null && !placement.allowed
@@ -126,31 +137,34 @@ export function CreateOutletForm({ cities }: Props) {
     TanStack Form v1 infers all types from defaultValues.
     Passing an explicit type causes "Expected 12 type arguments" TS error.
   */
-  const { currency } = useMerchantCurrency()
-
   const form = useForm({
     defaultValues: {
-      name         : "",
-      cityId       : "",
-      phone        : "",
-      email        : "",
-      bio          : "",
-      addressLine1 : "",
-      addressLine2 : "",
-      neighborhood : "",
-      postalCode   : "",
-      latitude     : "" as unknown as number,   // empty → input renders blank; validator catches it
-      longitude    : "" as unknown as number,
-      deliveryRadius: undefined as number | undefined,
-      deliveryFee  : undefined as number | undefined,
-      minimumOrder : undefined as number | undefined,
+      name         : application?.name ?? "",
+      operatingFormatId: application?.operatingFormatId ?? "",
+      cityId       : application?.cityId ?? "",
+      phone        : application?.phone ?? "",
+      email        : application?.email ?? "",
+      bio          : application?.bio ?? "",
+      addressLine1 : application?.addressLine1 ?? "",
+      addressLine2 : application?.addressLine2 ?? "",
+      neighborhood : application?.neighborhood ?? "",
+      postalCode   : application?.postalCode ?? "",
+      // empty → input renders blank; validator catches it
+      latitude     : application?.latitude ?? ("" as unknown as number),
+      longitude    : application?.longitude ?? ("" as unknown as number),
+      deliveryRadius: application?.deliveryRadius ?? undefined,
+      deliveryFee  : minorToMajor(application?.deliveryFeeMinor ?? undefined, currency) as number | undefined,
+      minimumOrder : minorToMajor(application?.minimumOrderMinor ?? undefined, currency) as number | undefined,
     },
     onSubmit: async ({ value }) => {
-      const parsed = createOutletSchema.safeParse(value)
-      if (!parsed.success) return   // field-level errors already visible inline
+      const parsed = outletApplicationSchema.safeParse(value)
+      if (!parsed.success) {
+        toast.error("Check the highlighted details", { description: parsed.error.issues[0]?.message })
+        return
+      }
 
-      // Belt and braces with the disabled button above — createOutlet refuses
-      // this too, but a 422 the merchant was already warned about is a worse
+      // Belt and braces with the disabled button — the submission refuses
+      // this too, but a refusal the merchant was already warned about is a worse
       // experience than never sending the request.
       if (outsideCoverage) {
         toast.error("Outlets can't be registered at that location", {
@@ -167,53 +181,35 @@ export function CreateOutletForm({ cities }: Props) {
        * column would price a delivery at one and a half shillings.
        */
       const { deliveryFee, minimumOrder, ...rest } = parsed.data
-      const payload = {
+      // Everything is sent: an emptied field is cleared, not left as it was.
+      const payload: OutletApplicationFields = {
         ...rest,
-        deliveryFeeMinor : majorToMinor(deliveryFee,  currency),
-        minimumOrderMinor: majorToMinor(minimumOrder, currency),
-        email       : parsed.data.email        || undefined,
-        phone       : parsed.data.phone        || undefined,
-        bio         : parsed.data.bio          || undefined,
-        addressLine2: parsed.data.addressLine2 || undefined,
-        neighborhood: parsed.data.neighborhood || undefined,
-        postalCode  : parsed.data.postalCode   || undefined,
+        phone            : rest.phone ?? "",
+        email            : rest.email ?? "",
+        bio              : rest.bio ?? "",
+        addressLine2     : rest.addressLine2 ?? "",
+        neighborhood     : rest.neighborhood ?? "",
+        postalCode       : rest.postalCode ?? "",
+        deliveryRadius   : rest.deliveryRadius ?? null,
+        deliveryFeeMinor : majorToMinor(deliveryFee, currency) ?? null,
+        minimumOrderMinor: majorToMinor(minimumOrder, currency) ?? null,
       }
 
-      const res  = await fetch("/api/outlets/create", {
-        method : "POST",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify(payload),
-      })
-      const data = await res.json()
-
-      if (!res.ok) {
-        /*
-          Sonner toast for server errors — non-blocking, auto-dismisses,
-          merchant can fix and retry without losing their form data.
-        */
-        // 422 is Geography refusing the location, 503 is the location check
-        // being unavailable; the message is the Express backend's generic copy.
-        toast.error(data.message ?? "Failed to create outlet", {
-          description: res.status === 503 ? "Please try again in a moment."
-            : res.status === 422 ? "Move your pin to an area open for new outlets and try again."
-            : "Please check your details and try again.",
+      try {
+        const saved = await clientFetch<OutletApplicationDetail>(
+          application ? `/api/outlets/applications/${application.id}` : "/api/outlets/applications",
+          { method: application ? "PATCH" : "POST", body: JSON.stringify(payload) },
+        )
+        toast.success("Details saved")
+        router.push(`/outlets/applications/${saved.id}`)
+        if (application) router.refresh()
+      } catch (err) {
+        const known = err instanceof ClientApiError ? err : null
+        toast.error(known?.message ?? "Couldn't save your outlet's details", {
+          description: known?.errors?.map((e) => e.message).join(" ") || undefined,
           duration   : 6000,
         })
-        return
       }
-
-      toast.success("Outlet created!", {
-        description: data.data?.clearanceStatus === "PENDING_DOCUMENTS"
-          ? "Upload the required document under Documents to bring it live."
-          : "Your new location is registered. We activate it once it meets the requirements, then it goes live with your storefront.",
-      })
-
-      /*
-        router.push navigates to a new SSR page that fetches fresh data.
-        router.refresh() after push is redundant — it causes a second
-        server round-trip to the same new page. Removed.
-      */
-      router.push(`/outlets/${data.data.id}`)
     },
   })
 
@@ -231,7 +227,7 @@ export function CreateOutletForm({ cities }: Props) {
             name="name"
             validators={{
               onChange: ({ value }) => {
-                const r = createOutletSchema.shape.name.safeParse(value)
+                const r = outletApplicationSchema.shape.name.safeParse(value)
                 return r.success ? undefined : r.error.issues[0].message
               },
             }}
@@ -248,6 +244,30 @@ export function CreateOutletForm({ cities }: Props) {
                   value={field.state.value}
                   onChange={(e) => field.handleChange(e.target.value)}
                   onBlur={field.handleBlur}
+                />
+                <InlineError errors={field.state.meta.errors} touched={field.state.meta.isTouched} />
+              </div>
+            )}
+          </form.Field>
+
+          <form.Field
+            name="operatingFormatId"
+            validators={{ onChange: ({ value }) => (value ? undefined : "Please choose how this outlet operates") }}
+          >
+            {(field) => (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>
+                  How it operates <span className="text-[var(--destructive)]">*</span>
+                </Label>
+                <SearchableCombobox
+                  aria-label="How it operates"
+                  options={formats.map((f) => ({ value: f.id, label: f.name, description: f.description ?? undefined }))}
+                  value={field.state.value || undefined}
+                  onChange={field.handleChange}
+                  placeholder={formats.length ? "Select one…" : "None available in your country yet"}
+                  searchPlaceholder="Search…"
+                  emptyText="No match."
+                  disabled={formats.length === 0}
                 />
                 <InlineError errors={field.state.meta.errors} touched={field.state.meta.isTouched} />
               </div>
@@ -276,7 +296,7 @@ export function CreateOutletForm({ cities }: Props) {
             validators={{
               onBlur: ({ value }) => {
                 if (!value) return undefined
-                const r = createOutletSchema.shape.email.safeParse(value)
+                const r = outletApplicationSchema.shape.email.safeParse(value)
                 return r.success ? undefined : "Invalid email address"
               },
             }}
@@ -396,7 +416,7 @@ export function CreateOutletForm({ cities }: Props) {
           name="addressLine1"
           validators={{
             onChange: ({ value }) => {
-              const r = createOutletSchema.shape.addressLine1.safeParse(value)
+              const r = outletApplicationSchema.shape.addressLine1.safeParse(value)
               return r.success ? undefined : r.error.issues[0].message
             },
           }}
@@ -507,8 +527,8 @@ export function CreateOutletForm({ cities }: Props) {
           {(
             [
               { name: "deliveryRadius", label: "Delivery Radius (km)", placeholder: "5",   step: "0.5" },
-              { name: "deliveryFee",    label: `Delivery fee (${currency?.symbol ?? ""})`.trim(),   placeholder: "150", step: "1" },
-              { name: "minimumOrder",   label: `Minimum order (${currency?.symbol ?? ""})`.trim(), placeholder: "500", step: "1" },
+              { name: "deliveryFee",    label: `Delivery fee (${currency.symbol})`.trim(),   placeholder: "150", step: "1" },
+              { name: "minimumOrder",   label: `Minimum order (${currency.symbol})`.trim(), placeholder: "500", step: "1" },
             ] as const
           ).map(({ name, label, placeholder, step }) => (
             <form.Field
@@ -555,26 +575,19 @@ export function CreateOutletForm({ cities }: Props) {
           <Button
             type="submit"
             disabled={isSubmitting || outsideCoverage}
-            className="w-full gap-2 rounded-xl disabled:opacity-60"
-            style={{
-              background: "var(--primary)",
-              color     : "var(--primary-foreground)",
-              boxShadow : "0 4px 14px var(--shadow-primary)",
-            }}
+            className="w-full rounded-xl"
           >
             {isSubmitting ? (
-              <><Loader2 className="size-4 animate-spin" />Creating outlet…</>
+              <><Loader2 className="size-4 animate-spin" />Saving…</>
             ) : (
-              <><Store className="size-4" />Create Outlet</>
+              <>Save and continue</>
             )}
           </Button>
         )}
       </form.Subscribe>
 
-      {/* Answers "is that everything?" before they wonder. Hours and documents
-          both need an outlet id, so neither can be part of creating one. */}
       <p className="-mt-3 text-center text-xs text-[var(--muted-foreground)]">
-        You&apos;ll set opening hours and upload any required documents on the outlet&apos;s own page next.
+        Next, you&apos;ll upload any documents this outlet needs and submit it for review.
       </p>
 
       {outsideCoverage && (

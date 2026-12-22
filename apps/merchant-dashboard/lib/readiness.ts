@@ -62,7 +62,7 @@ export function readinessRequirements(status: MerchantGoLiveStatus): ReadinessRe
       met      : status.hasActiveOutlet,
       href     : "/outlets",
       doneLabel: "Active outlet ready",
-      todoLabel: "Create or activate a qualifying outlet",
+      todoLabel: "Add an outlet and get it activated",
       description: "At least one active, cleared outlet where you'll prepare and serve orders.",
     },
   ]

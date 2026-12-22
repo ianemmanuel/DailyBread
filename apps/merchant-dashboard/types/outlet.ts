@@ -8,6 +8,8 @@ export type {
 }
 
 export type OutletAdminStatus  = "ACTIVE" | "SUSPENDED" | "SUSPENDED_COMPLIANCE" | "BANNED"
+/** The outlet's lifecycle (merchant PLAN 1.5). */
+export type OutletLifecycleStatus = "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED"
 export type OutletReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
 
 export interface OperatingHours {
@@ -42,6 +44,7 @@ export interface Outlet {
   isMainOutlet          : boolean
   ratings               : number          // maps to Prisma Outlet.ratings (Float @default(0))
   totalReviews          : number
+  status                : OutletLifecycleStatus
   adminStatus           : OutletAdminStatus
   reviewStatus          : OutletReviewStatus
   clearanceStatus       : OutletClearanceStatus
@@ -65,7 +68,7 @@ export interface Outlet {
   mealPlanReadiness?    : OutletMealPlanReadiness
 }
 
-export interface CreateOutletPayload {
+interface OutletPayload {
   name           : string
   addressLine1   : string
   addressLine2?  : string
@@ -82,7 +85,7 @@ export interface CreateOutletPayload {
   deliveryFeeMinor?  : number
 }
 
-export interface UpdateOutletPayload extends Partial<CreateOutletPayload> {}
+export interface UpdateOutletPayload extends Partial<OutletPayload> {}
 
 export const DAYS_OF_WEEK = [
   "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY",

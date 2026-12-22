@@ -8,7 +8,8 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet"
-import { useDocumentPreview } from "@/lib/queries/onboarding"
+import { useQuery } from "@tanstack/react-query"
+import { clientFetch } from "@/lib/api/client"
 import type { UploadedDocumentInfo } from "@repo/types/merchant-app"
 
 /*
@@ -17,15 +18,24 @@ import type { UploadedDocumentInfo } from "@repo/types/merchant-app"
  * "open in a new tab" link since the browser can't preview it inline.
  */
 export function DocumentPreviewSheet({
+  api,
   document,
   open,
   onOpenChange,
 }: {
+  api: string
   document: UploadedDocumentInfo | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { data, isLoading, isError } = useDocumentPreview(document?.id, open)
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["applicationDocument", api, document?.id],
+    queryFn : () => clientFetch<{ url: string }>(`${api}/${encodeURIComponent(document!.id)}`),
+    enabled : open && Boolean(document),
+    // The signed URL expires: always a fresh one.
+    staleTime: 0,
+    gcTime   : 0,
+  })
   const isImage = document?.mimeType?.startsWith("image/")
   const isPdf = document?.mimeType === "application/pdf"
 

@@ -7,30 +7,18 @@ import type {
   UpdateMerchantApplicationRequest,
 } from "@repo/types/merchant-app"
 
+const PATH = "/merchant/v1/application"
+
 export async function GET() {
-  return proxyBackendCall(() =>
-    backendFetch<MerchantApplicationDetail>("/merchant/v1/application/get"),
-  )
+  return proxyBackendCall(() => backendFetch<MerchantApplicationDetail>(PATH))
 }
 
 export async function POST(req: NextRequest) {
   const body = (await req.json()) as CreateMerchantApplicationRequest
-
-  return proxyBackendCall(() =>
-    backendFetch<MerchantApplicationDetail>("/merchant/v1/application/create", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  )
+  return proxyBackendCall(() => backendFetch(PATH, { method: "POST", body: JSON.stringify(body) }))
 }
 
 export async function PATCH(req: NextRequest) {
   const body = (await req.json()) as UpdateMerchantApplicationRequest
-
-  return proxyBackendCall(() =>
-    backendFetch<MerchantApplicationDetail>("/merchant/v1/application/update", {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    }),
-  )
+  return proxyBackendCall(() => backendFetch(PATH, { method: "PATCH", body: JSON.stringify(body) }))
 }

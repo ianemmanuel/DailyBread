@@ -1,11 +1,14 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DocumentUploadCard } from "./DocumentUploadCard"
-import { useDocumentRequirements } from "@/lib/queries/onboarding"
+import { ApplicationDocumentCard } from "@/components/applications/ApplicationDocumentCard"
+import { onboardingKeys, useApplicationPreview } from "@/lib/queries/onboarding"
 
-export function DocumentsSection({ disabled }: { disabled?: boolean }) {
-  const { data, isLoading } = useDocumentRequirements({ enabled: true })
+export function DocumentsSection() {
+  const queryClient = useQueryClient()
+  const { data, isLoading, isError, refetch } = useApplicationPreview()
 
   if (isLoading) {
     return (
@@ -15,15 +18,27 @@ export function DocumentsSection({ disabled }: { disabled?: boolean }) {
       </div>
     )
   }
-
-  if (!data || data.requirements.length === 0) {
+  if (isError || !data) {
+    return (
+      <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+        We couldn&apos;t load the documents you need.
+        <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>Try again</Button>
+      </div>
+    )
+  }
+  if (data.requirements.length === 0) {
     return <p className="text-sm text-muted-foreground">No documents are required for this business type.</p>
   }
 
   return (
     <div className="space-y-3">
       {data.requirements.map((requirement) => (
-        <DocumentUploadCard key={requirement.documentTypeId} requirement={requirement} disabled={disabled} />
+        <ApplicationDocumentCard
+          key={requirement.documentTypeId}
+          api="/api/onboarding/documents"
+          requirement={requirement}
+          onChanged={() => queryClient.invalidateQueries({ queryKey: onboardingKeys.preview })}
+        />
       ))}
     </div>
   )

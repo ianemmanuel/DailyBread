@@ -1,17 +1,13 @@
 import { NextRequest } from "next/server"
 import { backendFetch } from "@/lib/api/server"
 import { proxyBackendCall } from "@/lib/api/route-handler"
-import type { MerchantApplicationDetail, ChangeMerchantApplicationScopeRequest } from "@repo/types/merchant-app"
+import type { ChangeMerchantApplicationScopeRequest } from "@repo/types/merchant-app"
 
-//* Destructive — DRAFT-only, clears uploaded documents if country/merchant
-//* type actually changes. See merchant.application.service.ts's changeApplicationScope.
+//* Destructive: only a draft that was never submitted, and its uploaded
+//* documents go when the country or merchant type changes.
 export async function PATCH(req: NextRequest) {
   const body = (await req.json()) as ChangeMerchantApplicationScopeRequest
-
   return proxyBackendCall(() =>
-    backendFetch<{ application: MerchantApplicationDetail; documentsCleared: boolean }>(
-      "/merchant/v1/application/change-scope",
-      { method: "PATCH", body: JSON.stringify(body) },
-    ),
+    backendFetch("/merchant/v1/application/change-scope", { method: "PATCH", body: JSON.stringify(body) }),
   )
 }

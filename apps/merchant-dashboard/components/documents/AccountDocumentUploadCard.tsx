@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { validateFile, uploadToPresignedUrl } from "@/lib/onboarding/upload"
 import { usePresignAccountUpload, useUpsertAccountDocument } from "@/lib/queries/account-documents"
 import { ClientApiError } from "@/lib/api/client"
-import { DocumentPreviewSheet } from "@/components/onboarding/documents/DocumentPreviewSheet"
+import { DocumentPreviewSheet } from "@/components/applications/DocumentPreviewSheet"
 import type { MerchantAccountDocumentStatusRow } from "@repo/types/merchant-app"
 
 const STATUS_BADGE: Record<MerchantAccountDocumentStatusRow["actionStatus"], { label: string; className: string }> = {
@@ -142,7 +142,7 @@ export function AccountDocumentUploadCard({ row }: { row: MerchantAccountDocumen
       </div>
 
       {doc && (
-        <DocumentPreviewSheet
+        <DocumentPreviewSheet api="/api/onboarding/documents"
           document={{ id: doc.id, documentName: doc.documentName, documentTypeId: doc.documentTypeId, storageKey: "", mimeType: doc.mimeType, status: doc.status }}
           open={previewOpen}
           onOpenChange={setPreviewOpen}

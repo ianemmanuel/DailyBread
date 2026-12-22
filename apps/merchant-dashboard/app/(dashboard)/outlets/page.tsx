@@ -9,6 +9,10 @@ import { OutletFilterBar } from "@/components/outlets/OutletFilterBar"
 import { OutletsEmptyState } from "@/components/outlets/OutletsEmptyState"
 import { getOutlets, getOutletCities } from "@/lib/merchant/outlets"
 import { requireSetupAccess } from "@/lib/merchant/guards"
+import { canUse } from "@/lib/merchant/access"
+import { getOutletApplications } from "@/lib/merchant/outlet-applications"
+import { isOpen } from "@/lib/applications"
+import { OutletApplicationList } from "@/components/outlets/OutletApplicationList"
 
 const PAGE_SIZE = 12
 
@@ -21,7 +25,8 @@ export default async function OutletsPage({
 }: {
   searchParams: Promise<Search>
 }) {
-  await requireSetupAccess()
+  const session   = await requireSetupAccess()
+  const canManage = canUse(session.membership, "outlets.manage")
 
   const sp     = await searchParams
   const search = one(sp.search)
@@ -29,10 +34,14 @@ export default async function OutletsPage({
   const cityId = one(sp.cityId)
   const page   = Math.max(1, Number(one(sp.page) ?? 1) || 1)
 
-  const [list, cities] = await Promise.all([
+  const [list, cities, applications] = await Promise.all([
     getOutlets({ search, status, cityId, page, pageSize: PAGE_SIZE }),
     getOutletCities(),
+    // Its failure must not hide the outlets, nor read as "no applications".
+    canManage ? getOutletApplications().catch(() => null) : [],
   ])
+
+  const open = applications?.filter((a) => isOpen(a.status)) ?? []
 
   const buildHref = (nextPage: number) => {
     const qs = new URLSearchParams()
@@ -53,21 +62,33 @@ export default async function OutletsPage({
             <Button asChild variant="outline" className="gap-2 rounded-xl">
               <Link href="/outlets/revenue"><TrendingUp className="size-4" />Revenue</Link>
             </Button>
-            <Button
-              asChild
-              className="gap-2 rounded-xl"
-              style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
-            >
-              <Link href="/outlets/create"><Plus className="size-4" />Add Outlet</Link>
-            </Button>
+            {canManage && (
+              <Button asChild className="gap-2 rounded-xl">
+                <Link href="/outlets/create"><Plus className="size-4" />Add outlet</Link>
+              </Button>
+            )}
           </div>
         }
       />
 
+      {canManage && (applications === null || applications.length > 0) && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-foreground">Applications in progress</h2>
+            <Link href="/outlets/applications" className="text-sm font-medium text-primary hover:underline">All applications</Link>
+          </div>
+          {applications === null
+            ? <p className="text-sm text-muted-foreground">Your applications couldn&apos;t be loaded. Refresh to try again.</p>
+            : open.length === 0
+              ? <p className="text-sm text-muted-foreground">Nothing in progress.</p>
+              : <OutletApplicationList applications={open} />}
+        </section>
+      )}
+
       <OutletFilterBar cities={cities} />
 
       {list.outlets.length === 0 ? (
-        <OutletsEmptyState filtered={Boolean(search || status || cityId)} />
+        <OutletsEmptyState filtered={Boolean(search || status || cityId)} canAdd={canManage} />
       ) : (
         <>
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">

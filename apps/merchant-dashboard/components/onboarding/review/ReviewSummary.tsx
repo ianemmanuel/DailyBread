@@ -10,18 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { useSubmitApplication } from "@/lib/queries/onboarding"
 import { ClientApiError } from "@/lib/api/client"
-import type { ApplicationPreview } from "@/lib/api/types"
-
-const FIELD_LABELS: Record<string, string> = {
-  legalBusinessName: "Legal business name",
-  registrationNumber: "Registration number",
-  businessEmail: "Business email",
-  businessPhone: "Business phone",
-  taxId: "Tax ID",
-  ownerFirstName: "Owner first name",
-  ownerLastName: "Owner last name",
-  businessAddress: "Business address",
-}
+import type { MerchantApplicationPreview } from "@repo/types/merchant-app"
 
 function SummaryRow({ label, value }: { label: string; value: string | null }) {
   return (
@@ -32,10 +21,10 @@ function SummaryRow({ label, value }: { label: string; value: string | null }) {
   )
 }
 
-export function ReviewSummary({ preview }: { preview: ApplicationPreview }) {
+export function ReviewSummary({ preview }: { preview: MerchantApplicationPreview }) {
   const router = useRouter()
   const submit = useSubmitApplication()
-  const { application, requirements, missingFields, canSubmit } = preview
+  const { application, requirements, missingFields, missingRequired, canSubmit } = preview
 
   async function handleSubmit() {
     try {
@@ -110,11 +99,10 @@ export function ReviewSummary({ preview }: { preview: ApplicationPreview }) {
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
           <div>
             <p className="font-medium text-foreground">A few things need your attention before you can submit</p>
-            {missingFields.length > 0 && (
-              <p className="mt-1 text-muted-foreground">
-                Missing: {missingFields.map((f) => FIELD_LABELS[f] ?? f).join(", ")}
-              </p>
-            )}
+            <ul className="mt-1 list-disc pl-4 text-muted-foreground">
+              {missingFields.map((f) => <li key={f.field}>{f.message}</li>)}
+              {missingRequired.map((d) => <li key={d.documentTypeId}>{d.name}: upload a valid document</li>)}
+            </ul>
           </div>
         </div>
       )}
