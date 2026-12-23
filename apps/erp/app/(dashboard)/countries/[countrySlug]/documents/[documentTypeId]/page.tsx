@@ -1,20 +1,20 @@
 import { BackButton } from "@/components/shared/BackButton"
+import type { ReactNode } from "react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { FileText, Clock, ShieldCheck } from "lucide-react"
+import { FileText } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { assertDocumentsHomeAccess, assertCountryInDocumentsScope } from "@/lib/countries/documents-access"
-import type { Country } from "@repo/types/admin-app"
+import { AdminPermissions, type Country } from "@repo/types/admin-app"
 import { DocumentTypeStatusBadge } from "@/components/document-types/DocumentTypeStatusBadge"
 import { DocumentTypeStatusAction } from "@/components/document-types/DocumentTypeStatusAction"
-import { DocumentTypeFormDialog } from "@/components/document-types/DocumentTypeFormDialog"
-import { DocumentTypeMerchantTypeManager } from "@/components/document-types/DocumentTypeMerchantTypeManager"
-import { scopeLabel } from "@/components/document-types/ActiveDocumentsTable"
+import { DocumentTypeDialog } from "@/components/document-types/DocumentTypeDialog"
+import { DocumentScopeAction } from "@/components/document-types/DocumentScopeAction"
+import { RequirementsPanel } from "@/components/document-types/RequirementsPanel"
+import { requirementChoices } from "@/lib/documents/choices"
+import { scopeLabel, typeNecessity } from "@/lib/documents/labels"
 import type { DocumentTypeConfig } from "@/types/document-type.types"
-import type { MerchantType, MerchantTypeListResult } from "@/types/merchant-type.types"
-
-export const revalidate = 60
 
 interface Props { params: Promise<{ countrySlug: string; documentTypeId: string }> }
 
@@ -49,7 +49,7 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
   let documentType: DocumentTypeConfig
   try {
     documentType = await adminFetch<DocumentTypeConfig>(`/admin/v1/document-types/${documentTypeId}`, {
-      next: { revalidate: 60, tags: [`document-type-${documentTypeId}`] },
+      cache: "no-store", // versions are edited from what is shown here
     })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
@@ -60,20 +60,16 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
   // silent cross-country render.
   if (documentType.countryId !== country.id) notFound()
 
-  const merchantTypesResult = await adminFetch<MerchantTypeListResult>(
-    `/admin/v1/merchant-types?countryId=${country.id}&pageSize=200`,
-    { next: { revalidate: 120, tags: [`merchant-types-${country.id}`] } },
-  ).catch(() => null)
-  const merchantTypes: MerchantType[] = merchantTypesResult?.merchantTypes ?? []
-
-  const canToggleStatus = documentType.status === "ACTIVE" || documentType.status === "INACTIVE"
+  const choices = await requirementChoices(country.id)
+  const need    = typeNecessity(documentType)
+  const lawful  = documentType.requirements.some((r) => r.legallyMandatory) // in force or scheduled
 
   return (
     <div className="page-content animate-slide-up">
 
       <BackButton href={`/countries/${country.slug}/documents`}>Back to Documents</BackButton>
 
-      <div className="admin-card flex items-center gap-4">
+      <div className="admin-card flex flex-wrap items-center gap-4">
         <div className="icon-badge icon-badge-info h-14 w-14 shrink-0">
           <FileText className="h-6 w-6" />
         </div>
@@ -83,13 +79,14 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
             {country.name} · <span className="font-mono">{documentType.code}</span> · {scopeLabel(documentType)}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DocumentTypeStatusBadge status={documentType.status} />
           {canWrite && (
             <>
-              <DocumentTypeFormDialog documentType={documentType} />
-              {canToggleStatus && (
-                <DocumentTypeStatusAction id={documentType.id} name={documentType.name} status={documentType.status} />
+              <DocumentTypeDialog documentType={documentType} />
+              <DocumentScopeAction documentType={documentType} lawful={lawful} />
+              {(documentType.status === "ACTIVE" || documentType.status === "INACTIVE") && (
+                <DocumentTypeStatusAction id={documentType.id} name={documentType.name} active={documentType.status === "ACTIVE"} lawful={lawful} />
               )}
             </>
           )}
@@ -120,30 +117,25 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
           )}
         </div>
 
-        <div className="admin-card space-y-2.5">
-          <div className="flex items-center justify-between text-sm">
-            <span className="flex items-center gap-1.5 text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Required</span>
-            <span className="font-medium text-foreground">{documentType.isRequired ? "Yes" : "No"}</span>
-          </div>
-          <div className="flex items-center justify-between text-sm">
-            <span className="flex items-center gap-1.5 text-muted-foreground"><Clock className="h-3.5 w-3.5" /> Expires</span>
-            <span className="font-medium text-foreground">{documentType.requiresExpiry ? "Yes" : "No"}</span>
-          </div>
-          {documentType.requiresExpiry && (
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Expiry warning</span>
-              <span className="font-medium tabular-nums text-foreground">{documentType.expiryWarningDays} days</span>
-            </div>
-          )}
+        <div className="admin-card space-y-2.5 text-sm">
+          <Fact label="Now"><span className={need.cls}>{need.label}</span></Fact>
+          <Fact label="Uploaded so far">{documentType.documentCount}</Fact>
+          {documentType.status === "INACTIVE" && <Fact label="Deactivated by">{documentType.deactivatedByName ?? "—"}</Fact>}
+          {documentType.deactivationReason && documentType.status === "INACTIVE" && <p className="text-xs text-muted-foreground">{documentType.deactivationReason}</p>}
         </div>
       </div>
 
-      <DocumentTypeMerchantTypeManager
-        documentTypeId={documentType.id}
-        links={documentType.merchantTypeConfigs}
-        allMerchantTypes={merchantTypes}
-        canWrite={canWrite}
-      />
+      <RequirementsPanel documentType={documentType} canWrite={canWrite}
+        canChangeLaw={session.permissions.includes(AdminPermissions.SETTINGS_DOCUMENTS_LEGAL_POLICY)} {...choices} />
+    </div>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium text-foreground">{children}</span>
     </div>
   )
 }

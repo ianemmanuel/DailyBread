@@ -5,6 +5,7 @@ import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { getOutletGoLiveStatus, getOutletMealPlanReadiness } from "@/modules/merchant"
 import { toCsv } from "@/lib/csv"
 import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
+import { openSuspensions, SUSPENDED_BY_COMPLIANCE, withSuspension } from "@/lib/outlet/suspension"
 
 
 /*
@@ -15,7 +16,7 @@ import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
  *     flag (approve clears it, reject requires a reason and is purely a
  *     content-moderation verdict — it does NOT itself suspend the outlet).
  *   - status: the operational lifecycle, served by the Go backend (merchant
- *     PLAN 1.8); adminStatus is only the interim compliance marker.
+ *     PLAN 1.8). Why an outlet is suspended is in its suspension records.
  */
 
 function assertCountryInScope(countryId: string, scope: AdminScopeContext): void {
@@ -35,14 +36,14 @@ interface OutletFilters {
 
 /*
  * The ERP's status filter keeps its legacy values; the lifecycle is
- * Outlet.status (the Go backend's, merchant PLAN 1.8) and adminStatus is only
- * the interim compliance marker. BANNED reads as DECOMMISSIONED.
+ * Outlet.status (the Go backend's, merchant PLAN 1.8). BANNED reads as
+ * DECOMMISSIONED.
  */
 function lifecycleWhere(v: string) {
   switch (v) {
-    case "ACTIVE"              : return { status: "ACTIVE" as const, adminStatus: OutletAdminStatus.ACTIVE }
+    case "ACTIVE"              : return { status: "ACTIVE" as const }
     case "SUSPENDED"           : return { status: "SUSPENDED" as const }
-    case "SUSPENDED_COMPLIANCE": return { adminStatus: "SUSPENDED_COMPLIANCE" as const }
+    case "SUSPENDED_COMPLIANCE": return SUSPENDED_BY_COMPLIANCE
     case "BANNED"              :
     case "DECOMMISSIONED"      : return { status: "DECOMMISSIONED" as const }
     case "PENDING_ACTIVATION"  : return { status: "PENDING_ACTIVATION" as const }
@@ -94,13 +95,13 @@ export async function listOutlets(
       where,
       skip,
       take   : pageSize,
-      include: { merchant: { select: { id: true, legalBusinessName: true, countryId: true } } },
+      include: { merchant: { select: { id: true, legalBusinessName: true, countryId: true } }, suspensions: openSuspensions(new Date()) },
       orderBy: [{ flaggedAt: "desc" }, { createdAt: "desc" }],
     }),
     prisma.outlet.count({ where }),
     prisma.outlet.count({ where: { deletedAt: null, reviewStatus: OutletReviewStatus.FLAGGED, merchant: { ...merchantCountryFilter, deletedAt: null } } }),
     prisma.outlet.count({ where: { deletedAt: null, status: "SUSPENDED", merchant: { ...merchantCountryFilter, deletedAt: null } } }),
-    prisma.outlet.count({ where: { deletedAt: null, adminStatus: "SUSPENDED_COMPLIANCE", merchant: { ...merchantCountryFilter, deletedAt: null } } }),
+    prisma.outlet.count({ where: { deletedAt: null, ...SUSPENDED_BY_COMPLIANCE, merchant: { ...merchantCountryFilter, deletedAt: null } } }),
     prisma.outlet.count({ where: { deletedAt: null, status: "DECOMMISSIONED", merchant: { ...merchantCountryFilter, deletedAt: null } } }),
     prisma.outlet.count({ where: { deletedAt: null, clearanceStatus: "PENDING_DOCUMENTS", merchant: { ...merchantCountryFilter, deletedAt: null } } }),
   ])
@@ -113,7 +114,7 @@ export async function listOutlets(
 
   return {
     outlets: outlets.map((o) => ({
-      ...o,
+      ...withSuspension(o),
       isTemporarilyClosed: isTemporarilyClosed(o.temporarilyClosedUntil, new Date()),
       merchant: o.merchant,
       city: cityById.get(o.cityId) ?? null,
@@ -146,7 +147,7 @@ export async function exportOutletsCsv(scope: AdminScopeContext, params: OutletF
     name              : o.name,
     merchant            : o.merchant.legalBusinessName,
     reviewStatus      : o.reviewStatus,
-    adminStatus       : o.adminStatus,
+    adminStatus       : o.status,
     flagReasons       : o.flagReasons.join("; "),
     rejectionReason   : o.rejectionReason ?? "",
     adminSuspensionReason: o.adminSuspensionReason ?? "",
@@ -156,7 +157,7 @@ export async function exportOutletsCsv(scope: AdminScopeContext, params: OutletF
     { key: "name",                   label: "Outlet" },
     { key: "merchant",                 label: "Merchant" },
     { key: "reviewStatus",           label: "Review Status" },
-    { key: "adminStatus",            label: "Admin Status" },
+    { key: "adminStatus",            label: "Status" },
     { key: "flagReasons",            label: "Flag Reasons" },
     { key: "rejectionReason",        label: "Rejection Reason" },
     { key: "adminSuspensionReason",  label: "Suspension Reason" },
@@ -168,7 +169,7 @@ export async function exportOutletsCsv(scope: AdminScopeContext, params: OutletF
 async function getOutletWithScope(outletId: string, scope: AdminScopeContext) {
   const outlet = await prisma.outlet.findUnique({
     where  : { id: outletId },
-    include: { merchant: { select: { id: true, legalBusinessName: true, countryId: true } } },
+    include: { merchant: { select: { id: true, legalBusinessName: true, countryId: true } }, suspensions: openSuspensions(new Date()) },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
   assertCountryInScope(outlet.merchant.countryId, scope)
@@ -190,7 +191,7 @@ export async function getOutletForAdmin(outletId: string, scope: AdminScopeConte
     getOutletMealPlanReadiness(outletId),
   ])
   return {
-    ...outlet,
+    ...withSuspension(outlet),
     isTemporarilyClosed: isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()),
     city, goLiveStatus, mealPlanReadiness,
   }

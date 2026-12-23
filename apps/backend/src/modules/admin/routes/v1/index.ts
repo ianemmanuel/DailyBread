@@ -6,7 +6,6 @@ import countriesRouter from "./admin.country.routes"
 import kpiRouter from "./admin.kpi.routes"
 import merchantTypesRouter from "./admin.merchantType.routes"
 import foodTagsRouter from "./admin.foodTag.routes"
-import documentTypesRouter from "./admin.documentType.routes"
 import actionReasonsRouter from "./admin.actionReason.routes"
 import auditRouter from "./admin.audit.routes"
 import notificationsRouter from "./admin.notification.routes"
@@ -37,7 +36,6 @@ export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Rout
   ["/countries", countriesRouter],
   ["/merchant-types", merchantTypesRouter],
   ["/food-tags", foodTagsRouter],
-  ["/document-types", documentTypesRouter],
   ["/action-reasons", actionReasonsRouter],
   ["/audit", auditRouter],
   ["/notifications", notificationsRouter],

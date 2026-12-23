@@ -1,6 +1,4 @@
 import { Request, Response, Router } from "express"
-import documentRouter from './merchant.documents.routes'
-import accountDocumentRouter from './merchant.accountDocuments.routes'
 import outletRouter from "./merchant.outlet.routes"
 import payoutRouter from "./merchant.payout.routes"
 import discountRouter from './merchant.discount.routes'
@@ -16,20 +14,15 @@ const v1Router: Router = Router()
 v1Router.use('/auth', authRouter)
 
 // Every other merchant route requires a non-banned identity. Beyond
-// that, state-appropriateness for application/document mutations is
-// already enforced at the service layer (applicationDocument.rules).
+// that, each service enforces what its state allows.
 v1Router.use(requireMerchantState(...NON_BANNED_STATES))
 
-//* /application* and /outlet-applications* are the Go backend's (merchant PLAN Part 2), routed by the
-//* gateway. Their document uploads are still here.
-v1Router.use('/documents', documentRouter)
+//* /application* and /outlet-applications* are the Go backend's (merchant PLAN Part 2), and so are
+//* /documents, /account-documents and an outlet's documents and inspections (Part 3), routed by the gateway.
 /*
  * Role gates (merchant PLAN 1.3; the Go backend's table, access/permissions.ts).
- * /documents are the applicant's own and take none (an outlet application's
- * are gated in its router); the
- * outlet routes gate per route, with the member's outlet scope.
+ * The outlet routes gate per route, with the member's outlet scope.
  */
-v1Router.use('/account-documents', requireMerchantPermission("documents.manage"), accountDocumentRouter)
 v1Router.use('/outlets',outletRouter)
 v1Router.use('/payouts', requireMerchantPermission("finance.manage"), payoutRouter)
 //* /profile (the merchant's public profile: read, save, media, publish, food tags) is the
@@ -57,10 +50,6 @@ v1Router.get('/', (req: Request, res: Response) => {
     module: 'merchant',
     version: 'v1',
     endpoints: {
-      documents: {
-        POST: '/documents',
-        DELETE: '/documents/:id'
-      },
       outlets: {
         GET: '/outlets'
       }

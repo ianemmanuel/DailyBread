@@ -1,6 +1,4 @@
-import type { DocumentTypeStatus } from "@/types/document-type.types"
-
-export function DocumentTypeStatusBadge({ status }: { status: DocumentTypeStatus | string }) {
+export function DocumentTypeStatusBadge({ status }: { status: string }) {
   const map: Record<string, { cls: string; label: string; dot: string }> = {
     ACTIVE    : { cls: "badge-success", label: "Active",     dot: "bg-success" },
     INACTIVE  : { cls: "badge-neutral", label: "Inactive",   dot: "bg-muted-foreground" },

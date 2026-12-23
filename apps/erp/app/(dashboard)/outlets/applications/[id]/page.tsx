@@ -8,6 +8,7 @@ import { BackButton } from "@/components/shared/BackButton"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
+import type { ApplicationRequirementSets } from "@repo/types/admin-app"
 import type { OutletApplicationDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Outlet Application Review" }
@@ -22,6 +23,7 @@ export default async function OutletApplicationPage({ params }: { params: Promis
       if (err instanceof ApiCallError && err.status === 404) notFound()
       throw err
     })
+  const requirementSets = await adminFetch<ApplicationRequirementSets>(`/admin/v1/merchants/outlet-applications/${encodeURIComponent(id)}/requirement-sets`, { cache: "no-store" }).catch(() => null)
   const link = "font-medium text-primary hover:underline"
 
   return (
@@ -39,6 +41,8 @@ export default async function OutletApplicationPage({ params }: { params: Promis
 
       <ReviewWorkspace kind="outlet" id={id} status={app.status} record={app} currentAdminId={session.id}
         canUseDocuments={session.permissions.includes(AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_REVIEW)}
+        canReadDocuments={[AdminPermissions.MERCHANTS_DOCUMENTS_VIEW, AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW].some((p) => session.permissions.includes(p))}
+        requirementSets={requirementSets} mayReevaluate={session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_REEVALUATE_REQUIREMENTS)}
         summary={[
           ["Kind", app.kind === "REASSESSMENT" ? "Reopening" : "New outlet"],
           ["Country", app.country.name],

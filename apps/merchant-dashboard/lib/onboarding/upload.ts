@@ -1,6 +1,6 @@
 //* Mirrors the backend's actual constraints exactly (ALLOWED_MIME_TYPES /
-//* MAX_FILE_SIZE_BYTES in merchant.document.service.ts) — this is UX only,
-//* the backend re-validates and remains authoritative.
+//* size limit in the Go backend's compliance/internal/evidence) — this is UX only,
+//* the backend checks the stored file and remains authoritative.
 export const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"]
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 
@@ -18,7 +18,7 @@ export function validateFile(file: File): string | null {
  * PUT directly to the R2 presigned URL with real upload progress —
  * fetch() has no upload-progress event, so this uses XHR specifically
  * for that. The backend never sees these bytes; it only ever receives
- * the resulting storageKey via the upsert call.
+ * the id of the upload, then reads the file from storage itself.
  */
 export function uploadToPresignedUrl(
   url: string,

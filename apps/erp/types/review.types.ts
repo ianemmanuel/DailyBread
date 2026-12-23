@@ -2,8 +2,6 @@
 // merchant and outlet applications. What the viewer may do is `capabilities`;
 // the ERP never derives it from permissions or status.
 
-import type { Doc } from "./merchant.types"
-
 export type ReviewKind = "merchant" | "outlet"
 export type RiskLevel  = "STANDARD" | "HIGH"
 
@@ -114,15 +112,35 @@ export interface ReviewRequirement {
   documentTypeId: string
   name          : string
   isRequired    : boolean
+  /** The law asks for it: nobody can approve over it. */
+  legallyMandatory: boolean
   standing      : string
   uploaded      : boolean
+}
+
+/** The application's current document of one type (Compliance's row, never its storage key). */
+export interface ApplicationDocument {
+  id             : string
+  documentTypeId : string
+  documentType   : { id: string; name: string }
+  documentNumber : string | null
+  documentName   : string | null
+  mimeType       : string | null
+  status         : string
+  issueDate      : string | null
+  expiryDate     : string | null
+  createdAt      : string
+  rejectionReason: string | null
+  revisionNotes  : string | null
+  version        : number
+  contentSha256  : string | null
 }
 
 export interface ReviewedRecord {
   review      : ReviewCase
   matches     : ReviewMatch[]
   requirements: ReviewRequirement[]
-  documents   : Doc[]
+  documents   : ApplicationDocument[]
 }
 
 export interface OutletApplicationListItem {

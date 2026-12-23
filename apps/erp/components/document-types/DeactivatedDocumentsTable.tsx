@@ -15,12 +15,11 @@ import type { DocumentTypeListResult } from "@/types/document-type.types"
 interface Props {
   result   : DocumentTypeListResult | null
   page     : string
-  countryId: string
   basePath : string
   canWrite : boolean
 }
 
-export function DeactivatedDocumentsTable({ result, page, countryId, basePath, canWrite }: Props) {
+export function DeactivatedDocumentsTable({ result, page, basePath, canWrite }: Props) {
   if (!result || result.documentTypes.length === 0) {
     return (
       <EmptyState
@@ -58,7 +57,7 @@ export function DeactivatedDocumentsTable({ result, page, countryId, basePath, c
                   {dt.deactivationReason ?? "—"}
                 </TableCell>
                 <TableCell className="text-right">
-                  {canWrite && <DocumentActivateButton documentTypeId={dt.id} countryId={countryId} />}
+                  {canWrite && <DocumentActivateButton documentTypeId={dt.id} />}
                 </TableCell>
               </TableRow>
             ))}

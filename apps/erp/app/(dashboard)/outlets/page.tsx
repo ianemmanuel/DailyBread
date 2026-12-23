@@ -50,7 +50,7 @@ const STATUS_TABS: { value: string; label: string }[] = [
 const ADMIN_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "ACTIVE",               label: "Active" },
   { value: "SUSPENDED",            label: "Suspended" },
-  { value: "SUSPENDED_COMPLIANCE", label: "Suspended · document expired" },
+  { value: "SUSPENDED_COMPLIANCE", label: "Suspended · documents" },
   { value: "PENDING_ACTIVATION",   label: "Pending activation" },
   { value: "DECOMMISSIONED",       label: "Decommissioned" },
 ]
@@ -130,7 +130,7 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
   const statCards = [
     { label: "Flagged",       value: counts.flagged,             icon: Flag,        badgeClass: "icon-badge-warning" },
     { label: "Pending docs",  value: counts.pendingDocs,          icon: FileClock,   badgeClass: "icon-badge-warning" },
-    { label: "Doc expired",   value: counts.complianceSuspended,  icon: ShieldAlert, badgeClass: "icon-badge-danger" },
+    { label: "Held by documents", value: counts.complianceSuspended,  icon: ShieldAlert, badgeClass: "icon-badge-danger" },
     { label: "Suspended",     value: counts.suspended,            icon: ShieldAlert, badgeClass: "icon-badge-warning" },
     { label: "Banned",        value: counts.banned,               icon: Ban,         badgeClass: "icon-badge-danger" },
   ]

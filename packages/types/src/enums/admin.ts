@@ -133,6 +133,10 @@ export const AdminPermissions = {
 
   // ── Merchants — documents ──────────────────────────────────────────────────
   MERCHANTS_DOCUMENTS_VIEW      : "merchants:documents:view",
+  //* Deciding is its own capability: VIEW alone opens a document and no more.
+  MERCHANTS_DOCUMENTS_REVIEW    : "merchants:documents:review",
+  MERCHANTS_INSPECTIONS_WAIVE   : "merchants:inspections:waive",
+  MERCHANTS_APPLICATIONS_REEVALUATE_REQUIREMENTS: "merchants:applications:reevaluate_requirements",
 
   // ── Merchants — public profiles ────────────────────────────────────────────
   // Profanity/impersonation moderation queue for MerchantProfile — mirrors
@@ -262,6 +266,8 @@ export const AdminPermissions = {
   SETTINGS_GEOGRAPHY_WRITE   : "settings:geography:write",
   SETTINGS_DOCUMENTS_READ    : "settings:documents:read",
   SETTINGS_DOCUMENTS_WRITE   : "settings:documents:write",
+  /** Loosening or ending what the law requires; also needs SETTINGS_DOCUMENTS_WRITE. */
+  SETTINGS_DOCUMENTS_LEGAL_POLICY: "settings:documents:legal_policy",
   SETTINGS_MERCHANT_TYPES_READ : "settings:merchant_types:read",
   SETTINGS_MERCHANT_TYPES_WRITE: "settings:merchant_types:write",
   //* Cuisines + dietary tags — the food taxonomy a merchant picks from. ONE

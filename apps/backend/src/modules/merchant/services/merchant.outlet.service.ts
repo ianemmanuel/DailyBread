@@ -1,12 +1,13 @@
 import { resolveOutletCuisines, flattenCuisineLinks } from "@/lib/menu/cuisines"
-import { prisma, Prisma, OutletReviewStatus, OutletAdminStatus } from "@repo/db"
+import { prisma, Prisma, OutletReviewStatus } from "@repo/db"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
 import { MAX_TEMP_CLOSURE_DAYS } from "@/constants/merchant"
 import { resolveOutletGeography } from "./merchant.outletGeography"
-import { getOutletCriticalDocuments } from "./merchant.outletDocument.service"
+import { compliance, ComplianceUnavailableError, type OutletClearanceVerdict } from "@/lib/compliance"
 import { validateOperatingHours } from "./merchant.operatingHours"
 import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
+import { openSuspensions, SUSPENDED_BY_COMPLIANCE, withSuspension } from "@/lib/outlet/suspension"
 import type {
   OutletGoLiveStatus, OutletGoLiveBlocker, MerchantOutletGoLiveStatus,
   OutletMealPlanReadiness, OutletMealPlanBlocker,
@@ -18,7 +19,8 @@ import type {
  * POST /outlets/:id/set-primary are routed there, together with the flag
  * checks, Geography's registration eligibility and the initial clearance
  * (which Compliance alone decides). What stays here is the outlet's reads, its
- * availability and operating hours, and the documents.
+ * availability and operating hours. Its documents, inspections and what they
+ * decide are the Go backend's (Part 3); the readiness reads below ask it.
  */
 const serviceLog = logger.child({ module: "merchant-outlet-service" })
 
@@ -34,6 +36,23 @@ async function assertMerchantOwnsOutlet(outletId: string, merchantId: string) {
   return outlet
 }
 
+/*
+ * Compliance's live verdict on an outlet: its documents, and whether its
+ * inspection stands. Fails closed: when Go cannot be asked the caller gets a
+ * 503, never a guess.
+ */
+async function getOutletClearance(outletId: string): Promise<OutletClearanceVerdict> {
+  try {
+    const v = await compliance.check(outletId)
+    if (v) return v
+  } catch (err) {
+    if (!(err instanceof ComplianceUnavailableError)) throw err
+    serviceLog.error({ outletId, cause: err.reason, status: err.status }, "Clearance check unavailable")
+    throw new ApiError(503, "This outlet's documents can't be checked right now. Please try again in a moment.", "CLEARANCE_UNAVAILABLE")
+  }
+  throw new ApiError(404, "Outlet not found", "NOT_FOUND")
+}
+
 //* Get single outlet
 
 export async function getOutlet(merchantId: string, outletId: string) {
@@ -41,6 +60,7 @@ export async function getOutlet(merchantId: string, outletId: string) {
     where  : { id: outletId },
     include: {
       operatingHours: { orderBy: { dayOfWeek: "asc" } },
+      suspensions   : openSuspensions(new Date()),
       /*
        * Cuisines are DERIVED from the merchant's profile plus the dishes this
        * outlet actually sells. The old `cuisines` include read OutletCuisine,
@@ -81,7 +101,7 @@ export async function getOutlet(merchantId: string, outletId: string) {
 
   // The two raw relations exist only to feed the derivation; they are stripped
   // so the response keeps the flat `cuisines` shape the page already renders.
-  const { merchant, meals, ...rest } = outlet
+  const { merchant, meals, ...rest } = withSuspension(outlet)
   const cuisines = resolveOutletCuisines({
     profileCuisines: flattenCuisineLinks(merchant?.merchantProfile?.cuisines),
     dishCuisines   : meals.flatMap((meal) => flattenCuisineLinks(meal.menuItem.cuisines)),
@@ -112,14 +132,16 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
     where : { id: outletId },
     select: {
       id: true, deletedAt: true, merchantDisabledAt: true, latitude: true, longitude: true,
-      clearanceStatus: true, adminStatus: true, status: true, reviewStatus: true, temporarilyClosedUntil: true,
+      clearanceStatus: true, status: true, reviewStatus: true, temporarilyClosedUntil: true,
       merchant: { select: { country: { select: { outletInspectionPolicy: true } } } },
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
 
-  const [geo, latestInspection] = await Promise.all([
+  const [geo, { inspection }, latestInspection] = await Promise.all([
     resolveOutletGeography({ latitude: outlet.latitude, longitude: outlet.longitude }),
+    getOutletClearance(outletId),
+    // For display only: whether an inspection stands is Compliance's verdict.
     prisma.outletInspection.findFirst({
       where  : { outletId, status: { not: "CANCELLED" } },
       orderBy: { createdAt: "desc" },
@@ -128,9 +150,8 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
   ])
 
   const policy = outlet.merchant.country.outletInspectionPolicy
-  const inspectionRequired = policy !== "NONE"
+  const inspectionRequired = inspection.required
   const geographyAllowsMealPlans = geo.geography.capabilities.mealPlans
-  const now = new Date()
   const blockers: OutletMealPlanBlocker[] = []
 
   // The outlet must first be cleared for on-demand serving at all — same set
@@ -139,7 +160,6 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
   const clearedToServe =
     outlet.clearanceStatus === "CLEARED" &&
     outlet.status === "ACTIVE" &&
-    outlet.adminStatus === OutletAdminStatus.ACTIVE &&
     outlet.reviewStatus !== OutletReviewStatus.MANUALLY_REJECTED &&
     !isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()) &&
     !outlet.merchantDisabledAt
@@ -147,17 +167,7 @@ export async function getOutletMealPlanReadiness(outletId: string): Promise<Outl
 
   blockers.push(...geo.mealPlans)
 
-  if (inspectionRequired) {
-    const s = latestInspection?.status ?? null
-    if (s === null) blockers.push("INSPECTION_REQUIRED")
-    else if (s === "SCHEDULED") blockers.push("INSPECTION_SCHEDULED")
-    else if (s === "IN_PROGRESS") blockers.push("INSPECTION_IN_PROGRESS")
-    else if (s === "FAILED") blockers.push("INSPECTION_FAILED")
-    else if (s === "PASSED" && latestInspection?.validUntil && latestInspection.validUntil < now) {
-      blockers.push("INSPECTION_EXPIRED")
-    }
-    // PASSED (unexpired) or WAIVED → no blocker.
-  }
+  if (inspection.blocker) blockers.push(inspection.blocker)
 
   return {
     outletId,
@@ -184,18 +194,19 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
     where : { id: outletId },
     select: {
       id: true, merchantId: true, deletedAt: true, merchantDisabledAt: true, latitude: true, longitude: true,
-      clearanceStatus: true, adminStatus: true, status: true, reviewStatus: true, temporarilyClosedUntil: true,
+      clearanceStatus: true, status: true, reviewStatus: true, temporarilyClosedUntil: true,
+      suspensions: openSuspensions(new Date()),
     },
   })
   if (!outlet || outlet.deletedAt) throw new ApiError(404, "Outlet not found", "NOT_FOUND")
 
-  const [profile, geo, criticalDocuments] = await Promise.all([
+  const [profile, geo, clearance] = await Promise.all([
     prisma.merchantProfile.findUnique({
       where : { merchantAccountId: outlet.merchantId },
       select: { isPublished: true },
     }),
     resolveOutletGeography({ latitude: outlet.latitude, longitude: outlet.longitude }),
-    getOutletCriticalDocuments(outletId),
+    getOutletClearance(outletId),
   ])
 
   const merchantPublished = profile?.isPublished ?? false
@@ -204,8 +215,11 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
   if (outlet.clearanceStatus === "PENDING_DOCUMENTS")                blockers.push("PENDING_DOCUMENTS")
   if (outlet.reviewStatus === OutletReviewStatus.MANUALLY_REJECTED)  blockers.push("REVIEW_REJECTED")
   if (outlet.status === "PENDING_ACTIVATION")                        blockers.push("OUTLET_PENDING_ACTIVATION")
-  if (outlet.status === "SUSPENDED")                                 blockers.push("OUTLET_SUSPENDED")
-  if (outlet.adminStatus === "SUSPENDED_COMPLIANCE")                 blockers.push("OUTLET_SUSPENDED_COMPLIANCE")
+  if (outlet.status === "SUSPENDED") {
+    const byCompliance = outlet.suspensions.some((s) => s.source === "COMPLIANCE")
+    if (byCompliance) blockers.push("OUTLET_SUSPENDED_COMPLIANCE")
+    if (!byCompliance || outlet.suspensions.some((s) => s.source !== "COMPLIANCE")) blockers.push("OUTLET_SUSPENDED")
+  }
   if (outlet.status === "DECOMMISSIONED")                            blockers.push("OUTLET_BANNED")
   if (outlet.merchantDisabledAt)                                       blockers.push("OUTLET_DEACTIVATED")
   if (isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date())) blockers.push("TEMPORARILY_CLOSED")
@@ -222,37 +236,9 @@ export async function getOutletGoLiveStatus(outletId: string): Promise<OutletGoL
     isAcceptingOrders: isClearedToServe && merchantPublished,
     merchantPublished,
     blockers,
-    criticalDocuments,
+    criticalDocuments: clearance.documents,
     geography: geo.geography,
   }
-}
-
-//* Inspection history for one of the merchant's own outlets — read-only. The
-//* merchant never schedules or acts on an inspection, they just see where it
-//* stands (mirrors how a merchant sees, but can't act on, a compliance case).
-
-export async function listOutletInspectionsForMerchant(merchantId: string, outletId: string) {
-  await assertMerchantOwnsOutlet(outletId, merchantId)
-  const rows = await prisma.outletInspection.findMany({
-    where  : { outletId },
-    orderBy: { createdAt: "desc" },
-  })
-  return rows.map((r) => ({
-    id              : r.id,
-    outletId        : r.outletId,
-    status          : r.status,
-    scheduledFor    : r.scheduledFor?.toISOString() ?? null,
-    inspectorAdminId: r.inspectorAdminId,
-    startedAt       : r.startedAt?.toISOString() ?? null,
-    completedAt     : r.completedAt?.toISOString() ?? null,
-    validUntil      : r.validUntil?.toISOString() ?? null,
-    findings        : r.findings,
-    failureReasons  : r.failureReasons,
-    waiveReason     : r.waiveReason,
-    notes           : r.notes,
-    photoCount      : r.photos.length,
-    createdAt       : r.createdAt.toISOString(),
-  }))
 }
 
 //* List outlets
@@ -271,13 +257,13 @@ export interface ListOutletsParams {
 
 /*
  * The list's status filter keeps its values; the lifecycle is Outlet.status
- * (the Go backend's) and adminStatus only the compliance marker.
+ * (the Go backend's), and why an outlet is suspended is its suspension records'.
  */
 function merchantLifecycleWhere(v: string): Prisma.OutletWhereInput {
   switch (v) {
-    case "ACTIVE"              : return { status: "ACTIVE", adminStatus: OutletAdminStatus.ACTIVE }
+    case "ACTIVE"              : return { status: "ACTIVE" }
     case "SUSPENDED"           : return { status: "SUSPENDED" }
-    case "SUSPENDED_COMPLIANCE": return { adminStatus: "SUSPENDED_COMPLIANCE" }
+    case "SUSPENDED_COMPLIANCE": return SUSPENDED_BY_COMPLIANCE
     case "BANNED"              :
     case "DECOMMISSIONED"      : return { status: "DECOMMISSIONED" }
     case "PENDING_ACTIVATION"  : return { status: "PENDING_ACTIVATION" }
@@ -318,7 +304,7 @@ export async function listOutlets(merchantId: string, params: ListOutletsParams 
       take   : pageSize,
       // No cuisines here: nothing on the list page renders them, and deriving
       // them per row would mean a menu read for every outlet on the page.
-      include: { _count: { select: { meals: true } } },
+      include: { _count: { select: { meals: true } }, suspensions: openSuspensions(now) },
     }),
     prisma.outlet.count({ where }),
   ])
@@ -332,7 +318,7 @@ export async function listOutlets(merchantId: string, params: ListOutletsParams 
   const cityMap = new Map(cities.map((c) => [c.id, c]))
 
   return {
-    outlets: outlets.map((o) => ({ ...o, isTemporarilyClosed: isTemporarilyClosed(o.temporarilyClosedUntil, now), city: cityMap.get(o.cityId) ?? null })),
+    outlets: outlets.map((o) => ({ ...withSuspension(o), isTemporarilyClosed: isTemporarilyClosed(o.temporarilyClosedUntil, now), city: cityMap.get(o.cityId) ?? null })),
     total,
     page,
     pageSize,
@@ -386,7 +372,7 @@ export async function reactivateOutlet(merchantId: string, outletId: string) {
   if (!existing.merchantDisabledAt) {
     throw new ApiError(400, "This outlet is not deactivated", "NOT_DEACTIVATED")
   }
-  if (existing.status === "SUSPENDED" || existing.status === "DECOMMISSIONED" || existing.adminStatus !== OutletAdminStatus.ACTIVE) {
+  if (existing.status === "SUSPENDED" || existing.status === "DECOMMISSIONED") {
     throw new ApiError(403, "This outlet cannot be reactivated — contact support", "OUTLET_NOT_ACTIVE")
   }
 
@@ -404,7 +390,7 @@ export async function reactivateOutlet(merchantId: string, outletId: string) {
 export async function closeOutletTemporarily(merchantId: string, outletId: string, reopenAt: Date) {
   const existing = await assertMerchantOwnsOutlet(outletId, merchantId)
 
-  if (existing.status !== "ACTIVE" || existing.adminStatus !== OutletAdminStatus.ACTIVE) {
+  if (existing.status !== "ACTIVE") {
     throw new ApiError(403, "This outlet is not active", "OUTLET_NOT_ACTIVE")
   }
   if (existing.merchantDisabledAt) {

@@ -29,7 +29,7 @@ import { notTemporarilyClosedWhere } from "@/lib/outlet/temporaryClosure"
  *   PENDING_DOCUMENTS            -> clearanceStatus
  *   REVIEW_REJECTED              -> reviewStatus
  *   OUTLET_SUSPENDED / _BANNED /
- *   _SUSPENDED_COMPLIANCE        -> adminStatus
+ *   _SUSPENDED_COMPLIANCE        -> status
  *   OUTLET_DEACTIVATED           -> merchantDisabledAt
  *   TEMPORARILY_CLOSED           -> temporarilyClosedUntil (clock-derived)
  *   MERCHANT_NOT_LIVE              -> merchantProfile.isPublished
@@ -52,7 +52,7 @@ const SELLABLE_OUTLET_BASE = {
   deletedAt          : null,
   merchantDisabledAt   : null,
   status             : "ACTIVE",                  // the lifecycle (the Go backend's, merchant PLAN 1.8)
-  adminStatus        : OutletAdminStatus.ACTIVE,  // the interim compliance marker
+  adminStatus        : OutletAdminStatus.ACTIVE,  // legacy: ACTIVE on every row since merchant PLAN Part 3
   clearanceStatus    : "CLEARED",
   reviewStatus       : {
     in: [OutletReviewStatus.AUTO_APPROVED, OutletReviewStatus.MANUALLY_APPROVED],

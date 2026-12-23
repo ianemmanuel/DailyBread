@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation"
 import { backendFetch, BackendApiError } from "@/lib/api/server"
+import { canUse } from "@/lib/merchant/access"
+import { documentsOpen } from "@/lib/merchant/guards"
 import { onboardingRouteForState } from "@/lib/onboarding/lifecycle"
 import { AccountStatusNotice } from "@/components/onboarding/AccountStatusNotice"
 import { SyncingAccountNotice } from "@/components/auth/SyncingAccountNotice"
@@ -53,6 +55,7 @@ export default async function RootPage() {
         <AccountStatusNotice
           variant={session.state}
           reason={session.state === "BANNED" ? session.merchantUser.banReason : session.merchantAccount?.suspensionReason ?? null}
+          canFixDocuments={session.state === "SUSPENDED" && documentsOpen(session) && canUse(session.membership, "documents.manage")}
         />
       </div>
     )

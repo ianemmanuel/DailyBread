@@ -71,7 +71,7 @@ export default async function CountryDetailPage({ params }: Props) {
       next: { revalidate: 60, tags: ["cities", `country-${countrySlug}-cities-leaderboard`] },
     }).catch(() => [] as CityOutletLeaderboardEntry[]),
     adminFetch<DocumentTypeListResult>(`/admin/v1/document-types?countryId=${country.id}&pageSize=5`, {
-      next: { revalidate: 60, tags: [`document-types-${country.id}`] },
+      next: { revalidate: 60, tags: ["document-types"] },
     }).catch(() => null),
     adminFetch<CountryMerchantTypeLink[]>(`/admin/v1/countries/${countrySlug}/merchant-types`, {
       next: { revalidate: 60, tags: [`country-${countrySlug}`] },

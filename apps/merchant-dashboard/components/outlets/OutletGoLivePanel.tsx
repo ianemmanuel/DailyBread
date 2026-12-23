@@ -21,8 +21,8 @@ interface BlockerCopy {
 const BLOCKER_COPY: Record<OutletGoLiveBlocker, BlockerCopy> = {
   PENDING_DOCUMENTS: {
     title : "A required document is being reviewed",
-    detail: "This outlet needs an approved document before it can take orders. Upload it under Documents if you haven't already.",
-    action: { label: "Go to Documents", href: "/settings/documents" },
+    detail: "This outlet needs an approved document before it can take orders. Upload it under Documents further down this page, or with your business documents, if you haven't already.",
+    action: { label: "Business documents", href: "/settings/documents" },
   },
   REVIEW_REJECTED: {
     title : "This outlet was rejected in review",
@@ -33,9 +33,9 @@ const BLOCKER_COPY: Record<OutletGoLiveBlocker, BlockerCopy> = {
     detail: "This outlet is temporarily suspended. Check your email for the reason, or contact support.",
   },
   OUTLET_SUSPENDED_COMPLIANCE: {
-    title : "Suspended — a required document expired",
-    detail: "Upload a current version of the expired document and it will be reinstated once approved.",
-    action: { label: "Go to Documents", href: "/settings/documents" },
+    title : "Suspended: a required document is not in order",
+    detail: "Put it right under Documents further down this page, or with your business documents. The outlet returns by itself once the document is approved.",
+    action: { label: "Business documents", href: "/settings/documents" },
   },
   OUTLET_BANNED: {
     title : "This outlet is closed",

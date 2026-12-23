@@ -10,7 +10,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import crypto from "node:crypto"
 
 import { env } from "@/env"
-import { merchantDocumentKeyPrefix, payoutProofKeyPrefix } from "./ownedKeys"
+import { payoutProofKeyPrefix } from "./ownedKeys"
 
 const r2 = new S3Client({
   region: "auto",
@@ -26,17 +26,6 @@ const UPLOAD_EXPIRY = env.R2_UPLOAD_EXPIRY_SECONDS
 const VIEW_EXPIRY   = env.R2_VIEW_EXPIRY_SECONDS
 
 export const R2Service = {
-  //* Keyed by merchantUserId. The submit side checks the same prefix — see ownedKeys.ts.
-  generateStorageKey(
-    merchantUserId: string,
-    folder        : string,
-    extension     : string
-  ) {
-    const uuid = crypto.randomUUID()
-
-    return `${merchantDocumentKeyPrefix(merchantUserId, folder)}${uuid}.${extension}`
-  },
-
   /*
    * Payout-account proof documents live under their own short, readable
    * prefix, grouped by WHAT KIND of payout account they prove:
@@ -44,7 +33,7 @@ export const R2Service = {
    *   payout-docs/bank-account/<merchantId>/<uuid>.pdf
    *   payout-docs/mobile-money/<merchantId>/<uuid>.jpg
    *
-   * Deliberately different from generateStorageKey above:
+   * Notes:
    *   - keyed on the MERCHANT ACCOUNT id (unique per merchant) rather than the
    *     merchantUser id — a payout account belongs to the business, and this
    *     is the id every admin surface already shows;
@@ -54,8 +43,8 @@ export const R2Service = {
    *     the document is, and it keeps the path short.
    *
    * The filename stays a uuid rather than a fixed `document.pdf`: a merchant
-   * whose account is rejected re-submits a new one, and every MerchantDocument
-   * row is versioned rather than overwritten. A fixed name would silently
+   * whose account is rejected re-submits a new one, and every proof
+   * is its own row. A fixed name would silently
    * destroy the previous proof — exactly the audit trail a manual
    * verification decision rests on.
    */

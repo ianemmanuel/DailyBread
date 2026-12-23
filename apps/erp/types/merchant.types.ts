@@ -7,25 +7,8 @@
 // (MerchantApplicationStatus, DocumentStatus, AdminActionReason, reject and
 // needs-revision requests) come from @repo/types/admin-app instead.
 
-import type { MerchantApplicationStatus, DocumentStatus } from "@repo/types/admin-app"
+import type { MerchantApplicationStatus } from "@repo/types/admin-app"
 import type { ReviewedRecord, RiskLevel, ReviewCapabilities } from "./review.types"
-
-export interface Doc {
-  id          : string
-  documentName: string | null
-  storageKey  : string
-  mimeType    : string | null
-  status      : DocumentStatus
-  expiryDate  : string | null
-  documentType: { name: string }
-}
-
-export type ViewerState =
-  | { type: "idle" }
-  | { type: "loading" }
-  | { type: "ready"; url: string }
-  | { type: "error"; message: string }
-
 
 export interface MerchantApplicationListItem {
   id                  : string
@@ -131,112 +114,18 @@ export interface MerchantMetrics {
   }[]
 }
 
-export type ComplianceIssueStatus = "MISSING" | "EXPIRED" | "EXPIRING_SOON" | "WAIVED"
-export type ComplianceIssueKind   = "MISSING" | "EXPIRED" | "EXPIRING_SOON"
-export type ComplianceSeverity    = "LOW" | "MEDIUM" | "CRITICAL"
-export type ComplianceCaseStatus  = "OPEN" | "CLAIMED" | "ESCALATED" | "RESOLVED" | "WAIVED"
+// Documents, compliance and inspections: the Go backend's contract, declared
+// once in @repo/types.
+export type {
+  ComplianceSeverity, ComplianceIssueItem, ComplianceOverviewResult, ComplianceGroupsResult, MerchantComplianceDetail, ClaimAllComplianceResult,
+  AdminComplianceState, DocumentQueueResult,
+  OutletInspectionPolicy, OutletInspectionStatus, AdminOutletInspectionRow, OutletInspectionListResult, OutletInspectionDetail,
+} from "@repo/types/admin-app"
 
-export interface ComplianceWaiver {
-  id              : string
-  reason          : string
-  expiresAt       : string
-  grantedByAdminId: string
-}
-
-export interface ComplianceCaseInfo {
-  id                  : string
-  status              : ComplianceCaseStatus
-  createdAt           : string
-  assignedReviewerId  : string | null
-  assignedReviewerName: string | null
-  assignedAt          : string | null
-  escalatedByAdminId  : string | null
-  escalatedByAdminName: string | null
-  escalatedAt         : string | null
-  escalationReason    : string | null
-  // 2026-08-26 refinement (CLAUDE.md) — true only while the CURRENT
-  // assignment was claimed directly out of the open escalation pool;
-  // gates whether the current owner may escalate again.
-  claimedFromEscalation: boolean
-}
-
-export interface ComplianceIssueItem {
-  /** A real MerchantDocument id, or `missing:{merchantId}:{documentTypeId}` for a MISSING issue — there's no document row to key by. */
-  id            : string
-  issueStatus   : ComplianceIssueStatus
-  /** The original trigger kind — stable even once issueStatus flips to WAIVED. Used to act on the issue (claim/escalate/notify all key on this triple). */
-  caseKind      : ComplianceIssueKind
-  severity      : ComplianceSeverity
-  inGracePeriod : boolean
-  expiryDate    : string | null
-  documentType  : { id: string; name: string }
-  merchant        : { id: string; legalBusinessName: string; countryId: string; status: string }
-  waiver?       : ComplianceWaiver
-  case?         : ComplianceCaseInfo
-}
-
-export interface ComplianceOverviewResult {
-  issues              : ComplianceIssueItem[]
-  total               : number
-  page                : number
-  pageSize            : number
-  totalPages          : number
-  missingCount        : number
-  expiredCount        : number
-  expiringCount       : number
-  waivedCount         : number
-  affectedMerchantCount : number
-}
-
-export interface MerchantComplianceSummary {
-  hasIssues    : boolean
-  missingCount : number
-  expiredCount : number
-  expiringCount: number
-  issues       : ComplianceIssueItem[]
+/** GET merchants/accounts/:id/operations (Express, Finance): a merchant's payout accounts. */
+export interface MerchantFinanceOperations {
+  payoutAccounts         : MerchantPayoutAccount[]
   hasMissingPayoutAccount: boolean
-}
-
-//* Merchant-grouped compliance view (CLAUDE.md's compliance-ownership
-//* decision) — one row per merchant on /merchants/compliance, driving to a
-//* per-merchant detail page. Per-issue severity/claim/escalate/waive stays
-//* exactly as it is on the detail page; this is just the grouping shape.
-export interface ComplianceMerchantGroup {
-  merchant       : { id: string; legalBusinessName: string; countryId: string; status: string }
-  issueCount   : number
-  worstSeverity: ComplianceSeverity
-  hasEscalated : boolean
-  hasUnclaimed : boolean
-  hasMissingPayoutAccount: boolean
-}
-
-export interface ComplianceGroupsResult {
-  groups              : ComplianceMerchantGroup[]
-  total               : number
-  page                : number
-  pageSize            : number
-  totalPages          : number
-  missingCount        : number
-  expiredCount        : number
-  expiringCount       : number
-  waivedCount         : number
-  affectedMerchantCount : number
-}
-
-export interface MerchantOperationalIssues {
-  hasMissingPayoutAccount: boolean
-}
-
-export interface MerchantComplianceDetail {
-  merchant     : { id: string; legalBusinessName: string; countryId: string; status: string }
-  issues     : ComplianceIssueItem[]
-  operational: MerchantOperationalIssues
-}
-
-export interface ClaimAllComplianceResult {
-  claimed    : string[]
-  alreadyMine: string[]
-  skipped    : { documentTypeId: string; documentTypeName: string; reason: string }[]
 }
 
 export type PayoutVerificationStatus = "PENDING" | "VERIFIED" | "FAILED" | "REQUIRES_REVIEW"
@@ -402,17 +291,12 @@ export interface MerchantProfileListResult {
 }
 
 //* Admin-side outlet moderation queue. reviewStatus mirrors
-//* ProfileReviewStatus's convention; adminStatus is the independent
-//* operational lifecycle (suspend/reinstate/ban/unban).
+//* ProfileReviewStatus's convention; `status` is the lifecycle.
 export type OutletReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
-export type OutletAdminStatus  = "ACTIVE" | "SUSPENDED" | "SUSPENDED_COMPLIANCE" | "BANNED"
 export type OutletClearanceStatus = "PENDING_DOCUMENTS" | "CLEARED"
 export type {
   MerchantGoLiveStatus, MerchantGoLiveBlocker,
   OutletGoLiveStatus, OutletGoLiveBlocker,
-  AdminOutletDocumentRow, OutletDocumentSeverity, MerchantDocumentActionStatus,
-  OutletInspectionPolicy, OutletInspectionStatus, OutletInspectionRow,
-  AdminOutletInspectionRow, OutletInspectionListResult, OutletInspectionDetail,
   OutletMealPlanBlocker, OutletMealPlanReadiness,
 } from "@repo/types/admin-app"
 
@@ -434,8 +318,8 @@ export interface AdminOutlet {
   rejectionReason       : string | null
   /** The lifecycle (the Go backend's, merchant PLAN 1.8). */
   status                : "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED"
-  /** Only the interim compliance marker: ACTIVE | SUSPENDED_COMPLIANCE. */
-  adminStatus           : OutletAdminStatus
+  /** Suspended, and Compliance is one of those holding it (a document lapsed or is missing). */
+  suspendedByCompliance : boolean
   decommissionedAt?     : string | null
   decommissionReason?   : string | null
   adminSuspendedAt      : string | null

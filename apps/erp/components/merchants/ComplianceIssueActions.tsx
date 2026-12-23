@@ -1,375 +1,187 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { toast } from "sonner"
-import { Loader2, ShieldOff, ShieldCheck, Bell, Flag, UserCheck, UserCog, ArrowUpRight } from "lucide-react"
+import { Bell, Flag, History, Loader2, ShieldCheck, ShieldOff, UserCheck, UserCog } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-} from "@/components/ui/alert-dialog"
-import { useAdminSession } from "@/providers/admin-session-provider"
-import { AdminPermissions } from "@repo/types/admin-app"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { moment } from "@/lib/documents/labels"
+import { send } from "@/lib/api/send"
 import type { ComplianceIssueItem, EligibleReviewer } from "@/types"
 
-interface Props {
-  issue: ComplianceIssueItem
-  /** MERCHANTS_ACCOUNTS_COMPLIANCE_MANAGE — waive/revoke/notify */
-  canManage: boolean
-  /** MERCHANTS_COMPLIANCE_CLAIM */
-  canClaim: boolean
-  /** MERCHANTS_COMPLIANCE_ESCALATE */
-  canEscalate: boolean
-  /** MERCHANTS_COMPLIANCE_REASSIGN */
-  canReassign: boolean
+type Kind = "waive" | "revoke" | "escalate" | "reassign" | "history"
+interface CaseEvent { id: string; action: string; byName: string | null; bySystem: boolean; at: string; metadata: Record<string, unknown> | null }
+
+const EVENT: Record<string, string> = {
+  opened: "Opened", updated: "Updated", resolved: "Resolved", claimed: "Claimed", escalated: "Escalated", reassigned: "Assigned", merchant_notified: "Merchant reminded",
+}
+/** "compliance_case.claimed" → "Claimed"; an event without its own words shows its name. */
+const eventLabel = (action: string) => {
+  const key = action.split(".").pop() ?? action
+  return EVENT[key] ?? key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())
 }
 
-type Dialog = "waive" | "revoke" | "escalate" | "reassign" | null
-
-function todayPlus(days: number): string {
+function daysAhead(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
-async function postJson(url: string, body: unknown) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-  const data = await res.json()
-  return { ok: res.ok, data }
+const COPY: Record<Exclude<Kind, "history">, { title: string; done: string; reason: string; required: boolean; min: number; button: string }> = {
+  waive   : { title: "Waive this requirement for a while", done: "Requirement waived", reason: "Reason *",          required: true,  min: 10, button: "Waive" },
+  revoke  : { title: "End the waiver",                     done: "Waiver ended",       reason: "Reason *",          required: true,  min: 1,  button: "End waiver" },
+  escalate: { title: "Escalate this case",                 done: "Case escalated",     reason: "Reason *",          required: true,  min: 1,  button: "Escalate" },
+  reassign: { title: "Assign this case",                   done: "Case assigned",      reason: "Note (optional)",   required: false, min: 0,  button: "Assign" },
 }
 
-/**
- * Per-row compliance actions. 2026-08-26 refinement (CLAUDE.md):
- *  - Waive/Revoke/Notify (MERCHANTS_ACCOUNTS_COMPLIANCE_MANAGE) now require
- *    the actor to already be the CLAIMED owner — the backend enforces
- *    this (assertClaimedByActor), this component just hides the buttons
- *    and shows a hint instead of letting an admin hit a 403.
- *  - Reassign (MERCHANTS_COMPLIANCE_REASSIGN) is a supervisory hand-off —
- *    doesn't require ownership, transfers the case directly, no separate
- *    "accept" step for the target.
- *  - Escalate is hidden once the case was claimed directly out of the
- *    open escalation pool (claimedFromEscalation) — that admin is the
- *    terminal resolver. A reassigned admin can still escalate.
- * A CRITICAL-severity issue also surfaces a "Suspend merchant" shortcut —
- * suspend itself only ever happens on the merchant detail page (one click
- * away), never duplicated into a per-row form here.
- */
-export function ComplianceIssueActions({ issue, canManage, canClaim, canEscalate, canReassign }: Props) {
+/** What the viewer may do with one compliance case: every button comes from the server's capabilities. */
+export function ComplianceIssueActions({ issue }: { issue: ComplianceIssueItem }) {
   const router = useRouter()
-  const session = useAdminSession()
-  const [dialog, setDialog] = useState<Dialog>(null)
-  const [reason, setReason] = useState("")
-  const [expiresAt, setExpiresAt] = useState(todayPlus(14))
+  const can = issue.capabilities
+  const [dialog, setDialog]   = useState<Kind | null>(null)
   const [pending, setPending] = useState<string | null>(null)
-  const [targets, setTargets] = useState<EligibleReviewer[]>([])
-  const [targetAdminId, setTargetAdminId] = useState("")
-  const [loadingTargets, setLoadingTargets] = useState(false)
+  const [reason, setReason]   = useState("")
+  const [until, setUntil]     = useState("")
+  const [target, setTarget]   = useState("")
+  const [targets, setTargets] = useState<EligibleReviewer[] | null>(null)
+  const [events, setEvents]   = useState<CaseEvent[] | null>(null)
+  const [error, setError]     = useState<string | null>(null)
+  const whose = issue.outlet ? `${issue.outlet.name} (${issue.merchant.legalBusinessName})` : issue.merchant.legalBusinessName
 
-  const isWaived = issue.issueStatus === "WAIVED"
-  const kase = issue.case
-  const isMine = kase?.assignedReviewerId === session.id
-  const isEscalated = !!kase?.escalatedByAdminId
-  const isEscalatedByMe = kase?.escalatedByAdminId === session.id
-  const canReceiveEscalation = session.permissions.includes(AdminPermissions.MERCHANTS_COMPLIANCE_RECEIVE_ESCALATION)
-    && !session.scope.isGlobal && session.scope.countryIds.includes(issue.merchant.countryId)
-  // Reassigning out of the open escalation pool needs the narrower
-  // RECEIVE_ESCALATION-holder target list — matches what the backend
-  // will actually enforce on submit (see reassignComplianceCase).
-  const isOpenEscalationPool = isEscalated && !kase?.assignedReviewerId
-  const canShowManageActions = canManage && isMine
-  // "Assign" for a case that's never been claimed (nothing to hand off
-  // from yet — a supervisor is picking the first owner), "Reassign" once
-  // someone already owns it (a genuine hand-off). Same distinction the
-  // user asked for; the backend action (reassignComplianceCase) is
-  // identical either way, this is copy only.
-  const isAssignAction = !kase?.assignedReviewerId
-
-  useEffect(() => {
-    if (dialog !== "reassign") return
-    setLoadingTargets(true)
-    setTargetAdminId("")
-    fetch(`/api/merchants/compliance/cases/eligible-targets?merchantId=${issue.merchant.id}&for=${isOpenEscalationPool ? "escalate" : "reassign"}`)
-      .then((r) => r.json())
-      .then((data) => setTargets(data?.data ?? []))
-      .catch(() => setTargets([]))
-      .finally(() => setLoadingTargets(false))
-  }, [dialog, issue.merchant.id, isOpenEscalationPool])
-
-  async function doNotify() {
-    setPending("notify")
-    const { ok, data } = await postJson("/api/merchants/compliance/notify", {
-      merchantId: issue.merchant.id, documentTypeId: issue.documentType.id, issueType: issue.caseKind,
-    })
-    if (ok) toast.success(data?.data?.sent ? "Merchant notified by email" : "Notification recorded (email not sent — not configured)")
-    else toast.error("Failed to notify", { description: data.message })
+  async function act(key: string, url: string, body: object, done: string) {
+    setPending(key)
+    const res = await send(url, "POST", body)
     setPending(null)
+    if (!res.ok) {
+      if (key === "claim" || key === "notify") toast.error("The action failed", { description: res.message })
+      else setError(res.message)
+      return
+    }
+    toast.success(done)
+    setDialog(null)
+    router.refresh()
   }
 
-  async function doClaim() {
-    setPending("claim")
-    const { ok, data } = await postJson("/api/merchants/compliance/cases/claim", {
-      merchantId: issue.merchant.id, documentTypeId: issue.documentType.id, issueType: issue.caseKind,
-    })
-    if (ok) { toast.success("Case claimed"); router.refresh() }
-    else toast.error("Failed to claim", { description: data.message })
-    setPending(null)
+  async function open(kind: Kind) {
+    setDialog(kind); setReason(""); setError(null); setTarget(""); setUntil(daysAhead(14))
+    if (kind === "reassign") {
+      setTargets(null)
+      const res = await send<EligibleReviewer[]>(`/api/merchants/compliance/cases/eligible-targets?caseId=${issue.id}&for=reassign`)
+      setTargets(res.ok ? res.data : [])
+      if (!res.ok) setError(res.message)
+    }
+    if (kind === "history") {
+      setEvents(null)
+      const res = await send<CaseEvent[]>(`/api/merchants/compliance/cases/${issue.id}/history`)
+      if (res.ok) setEvents(res.data)
+      else setError(res.message)
+    }
   }
 
-  async function doEscalate() {
-    if (!reason.trim()) return
-    setPending("escalate")
-    const { ok, data } = await postJson("/api/merchants/compliance/cases/escalate", {
-      merchantId: issue.merchant.id, documentTypeId: issue.documentType.id, issueType: issue.caseKind, reason: reason.trim(),
-    })
-    if (ok) { toast.success("Case escalated"); setDialog(null); router.refresh() }
-    else toast.error("Failed to escalate", { description: data.message })
-    setPending(null)
+  function submit() {
+    const words = reason.trim() || undefined
+    if (dialog === "waive")    return act(dialog, "/api/merchants/compliance/waivers", { caseId: issue.id, reason: words, expiresAt: new Date(`${until}T23:59:59`).toISOString() }, COPY.waive.done)
+    if (dialog === "revoke")   return act(dialog, `/api/merchants/compliance/waivers/${issue.waiver?.id}/revoke`, { reason: words }, COPY.revoke.done)
+    if (dialog === "escalate") return act(dialog, "/api/merchants/compliance/cases/escalate", { caseId: issue.id, reason: words }, COPY.escalate.done)
+    if (dialog === "reassign") return act(dialog, "/api/merchants/compliance/cases/reassign", { caseId: issue.id, targetAdminId: target, reason: words }, COPY.reassign.done)
   }
 
-  async function doReassign() {
-    if (!targetAdminId) return
-    setPending("reassign")
-    const { ok, data } = await postJson("/api/merchants/compliance/cases/reassign", {
-      merchantId: issue.merchant.id, documentTypeId: issue.documentType.id, issueType: issue.caseKind,
-      targetAdminId, reason: reason.trim() || undefined,
-    })
-    if (ok) { toast.success("Case reassigned"); setDialog(null); router.refresh() }
-    else toast.error("Failed to reassign", { description: data.message })
-    setPending(null)
-  }
-
-  async function doWaive() {
-    if (!reason.trim() || !expiresAt) return
-    setPending("waive")
-    const { ok, data } = await postJson("/api/merchants/compliance/waivers", {
-      merchantId: issue.merchant.id, documentTypeId: issue.documentType.id, reason: reason.trim(), expiresAt: new Date(expiresAt).toISOString(),
-    })
-    if (ok) { toast.success("Compliance issue waived"); setDialog(null); router.refresh() }
-    else toast.error("Failed to waive", { description: data.message })
-    setPending(null)
-  }
-
-  async function doRevoke() {
-    if (!issue.waiver) return
-    setPending("revoke")
-    const { ok, data } = await postJson(`/api/merchants/compliance/waivers/${issue.waiver.id}/revoke`, { reason: reason.trim() || undefined })
-    if (ok) { toast.success("Waiver revoked"); setDialog(null); router.refresh() }
-    else toast.error("Failed to revoke", { description: data.message })
-    setPending(null)
-  }
+  const copy     = dialog && dialog !== "history" ? COPY[dialog] : null
+  const complete = !!copy && (!copy.required || reason.trim().length >= copy.min) && (dialog !== "waive" || !!until) && (dialog !== "reassign" || !!target)
+  const pill     = "gap-1.5 rounded-full"
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      {isWaived ? (
-        <>
-          {canShowManageActions && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setReason(""); setDialog("revoke") }}>
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Revoke
-            </Button>
-          )}
-          {canManage && !isMine && kase && (
-            <span className="text-xs text-muted-foreground">Claimed by {kase.assignedReviewerName ?? "another admin"} — claim to revoke</span>
-          )}
-          {canReassign && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setReason(""); setDialog("reassign") }}>
-              <UserCog className="h-3.5 w-3.5" />
-              {isAssignAction ? "Assign" : "Reassign"}
-            </Button>
-          )}
-        </>
-      ) : (
-        <>
-          {issue.severity === "CRITICAL" && (
-            <Link
-              href={`/merchants/accounts/${issue.merchant.id}`}
-              className="inline-flex items-center gap-1 rounded-full border border-destructive/40 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive-bg"
-            >
-              Suspend merchant <ArrowUpRight className="h-3 w-3" />
-            </Link>
-          )}
-
-          {canClaim && !kase?.assignedReviewerId && !isEscalated && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doClaim}>
-              {pending === "claim" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
-              Claim
-            </Button>
-          )}
-          {canReceiveEscalation && isOpenEscalationPool && !isEscalatedByMe && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doClaim}>
-              {pending === "claim" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
-              Claim escalation
-            </Button>
-          )}
-          {/* Escalate now requires you already hold the claim — no more
-              escalating an unclaimed case straight out from under whoever
-              might claim it (see assertClaimedForEscalate on the backend). */}
-          {canEscalate && isMine && !kase?.claimedFromEscalation && !isEscalatedByMe && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setReason(""); setDialog("escalate") }}>
-              <Flag className="h-3.5 w-3.5" />
-              Escalate
-            </Button>
-          )}
-          {canEscalate && !canManage && !isMine && !kase?.assignedReviewerId && !isEscalated && (
-            <span className="text-xs text-muted-foreground">Claim before you can escalate</span>
-          )}
-          {canReassign && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" onClick={() => { setReason(""); setDialog("reassign") }}>
-              <UserCog className="h-3.5 w-3.5" />
-              {isAssignAction ? "Assign" : "Reassign"}
-            </Button>
-          )}
-
-          {canShowManageActions && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doNotify}>
-              {pending === "notify" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}
-              Notify
-            </Button>
-          )}
-          {canShowManageActions && (
-            <Button type="button" variant="outline" size="sm" className="rounded-full gap-1.5 text-warning hover:bg-warning-bg" onClick={() => { setReason(""); setExpiresAt(todayPlus(14)); setDialog("waive") }}>
-              <ShieldOff className="h-3.5 w-3.5" />
-              Waive
-            </Button>
-          )}
-          {canManage && !isMine && kase?.assignedReviewerId && (
-            <span className="text-xs text-muted-foreground">Claimed by {kase.assignedReviewerName ?? "another admin"} — claim to manage</span>
-          )}
-          {canManage && !kase?.assignedReviewerId && !canClaim && (
-            <span className="text-xs text-muted-foreground">Unclaimed — claim before you can manage it</span>
-          )}
-        </>
+      {can.canClaim && (
+        <Button type="button" variant="outline" size="sm" className={pill} disabled={!!pending} onClick={() => act("claim", "/api/merchants/compliance/cases/claim", { caseId: issue.id }, "Case claimed")}>
+          {pending === "claim" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}Claim
+        </Button>
       )}
+      {can.canNotify && (
+        <Button type="button" variant="outline" size="sm" className={pill} disabled={!!pending} onClick={() => act("notify", "/api/merchants/compliance/notify", { caseId: issue.id }, "Merchant reminded")}>
+          {pending === "notify" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}Remind
+        </Button>
+      )}
+      {can.canWaive && <Button type="button" variant="warning" size="sm" className={pill} disabled={!!pending} onClick={() => open("waive")}><ShieldOff className="h-3.5 w-3.5" />Waive</Button>}
+      {can.canRevokeWaiver && issue.waiver && <Button type="button" variant="outline" size="sm" className={pill} disabled={!!pending} onClick={() => open("revoke")}><ShieldCheck className="h-3.5 w-3.5" />End waiver</Button>}
+      {can.canEscalate && <Button type="button" variant="outline" size="sm" className={pill} disabled={!!pending} onClick={() => open("escalate")}><Flag className="h-3.5 w-3.5" />Escalate</Button>}
+      {can.canReassign && <Button type="button" variant="outline" size="sm" className={pill} disabled={!!pending} onClick={() => open("reassign")}><UserCog className="h-3.5 w-3.5" />{issue.case?.assignedReviewerId ? "Reassign" : "Assign"}</Button>}
+      <Button type="button" variant="ghost" size="sm" className={pill} onClick={() => open("history")}><History className="h-3.5 w-3.5" />History</Button>
 
-      <AlertDialog open={dialog !== null} onOpenChange={(o) => !pending && !o && setDialog(null)}>
-        <AlertDialogContent className="rounded-2xl">
-          {dialog === "waive" && (
+      <Dialog open={dialog !== null} onOpenChange={(o) => !o && !pending && setDialog(null)}>
+        <DialogContent className="rounded-2xl text-left">
+          {dialog === "history" && (
             <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-warning h-11 w-11"><ShieldOff className="h-5 w-5" /></div>
-                <AlertDialogTitle>Waive compliance issue</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {issue.documentType.name} for {issue.merchant.legalBusinessName} won&apos;t count as an open issue until it expires. The underlying document status is unchanged — this is an exception, not an approval.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
+              <DialogHeader>
+                <DialogTitle>{issue.documentType.name}: case history</DialogTitle>
+                <DialogDescription>{whose}</DialogDescription>
+              </DialogHeader>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              {!events && !error && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Loading" />}
+              <ol className="max-h-[55vh] space-y-2 overflow-y-auto">
+                {events?.map((e) => (
+                  <li key={e.id} className="rounded-xl bg-muted/40 px-3.5 py-2.5 text-xs">
+                    <p className="font-medium text-foreground">{eventLabel(e.action)} {e.bySystem ? "automatically" : `by ${e.byName ?? "an admin"}`}</p>
+                    {typeof e.metadata?.reason === "string" && <p className="mt-0.5 text-foreground">{e.metadata.reason}</p>}
+                    <p className="mt-0.5 text-muted-foreground">{moment(e.at)}</p>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+          {copy && dialog && dialog !== "history" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{copy.title}</DialogTitle>
+                <DialogDescription>
+                  {issue.documentType.name}, {whose}.{" "}
+                  {dialog === "waive" && "The document is still missing or out of date; only its consequence is lifted, until the day you choose."}
+                  {dialog === "revoke" && "The requirement counts again at once."}
+                  {dialog === "escalate" && "It goes to the admins who receive escalations in this country, and you can no longer act on it."}
+                  {dialog === "reassign" && "They become responsible for it at once."}
+                </DialogDescription>
+              </DialogHeader>
               <div className="space-y-3">
+                {dialog === "reassign" && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs" htmlFor="case-target">Assign to *</Label>
+                    <Select value={target} onValueChange={setTarget} disabled={!targets?.length}>
+                      <SelectTrigger id="case-target" className="w-full rounded-xl text-sm">
+                        <SelectValue placeholder={!targets ? "Loading admins…" : targets.length === 0 ? "Nobody else can take it" : "Select an admin…"} />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {targets?.map((t) => <SelectItem key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {dialog === "waive" && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs" htmlFor="case-until">Until *</Label>
+                    <Input id="case-until" type="date" value={until} min={daysAhead(1)} onChange={(e) => setUntil(e.target.value)} className="rounded-xl text-sm" />
+                  </div>
+                )}
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Reason *</Label>
-                  <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why this exception is being granted…" className="min-h-20 text-sm" />
+                  <Label className="text-xs" htmlFor="case-reason">{copy.reason}</Label>
+                  <Textarea id="case-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20 text-sm" placeholder={copy.min > 1 ? `At least ${copy.min} characters` : undefined} />
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Waived until *</Label>
-                  <Input type="date" value={expiresAt} min={todayPlus(1)} onChange={(e) => setExpiresAt(e.target.value)} className="rounded-xl text-sm" />
-                </div>
+                {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" className="rounded-full gap-1.5" disabled={pending !== null || !reason.trim() || !expiresAt} onClick={doWaive}>
-                  {pending === "waive" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "waive" ? "Saving…" : "Confirm Waive"}
+              <DialogFooter>
+                <Button type="button" variant="outline" className="rounded-full" disabled={!!pending} onClick={() => setDialog(null)}>Cancel</Button>
+                <Button type="button" className="gap-1.5 rounded-full" disabled={!!pending || !complete} onClick={submit}>
+                  {pending && <Loader2 className="h-4 w-4 animate-spin" />}{copy.button}
                 </Button>
-              </AlertDialogFooter>
+              </DialogFooter>
             </>
           )}
-          {dialog === "revoke" && (
-            <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-success h-11 w-11"><ShieldCheck className="h-5 w-5" /></div>
-                <AlertDialogTitle>Revoke waiver</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This issue ({issue.documentType.name} — {issue.merchant.legalBusinessName}) will count toward open issues again immediately.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Reason (optional)</Label>
-                <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why this waiver is being revoked…" className="min-h-20 text-sm" />
-              </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" className="rounded-full gap-1.5" disabled={pending !== null} onClick={doRevoke}>
-                  {pending === "revoke" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "revoke" ? "Saving…" : "Confirm Revoke"}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          )}
-          {dialog === "escalate" && (
-            <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-danger h-11 w-11"><Flag className="h-5 w-5" /></div>
-                <AlertDialogTitle>Escalate compliance case</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {issue.documentType.name} for {issue.merchant.legalBusinessName} will move to the escalation pool for this country's senior reviewers. Once someone claims it from the pool, they must resolve it directly — it can't be escalated again.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Reason *</Label>
-                <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why this needs senior review…" className="min-h-20 text-sm" />
-              </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" variant="destructive" className="rounded-full gap-1.5" disabled={pending !== null || !reason.trim()} onClick={doEscalate}>
-                  {pending === "escalate" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "escalate" ? "Saving…" : "Confirm Escalate"}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          )}
-          {dialog === "reassign" && (
-            <>
-              <AlertDialogHeader>
-                <div className="icon-badge icon-badge-primary h-11 w-11"><UserCog className="h-5 w-5" /></div>
-                <AlertDialogTitle>{isAssignAction ? "Assign compliance case" : "Reassign compliance case"}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {issue.documentType.name} for {issue.merchant.legalBusinessName} will be assigned directly — the new owner is responsible immediately, no separate claim step.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Assign to *</Label>
-                  <Select value={targetAdminId} onValueChange={setTargetAdminId} disabled={loadingTargets}>
-                    <SelectTrigger className="w-full rounded-xl text-sm">
-                      <SelectValue placeholder={loadingTargets ? "Loading admins…" : targets.length === 0 ? "No eligible admins found" : "Select an admin…"} />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                      {targets.map((t) => (
-                        <SelectItem key={t.id} value={t.id}>{t.firstName} {t.lastName} — {t.email}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Note (optional)</Label>
-                  <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={isAssignAction ? "Why this is being assigned…" : "Why this is being reassigned…"} className="min-h-20 text-sm" />
-                </div>
-              </div>
-              <AlertDialogFooter>
-                <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)} disabled={pending !== null}>Cancel</Button>
-                <Button type="button" className="rounded-full gap-1.5" disabled={pending !== null || !targetAdminId} onClick={doReassign}>
-                  {pending === "reassign" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {pending === "reassign" ? "Saving…" : isAssignAction ? "Confirm Assign" : "Confirm Reassign"}
-                </Button>
-              </AlertDialogFooter>
-            </>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -33,13 +33,14 @@ export function OutletInspectionCard({
   const { data, isLoading } = useOutletInspections(outletId)
 
   // Nothing to show if this country doesn't require inspections and none exist.
-  const required = readiness?.inspectionRequired ?? true
+  const required = data?.required ?? readiness?.inspectionRequired ?? true
   if (isLoading) return <Skeleton className="h-24 w-full rounded-2xl" />
-  if (!data || (data.length === 0 && !required)) return null
+  if (!data || (data.inspections.length === 0 && !required)) return null
 
-  const current = data.find((i) => i.status === "SCHEDULED" || i.status === "IN_PROGRESS")
-    ?? data.find((i) => ["PASSED", "FAILED", "WAIVED"].includes(i.status))
-    ?? data[0]
+  const { inspections } = data
+  const current = inspections.find((i) => i.status === "SCHEDULED" || i.status === "IN_PROGRESS")
+    ?? inspections.find((i) => ["PASSED", "FAILED", "WAIVED"].includes(i.status))
+    ?? inspections[0]
 
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
@@ -79,8 +80,13 @@ export function OutletInspectionCard({
                   {current.failureReasons.length > 0
                     ? `Address: ${current.failureReasons.join("; ")}. `
                     : ""}
-                  Contact support to arrange a re-inspection.
+                  {current.remediationDueAt ? `Put this right by ${fmt(current.remediationDueAt)}. ` : ""}
+                  We will arrange another visit.
                 </p>
+              )}
+              {current.findings && <p className="mt-0.5 text-[var(--muted-foreground)]">{current.findings}</p>}
+              {required && !data.valid && ["PASSED", "WAIVED"].includes(current.status) && (
+                <p className="mt-0.5 text-[var(--warning)]">It is no longer valid. A new inspection is needed.</p>
               )}
               {current.status === "WAIVED" && (
                 <p className="mt-0.5 text-[var(--muted-foreground)]">The inspection requirement has been waived for this outlet.</p>

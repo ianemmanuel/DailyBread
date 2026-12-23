@@ -1,6 +1,7 @@
 import { FileText, Settings2 } from "lucide-react"
 import { UpdateOutletForm } from "@/components/outlets/UpdateOutletForm"
-import { OutletDocumentsSection } from "@/components/outlets/OutletDocumentsSection"
+import { DocumentsSection } from "@/components/documents/DocumentsSection"
+import { outletDocuments } from "@/lib/documents"
 import type { Outlet } from "@/types/outlet"
 
 /*
@@ -54,7 +55,7 @@ export function OutletEditSections({ outlet }: { outlet: Outlet }) {
         title="Documents"
         description="Permits and licences required for this location"
       >
-        <OutletDocumentsSection outletId={outlet.id} />
+        <DocumentsSection api={outletDocuments(outlet.id)} />
       </Panel>
     </>
   )

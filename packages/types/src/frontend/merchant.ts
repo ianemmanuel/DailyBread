@@ -26,23 +26,9 @@ export type {
   MerchantSessionApplication,
   MerchantSessionAccount,
   MerchantDocument,
-  DocumentRequirement,
-  UploadedDocumentInfo,
-  DocumentRequirementsResponse,
   DocumentProgress,
   PresignUploadRequest,
   PresignUploadResponse,
-  UpsertDocumentRequest,
-  UpsertDocumentResponse,
-  MerchantDocumentActionStatus,
-  MerchantAccountDocumentStatusRow,
-  UpsertAccountDocumentRequest,
-  UpsertAccountDocumentResponse,
-  OutletDocumentSeverity,
-  OutletDocumentStatusRow,
-  UpsertOutletDocumentRequest,
-  UpsertOutletDocumentResponse,
-  AdminOutletDocumentRow,
   MerchantProfile,
   ProfileReviewStatus,
   UpsertMerchantProfileRequest,
@@ -59,9 +45,6 @@ export type {
   OutletGeographyBlocker,
   OutletClearanceStatus,
   OutletGoLiveBlocker,
-  OutletInspectionStatus,
-  OutletInspectionRow,
-  OutletInspectionPolicy,
   OutletMealPlanBlocker,
   OutletMealPlanReadiness,
   AddPayoutAccountRequest,
@@ -95,8 +78,26 @@ export type {
   MerchantPlacement,
 } from "../domain/geography-evaluation"
 
+//* Documents and inspections (merchant Part 3; served by the Go backend)
+export type {
+  ComplianceDocument,
+  ComplianceSeverity,
+  MerchantDocumentActionStatus,
+  MerchantAccountDocumentStatusRow,
+  OutletDocumentStatusRow,
+  PresignDocumentRequest,
+  PresignDocumentResponse,
+  UpsertDocumentRequest,
+  UpsertAccountDocumentRequest,
+  UpsertOutletDocumentRequest,
+  OutletInspectionPolicy,
+  OutletInspectionStatus,
+  MerchantInspection,
+  MerchantInspections,
+} from "../domain/compliance"
 
-import type { MerchantApplication, DocumentProgress, UploadedDocumentInfo } from "../domain/merchant"
+import type { MerchantApplication, DocumentProgress } from "../domain/merchant"
+import type { ComplianceDocument } from "../domain/compliance"
 import type { MerchantApplicationStatus } from "../enums/merchant"
 
 /*
@@ -134,16 +135,31 @@ export interface MerchantApplicationDetail extends MerchantApplication {
   canStartNew : boolean
 }
 
+/** The applicant's own upload. */
+export type ApplicationDocument = Pick<ComplianceDocument,
+  | "id" | "documentTypeId" | "documentNumber" | "documentName" | "fileSize" | "mimeType" | "status" | "issueDate"
+  | "expiryDate" | "reviewedAt" | "rejectionReason" | "revisionNotes" | "version">
+
 /** A document an application is asked for, and where the applicant's own stands. */
 export interface ApplicationRequirement {
   documentTypeId  : string
   name            : string
   description     : string | null
   instructions    : string | null
+  sampleUrl?      : string | null
   requiresExpiry  : boolean
   isRequired      : boolean
+  /** The law asks for it: an application cannot be approved without it. */
+  legallyMandatory: boolean
   uploaded        : boolean
-  uploadedDocument: (UploadedDocumentInfo & { expiryDate: string | null; rejectionReason: string | null; revisionNotes: string | null }) | null
+  uploadedDocument: ApplicationDocument | null
+}
+
+/** GET /merchant/v1/documents/requirements. */
+export interface DocumentRequirementsResponse {
+  application : { id: string; status: MerchantApplicationStatus }
+  requirements: ApplicationRequirement[]
+  progress    : DocumentProgress
 }
 
 interface ApplicationReadiness {

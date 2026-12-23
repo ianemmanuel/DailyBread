@@ -1,6 +1,6 @@
 import { FileText } from "lucide-react"
 import { EmptyState } from "@/components/shared/EmptyState"
-import { scopeLabel } from "@/components/document-types/ActiveDocumentsTable"
+import { scopeLabel, typeNecessity } from "@/lib/documents/labels"
 import type { DocumentTypeConfig } from "@/types/document-type.types"
 
 interface Props {
@@ -36,9 +36,7 @@ export function CountryDocumentsPreview({ documentTypes }: Props) {
             <p className="truncate text-sm font-medium text-foreground">{dt.name}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className={dt.isRequired ? "badge-warning" : "badge-neutral"}>
-              {dt.isRequired ? "Mandatory" : "Optional"}
-            </span>
+            <span className={typeNecessity(dt).cls}>{typeNecessity(dt).label}</span>
             <span className="badge-neutral">{scopeLabel(dt)}</span>
           </div>
         </li>

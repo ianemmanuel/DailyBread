@@ -1,61 +1,20 @@
-import { auth } from "@clerk/nextjs/server"
-import { revalidateTag } from "next/cache"
 import { NextRequest, NextResponse } from "next/server"
+import { proxyToBackend } from "@/lib/api/proxy"
 
-const BACKEND = process.env.BACKEND_API_URL
-const ALLOWED = ["approve", "reject", "signed-url"] as const
+const GET_ACTIONS = ["signed-url", "history"]
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ documentId: string; action: string }> },
-) {
-  try {
-    const { documentId, action } = await params
-    if (!ALLOWED.includes(action as (typeof ALLOWED)[number]) || action === "signed-url") {
-      return NextResponse.json({ message: "Invalid action" }, { status: 400 })
-    }
-    const { getToken } = await auth()
-    const token = await getToken()
-    if (!token) return NextResponse.json({ message: "Unauthorized" }, { status: 401 })
+const POST_ACTIONS = ["approve", "reject", "invalidate"]
 
-    const body = await req.text()
-    const res = await fetch(`${BACKEND}/admin/v1/merchants/outlet-documents/${documentId}/${action}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: body || undefined,
-    })
-    const data = await res.json().catch(() => ({}))
-    if (res.ok) {
-      const outletId = new URL(req.url).searchParams.get("outletId")
-      if (outletId) revalidateTag(`outlet-${outletId}`, {})
-      revalidateTag("merchant-outlets-admin", {})
-    }
-    return NextResponse.json(data, { status: res.status })
-  } catch (err) {
-    console.error("[admin-outlet-doc-action]", err)
-    return NextResponse.json({ message: "Internal error" }, { status: 500 })
-  }
+/** GET /api/merchants/outlet-documents/[documentId]/(signed-url | history) */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ documentId: string; action: string }> }) {
+  const { documentId, action } = await params
+  if (!GET_ACTIONS.includes(action)) return NextResponse.json({ message: "Invalid action" }, { status: 400 })
+  return proxyToBackend(req, `/admin/v1/merchants/outlet-documents/${encodeURIComponent(documentId)}/${action}`, { label: "outlet-documents-read" })
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ documentId: string; action: string }> },
-) {
-  try {
-    const { documentId, action } = await params
-    if (action !== "signed-url") return NextResponse.json({ message: "Invalid action" }, { status: 400 })
-    const { getToken } = await auth()
-    const token = await getToken()
-    if (!token) return NextResponse.json({ message: "Unauthorized" }, { status: 401 })
-
-    const res = await fetch(`${BACKEND}/admin/v1/merchants/outlet-documents/${documentId}/signed-url`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
-  } catch (err) {
-    console.error("[admin-outlet-doc-signed-url]", err)
-    return NextResponse.json({ message: "Internal error" }, { status: 500 })
-  }
+/** POST /api/merchants/outlet-documents/[documentId]/(approve | reject | invalidate) */
+export async function POST(req: NextRequest, { params }: { params: Promise<{ documentId: string; action: string }> }) {
+  const { documentId, action } = await params
+  if (!POST_ACTIONS.includes(action)) return NextResponse.json({ message: "Invalid action" }, { status: 400 })
+  return proxyToBackend(req, `/admin/v1/merchants/outlet-documents/${encodeURIComponent(documentId)}/${action}`, { expire: ["merchant-applications", "outlet-applications", "merchant-outlets-admin"], label: "outlet-documents-decision" })
 }

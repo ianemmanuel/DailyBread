@@ -5,18 +5,10 @@ import { z } from "zod"
  * PLAN 1.7/1.8; the approved extension of the Express → Go internal exception,
  * Go ADR-0003 §6).
  *
- * The Go backend's Compliance module owns the rule and is the ONLY writer of
- * Outlet.clearanceStatus / clearanceUpdatedAt. The outlet-document workflows
- * stay in Express for now (uploads, admin review, the expiry cron) and ask Go:
- *
- *   hold      — BEFORE any change that can reduce clearance (a replacement
- *               upload, a rejection): Go closes the outlet first. If Go cannot
- *               be reached the change is refused, so a stale CLEARED can never
- *               outlive a document change.
- *   recompute — AFTER the change commits: Go decides and stores the verdict.
- *               If this fails the outlet simply stays closed (the hold) and
- *               Go's reconciliation repairs it; it is never approval.
- *   check     — the LIVE itemised verdict (writes nothing), for display.
+ * The Go backend's Compliance module owns documents, inspections and the rule
+ * (merchant PLAN Part 3). This is a compatibility READER, for the outlet pages
+ * Express still serves: the live itemised verdict, and whether the premises
+ * inspection stands. It is removed with those pages' readiness in Part 4.
  *
  * FAILS CLOSED, like the geography client: missing configuration, a timeout, a
  * network error, a non-2xx answer or a body outside the contract throw
@@ -28,7 +20,7 @@ export const COMPLIANCE_TIMEOUT_MS = 2_000
 export type ComplianceUnavailableCause =
   | "NOT_CONFIGURED" | "TIMEOUT" | "NETWORK" | "HTTP_STATUS" | "MALFORMED_RESPONSE"
 
-/** Clearance could not be obtained or applied. Never treat it as cleared. */
+/** Clearance could not be obtained. Never treat it as cleared. */
 export class ComplianceUnavailableError extends Error {
   readonly reason: ComplianceUnavailableCause
   readonly status?: number
@@ -44,17 +36,24 @@ export class ComplianceUnavailableError extends Error {
 const item = z.object({
   documentTypeId: z.string(),
   name          : z.string(),
-  status        : z.enum(["MISSING", "PENDING_REVIEW", "APPROVED", "EXPIRED", "REJECTED"]),
+  status        : z.enum(["MISSING", "PENDING_REVIEW", "APPROVED", "EXPIRED", "REJECTED", "INVALIDATED", "EXPIRY_MISSING"]),
+}).strict()
+
+const inspection = z.object({
+  required: z.boolean(),
+  valid   : z.boolean(),
+  blocker : z.enum([
+    "INSPECTION_REQUIRED", "INSPECTION_SCHEDULED", "INSPECTION_IN_PROGRESS", "INSPECTION_FAILED", "INSPECTION_EXPIRED",
+  ]).nullable(),
 }).strict()
 
 const verdict = z.object({
   status   : z.enum(["CLEARED", "PENDING_DOCUMENTS"]),
   documents: z.array(item),
+  inspection,
 }).strict()
 
-const held = z.object({ status: z.literal("PENDING_DOCUMENTS") }).strict()
-
-const envelope = <T extends z.ZodTypeAny>(data: T) => z.object({ status: z.literal("success"), data }).passthrough()
+const envelope = z.object({ status: z.literal("success"), data: verdict }).passthrough()
 
 export type OutletClearanceVerdict = z.infer<typeof verdict>
 export type OutletClearanceItem = z.infer<typeof item>
@@ -71,37 +70,32 @@ export interface ComplianceClientConfig {
 export interface ComplianceClient {
   /** The live verdict (writes nothing). A missing outlet is `null`. */
   check(outletId: string): Promise<OutletClearanceVerdict | null>
-  /** Decide and store the outlet's clearance. A missing outlet is `null`. */
-  recompute(outletId: string): Promise<OutletClearanceVerdict | null>
-  /** Close the outlet (PENDING_DOCUMENTS) before a change that can reduce clearance. */
-  hold(outletId: string): Promise<void>
 }
 
 export function createComplianceClient(config: ComplianceClientConfig): ComplianceClient {
   const doFetch   = config.fetch ?? globalThis.fetch
   const timeoutMs = config.timeoutMs ?? COMPLIANCE_TIMEOUT_MS
 
-  async function call<T>(method: "GET" | "POST", outletId: string, suffix: string, schema: z.ZodType<T>): Promise<T | null> {
+  async function check(outletId: string): Promise<OutletClearanceVerdict | null> {
     if (!config.baseUrl || !config.secret) {
       throw new ComplianceUnavailableError("NOT_CONFIGURED", "Outlet clearance is not configured (GO_INTERNAL_URL, INTERNAL_API_SECRET)")
     }
-    const url = `${config.baseUrl.replace(/\/+$/, "")}/internal/v1/compliance/outlets/${encodeURIComponent(outletId)}/clearance${suffix}`
+    const url = `${config.baseUrl.replace(/\/+$/, "")}/internal/v1/compliance/outlets/${encodeURIComponent(outletId)}/clearance`
 
     let res: Response
     try {
       res = await doFetch(url, {
-        method,
-        headers : { "X-Internal-Secret": config.secret, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
-        body    : method === "POST" ? "{}" : undefined,
+        method  : "GET",
+        headers : { "X-Internal-Secret": config.secret },
         signal  : AbortSignal.timeout(timeoutMs),
         redirect: "error",
       })
     } catch (err) {
       const name = (err as { name?: string } | null)?.name
       if (name === "TimeoutError" || name === "AbortError") {
-        throw new ComplianceUnavailableError("TIMEOUT", `Clearance${suffix} timed out after ${timeoutMs} ms`)
+        throw new ComplianceUnavailableError("TIMEOUT", `Clearance timed out after ${timeoutMs} ms`)
       }
-      throw new ComplianceUnavailableError("NETWORK", `Clearance${suffix} could not be reached`)
+      throw new ComplianceUnavailableError("NETWORK", `Clearance could not be reached`)
     }
 
     // The only answer that is not "unavailable": Go found no such outlet.
@@ -111,28 +105,21 @@ export function createComplianceClient(config: ComplianceClientConfig): Complian
     }
     if (!res.ok) {
       await res.body?.cancel().catch(() => undefined)
-      throw new ComplianceUnavailableError("HTTP_STATUS", `Clearance${suffix} answered ${res.status}`, res.status)
+      throw new ComplianceUnavailableError("HTTP_STATUS", `Clearance answered ${res.status}`, res.status)
     }
 
     let json: unknown
     try {
       json = await res.json()
     } catch {
-      throw new ComplianceUnavailableError("MALFORMED_RESPONSE", `Clearance${suffix} answered a body that is not JSON`)
+      throw new ComplianceUnavailableError("MALFORMED_RESPONSE", `Clearance answered a body that is not JSON`)
     }
-    const parsed = envelope(schema).safeParse(json)
+    const parsed = envelope.safeParse(json)
     if (!parsed.success) {
-      throw new ComplianceUnavailableError("MALFORMED_RESPONSE", `Clearance${suffix} answered outside the contract`)
+      throw new ComplianceUnavailableError("MALFORMED_RESPONSE", `Clearance answered outside the contract`)
     }
-    return parsed.data.data as T
+    return parsed.data.data
   }
 
-  return {
-    check    : (outletId) => call("GET", outletId, "", verdict),
-    recompute: (outletId) => call("POST", outletId, "/recompute", verdict),
-    async hold(outletId) {
-      // A held outlet that does not exist has nothing to protect.
-      await call("POST", outletId, "/hold", held)
-    },
-  }
+  return { check }
 }

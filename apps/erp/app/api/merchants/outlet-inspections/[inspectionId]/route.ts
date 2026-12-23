@@ -1,26 +1,14 @@
-import { auth } from "@clerk/nextjs/server"
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
+import { proxyToBackend } from "@/lib/api/proxy"
 
-const BACKEND = process.env.BACKEND_API_URL
+/** GET /api/merchants/outlet-inspections/[inspectionId] */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ inspectionId: string }> }) {
+  const { inspectionId } = await params
+  return proxyToBackend(req, `/admin/v1/merchants/outlet-inspections/${encodeURIComponent(inspectionId)}`, { label: "inspection-detail" })
+}
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ inspectionId: string }> },
-) {
-  try {
-    const { inspectionId } = await params
-    const { getToken } = await auth()
-    const token = await getToken()
-    if (!token) return NextResponse.json({ message: "Unauthorized" }, { status: 401 })
-
-    const res = await fetch(`${BACKEND}/admin/v1/merchants/outlet-inspections/${inspectionId}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
-  } catch (err) {
-    console.error("[admin-outlet-inspection-detail]", err)
-    return NextResponse.json({ message: "Internal error" }, { status: 500 })
-  }
+/** PATCH /api/merchants/outlet-inspections/[inspectionId] */
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ inspectionId: string }> }) {
+  const { inspectionId } = await params
+  return proxyToBackend(req, `/admin/v1/merchants/outlet-inspections/${encodeURIComponent(inspectionId)}`, { expire: ["outlet-inspections-admin"], label: "inspection-reassign" })
 }
