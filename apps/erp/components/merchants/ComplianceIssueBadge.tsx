@@ -1,11 +1,22 @@
 import type { ComplianceIssueItem } from "@/types"
 
-/** Shared status badge — same rendering on /merchants/compliance and the merchant detail page's Compliance section. */
+const BADGE: Record<ComplianceIssueItem["issueStatus"], [string, string]> = {
+  WAIVED       : ["badge-info",    "Waived"],
+  MISSING      : ["badge-danger",  "Missing"],
+  EXPIRED      : ["badge-danger",  "Expired"],
+  EXPIRING_SOON: ["badge-warning", "Expiring soon"],
+  INVALIDATED  : ["badge-danger",  "No longer accepted"],
+}
+
+/** Where a compliance issue stands, with what softens it for now. */
 export function ComplianceIssueBadge({ issue }: { issue: ComplianceIssueItem }) {
-  if (issue.issueStatus === "WAIVED") return <span className="badge-success">Waived</span>
-  if (issue.issueStatus === "MISSING") return <span className="badge-danger">Missing</span>
-  if (issue.issueStatus === "EXPIRING_SOON") return <span className="badge-warning">Expiring soon</span>
-  return issue.inGracePeriod
-    ? <span className="badge-warning">Expired (grace period)</span>
-    : <span className="badge-danger">Expired</span>
+  const [cls, label] = BADGE[issue.issueStatus] ?? ["badge-neutral", issue.issueStatus]
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span className={cls}>{label}</span>
+      {issue.inGracePeriod && <span className="badge-warning">Grace period</span>}
+      {issue.replacementPending && <span className="badge-neutral">New one in review</span>}
+      {issue.blocking && issue.issueStatus !== "WAIVED" && <span className="badge-danger">In effect</span>}
+    </span>
+  )
 }

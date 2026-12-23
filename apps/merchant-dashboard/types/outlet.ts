@@ -1,13 +1,12 @@
 import type {
   MerchantOutletGoLiveStatus as OutletGoLiveStatus, OutletClearanceStatus, OutletGoLiveBlocker,
-  OutletInspectionStatus, OutletInspectionRow, OutletMealPlanReadiness, OutletMealPlanBlocker,
+  OutletInspectionStatus, OutletMealPlanReadiness, OutletMealPlanBlocker,
 } from "@repo/types/merchant-app"
 export type {
   OutletGoLiveStatus, OutletClearanceStatus, OutletGoLiveBlocker,
-  OutletInspectionStatus, OutletInspectionRow, OutletMealPlanReadiness, OutletMealPlanBlocker,
+  OutletInspectionStatus, OutletMealPlanReadiness, OutletMealPlanBlocker,
 }
 
-export type OutletAdminStatus  = "ACTIVE" | "SUSPENDED" | "SUSPENDED_COMPLIANCE" | "BANNED"
 /** The outlet's lifecycle (merchant PLAN 1.5). */
 export type OutletLifecycleStatus = "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED"
 export type OutletReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
@@ -45,7 +44,8 @@ export interface Outlet {
   ratings               : number          // maps to Prisma Outlet.ratings (Float @default(0))
   totalReviews          : number
   status                : OutletLifecycleStatus
-  adminStatus           : OutletAdminStatus
+  /** Suspended, and a document requirement is (one of) the reasons. */
+  suspendedByCompliance : boolean
   reviewStatus          : OutletReviewStatus
   clearanceStatus       : OutletClearanceStatus
   flagReasons           : string[]

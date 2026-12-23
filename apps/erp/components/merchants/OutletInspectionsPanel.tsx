@@ -1,20 +1,19 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import {
-  Loader2, ClipboardCheck, CheckCircle2, XCircle, Clock, CalendarClock, Ban, ShieldOff, Camera, X,
-} from "lucide-react"
+import { Ban, CalendarClock, Camera, CheckCircle2, ClipboardCheck, Clock, Loader2, ShieldOff, UserCog, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import {
-  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
-  AlertDialogDescription, AlertDialogFooter,
-} from "@/components/ui/alert-dialog"
-import type { OutletInspectionRow, OutletInspectionStatus } from "@/types"
+import { Textarea } from "@/components/ui/textarea"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DocumentViewer } from "@/components/documents/DocumentViewer"
+import { shortDay } from "@/lib/documents/labels"
+import { send } from "@/lib/api/send"
+import type { AdminOutletInspectionRow, EligibleReviewer, OutletInspectionDetail, OutletInspectionStatus } from "@/types"
 
 const STATUS: Record<OutletInspectionStatus, { label: string; cls: string; icon: typeof Clock }> = {
   SCHEDULED  : { label: "Scheduled",   cls: "badge-warning", icon: CalendarClock },
@@ -25,401 +24,269 @@ const STATUS: Record<OutletInspectionStatus, { label: string; cls: string; icon:
   CANCELLED  : { label: "Cancelled",   cls: "badge-neutral", icon: Ban },
 }
 
-function fmt(d: string | null) {
-  return d ? new Date(d).toLocaleDateString() : "—"
+type DialogKind = "schedule" | "reassign" | "waive" | "record" | "cancel" | "photos"
+const ANYONE = "anyone"
+const PHOTO_TYPES = "image/jpeg,image/png,image/webp"
+const blank = { scheduledFor: "", inspector: ANYONE, notes: "", reason: "", validUntil: "", remediationDueAt: "", outcome: "PASS" as "PASS" | "FAIL", findings: "", failureReasons: "" }
+
+interface Props {
+  outletId          : string
+  /** null: the list could not be loaded. */
+  inspections       : AdminOutletInspectionRow[] | null
+  canInspect        : boolean
+  canWaive          : boolean
+  inspectionRequired: boolean
 }
 
-export function OutletInspectionsPanel({
-  outletId, inspections, canInspect, inspectionRequired,
-}: {
-  outletId: string
-  inspections: OutletInspectionRow[]
-  canInspect: boolean
-  inspectionRequired: boolean
-}) {
-  const router = useRouter()
-  const [busy, setBusy] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<null | "schedule" | "waive" | "record" | "cancel">(null)
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const [photoView, setPhotoView] = useState<{ id: string; urls: string[] } | null>(null)
-  const [loadingPhotos, setLoadingPhotos] = useState<string | null>(null)
-
-  // form state
-  const [scheduledFor, setScheduledFor] = useState("")
-  const [notes, setNotes] = useState("")
-  const [reason, setReason] = useState("")
-  const [validUntil, setValidUntil] = useState("")
-  const [outcome, setOutcome] = useState<"PASS" | "FAIL">("PASS")
-  const [findings, setFindings] = useState("")
-  const [failureReasons, setFailureReasons] = useState("")
-  const [photoKeys, setPhotoKeys] = useState<string[]>([])
-  const [uploading, setUploading] = useState(false)
+/** An outlet's premises inspections. What the viewer may do with each comes from the server. */
+export function OutletInspectionsPanel({ outletId, inspections, canInspect, canWaive, inspectionRequired }: Props) {
+  const router  = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
+  const [dialog, setDialog]         = useState<DialogKind | null>(null)
+  const [target, setTarget]         = useState<AdminOutletInspectionRow | null>(null)
+  const [form, setForm]             = useState(blank)
+  const [busy, setBusy]             = useState(false)
+  const [error, setError]           = useState<string | null>(null)
+  const [inspectors, setInspectors] = useState<EligibleReviewer[] | null>(null)
+  const [detail, setDetail]         = useState<OutletInspectionDetail | null>(null)
+  const [photo, setPhoto]           = useState<string | null>(null)
 
-  const active = inspections.find((i) => i.status === "SCHEDULED" || i.status === "IN_PROGRESS") ?? null
-  const latestResolved = inspections.find((i) => ["PASSED", "FAILED", "WAIVED"].includes(i.status)) ?? null
+  const outletApi = `/api/merchants/outlets/${outletId}/inspections`
+  const api       = (i: AdminOutletInspectionRow) => `/api/merchants/outlet-inspections/${i.id}`
+  const active    = inspections?.find((i) => i.status === "SCHEDULED" || i.status === "IN_PROGRESS") ?? null
+  const set       = (patch: Partial<typeof blank>) => setForm({ ...form, ...patch })
 
-  function resetForms() {
-    setScheduledFor(""); setNotes(""); setReason(""); setValidUntil("")
-    setOutcome("PASS"); setFindings(""); setFailureReasons(""); setPhotoKeys([])
-  }
-
-  async function post(url: string, body?: unknown) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+  async function open(kind: DialogKind, inspection: AdminOutletInspectionRow | null = null) {
+    setDialog(kind); setTarget(inspection); setError(null); setPhoto(null)
+    setForm({
+      ...blank,
+      inspector   : inspection?.inspectorAdminId ?? ANYONE,
+      scheduledFor: kind === "reassign" && inspection?.scheduledFor ? inspection.scheduledFor.slice(0, 10) : "",
     })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(data?.message || "Action failed")
-    return data
-  }
-
-  async function run(key: string, fn: () => Promise<void>) {
-    setBusy(key)
-    try {
-      await fn()
-      setDialog(null); setActiveId(null); resetForms()
-      router.refresh()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong")
-    } finally { setBusy(null) }
-  }
-
-  async function openPhotos(inspectionId: string) {
-    setLoadingPhotos(inspectionId)
-    try {
-      const res = await fetch(`/api/merchants/outlet-inspections/${inspectionId}`)
-      const data = await res.json().catch(() => ({}))
-      const urls: string[] = data?.data?.photos ?? data?.photos ?? []
-      if (!res.ok) { toast.error(data?.message || "Couldn't load photos"); return }
-      setPhotoView({ id: inspectionId, urls })
-    } catch {
-      toast.error("Network error")
-    } finally { setLoadingPhotos(null) }
-  }
-
-  async function uploadPhotos(files: FileList) {
-    if (!activeId) return
-    setUploading(true)
-    try {
-      const keys: string[] = []
-      for (const file of Array.from(files)) {
-        const presign = await post(`/api/merchants/outlet-inspections/${activeId}/photo-presign`, {
-          fileName: file.name, fileType: file.type,
-        })
-        const url = presign?.data?.uploadUrl ?? presign?.uploadUrl
-        const key = presign?.data?.storageKey ?? presign?.storageKey
-        if (!url || !key) throw new Error("Could not prepare the upload")
-        const put = await fetch(url, { method: "PUT", headers: { "Content-Type": file.type }, body: file })
-        if (!put.ok) throw new Error("Upload failed")
-        keys.push(key)
-      }
-      setPhotoKeys((prev) => [...prev, ...keys])
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upload failed")
-    } finally {
-      setUploading(false)
-      if (fileRef.current) fileRef.current.value = ""
+    if (kind === "schedule" || kind === "reassign") {
+      setInspectors(null)
+      const res = await send<EligibleReviewer[]>(`${outletApi}/inspectors`)
+      setInspectors(res.ok ? res.data : [])
+      if (!res.ok) setError(res.message)
+    }
+    if ((kind === "record" || kind === "photos") && inspection) {
+      setDetail(null)
+      const res = await send<OutletInspectionDetail>(api(inspection))
+      if (res.ok) setDetail(res.data)
+      else setError(res.message)
     }
   }
 
+  async function run(url: string, method: "POST" | "PATCH", body: object, done: string) {
+    setBusy(true); setError(null)
+    const res = await send(url, method, body)
+    setBusy(false)
+    if (!res.ok) {
+      if (dialog) setError(res.message)
+      else toast.error("The action failed", { description: res.message })
+      return
+    }
+    toast.success(done)
+    setDialog(null)
+    router.refresh()
+  }
+
+  function submit() {
+    if (dialog === "schedule") {
+      return run(outletApi, "POST", {
+        scheduledFor: form.scheduledFor || undefined, notes: form.notes.trim() || undefined,
+        inspectorAdminId: form.inspector === ANYONE ? undefined : form.inspector,
+      }, "Inspection scheduled")
+    }
+    if (dialog === "waive") return run(`${outletApi}/waive`, "POST", { reason: form.reason.trim(), validUntil: form.validUntil || undefined }, "Inspection waived")
+    if (!target) return
+    if (dialog === "reassign") return run(api(target), "PATCH", { inspectorAdminId: form.inspector, scheduledFor: form.scheduledFor || undefined, reason: takesOver ? form.reason.trim() : undefined }, "Inspection reassigned")
+    if (dialog === "cancel") return run(`${api(target)}/cancel`, "POST", { reason: form.reason.trim() || undefined }, "Inspection cancelled")
+    if (dialog === "record") {
+      const pass = form.outcome === "PASS"
+      return run(`${api(target)}/record`, "POST", {
+        outcome: form.outcome, findings: form.findings.trim() || undefined, notes: form.notes.trim() || undefined,
+        ...(pass
+          ? { validUntil: form.validUntil || undefined }
+          : { failureReasons: form.failureReasons.split("\n").map((s) => s.trim()).filter(Boolean), remediationDueAt: form.remediationDueAt || undefined }),
+      }, pass ? "Recorded as passed" : "Recorded as failed")
+    }
+  }
+
+  /** Each photo is uploaded, then sealed by the server; what is attached stays, even if a later one fails. */
+  async function addPhotos(files: File[]) {
+    if (!target) return
+    setBusy(true); setError(null)
+    for (const file of files) {
+      const slot = await send<{ uploadUrl: string; uploadId: string }>(`${api(target)}/photos/presign`, "POST", { fileType: file.type, fileSize: file.size })
+      if (!slot.ok) { setError(slot.message); break }
+      const put = await fetch(slot.data.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file }).catch(() => null)
+      if (!put?.ok) { setError(`${file.name} could not be uploaded.`); break }
+      const added = await send(`${api(target)}/photos`, "POST", { uploadId: slot.data.uploadId })
+      if (!added.ok) { setError(added.message); break }
+    }
+    const fresh = await send<OutletInspectionDetail>(api(target))
+    if (fresh.ok) setDetail(fresh.data)
+    setBusy(false)
+    if (fileRef.current) fileRef.current.value = ""
+  }
+
+  // Another inspector's visit is not taken from them without a word.
+  const takesOver = dialog === "reassign" && !!target?.capabilities.othersVisit && form.inspector !== target.inspectorAdminId
+  const ready = !busy && (
+    dialog === "waive"    ? form.reason.trim().length >= 10
+    : dialog === "reassign" ? form.inspector !== ANYONE && (!takesOver || form.reason.trim().length >= 10)
+    : dialog === "cancel"   ? !target?.capabilities.othersVisit || form.reason.trim().length >= 10
+    : dialog === "record"   ? form.outcome === "PASS" || !!form.failureReasons.trim()
+    : true)
+  const pill = "gap-1.5 rounded-full"
+
+  const COPY: Record<Exclude<DialogKind, "photos">, { title: string; about: string; button: string; danger?: boolean }> = {
+    schedule: { title: "Schedule a premises inspection", about: "The merchant is told the date and asked to have the premises ready.", button: "Schedule" },
+    reassign: { title: "Change the inspector or date", about: "Only while the inspection has not started.", button: "Save" },
+    waive   : { title: "Waive the inspection", about: "The outlet counts as inspected without a visit. The merchant is not told why.", button: "Waive" },
+    record  : { title: "Record the outcome", about: "This is final: the outcome and its photos cannot be changed afterwards. The merchant sees the findings.", button: "Save outcome" },
+    cancel  : { title: "Cancel this inspection", about: "The merchant is told the visit was called off.", button: "Cancel inspection", danger: true },
+  }
+  const copy = dialog && dialog !== "photos" ? COPY[dialog] : null
+
+  const day = (id: "scheduledFor" | "validUntil" | "remediationDueAt", label: string) => (
+    <div className="space-y-1.5">
+      <Label className="text-xs" htmlFor={`ins-${id}`}>{label}</Label>
+      <Input id={`ins-${id}`} type="date" value={form[id]} onChange={(e) => set({ [id]: e.target.value })} className="rounded-xl text-sm" />
+    </div>
+  )
+  const words = (id: "notes" | "reason" | "findings" | "failureReasons", label: string, placeholder?: string) => (
+    <div className="space-y-1.5">
+      <Label className="text-xs" htmlFor={`ins-${id}`}>{label}</Label>
+      <Textarea id={`ins-${id}`} value={form[id]} placeholder={placeholder} onChange={(e) => set({ [id]: e.target.value })} className="min-h-16 text-sm" />
+    </div>
+  )
+
   return (
     <div className="admin-card space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">Premises inspections</h2>
-        {canInspect && !active && (
-          <div className="flex items-center gap-1.5">
-            <Button type="button" size="sm" className="h-8 rounded-full gap-1"
-              onClick={() => { resetForms(); setDialog("schedule") }}>
-              <CalendarClock className="h-3.5 w-3.5" /> Schedule
-            </Button>
-            {inspectionRequired && (
-              <Button type="button" size="sm" variant="outline" className="h-8 rounded-full gap-1"
-                onClick={() => { resetForms(); setDialog("waive") }}>
-                <ShieldOff className="h-3.5 w-3.5" /> Waive
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="flex items-center gap-1.5">
+          {canInspect && inspections && !active && <Button type="button" size="sm" className={pill} onClick={() => open("schedule")}><CalendarClock className="h-3.5 w-3.5" />Schedule</Button>}
+          {canWaive && inspections && inspectionRequired && active?.status !== "IN_PROGRESS" && <Button type="button" size="sm" variant="outline" className={pill} onClick={() => open("waive")}><ShieldOff className="h-3.5 w-3.5" />Waive</Button>}
+        </div>
       </div>
 
-      {!inspectionRequired && (
-        <p className="text-xs text-muted-foreground">
-          This country&apos;s policy does not require a premises inspection. Any inspection recorded here is informational.
-        </p>
-      )}
+      {!inspectionRequired && <p className="text-xs text-muted-foreground">This country does not require an inspection here. One recorded anyway is for information.</p>}
+      {!inspections && <p className="text-sm text-destructive">The inspections could not be loaded. Reload the page.</p>}
+      {inspections?.length === 0 && <p className="text-xs text-muted-foreground">No inspections yet.</p>}
 
-      {inspections.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No inspections on record for this outlet.</p>
-      ) : (
-        <div className="space-y-2">
-          {inspections.map((ins) => {
-            const meta = STATUS[ins.status]
-            const Icon = meta.icon
-            return (
-              <div key={ins.id} className="rounded-lg border border-border px-3 py-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 text-xs">
-                      <p className="flex flex-wrap items-center gap-1.5">
-                        <span className={meta.cls}>{meta.label}</span>
-                        {ins.scheduledFor && <span className="text-muted-foreground">scheduled {fmt(ins.scheduledFor)}</span>}
-                        {ins.completedAt && <span className="text-muted-foreground">· completed {fmt(ins.completedAt)}</span>}
-                        {ins.validUntil && <span className="text-muted-foreground">· valid until {fmt(ins.validUntil)}</span>}
-                      </p>
-                      {ins.findings && <p className="mt-1 text-foreground">{ins.findings}</p>}
-                      {ins.failureReasons.length > 0 && (
-                        <p className="mt-1 text-destructive">Failed: {ins.failureReasons.join("; ")}</p>
-                      )}
-                      {ins.waiveReason && <p className="mt-1 text-muted-foreground">Waived: {ins.waiveReason}</p>}
-                      {ins.notes && <p className="mt-1 text-muted-foreground">{ins.notes}</p>}
-                      {ins.photoCount > 0 && (
-                        <button type="button"
-                          className="mt-1 inline-flex items-center gap-1 text-muted-foreground hover:text-primary"
-                          disabled={loadingPhotos === ins.id}
-                          onClick={() => openPhotos(ins.id)}>
-                          {loadingPhotos === ins.id
-                            ? <Loader2 className="h-3 w-3 animate-spin" />
-                            : <Camera className="h-3 w-3" />}
-                          {ins.photoCount} photo{ins.photoCount === 1 ? "" : "s"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {canInspect && (ins.status === "SCHEDULED" || ins.status === "IN_PROGRESS") && (
-                    <div className="flex shrink-0 items-center gap-1">
-                      {ins.status === "SCHEDULED" && (
-                        <Button type="button" size="sm" className="h-8 rounded-full"
-                          disabled={busy === ins.id + "start"}
-                          onClick={() => run(ins.id + "start", async () => {
-                            await post(`/api/merchants/outlet-inspections/${ins.id}/start?outletId=${outletId}`)
-                          })}>
-                          {busy === ins.id + "start" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Start"}
-                        </Button>
-                      )}
-                      {ins.status === "IN_PROGRESS" && (
-                        <Button type="button" size="sm" className="h-8 rounded-full"
-                          onClick={() => { resetForms(); setActiveId(ins.id); setDialog("record") }}>
-                          Record outcome
-                        </Button>
-                      )}
-                      <Button type="button" size="sm" variant="outline" className="h-8 rounded-full"
-                        onClick={() => { setActiveId(ins.id); setReason(""); setDialog("cancel") }}>
-                        Cancel
-                      </Button>
-                    </div>
+      <ul className="space-y-2">
+        {inspections?.map((i) => {
+          const { label, cls, icon: Icon } = STATUS[i.status]
+          const can = i.capabilities
+          return (
+            <li key={i.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 space-y-1 text-xs text-muted-foreground">
+                  <p className="flex flex-wrap items-center gap-1.5">
+                    <span className={cls}>{label}</span>
+                    {i.scheduledFor && <span>for {shortDay(i.scheduledFor)}</span>}
+                    {i.completedAt && <span>· completed {shortDay(i.completedAt)}</span>}
+                    {i.validUntil && <span>· valid until {shortDay(i.validUntil)}</span>}
+                  </p>
+                  {i.status !== "WAIVED" && <p>Inspector: {i.inspectorName ?? "anyone who may inspect"}</p>}
+                  {i.findings && <p className="text-foreground">{i.findings}</p>}
+                  {i.failureReasons.length > 0 && <p className="text-destructive">Failed: {i.failureReasons.join("; ")}</p>}
+                  {i.remediationDueAt && <p>To be put right by {shortDay(i.remediationDueAt)}</p>}
+                  {i.waiveReason && <p>Waived{i.decidedByName ? ` by ${i.decidedByName}` : ""}: {i.waiveReason}</p>}
+                  {i.notes && <p>Internal: {i.notes}</p>}
+                  {i.photoCount > 0 && (
+                    <button type="button" className="inline-flex items-center gap-1 hover:text-primary" onClick={() => open("photos", i)}>
+                      <Camera className="h-3 w-3" />{i.photoCount} photo{i.photoCount === 1 ? "" : "s"}
+                    </button>
                   )}
                 </div>
               </div>
-            )
-          })}
-        </div>
-      )}
-
-      {latestResolved && !active && (
-        <p className="border-t border-border pt-2 text-[11px] text-muted-foreground">
-          Most recent outcome: <span className="font-medium text-foreground">{STATUS[latestResolved.status].label}</span> on {fmt(latestResolved.completedAt)}.
-        </p>
-      )}
-
-      {/* Schedule */}
-      <AlertDialog open={dialog === "schedule"} onOpenChange={(o) => !o && setDialog(null)}>
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <div className="icon-badge icon-badge-primary h-11 w-11"><CalendarClock className="h-5 w-5" /></div>
-            <AlertDialogTitle>Schedule a premises inspection</AlertDialogTitle>
-            <AlertDialogDescription>The merchant is notified of the date and told to have the premises ready.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="ins-date">Scheduled date</Label>
-              <Input id="ins-date" type="date" value={scheduledFor} onChange={(e) => setScheduledFor(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="ins-notes">Notes (optional)</Label>
-              <Textarea id="ins-notes" value={notes} onChange={(e) => setNotes(e.target.value)}
-                placeholder="Anything the inspector or merchant should know" className="min-h-14 text-sm" />
-            </div>
-          </div>
-          <AlertDialogFooter>
-            <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)}>Cancel</Button>
-            <Button type="button" className="rounded-full gap-1.5" disabled={busy === "schedule"}
-              onClick={() => run("schedule", async () => {
-                await post(`/api/merchants/outlets/${outletId}/inspections`, {
-                  scheduledFor: scheduledFor || null, notes: notes.trim() || undefined,
-                })
-                toast.success("Inspection scheduled")
-              })}>
-              {busy === "schedule" && <Loader2 className="h-4 w-4 animate-spin" />} Schedule
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Waive */}
-      <AlertDialog open={dialog === "waive"} onOpenChange={(o) => !o && setDialog(null)}>
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <div className="icon-badge icon-badge-warning h-11 w-11"><ShieldOff className="h-5 w-5" /></div>
-            <AlertDialogTitle>Waive the inspection requirement</AlertDialogTitle>
-            <AlertDialogDescription>
-              This outlet will be treated as meal-plan eligible without a physical inspection. Recorded and audit-logged.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="wv-reason">Reason *</Label>
-              <Textarea id="wv-reason" value={reason} onChange={(e) => setReason(e.target.value)}
-                placeholder="Why the inspection is being waived" className="min-h-14 text-sm" />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="wv-valid">Valid until (optional)</Label>
-              <Input id="wv-valid" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
-            </div>
-          </div>
-          <AlertDialogFooter>
-            <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)}>Cancel</Button>
-            <Button type="button" variant="destructive" className="rounded-full gap-1.5"
-              disabled={!reason.trim() || busy === "waive"}
-              onClick={() => run("waive", async () => {
-                await post(`/api/merchants/outlets/${outletId}/inspections/waive`, {
-                  reason: reason.trim(), validUntil: validUntil || null,
-                })
-                toast.success("Inspection requirement waived")
-              })}>
-              {busy === "waive" && <Loader2 className="h-4 w-4 animate-spin" />} Waive
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Cancel */}
-      <AlertDialog open={dialog === "cancel"} onOpenChange={(o) => !o && setDialog(null)}>
-        <AlertDialogContent className="rounded-2xl">
-          <AlertDialogHeader>
-            <div className="icon-badge icon-badge-warning h-11 w-11"><Ban className="h-5 w-5" /></div>
-            <AlertDialogTitle>Cancel this inspection</AlertDialogTitle>
-            <AlertDialogDescription>The merchant is notified that the visit was called off.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-1.5">
-            <Label className="text-xs" htmlFor="cx-reason">Reason (optional)</Label>
-            <Textarea id="cx-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-14 text-sm" />
-          </div>
-          <AlertDialogFooter>
-            <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)}>Keep it</Button>
-            <Button type="button" variant="destructive" className="rounded-full gap-1.5" disabled={busy === "cancel"}
-              onClick={() => activeId && run("cancel", async () => {
-                await post(`/api/merchants/outlet-inspections/${activeId}/cancel?outletId=${outletId}`, { reason: reason.trim() || undefined })
-                toast.success("Inspection cancelled")
-              })}>
-              {busy === "cancel" && <Loader2 className="h-4 w-4 animate-spin" />} Cancel inspection
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Photo viewer */}
-      <AlertDialog open={!!photoView} onOpenChange={(o) => !o && setPhotoView(null)}>
-        <AlertDialogContent className="max-h-[85vh] overflow-y-auto rounded-2xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Inspection photos</AlertDialogTitle>
-            <AlertDialogDescription>Captured during the visit.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {(photoView?.urls ?? []).map((url) => (
-              <a key={url} href={url} target="_blank" rel="noopener noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt="Inspection" className="aspect-square w-full rounded-lg object-cover" />
-              </a>
-            ))}
-            {photoView && photoView.urls.length === 0 && (
-              <p className="col-span-full text-sm text-muted-foreground">No photos.</p>
-            )}
-          </div>
-          <AlertDialogFooter>
-            <Button type="button" variant="outline" className="rounded-full" onClick={() => setPhotoView(null)}>Close</Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Record outcome */}
-      <AlertDialog open={dialog === "record"} onOpenChange={(o) => !o && setDialog(null)}>
-        <AlertDialogContent className="max-h-[85vh] overflow-y-auto rounded-2xl">
-          <AlertDialogHeader>
-            <div className="icon-badge icon-badge-primary h-11 w-11"><ClipboardCheck className="h-5 w-5" /></div>
-            <AlertDialogTitle>Record inspection outcome</AlertDialogTitle>
-            <AlertDialogDescription>The merchant is notified of the result.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-3">
-            <div className="flex gap-2">
-              <Button type="button" variant={outcome === "PASS" ? "default" : "outline"} className="flex-1 rounded-full"
-                onClick={() => setOutcome("PASS")}>Pass</Button>
-              <Button type="button" variant={outcome === "FAIL" ? "destructive" : "outline"} className="flex-1 rounded-full"
-                onClick={() => setOutcome("FAIL")}>Fail</Button>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor="rc-findings">Inspector findings</Label>
-              <Textarea id="rc-findings" value={findings} onChange={(e) => setFindings(e.target.value)}
-                placeholder="Notes from the visit" className="min-h-16 text-sm" />
-            </div>
-            {outcome === "FAIL" && (
-              <div className="space-y-1.5">
-                <Label className="text-xs" htmlFor="rc-reasons">Failure reasons * (one per line)</Label>
-                <Textarea id="rc-reasons" value={failureReasons} onChange={(e) => setFailureReasons(e.target.value)}
-                  placeholder={"e.g. No hand-washing station\nExpired fire certificate"} className="min-h-16 text-sm" />
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {can.canStart && <Button type="button" size="sm" className={pill} disabled={busy} onClick={() => run(`${api(i)}/start`, "POST", {}, "Inspection started")}>Start</Button>}
+                {can.canRecord && <Button type="button" size="sm" className={pill} onClick={() => open("record", i)}><ClipboardCheck className="h-3.5 w-3.5" />Record outcome</Button>}
+                {can.canReassign && <Button type="button" size="sm" variant="outline" className={pill} onClick={() => open("reassign", i)}><UserCog className="h-3.5 w-3.5" />Change</Button>}
+                {can.canCancel && <Button type="button" size="sm" variant="outline" className={pill} onClick={() => open("cancel", i)}>Cancel</Button>}
               </div>
+            </li>
+          )
+        })}
+      </ul>
+
+      <Dialog open={dialog !== null} onOpenChange={(o) => { if (!o && !busy) { setDialog(null); router.refresh() } }}>
+        <DialogContent className="rounded-2xl sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{copy?.title ?? "Inspection photos"}</DialogTitle>
+            <DialogDescription>{copy?.about ?? "Each photo you open is recorded."}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+            {(dialog === "schedule" || dialog === "reassign") && (
+              <>
+                {day("scheduledFor", dialog === "schedule" ? "Date (optional)" : "Date (empty: unchanged)")}
+                <div className="space-y-1.5">
+                  <Label className="text-xs" htmlFor="ins-inspector">Inspector</Label>
+                  <Select value={form.inspector} onValueChange={(inspector) => set({ inspector })} disabled={!inspectors || (dialog === "reassign" && !target?.capabilities.canChangeInspector)}>
+                    <SelectTrigger id="ins-inspector" className="w-full rounded-xl text-sm"><SelectValue placeholder="Select an inspector…" /></SelectTrigger>
+                    <SelectContent className="rounded-xl">
+                      <SelectItem value={ANYONE} disabled={dialog === "reassign"}>{inspectors ? "Whoever starts it" : "Loading inspectors…"}</SelectItem>
+                      {inspectors?.map((a) => <SelectItem key={a.id} value={a.id}>{a.firstName} {a.lastName}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {dialog === "reassign" && !target?.capabilities.canChangeInspector && <p className="text-xs text-muted-foreground">This is another inspector&apos;s visit: you can move its date, not give it to somebody else.</p>}
+                {takesOver && words("reason", `Reason * (this is ${target?.inspectorName ?? "another inspector"}'s visit)`, "At least 10 characters")}
+                {dialog === "schedule" && words("notes", "Internal notes (optional)", "Never shown to the merchant")}
+              </>
             )}
-            {outcome === "PASS" && (
-              <div className="space-y-1.5">
-                <Label className="text-xs" htmlFor="rc-valid">Re-inspection due (optional)</Label>
-                <Input id="rc-valid" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
-              </div>
+            {dialog === "waive" && <>{words("reason", "Reason *", "At least 10 characters")}{day("validUntil", "Until (optional)")}</>}
+            {dialog === "cancel" && (target?.capabilities.othersVisit
+              ? words("reason", `Reason * (this is ${target.inspectorName ?? "another inspector"}'s visit)`, "At least 10 characters")
+              : words("reason", "Reason (optional)"))}
+            {dialog === "record" && (
+              <>
+                <div className="flex gap-2">
+                  {(["PASS", "FAIL"] as const).map((o) => (
+                    <Button key={o} type="button" aria-pressed={form.outcome === o} className="flex-1 rounded-full" onClick={() => set({ outcome: o })}
+                      variant={form.outcome !== o ? "outline" : o === "PASS" ? "default" : "destructive"}>{o === "PASS" ? "Pass" : "Fail"}</Button>
+                  ))}
+                </div>
+                {words("findings", "Findings (the merchant sees these)")}
+                {form.outcome === "FAIL" && <>{words("failureReasons", "What failed * (one per line)", "e.g. No hand-washing station")}{day("remediationDueAt", "To be put right by (optional)")}</>}
+                {form.outcome === "PASS" && day("validUntil", "Valid until (optional)")}
+                {words("notes", "Internal notes (optional)", "Never shown to the merchant")}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">{detail ? `${detail.photos.length} photo${detail.photos.length === 1 ? "" : "s"} attached. An attached photo cannot be removed.` : "Loading photos…"}</p>
+                  <Button type="button" size="sm" variant="outline" className={pill} disabled={busy} onClick={() => fileRef.current?.click()}><Camera className="h-3.5 w-3.5" />Add photos</Button>
+                  <input ref={fileRef} type="file" accept={PHOTO_TYPES} multiple hidden onChange={(e) => e.target.files?.length && addPhotos(Array.from(e.target.files))} />
+                </div>
+              </>
             )}
-            <div className="space-y-1.5">
-              <Label className="text-xs">Photos</Label>
-              <div className="flex flex-wrap items-center gap-2">
-                {photoKeys.map((k) => (
-                  <span key={k} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-[11px]">
-                    <Camera className="h-3 w-3" />
-                    <span className="max-w-24 truncate">{k.split("/").pop()}</span>
-                    <button type="button" onClick={() => setPhotoKeys((p) => p.filter((x) => x !== k))}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                <Button type="button" size="sm" variant="outline" className="h-8 rounded-full gap-1"
-                  disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />} Add
-                </Button>
-                <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
-                  onChange={(e) => e.target.files && e.target.files.length > 0 && uploadPhotos(e.target.files)} />
-              </div>
-            </div>
+            {dialog === "photos" && target && (
+              <>
+                {!detail && !error && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Loading" />}
+                <div className="flex flex-wrap gap-1.5">
+                  {detail?.photos.map((p, n) => (
+                    <Button key={p.id} type="button" size="sm" variant={photo === p.id ? "default" : "outline"} className="rounded-full" onClick={() => setPhoto(p.id)}>Photo {n + 1}</Button>
+                  ))}
+                </div>
+                {photo && <DocumentViewer key={photo} linkUrl={`${api(target)}/photos/${photo}/signed-url`} name="Inspection photo" />}
+              </>
+            )}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </div>
-          <AlertDialogFooter>
-            <Button type="button" variant="outline" className="rounded-full" onClick={() => setDialog(null)}>Cancel</Button>
-            <Button type="button" className="rounded-full gap-1.5"
-              disabled={busy === "record" || uploading || (outcome === "FAIL" && !failureReasons.trim())}
-              onClick={() => activeId && run("record", async () => {
-                await post(`/api/merchants/outlet-inspections/${activeId}/record?outletId=${outletId}`, {
-                  outcome,
-                  findings: findings.trim() || undefined,
-                  failureReasons: outcome === "FAIL"
-                    ? failureReasons.split("\n").map((s) => s.trim()).filter(Boolean)
-                    : undefined,
-                  validUntil: outcome === "PASS" ? (validUntil || null) : null,
-                  photoKeys,
-                })
-                toast.success(`Inspection recorded as ${outcome === "PASS" ? "passed" : "failed"}`)
-              })}>
-              {busy === "record" && <Loader2 className="h-4 w-4 animate-spin" />} Save outcome
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          {copy && (
+            <DialogFooter>
+              <Button type="button" variant="outline" className="rounded-full" disabled={busy} onClick={() => setDialog(null)}>Close</Button>
+              <Button type="button" variant={copy.danger ? "destructive" : "default"} className={pill} disabled={!ready} onClick={submit}>
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}{copy.button}
+              </Button>
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

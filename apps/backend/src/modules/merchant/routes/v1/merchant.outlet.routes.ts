@@ -9,14 +9,6 @@ import {
   handleReopenOutlet,
   handleSetOperatingHours,
 } from "../../controllers/merchant.outlet.controller"
-import {
-  handleGetOutletDocumentStatus,
-  handlePresignOutletDocumentUpload,
-  handleUpsertOutletDocument,
-  handleGetOutletDocumentPreview,
-  handleGetOutletInspections,
-} from "../../controllers/merchant.outletDocument.controller"
-
 import { requireMerchantPermission, requireOutletPermission } from "../../middlewares"
 
 const outletRouter: Router = Router()
@@ -38,13 +30,6 @@ outletRouter.post("/:id/reopen",             requireOutletPermission("outlets.av
 //* Other operations
 outletRouter.put("/:id/operating-hours",     requireOutletPermission("outlets.hours.manage"), handleSetOperatingHours)
 
-//* OUTLET-scoped documents (health permit, etc.)
-outletRouter.get("/:id/documents/status",             requireOutletPermission("documents.manage"), handleGetOutletDocumentStatus)
-outletRouter.post("/:id/documents/presign",           requireOutletPermission("documents.manage"), handlePresignOutletDocumentUpload)
-outletRouter.post("/:id/documents/upsert",            requireOutletPermission("documents.manage"), handleUpsertOutletDocument)
-outletRouter.get("/:id/documents/:documentId/preview", requireOutletPermission("documents.manage"), handleGetOutletDocumentPreview)
-
-//* Premises inspections (read-only for the merchant)
-outletRouter.get("/:id/inspections", requireOutletPermission("outlets.read"), handleGetOutletInspections)
+//* An outlet's documents and inspections are the Go backend's (merchant PLAN Part 3), routed by the gateway.
 
 export default outletRouter

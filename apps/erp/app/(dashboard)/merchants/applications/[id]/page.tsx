@@ -9,6 +9,7 @@ import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { getInitials } from "@/lib/initials"
 import { AdminPermissions } from "@repo/types/admin-app"
+import type { ApplicationRequirementSets } from "@repo/types/admin-app"
 import type { ApplicationDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Application Review" }
@@ -28,6 +29,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       if (err instanceof ApiCallError && err.status === 404) notFound()
       throw err
     })
+  const requirementSets = await adminFetch<ApplicationRequirementSets>(`/admin/v1/merchants/applications/${encodeURIComponent(id)}/requirement-sets`, { cache: "no-store" }).catch(() => null)
 
   return (
     <div className="page-content animate-slide-up">
@@ -52,7 +54,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       )}
 
       <ReviewWorkspace kind="merchant" id={id} status={app.status} record={app} currentAdminId={session.id}
-        canUseDocuments={has(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW)}
+        canUseDocuments={has(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW)}
+        canReadDocuments={has(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW) || has(AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW)}
+        requirementSets={requirementSets} mayReevaluate={has(AdminPermissions.MERCHANTS_APPLICATIONS_REEVALUATE_REQUIREMENTS)}
         summary={[
           ["Type", app.merchantType?.name ?? "—"],
           ["Country", app.country?.name ?? "—"],

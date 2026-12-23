@@ -1,7 +1,8 @@
 import { MerchantStatus, MerchantApplicationStatus, MerchantTypeStatus } from "../enums/merchant"
 import { GeoStatus } from "../enums/geography"
 
-import { DocumentStatus, DocumentScope, DocumentTypeStatus } from "../enums/document"
+import { DocumentStatus } from "../enums/document"
+import type { OutletInspectionPolicy, OutletInspectionStatus } from "./compliance"
 import type { Country } from "./country"
 import type { GeographyReasonCode } from "./geography-evaluation"
 
@@ -80,71 +81,6 @@ export interface MerchantTypeStats {
   total    : number
   active   : number
   suspended: number
-}
-
-//* ─── Admin: document type configuration ────────────────────────────────────
-//* Given country X + merchant type Y, DocumentTypeMerchantType is the join that
-//* answers "what documents must this merchant provide" — see
-//* merchant.document.service.ts's getAllowedDocumentTypes, the single
-//* consumer both the merchant-facing flow and admin-facing config reuse.
-
-export interface DocumentTypeConfig {
-  id : string
-  name : string
-  code : string
-  description : string | null
-  scope : DocumentScope
-  isInheritable : boolean
-  countryId : string
-  cityId : string | null
-  isRequired : boolean
-  requiresExpiry : boolean
-  expiryWarningDays : number
-  instructions : string | null
-  sampleUrl : string | null
-  status : DocumentTypeStatus
-  createdByAdminId : string | null
-  createdAt : string
-  updatedAt : string
-}
-
-export interface DocumentTypeMerchantType {
-  id : string
-  documentTypeId : string
-  merchantTypeId : string
-  isRequired : boolean
-  createdAt : string
-}
-
-export interface CreateDocumentTypeRequest {
-  name: string
-  code: string
-  description?: string
-  scope: DocumentScope
-  countryId: string
-  cityId?: string
-  isRequired?: boolean
-  requiresExpiry?: boolean
-  expiryWarningDays?: number
-  instructions?: string
-  sampleUrl?: string
-}
-
-export interface UpdateDocumentTypeRequest {
-  name?: string
-  description?: string
-  isRequired?: boolean
-  requiresExpiry?: boolean
-  expiryWarningDays?: number
-  instructions?: string
-  sampleUrl?: string
-  status?: DocumentTypeStatus
-}
-
-export interface AssignDocumentTypeToMerchantTypeRequest {
-  documentTypeId: string
-  merchantTypeId: string
-  isRequired?: boolean
 }
 
 /*
@@ -432,7 +368,7 @@ export type OutletGoLiveBlocker =
   | "PENDING_DOCUMENTS"          // a required CRITICAL outlet document isn't approved yet
   | "REVIEW_REJECTED"            // an admin rejected the outlet in content review
   | "OUTLET_SUSPENDED"           // admin-suspended
-  | "OUTLET_SUSPENDED_COMPLIANCE"// auto-suspended over an expired CRITICAL document
+  | "OUTLET_SUSPENDED_COMPLIANCE"// suspended by Compliance: a requirement whose document lapsed or is missing
   | "OUTLET_BANNED"              // decommissioned (terminal; the legacy name is kept)
   | "OUTLET_PENDING_ACTIVATION"  // registered, not yet activated by DailyBread
   | "TEMPORARILY_CLOSED"         // merchant closed it temporarily
@@ -447,11 +383,11 @@ export interface OutletGoLiveStatus {
   isAcceptingOrders: boolean
   merchantPublished  : boolean
   blockers         : OutletGoLiveBlocker[]
-  /** Required, in-force CRITICAL-severity outlet documents and where each one stands. */
+  /** The documents that decide the outlet's clearance (its own, and any of the merchant's that stop it) and where each stands. */
   criticalDocuments: Array<{
     documentTypeId: string
     name          : string
-    status        : "MISSING" | "PENDING_REVIEW" | "APPROVED" | "EXPIRED" | "REJECTED"
+    status        : "MISSING" | "PENDING_REVIEW" | "APPROVED" | "EXPIRED" | "REJECTED" | "INVALIDATED" | "EXPIRY_MISSING"
   }>
   geography: OutletGeography
 }
@@ -463,59 +399,6 @@ export type MerchantOutletGoLiveStatus = OutletGoLiveStatus
 //* /merchants/profiles needs the owning merchant's name/country alongside the
 //* profile itself, same shape convention as MerchantAppeal's admin rows.
 export interface MerchantProfileWithMerchant extends MerchantProfile {
-  merchant: { id: string; legalBusinessName: string; countryId: string }
-}
-
-/*
- * Outlet premises inspection — the meal-plan-eligibility gate (see
- * OutletInspection / getOutletMealPlanReadiness). Deliberately NOT wired to
- * on-demand serving, matching how Uber Eats / DoorDash treat it.
- */
-export type OutletInspectionPolicy = "NONE" | "MEAL_PLAN_ONLY" | "ALL"
-
-export type OutletInspectionStatus =
-  | "SCHEDULED" | "IN_PROGRESS" | "PASSED" | "FAILED" | "WAIVED" | "CANCELLED"
-
-//* One inspection record. Shared shape; the admin queue extends it with the
-//* owning outlet/merchant, and the single-inspection detail response swaps
-//* `photoCount` for `photos` (signed view URLs).
-export interface OutletInspectionRow {
-  id              : string
-  outletId        : string
-  status          : OutletInspectionStatus
-  scheduledFor    : string | null
-  inspectorAdminId: string | null
-  startedAt       : string | null
-  completedAt     : string | null
-  validUntil      : string | null
-  findings        : string | null
-  failureReasons  : string[]
-  waiveReason     : string | null
-  notes           : string | null
-  photoCount      : number
-  createdAt       : string
-}
-
-export interface AdminOutletInspectionRow extends OutletInspectionRow {
-  outlet: { id: string; name: string }
-  merchant: { id: string; legalBusinessName: string; countryId: string }
-  city  : { name: string } | null
-}
-
-export interface OutletInspectionListResult {
-  inspections: AdminOutletInspectionRow[]
-  counts     : { scheduled: number; inProgress: number; failed: number }
-  total      : number
-  page       : number
-  pageSize   : number
-  totalPages : number
-}
-
-export interface OutletInspectionDetail extends Omit<OutletInspectionRow, "photoCount"> {
-  photos          : string[]   // signed view URLs
-  checklist       : unknown
-  scheduledByAdminId: string | null
-  outlet: { id: string; name: string; merchantId: string }
   merchant: { id: string; legalBusinessName: string; countryId: string }
 }
 
@@ -629,6 +512,8 @@ export interface MerchantSessionAccount {
   suspensionReason  : string | null
   suspendedAt       : string | null
   suspensionUntil   : string | null
+  /** Suspended over its documents alone: its documents pages stay open to it. */
+  documentsOpen?    : boolean
 }
 
 /**
@@ -750,34 +635,6 @@ export interface UpdateMerchantApplicationRequest {
 */
 export type ChangeMerchantApplicationScopeRequest = CreateMerchantApplicationRequest
 
-/*
-  * GET /api/merchant/v1/documents — requirements + progress for the
-  * caller's own application. No :applicationId param — resolved
-  * server-side, a merchant only ever has one application.
-*/
-
-export interface DocumentRequirement {
-  documentTypeId : string
-  name           : string
-  isRequired     : boolean
-  uploaded       : boolean
-  uploadedDocument: UploadedDocumentInfo | null
-}
-
-export interface UploadedDocumentInfo {
-  id            : string
-  documentName  : string | null
-  documentTypeId: string
-  storageKey    : string
-  mimeType      : string | null
-  status        : DocumentStatus
-}
-
-export interface DocumentRequirementsResponse {
-  requirements : DocumentRequirement[]
-  progress     : DocumentProgress
-}
-
 export interface DocumentProgress {
   requiredTotal    : number
   uploadedRequired : number
@@ -786,11 +643,7 @@ export interface DocumentProgress {
   percentage       : number
 }
 
-/*
-  * POST /api/merchant/v1/documents/presign — applicationId removed,
-  * resolved server-side from the authenticated merchant's own application.
-*/
-
+/** The upload step of a payout proof (Finance; a document of Compliance's uses PresignDocumentRequest). */
 export interface PresignUploadRequest {
   documentTypeId : string
   fileName       : string
@@ -801,158 +654,6 @@ export interface PresignUploadResponse {
   uploadUrl  : string
   storageKey : string
 }
-
-//* POST /api/merchant/v1/documents — applicationId removed, same reason.
-
-export interface UpsertDocumentRequest {
-  documentTypeId : string
-  storageKey     : string
-  documentName   : string
-  fileSize       : number
-  mimeType       : string
-}
-
-export interface UpsertDocumentResponse {
-  document : UploadedDocumentInfo
-  progress : DocumentProgress
-}
-
-/*
- * Roadmap "Merchant document remediation" (CLAUDE.md, 2026-08-26) — the
- * account-level (post-approval) counterpart to DocumentRequirementsResponse
- * above, which is application-scoped only. Reuses PresignUploadRequest/
- * Response as-is for the presign step (identical shape) — only the
- * upsert/status shapes differ, since account-level documents carry
- * version history and richer status than a DRAFT application ever needs.
- */
-export type MerchantDocumentActionStatus =
-  | "MISSING"        // required, nothing currently uploaded
-  | "NOT_UPLOADED"    // optional, nothing currently uploaded
-  | "PENDING_REVIEW"
-  | "APPROVED"
-  | "EXPIRING_SOON"
-  | "EXPIRED"
-  | "REJECTED"
-
-export interface MerchantAccountDocumentStatusRow {
-  documentTypeId  : string
-  documentTypeName: string
-  isRequired      : boolean
-  requiresExpiry  : boolean
-  instructions    : string | null
-  sampleUrl       : string | null
-  actionStatus    : MerchantDocumentActionStatus
-  currentDocument : {
-    id             : string
-    documentTypeId : string
-    status         : DocumentStatus
-    documentName   : string | null
-    mimeType       : string | null
-    issueDate      : string | null
-    expiryDate     : string | null
-    rejectionReason: string | null
-    revisionNotes  : string | null
-    uploadedAt     : string
-    version        : number
-  } | null
-}
-
-export interface UpsertAccountDocumentRequest {
-  documentTypeId : string
-  storageKey     : string
-  documentName?  : string
-  fileSize?      : number
-  mimeType?      : string
-  documentNumber?: string
-  issueDate?     : string
-  expiryDate?    : string
-}
-
-export interface UpsertAccountDocumentResponse {
-  id            : string
-  documentTypeId: string
-  status        : DocumentStatus
-  version       : number
-}
-
-/*
- * Outlet documents — the OUTLET-scoped counterpart to the merchant account
- * documents above. Resolved from DocumentTypeConfig rows with scope=OUTLET
- * for the outlet's country + merchant type (+ the outlet's own city, if the
- * type is city-restricted). Carries `severity` because a CRITICAL required
- * outlet document gates the outlet going live at all (see OutletGoLiveStatus
- * / getOutletDocumentRequirements). CITY-scoped documents are a separate,
- * later concern (OutletDocumentInheritance).
- */
-export type OutletDocumentSeverity = "LOW" | "MEDIUM" | "CRITICAL"
-
-export interface OutletDocumentStatusRow {
-  documentTypeId  : string
-  documentTypeName: string
-  isRequired      : boolean
-  requiresExpiry  : boolean
-  severity        : OutletDocumentSeverity
-  instructions    : string | null
-  sampleUrl       : string | null
-  actionStatus    : MerchantDocumentActionStatus
-  currentDocument : {
-    id             : string
-    documentTypeId : string
-    status         : DocumentStatus
-    documentName   : string | null
-    mimeType       : string | null
-    issueDate      : string | null
-    expiryDate     : string | null
-    rejectionReason: string | null
-    revisionNotes  : string | null
-    uploadedAt     : string
-    version        : number
-  } | null
-}
-
-export interface UpsertOutletDocumentRequest {
-  documentTypeId : string
-  storageKey     : string
-  documentName?  : string
-  fileSize?      : number
-  mimeType?      : string
-  documentNumber?: string
-  issueDate?     : string
-  expiryDate?    : string
-}
-
-export interface UpsertOutletDocumentResponse {
-  id            : string
-  documentTypeId: string
-  status        : DocumentStatus
-  version       : number
-}
-
-//* Admin-facing outlet document row — the moderation view on the outlet
-//* detail page. Same as the merchant's row plus review timestamps.
-export interface AdminOutletDocumentRow {
-  documentTypeId  : string
-  documentTypeName: string
-  isRequired      : boolean
-  requiresExpiry  : boolean
-  severity        : OutletDocumentSeverity
-  actionStatus    : MerchantDocumentActionStatus
-  currentDocument : {
-    id             : string
-    documentTypeId : string
-    status         : DocumentStatus
-    documentName   : string | null
-    mimeType       : string | null
-    issueDate      : string | null
-    expiryDate     : string | null
-    rejectionReason: string | null
-    revisionNotes  : string | null
-    version        : number
-    submittedAt    : string
-    reviewedAt     : string | null
-  } | null
-}
-
 
 export interface CreateOutletRequest {
   name         : string

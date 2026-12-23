@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function OptionalDocumentsPage({ params, searchParams }: Props) {
   const session = await getAdminSession()
-  const { canWrite } = assertDocumentsHomeAccess(session)
+  assertDocumentsHomeAccess(session)
 
   const { countrySlug } = await params
   const { page = "1" } = await searchParams
@@ -40,7 +40,7 @@ export default async function OptionalDocumentsPage({ params, searchParams }: Pr
 
   const result = await adminFetch<DocumentTypeListResult>(
     `/admin/v1/document-types?countryId=${country.id}&status=ACTIVE&isRequired=false&page=${page}&pageSize=${PAGE_SIZE}`,
-    { next: { revalidate: 60, tags: [`document-types-${country.id}`] } },
+    { next: { revalidate: 60, tags: ["document-types"] } },
   ).catch(() => null)
 
   return (
@@ -60,10 +60,8 @@ export default async function OptionalDocumentsPage({ params, searchParams }: Pr
       <ActiveDocumentsTable
         result={result}
         page={page}
-        countryId={country.id}
         countrySlug={country.slug}
         basePath={`/countries/${country.slug}/documents/optional`}
-        canWrite={canWrite}
         emptyTitle="No optional documents"
         emptyDescription="Documents marked optional in this country will show up here."
       />

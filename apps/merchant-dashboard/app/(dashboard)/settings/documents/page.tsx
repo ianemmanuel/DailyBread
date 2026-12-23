@@ -1,11 +1,11 @@
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
-import { AccountDocumentsSection } from "@/components/documents/AccountDocumentsSection"
-import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
+import { DocumentsSection } from "@/components/documents/DocumentsSection"
+import { ACCOUNT_DOCUMENTS } from "@/lib/documents"
+import { requireDocumentsAccess } from "@/lib/merchant/guards"
 
 export default async function DocumentsPage() {
-  await requireSetupAccess()
-  await requirePermission("documents.manage")
+  await requireDocumentsAccess()
 
   return (
     <PageGrid>
@@ -13,7 +13,7 @@ export default async function DocumentsPage() {
         title="Documents"
         description="Keep your business documents current — missing or expired ones can affect your account."
       />
-      <AccountDocumentsSection />
+      <DocumentsSection api={ACCOUNT_DOCUMENTS} />
     </PageGrid>
   )
 }

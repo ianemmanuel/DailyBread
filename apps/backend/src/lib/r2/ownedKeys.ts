@@ -11,10 +11,6 @@ import { ApiError } from "@/errors/ApiError"
  * the old object) — another merchant's payout proof or ID document included.
  */
 
-export function merchantDocumentKeyPrefix(ownerId: string, folder: string): string {
-  return `merchants/${ownerId}/documents/${folder}/`
-}
-
 export function payoutProofKeyPrefix(methodFolder: string, merchantId: string): string {
   return `payout-docs/${methodFolder}/${merchantId}/`
 }

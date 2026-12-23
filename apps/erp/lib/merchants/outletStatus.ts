@@ -1,13 +1,11 @@
 /*
- * The one status an outlet row shows: the lifecycle (Outlet.status, the Go
- * backend's, merchant PLAN 1.8), except that the interim compliance marker
- * (adminStatus SUSPENDED_COMPLIANCE) is shown on an otherwise trading outlet.
- * Display only; the server decides what the outlet may do.
+ * The one status an outlet row shows: its lifecycle (the Go backend's), with a
+ * suspension by Compliance told apart from the platform's. Display only; the
+ * server decides what the outlet may do.
  */
-export function outletDisplayStatus(o: { status?: string | null; adminStatus: string }): string {
+export function outletDisplayStatus(o: { status?: string | null; suspendedByCompliance?: boolean }): string {
   const status = o.status ?? "ACTIVE"
-  if (status === "ACTIVE" && o.adminStatus === "SUSPENDED_COMPLIANCE") return "SUSPENDED_COMPLIANCE"
-  return status
+  return status === "SUSPENDED" && o.suspendedByCompliance ? "SUSPENDED_COMPLIANCE" : status
 }
 
 export const OUTLET_STATUS_BADGE: Record<string, string> = {
@@ -22,6 +20,6 @@ export const OUTLET_STATUS_LABEL: Record<string, string> = {
   PENDING_ACTIVATION  : "Pending activation",
   ACTIVE              : "Active",
   SUSPENDED           : "Suspended",
-  SUSPENDED_COMPLIANCE: "Suspended · document expired",
+  SUSPENDED_COMPLIANCE: "Suspended · documents",
   DECOMMISSIONED      : "Decommissioned",
 }

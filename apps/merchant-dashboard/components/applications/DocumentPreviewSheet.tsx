@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/sheet"
 import { useQuery } from "@tanstack/react-query"
 import { clientFetch } from "@/lib/api/client"
-import type { UploadedDocumentInfo } from "@repo/types/merchant-app"
 
 /*
  * In-app document preview — never opens a new tab. PDFs render in an
@@ -24,12 +23,12 @@ export function DocumentPreviewSheet({
   onOpenChange,
 }: {
   api: string
-  document: UploadedDocumentInfo | null
+  document: { id: string; documentName: string | null; mimeType: string | null } | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["applicationDocument", api, document?.id],
+    queryKey: ["documentLink", api, document?.id],
     queryFn : () => clientFetch<{ url: string }>(`${api}/${encodeURIComponent(document!.id)}`),
     enabled : open && Boolean(document),
     // The signed URL expires: always a fresh one.
@@ -44,7 +43,7 @@ export function DocumentPreviewSheet({
       <SheetContent side="right" className="sm:max-w-2xl">
         <SheetHeader>
           <SheetTitle>{document?.documentName ?? "Document"}</SheetTitle>
-          <SheetDescription>Preview only — this file was uploaded as part of your application.</SheetDescription>
+          <SheetDescription>Preview only.</SheetDescription>
         </SheetHeader>
 
         <div className="flex flex-1 items-center justify-center overflow-hidden px-4 pb-4">

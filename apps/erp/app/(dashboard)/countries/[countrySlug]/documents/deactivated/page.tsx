@@ -40,7 +40,7 @@ export default async function DeactivatedDocumentsPage({ params, searchParams }:
 
   const result = await adminFetch<DocumentTypeListResult>(
     `/admin/v1/document-types?countryId=${country.id}&status=INACTIVE&page=${page}&pageSize=${PAGE_SIZE}`,
-    { next: { revalidate: 60, tags: [`document-types-${country.id}`] } },
+    { next: { revalidate: 60, tags: ["document-types"] } },
   ).catch(() => null)
 
   return (
@@ -60,7 +60,6 @@ export default async function DeactivatedDocumentsPage({ params, searchParams }:
       <DeactivatedDocumentsTable
         result={result}
         page={page}
-        countryId={country.id}
         basePath={`/countries/${country.slug}/documents/deactivated`}
         canWrite={canWrite}
       />

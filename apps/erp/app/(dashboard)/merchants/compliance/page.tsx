@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { ShieldAlert, AlertTriangle, Clock, Users, Settings2, ArrowUpRight, FileX2, ShieldCheck, FileDown, ArrowRight, Wallet } from "lucide-react"
+import { ShieldAlert, AlertTriangle, Clock, Users, Settings2, ArrowUpRight, FileX2, ShieldCheck, ShieldX, FileDown, ArrowRight } from "lucide-react"
 import {
   Table,
   TableBody,
@@ -20,11 +20,11 @@ import { EmptyState } from "@/components/shared/EmptyState"
 import { QueueDot } from "@/components/shared/QueueDot"
 import { getInitials } from "@/lib/initials"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { ComplianceGroupsResult, ComplianceSeverity } from "@/types"
+import { SEVERITY_CLASS, SEVERITY_LABEL } from "@/lib/documents/labels"
+import type { ComplianceGroupsResult } from "@/types"
 import type { DocumentTypeListResult } from "@/types/document-type.types"
 
 export const metadata: Metadata = { title: "Merchant Compliance" }
-export const revalidate = 60
 
 const PAGE_SIZE = 20
 
@@ -39,6 +39,7 @@ const STATUS_TABS: { value: string; label: string }[] = [
   { value: "MISSING",       label: "Missing" },
   { value: "EXPIRED",       label: "Expired" },
   { value: "EXPIRING_SOON", label: "Expiring Soon" },
+  { value: "INVALIDATED",   label: "No Longer Accepted" },
   { value: "WAIVED",        label: "Waived" },
 ]
 
@@ -50,11 +51,6 @@ const QUEUE_OPTIONS: { value: string; label: string }[] = [
   { value: "unclaimed",  label: "Unclaimed" },
   { value: "escalated",  label: "Escalated" },
 ]
-
-const SEVERITY_LABEL: Record<ComplianceSeverity, string> = { CRITICAL: "Critical", MEDIUM: "Medium", LOW: "Low" }
-const SEVERITY_CLASS: Record<ComplianceSeverity, string> = {
-  CRITICAL: "badge-danger", MEDIUM: "badge-warning", LOW: "badge-neutral",
-}
 
 /*
  * Merchant-grouped, not issue-flat — see CLAUDE.md's compliance-ownership
@@ -103,11 +99,11 @@ export default async function MerchantCompliancePage({ searchParams }: PageProps
   const canReadDocTypes = session.permissions.includes(AdminPermissions.SETTINGS_DOCUMENTS_READ)
   const docTypesResult = canReadDocTypes && activeCountry
     ? await adminFetch<DocumentTypeListResult>(
-        `/admin/v1/document-types?countryId=${activeCountry.id}&status=ACTIVE&scope=MERCHANT&pageSize=200`,
-        { next: { revalidate: 300, tags: [`document-types-${activeCountry.id}`] } },
+        `/admin/v1/document-types?countryId=${activeCountry.id}&status=ACTIVE&pageSize=200`,
+        { next: { revalidate: 300, tags: ["document-types"] } },
       ).catch(() => null)
     : null
-  const docTypeOptions: FilterSelectOption[] = (docTypesResult?.documentTypes ?? []).map((d) => ({
+  const docTypeOptions: FilterSelectOption[] = (docTypesResult?.documentTypes ?? []).filter((d) => d.scope === "MERCHANT" || d.scope === "OUTLET").map((d) => ({
     value: d.id, label: d.name,
   }))
 
@@ -128,11 +124,11 @@ export default async function MerchantCompliancePage({ searchParams }: PageProps
 
   const [result, unclaimedCount, escalatedCount] = await Promise.all([
     adminFetch<ComplianceGroupsResult>(`/admin/v1/merchants/compliance/by-merchant?${qs}`, {
-      next: { revalidate: 60, tags: ["merchant-compliance"] },
+      cache: "no-store",
     }).catch(() => null),
     showQueuePills
       ? adminFetch<ComplianceGroupsResult>(`/admin/v1/merchants/compliance/by-merchant?${new URLSearchParams({ ...baseQsParams, queue: "unclaimed", pageSize: "1" })}`, {
-          next: { revalidate: 60, tags: ["merchant-compliance"] },
+          cache: "no-store",
         }).catch(() => ({ total: 0 }))
       : Promise.resolve({ total: 0 }),
     // Narrower than the tab's own "escalated" filter — only cases still
@@ -141,17 +137,18 @@ export default async function MerchantCompliancePage({ searchParams }: PageProps
     // up (see canReceiveEscalation above).
     canReceiveEscalation
       ? adminFetch<ComplianceGroupsResult>(`/admin/v1/merchants/compliance/by-merchant?${new URLSearchParams({ ...baseQsParams, queue: "escalated_unclaimed", pageSize: "1" })}`, {
-          next: { revalidate: 60, tags: ["merchant-compliance"] },
+          cache: "no-store",
         }).catch(() => ({ total: 0 }))
       : Promise.resolve({ total: 0 }),
   ])
 
-  const openIssues = (result?.missingCount ?? 0) + (result?.expiredCount ?? 0) + (result?.expiringCount ?? 0)
+  const openIssues = (result?.missingCount ?? 0) + (result?.expiredCount ?? 0) + (result?.expiringCount ?? 0) + (result?.invalidatedCount ?? 0)
   const statCards = [
     { label: "Open Issues",     value: openIssues,                       icon: ShieldAlert,   badgeClass: "icon-badge-primary" },
     { label: "Missing",         value: result?.missingCount ?? 0,        icon: FileX2,        badgeClass: "icon-badge-danger" },
     { label: "Expired",         value: result?.expiredCount ?? 0,        icon: AlertTriangle, badgeClass: "icon-badge-danger" },
     { label: "Expiring Soon",   value: result?.expiringCount ?? 0,       icon: Clock,         badgeClass: "icon-badge-warning" },
+    { label: "No Longer Accepted", value: result?.invalidatedCount ?? 0, icon: ShieldX,       badgeClass: "icon-badge-danger" },
     { label: "Waived",          value: result?.waivedCount ?? 0,         icon: ShieldCheck,   badgeClass: "icon-badge-success" },
     { label: "Merchants Affected", value: result?.affectedMerchantCount ?? 0, icon: Users,        badgeClass: "icon-badge-info" },
   ]
@@ -172,7 +169,7 @@ export default async function MerchantCompliancePage({ searchParams }: PageProps
             <div>
               <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Compliance</h1>
               <p className="text-sm text-muted-foreground">
-                One row per merchant — missing, expired, or soon-to-expire documents, plus payout-account issues, across your scope.
+                One row per merchant: its own documents and its outlets&apos; that are missing, expired, about to expire or no longer accepted.
               </p>
             </div>
           </div>
@@ -200,7 +197,7 @@ export default async function MerchantCompliancePage({ searchParams }: PageProps
       </div>
 
       {/* Status overview */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
         {statCards.map(({ label, value, icon: Icon, badgeClass }) => (
           <div key={label} className="stat-card">
             <div className={`icon-badge h-12 w-12 ${badgeClass}`}>
@@ -320,11 +317,6 @@ export default async function MerchantCompliancePage({ searchParams }: PageProps
                     <TableCell>
                       <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
                         {group.issueCount} issue{group.issueCount === 1 ? "" : "s"}
-                        {group.hasMissingPayoutAccount && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-medium text-warning">
-                            <Wallet className="h-3 w-3" /> Payout
-                          </span>
-                        )}
                       </span>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">

@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { formatDay } from "@/lib/applications"
-import { validateFile, uploadToPresignedUrl } from "@/lib/onboarding/upload"
+import { calendarDay, uploadDocument } from "@/lib/documents"
+import { validateFile } from "@/lib/onboarding/upload"
 import { ClientApiError, clientFetch } from "@/lib/api/client"
 import { ExpiryPrompt } from "@/components/documents/ExpiryPrompt"
 import { DocumentPreviewSheet } from "./DocumentPreviewSheet"
-import type { ApplicationRequirement, PresignUploadResponse } from "@repo/types/merchant-app"
+import type { ApplicationRequirement } from "@repo/types/merchant-app"
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   PENDING: { label: "Pending review", className: "bg-muted text-muted-foreground" },
@@ -56,30 +56,11 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
     else void upload(file)
   }
 
-  const post = <T,>(step: string, body: unknown) =>
-    clientFetch<T>(`${api}/${step}`, { method: "POST", body: JSON.stringify(body) })
-
   async function upload(file: File, expiry?: string) {
     setPendingFile(null)
     setProgress(0)
     try {
-      const { uploadUrl, storageKey } = await post<PresignUploadResponse>("presign", {
-        documentTypeId: requirement.documentTypeId,
-        fileName: file.name,
-        fileType: file.type,
-      })
-
-      await uploadToPresignedUrl(uploadUrl, file, setProgress)
-
-      await post("upsert", {
-        documentTypeId: requirement.documentTypeId,
-        storageKey,
-        documentName: file.name,
-        fileSize: file.size,
-        mimeType: file.type,
-        ...(expiry ? { expiryDate: expiry } : {}),
-      })
-
+      await uploadDocument(api, requirement.documentTypeId, file, expiry, setProgress)
       toast.success(`${requirement.name} uploaded`)
       onChanged()
     } catch (err) {
@@ -132,7 +113,7 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
             <p className="truncate text-sm font-medium text-foreground">{requirement.name}</p>
             {requirement.isRequired && (
               <Badge variant="outline" className="shrink-0 text-[10px]">
-                Required
+                {requirement.legallyMandatory ? "Required by law" : "Required"}
               </Badge>
             )}
           </div>
@@ -155,7 +136,8 @@ export function ApplicationDocumentCard({ api, requirement, disabled, onChanged 
           )}
           {sentBack && <p className="mt-1 text-xs text-destructive">{sentBack}</p>}
           {!doc && requirement.instructions && <p className="mt-1 text-xs text-muted-foreground">{requirement.instructions}</p>}
-          {doc?.expiryDate && <p className="mt-1 text-xs text-muted-foreground">Expires {formatDay(doc.expiryDate)}</p>}
+          {!doc && requirement.sampleUrl && <a href={requirement.sampleUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-medium text-primary underline">See a sample</a>}
+          {doc?.expiryDate && <p className="mt-1 text-xs text-muted-foreground">Valid until {calendarDay(doc.expiryDate)}</p>}
         </div>
       </div>
 

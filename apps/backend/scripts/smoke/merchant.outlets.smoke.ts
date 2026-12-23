@@ -224,9 +224,6 @@ async function main() {
       ["POST",  "/reopen"],
       ["POST",  "/set-primary"],
       ["PUT",   "/operating-hours", { hours: [] }],
-      ["GET",   "/documents/status"],
-      ["POST",  "/documents/presign", { documentTypeId: NOPE, fileName: "x.pdf", fileType: "application/pdf" }],
-      ["GET",   "/inspections"],
     ]
     for (const [method, suffix, payload] of routes) {
       const foreign = await call(method, `${O}/${outlet.id}${suffix}`, payload ?? (method === "GET" ? undefined : {}))
@@ -243,31 +240,6 @@ async function main() {
       after.name === outlet.name && after.merchantDisabledAt === null && after.temporarilyClosedUntil === null, after)
     asMerchant(merchantA.userId)
     check("the owner can still read it", (await call("GET", `${O}/${outlet.id}`)).status === 200)
-
-    // ── 3. a submitted storage key must be one presigned for this owner ──
-    console.log("\n  ── 3. outlet document storage keys are owner-checked\n")
-    const permit = await prisma.documentTypeConfig.create({
-      data: { name: "ZZ Permit", code: `${MARKER}-permit`, scope: "OUTLET", countryId: country.id, requiresExpiry: false },
-    })
-    const presigned = await call("POST", `${O}/${outlet.id}/documents/presign`, { documentTypeId: permit.id, fileName: "p.pdf", mimeType: "application/pdf" })
-    const ownKey = presigned.json.data?.storageKey as string | undefined
-    check("presign returns a key under merchants/<owner>/documents/", typeof ownKey === "string" && ownKey.startsWith(`merchants/${merchantA.userId}/documents/`), presigned.json)
-    const submit = (storageKey: string) => call("POST", `${O}/${outlet.id}/documents/upsert`, { documentTypeId: permit.id, storageKey, mimeType: "application/pdf" })
-    const foreignKeys: Array<[string, string]> = [
-      ["another merchant's document", `merchants/${merchantB.userId}/documents/outlet-${outlet.id}-${permit.id}/x.pdf`],
-      ["a payout proof", `payout-docs/bank-account/${merchantA.id}/x.pdf`],
-      ["another document type's folder", `merchants/${merchantA.userId}/documents/outlet-${outlet.id}-${NOPE}/x.pdf`],
-    ]
-    for (const [label, key] of foreignKeys) {
-      const res = await submit(key)
-      check(`${label} → 403 FORBIDDEN, nothing stored`, res.status === 403 && res.json.code === "FORBIDDEN", [res.status, res.json.code])
-    }
-    const traversal = await submit(`merchants/${merchantA.userId}/documents/../${merchantB.userId}/x.pdf`)
-    check("a traversal key → 400 INVALID_STORAGE_KEY", traversal.status === 400 && traversal.json.code === "INVALID_STORAGE_KEY", [traversal.status, traversal.json.code])
-    check("…and no document row was written by the refused calls",
-      (await prisma.outletDocument.count({ where: { outletId: outlet.id } })) === 0)
-    const accepted = ownKey ? await submit(ownKey) : { status: 0, json: {} }
-    check("the presigned key itself is accepted (201)", accepted.status === 201, [accepted.status, accepted.json.code])
 
     // ── 4. temporary closure is derived from its reopen time ──
     console.log("\n  ── 4. temporary closure ends by the clock\n")

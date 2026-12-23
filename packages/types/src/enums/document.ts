@@ -6,6 +6,8 @@ export enum DocumentStatus {
   EXPIRED    = "EXPIRED",
   SUPERSEDED = "SUPERSEDED",
   WITHDRAWN  = "WITHDRAWN",
+  /** Was approved; an admin has since found it is not valid. */
+  INVALIDATED = "INVALIDATED",
 }
 
 /*

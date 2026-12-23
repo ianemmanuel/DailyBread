@@ -3,8 +3,9 @@ import { prisma, BankVerificationMode, DocumentStatus, type Prisma } from "@repo
 import { ApiError } from "@/middleware/error"
 import { R2Service } from "@/lib/r2/r2.service"
 import { assertOwnedKey, payoutProofKeyPrefix } from "@/lib/r2/ownedKeys"
-import { ALLOWED_MIME_TYPES } from "./merchant.document.service"
 import type { PayoutVerificationRequirement } from "@repo/types/backend"
+
+const ALLOWED_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"]
 
 /*
  * Proof-of-ownership documents for a bank payout account — the MANUAL
@@ -19,11 +20,11 @@ import type { PayoutVerificationRequirement } from "@repo/types/backend"
  * number, and a human checks it against the merchant's legal identity. That's
  * the method this module implements.
  *
- * Deliberately NOT a new subsystem: the requirement is an ordinary
- * DocumentTypeConfig (scope PAYOUT_ACCOUNT, per country, configured in the
- * existing admin document-type UI), the upload is an ordinary
- * MerchantDocument (anchored on payoutAccountId), and the review is the payout
- * account's existing verify/reject actions. Nothing new to learn.
+ * The proof is FINANCE's (PayoutAccountProof), not a compliance document: it
+ * gates no merchant or outlet, and its review is the payout account's own
+ * verify/reject. What kind of document to ask for is a DocumentTypeConfig of
+ * scope PAYOUT_ACCOUNT, in the catalogue Compliance keeps (the Go backend's);
+ * this module only reads it.
  *
  * MANUAL and PROVIDER are separate paths with no fallback between them: a
  * PROVIDER-mode country never asks for a document, a MANUAL-mode country
@@ -204,7 +205,7 @@ export async function resolveProofForCreate(
 }
 
 /**
- * Persist the proof as a MerchantDocument anchored to the payout account.
+ * Persist the proof of the payout account.
  * Called inside the same transaction that creates the account, so an account
  * is never stored without the proof it requires.
  */
@@ -213,7 +214,7 @@ export async function createProofDocument(
   payoutAccountId: string,
   proof          : ProofDocumentInput,
 ) {
-  return tx.merchantDocument.create({
+  return tx.payoutAccountProof.create({
     data: {
       payoutAccountId,
       documentTypeId: proof.documentTypeId,
@@ -221,9 +222,7 @@ export async function createProofDocument(
       documentName  : proof.documentName ?? null,
       fileSize      : proof.fileSize ?? null,
       mimeType      : proof.mimeType ?? null,
-      // PENDING, like every other freshly uploaded document. The admin's
-      // verify/reject on the payout ACCOUNT is the decision that matters;
-      // this status just mirrors it for a consistent document surface.
+      // The admin's verify/reject on the payout ACCOUNT is the decision.
       status        : DocumentStatus.PENDING,
     },
   })

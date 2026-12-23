@@ -3,101 +3,59 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Loader2, Ban, CheckCircle2 } from "lucide-react"
+import { Ban, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-} from "@/components/ui/alert-dialog"
-import type { DocumentTypeStatus } from "@/types/document-type.types"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DocumentActivateButton } from "./DocumentActivateButton"
+import { send } from "@/lib/api/send"
 
-interface Props {
-  id    : string
-  name  : string
-  status: DocumentTypeStatus
-}
-
-/** Only toggles ACTIVE <-> INACTIVE — DEPRECATED/ARCHIVED aren't reachable here. */
-export function DocumentTypeStatusAction({ id, name, status }: Props) {
+/** Deactivates a document type with a reason kept on record, or activates it again. */
+export function DocumentTypeStatusAction({ id, name, active, lawful }: { id: string; name: string; active: boolean; /** A legal requirement of it still stands: that ends first, by itself. */ lawful: boolean }) {
   const router = useRouter()
-  const isActive = status === "ACTIVE"
-  const nextAction = isActive ? "deactivate" : "activate"
-
-  const [open, setOpen] = useState(false)
+  const [open, setOpen]       = useState(false)
+  const [reason, setReason]   = useState("")
   const [pending, setPending] = useState(false)
+  if (!active) return <DocumentActivateButton documentTypeId={id} />
 
   async function submit() {
     setPending(true)
-    try {
-      const res = await fetch(`/api/document-types/${id}/${nextAction}`, { method: "PATCH" })
-      const data = await res.json()
-      if (res.ok) {
-        toast.success(isActive ? "Document type deactivated" : "Document type activated", {
-          description: isActive
-            ? `${name} is no longer required during onboarding.`
-            : `${name} is now required during onboarding again.`,
-        })
-        setOpen(false)
-        router.refresh()
-      } else {
-        toast.error("Action failed", { description: data.message ?? "Something went wrong." })
-      }
-    } catch {
-      toast.error("Network error", { description: "Please try again." })
-    } finally {
-      setPending(false)
-    }
+    const res = await send(`/api/document-types/${id}/deactivate`, "PATCH", { reason: reason.trim() })
+    setPending(false)
+    if (!res.ok) return toast.error("The document was not deactivated", { description: res.message })
+    toast.success("Document deactivated")
+    setOpen(false)
+    router.refresh()
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={
-          isActive
-            ? "gap-1.5 rounded-full border-destructive/30 text-destructive hover:bg-destructive-bg"
-            : "gap-1.5 rounded-full border-success/30 text-success hover:bg-success-bg"
-        }
-        onClick={() => setOpen(true)}
-      >
-        {isActive ? <Ban className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-        {isActive ? "Deactivate" : "Activate"}
+    <>
+      <Button type="button" variant="outline" size="sm" className="gap-1.5 rounded-full border-destructive/30 text-destructive hover:bg-destructive-bg" disabled={lawful}
+        title={lawful ? "The law requires this document. End its legal requirements first." : undefined}
+        onClick={() => { setReason(""); setOpen(true) }}>
+        <Ban className="h-3.5 w-3.5" />Deactivate
       </Button>
-
-      <AlertDialogContent className="rounded-2xl">
-        <AlertDialogHeader>
-          <div className={`icon-badge h-11 w-11 ${isActive ? "icon-badge-danger" : "icon-badge-success"}`}>
-            {isActive ? <Ban className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />}
+      <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
+        <DialogContent className="rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Deactivate {name}?</DialogTitle>
+            <DialogDescription>
+              Nobody is asked for it any more, and it no longer stops anyone. Applications already submitted keep the requirements they were submitted with.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label className="text-xs" htmlFor="deactivate-reason">Reason *</Label>
+            <Textarea id="deactivate-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-16 text-sm" placeholder="e.g. Replaced by a new licensing requirement" />
           </div>
-          <AlertDialogTitle>{isActive ? "Deactivate" : "Activate"} {name}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {isActive
-              ? "Merchants won't be asked to upload this document during onboarding until it's reactivated."
-              : "Merchants will be asked to upload this document during onboarding again."}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <Button type="button" variant="outline" className="rounded-full" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant={isActive ? "destructive" : "default"}
-            className="rounded-full gap-1.5"
-            disabled={pending}
-            onClick={submit}
-          >
-            {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {pending ? "Saving…" : isActive ? "Confirm Deactivate" : "Confirm Activate"}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          <DialogFooter>
+            <Button type="button" variant="outline" className="rounded-full" disabled={pending} onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="button" variant="destructive" className="gap-1.5 rounded-full" disabled={pending || reason.trim().length < 5} onClick={submit}>
+              {pending && <Loader2 className="h-4 w-4 animate-spin" />}Deactivate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

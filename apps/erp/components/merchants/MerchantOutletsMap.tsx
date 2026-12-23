@@ -9,7 +9,7 @@ export interface MappableOutlet {
   name: string
   latitude: number
   longitude: number
-  adminStatus: string
+  status: string
   city: { name: string } | null
 }
 
@@ -22,7 +22,7 @@ const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN
 const STATUS_COLOR: Record<string, string> = {
   ACTIVE: "var(--success)",
   SUSPENDED: "var(--warning)",
-  BANNED: "var(--destructive)",
+  DECOMMISSIONED: "var(--destructive)",
 }
 
 /**
@@ -59,7 +59,7 @@ export function MerchantOutletsMap({ outlets }: Props) {
 
       const markers: mapboxgl.Marker[] = []
       outlets.forEach((o) => {
-        const color = STATUS_COLOR[o.adminStatus] ?? "var(--primary)"
+        const color = STATUS_COLOR[o.status] ?? "var(--primary)"
         const popup = new mapboxgl.Popup({ offset: 16, closeButton: false }).setHTML(
           `<div style="font: 500 12.5px system-ui; padding: 2px 1px;">
              <div style="font-weight:600;">${escapeHtml(o.name)}</div>

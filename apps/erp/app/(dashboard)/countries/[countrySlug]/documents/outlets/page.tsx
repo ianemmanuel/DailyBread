@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function OutletScopedDocumentsPage({ params, searchParams }: Props) {
   const session = await getAdminSession()
-  const { canWrite } = assertDocumentsHomeAccess(session)
+  assertDocumentsHomeAccess(session)
 
   const { countrySlug } = await params
   const { page = "1" } = await searchParams
@@ -40,7 +40,7 @@ export default async function OutletScopedDocumentsPage({ params, searchParams }
 
   const result = await adminFetch<DocumentTypeListResult>(
     `/admin/v1/document-types?countryId=${country.id}&status=ACTIVE&scope=OUTLET&page=${page}&pageSize=${PAGE_SIZE}`,
-    { next: { revalidate: 60, tags: [`document-types-${country.id}`] } },
+    { next: { revalidate: 60, tags: ["document-types"] } },
   ).catch(() => null)
 
   return (
@@ -60,10 +60,8 @@ export default async function OutletScopedDocumentsPage({ params, searchParams }
       <ActiveDocumentsTable
         result={result}
         page={page}
-        countryId={country.id}
         countrySlug={country.slug}
         basePath={`/countries/${country.slug}/documents/outlets`}
-        canWrite={canWrite}
         emptyTitle="No outlet-scoped documents"
         emptyDescription="Documents required separately per outlet will show up here."
       />

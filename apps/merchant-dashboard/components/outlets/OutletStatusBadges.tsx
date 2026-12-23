@@ -1,14 +1,13 @@
 "use client"
 
-import type { OutletAdminStatus, OutletLifecycleStatus, OutletReviewStatus, Outlet } from "@/types/outlet"
+import type { OutletLifecycleStatus, OutletReviewStatus, Outlet } from "@/types/outlet"
 
-/** The lifecycle first; adminStatus only adds the expired-document marker. */
-function AdminStatusBadge({ status, compliance }: { status: OutletLifecycleStatus; compliance: OutletAdminStatus }) {
+/** The lifecycle; a suspension over documents is told apart because the merchant can end it. */
+function AdminStatusBadge({ status, compliance }: { status: OutletLifecycleStatus; compliance: boolean }) {
   if (status === "PENDING_ACTIVATION")   return <span className="badge-info">Waiting for activation</span>
   if (status === "DECOMMISSIONED")       return <span className="badge-danger">Closed</span>
-  if (compliance === "SUSPENDED_COMPLIANCE") return <span className="badge-warning">Suspended · document expired</span>
   if (status === "ACTIVE")               return <span className="badge-success">Active</span>
-  if (status === "SUSPENDED")            return <span className="badge-warning">Suspended</span>
+  if (status === "SUSPENDED")            return <span className="badge-warning">{compliance ? "Suspended · documents" : "Suspended"}</span>
   return null
 }
 
@@ -23,13 +22,13 @@ function ReviewStatusBadge({ status }: { status: OutletReviewStatus }) {
   return null
 }
 
-export function OutletStatusBadges({ outlet }: { outlet: Pick<Outlet, "status" | "adminStatus" | "reviewStatus" | "clearanceStatus" | "isTemporarilyClosed" | "merchantDisabledAt"> }) {
+export function OutletStatusBadges({ outlet }: { outlet: Pick<Outlet, "status" | "suspendedByCompliance" | "reviewStatus" | "clearanceStatus" | "isTemporarilyClosed" | "merchantDisabledAt"> }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {outlet.merchantDisabledAt ? (
         <span className="badge-info">Deactivated</span>
       ) : (
-        <AdminStatusBadge status={outlet.status} compliance={outlet.adminStatus} />
+        <AdminStatusBadge status={outlet.status} compliance={outlet.suspendedByCompliance} />
       )}
       {outlet.clearanceStatus === "PENDING_DOCUMENTS" && (
         <span className="badge-warning">Pending document</span>

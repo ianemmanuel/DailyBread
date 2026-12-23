@@ -59,6 +59,16 @@ export async function requirePermission(...anyOf: string[]): Promise<MerchantSes
   return session
 }
 
+/** A merchant suspended over its documents alone may still put them right. */
+export const documentsOpen = (session: MerchantSessionData | null): boolean =>
+  session?.state === "ACTIVE" || (session?.state === "SUSPENDED" && session.merchantAccount?.documentsOpen === true)
+
+export async function requireDocumentsAccess(): Promise<MerchantSessionData> {
+  const session = await getMerchantSession()
+  if (!session || !documentsOpen(session) || !canUse(session.membership, "documents.manage")) redirect("/")
+  return session
+}
+
 export async function requireOperationalAccess(): Promise<MerchantSessionData> {
   const session = await getMerchantSession()
   if (!session || session.state !== "ACTIVE") redirect("/")

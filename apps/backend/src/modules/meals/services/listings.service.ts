@@ -326,7 +326,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       where : { id: row.outletId },
       select: {
         addressLine1: true, neighborhood: true,
-        adminStatus: true, reviewStatus: true, clearanceStatus: true,
+        status: true, reviewStatus: true, clearanceStatus: true,
         temporarilyClosedUntil: true,
       },
     }),
@@ -450,7 +450,7 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       ...base.outlet,
       addressLine1       : outlet.addressLine1,
       neighborhood       : outlet.neighborhood,
-      adminStatus        : outlet.adminStatus,
+      adminStatus        : outlet.status, // the lifecycle; the legacy marker is ACTIVE on every row
       reviewStatus       : outlet.reviewStatus,
       clearanceStatus    : outlet.clearanceStatus,
       isTemporarilyClosed: isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()),

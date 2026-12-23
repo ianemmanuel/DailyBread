@@ -24,6 +24,7 @@ import {
   Building2,
   Flag,
   FileCheck2,
+  FileText,
   FileClock,
   Briefcase,
   Tag,
@@ -97,6 +98,7 @@ export const navSections: NavSection[] = [
       // Outlets + Inspections were promoted to their own top-level section —
       // see "Outlets" below. /merchants/outlets and /merchants/inspections still
       // redirect there, so old links keep working.
+      { label: "Documents",    href: "/merchants/documents",    icon: FileText,        requiredAnyPermission: [AdminPermissions.MERCHANTS_DOCUMENTS_VIEW, AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW] },
       { label: "Compliance",   href: "/merchants/compliance",   icon: ShieldAlert,     requiredPermission: AdminPermissions.MERCHANTS_COMPLIANCE_READ },
       { label: "Appeals",      href: "/merchants/appeals",      icon: Scale,       requiredPermission: AdminPermissions.MERCHANTS_APPEALS_READ },
       { label: "Offers",       href: "/merchants/discounts",  icon: BadgePercent, requiredPermission: AdminPermissions.FINANCE_DISCOUNTS_READ },

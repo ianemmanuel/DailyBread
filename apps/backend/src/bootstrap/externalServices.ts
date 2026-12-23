@@ -3,9 +3,6 @@ import cron from "node-cron"
 
 import { env } from "@/env"
 import { logger } from "@/lib/pino/logger"
-import { startDocumentExpiryCron } from "@/jobs/merchant/document-expiry.job"
-import { startOutletComplianceCron } from "@/jobs/merchant/outlet-compliance.job"
-import { startComplianceCaseSyncCron } from "@/jobs/merchant/compliance-case-sync.job"
 import { startMerchantOpsNotificationsCron } from "@/jobs/merchant/merchant-ops-notifications.job"
 import { startProfileFlagDeliveryCron } from "@/jobs/merchant/profile-flag-delivery.job"
 import { startAppealNoticeDeliveryCron } from "@/jobs/merchant/appeal-notice-delivery.job"
@@ -14,9 +11,6 @@ import { registerProviderAdapters } from "@/modules/finance/providers/register-a
 // import { runAuditDeletionJob } from "@/services/audit"
 
 let auditCronTask: ReturnType<typeof cron.schedule> | undefined
-let documentExpiryCronTask: ReturnType<typeof cron.schedule> | undefined
-let outletComplianceCronTask: ReturnType<typeof cron.schedule> | undefined
-let complianceCaseSyncCronTask: ReturnType<typeof cron.schedule> | undefined
 let merchantOpsNotificationsCronTask: ReturnType<typeof cron.schedule> | undefined
 let profileFlagDeliveryCronTask: ReturnType<typeof cron.schedule> | undefined
 let appealNoticeDeliveryCronTask: ReturnType<typeof cron.schedule> | undefined
@@ -62,9 +56,7 @@ export async function initExternalServices() {
     logger.info("Audit deletion disabled — skipping cron registration")
   }
 
-  documentExpiryCronTask = startDocumentExpiryCron()
-  outletComplianceCronTask = startOutletComplianceCron()
-  complianceCaseSyncCronTask = startComplianceCaseSyncCron()
+  //* Document expiry, enforcement and compliance cases are the Go backend's jobs (merchant PLAN Part 3).
   merchantOpsNotificationsCronTask = startMerchantOpsNotificationsCron()
   profileFlagDeliveryCronTask = startProfileFlagDeliveryCron()
   appealNoticeDeliveryCronTask = startAppealNoticeDeliveryCron()
@@ -74,9 +66,6 @@ export async function initExternalServices() {
 //* or hold the event loop open after server.close().
 export function stopExternalServices() {
   auditCronTask?.stop()
-  documentExpiryCronTask?.stop()
-  outletComplianceCronTask?.stop()
-  complianceCaseSyncCronTask?.stop()
   merchantOpsNotificationsCronTask?.stop()
   profileFlagDeliveryCronTask?.stop()
   appealNoticeDeliveryCronTask?.stop()

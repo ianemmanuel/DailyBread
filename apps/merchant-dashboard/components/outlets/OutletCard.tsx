@@ -17,7 +17,7 @@ export function OutletCard({ outlet }: OutletCardProps) {
   const { currency } = useMerchantCurrency()
   const isOperational =
     !outlet.merchantDisabledAt &&
-    outlet.adminStatus === "ACTIVE" &&
+    outlet.status === "ACTIVE" &&
     !outlet.isTemporarilyClosed
 
   return (

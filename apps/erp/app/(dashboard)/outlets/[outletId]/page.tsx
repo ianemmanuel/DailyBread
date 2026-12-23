@@ -10,13 +10,13 @@ import { getInitials } from "@/lib/initials"
 import { OutletModerationActions } from "@/components/merchants/OutletModerationActions"
 import { OutletLocationCard } from "@/components/merchants/OutletLocationCard"
 import { OutletGoLiveStatus } from "@/components/merchants/OutletGoLiveStatus"
-import { OutletDocumentsPanel } from "@/components/merchants/OutletDocumentsPanel"
+import { ComplianceDocumentsPanel } from "@/components/documents/ComplianceDocumentsPanel"
 import { OutletMealPlanReadiness } from "@/components/merchants/OutletMealPlanReadiness"
 import { OutletInspectionsPanel } from "@/components/merchants/OutletInspectionsPanel"
 import { OutletMenusPanel, type AdminOutletMenu } from "@/components/merchants/OutletMenusPanel"
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { GeographyCheckResult } from "@repo/types/admin-app"
-import type { AdminOutlet, OutletReviewStatus, AdminOutletDocumentRow, OutletInspectionRow } from "@/types"
+import type { AdminComplianceState, AdminOutlet, AdminOutletInspectionRow, OutletReviewStatus } from "@/types"
 
 export const metadata: Metadata = { title: "Outlet" }
 
@@ -44,6 +44,8 @@ export default async function OutletDetailPage({ params }: Props) {
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_READ)) redirect("/merchants")
   const canModerate  = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_MODERATE)
   const canInspect   = session.permissions.includes(AdminPermissions.MERCHANTS_OUTLETS_INSPECT)
+  const canWaive     = session.permissions.includes(AdminPermissions.MERCHANTS_INSPECTIONS_WAIVE)
+  const seesDocuments = session.permissions.includes(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW) || session.permissions.includes(AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW)
   // The admin location check at the outlet's point (geography slice 9, D2).
   const canCheckGeography = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_READ)
   // A filter into the meals queue, not an authorization: the meals API
@@ -61,14 +63,11 @@ export default async function OutletDetailPage({ params }: Props) {
   }
 
   const [outletDocuments, outletInspections, outletMenus, geographyCheck] = await Promise.all([
-    adminFetch<AdminOutletDocumentRow[]>(
-      `/admin/v1/merchants/outlets/${outletId}/documents`,
-      { next: { revalidate: 60, tags: [`outlet-${outletId}`] } },
-    ).catch(() => [] as AdminOutletDocumentRow[]),
-    adminFetch<OutletInspectionRow[]>(
-      `/admin/v1/merchants/outlets/${outletId}/inspections`,
-      { next: { revalidate: 60, tags: [`outlet-${outletId}`] } },
-    ).catch(() => [] as OutletInspectionRow[]),
+    // Never cached: decisions are made from what is shown. null: the read failed.
+    seesDocuments
+      ? adminFetch<AdminComplianceState>(`/admin/v1/merchants/outlets/${outletId}/documents`, { cache: "no-store" }).catch(() => null)
+      : Promise.resolve(null),
+    adminFetch<AdminOutletInspectionRow[]>(`/admin/v1/merchants/outlets/${outletId}/inspections`, { cache: "no-store" }).catch(() => null),
     // Read only, under meals:read. A failed read stays null — never shown as
     // "no menus".
     canReadMeals
@@ -167,20 +166,11 @@ export default async function OutletDetailPage({ params }: Props) {
             {outlet.adminSuspendedAt && `Since ${new Date(outlet.adminSuspendedAt).toLocaleDateString()}`}
             {outlet.adminSuspendUntil && ` — until ${new Date(outlet.adminSuspendUntil).toLocaleDateString()}`}
           </p>
-        </div>
-      )}
-
-      {outlet.adminStatus === "SUSPENDED_COMPLIANCE" && outlet.status !== "DECOMMISSIONED" && (
-        <div className="rounded-2xl border border-warning/30 bg-warning-bg px-5 py-4">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0 text-warning" />
-            <p className="text-sm font-semibold text-warning">Suspended — document expired</p>
-          </div>
-          <p className="mt-0.5 text-sm text-foreground">
-            A CRITICAL required document for this outlet expired past its grace window. The outlet
-            returns to active automatically once the merchant uploads a current version and it is
-            approved below.
-          </p>
+          {outlet.suspendedByCompliance && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              A required document stops this outlet. That suspension lifts by itself once the document under Documents is in order.
+            </p>
+          )}
         </div>
       )}
 
@@ -205,10 +195,11 @@ export default async function OutletDetailPage({ params }: Props) {
         outletId={outletId}
         inspections={outletInspections}
         canInspect={canInspect}
+        canWaive={canWaive}
         inspectionRequired={outlet.mealPlanReadiness?.inspectionRequired ?? true}
       />
 
-      <OutletDocumentsPanel outletId={outletId} documents={outletDocuments} canModerate={canModerate} />
+      {seesDocuments && <ComplianceDocumentsPanel state={outletDocuments} />}
 
       <OutletLocationCard
         outlet={outlet}

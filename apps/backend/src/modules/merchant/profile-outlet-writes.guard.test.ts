@@ -14,12 +14,9 @@ import { fileURLToPath } from "node:url"
  *   MerchantProfile.staleNotifiedAt   the stale-flag sweep's "already notified" mark
  *   Outlet.merchantDisabledAt,
  *   Outlet.temporarilyClosedUntil     the merchant's availability
- *   Outlet.adminStatus                the interim compliance marker (the expiry
- *                                     cron's suspension and its lift on approval)
  *
- * Outlet.clearanceStatus / clearanceUpdatedAt are written by NO Express source:
- * the document workflows only ask Go's Compliance to hold and recompute
- * (src/lib/compliance). Unit tests are exempt.
+ * Outlet.clearanceStatus / clearanceUpdatedAt / adminStatus are written by NO
+ * Express source. Unit tests are exempt.
  */
 
 const WRITE_METHODS = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]
@@ -28,7 +25,7 @@ const rawWrite = (table: string) => new RegExp(`(INSERT\\s+INTO|UPDATE|DELETE\\s
 
 const ALLOWED = {
   merchantProfile: new Set(["staleNotifiedAt"]),
-  outlet         : new Set(["merchantDisabledAt", "temporarilyClosedUntil", "adminStatus"]),
+  outlet         : new Set(["merchantDisabledAt", "temporarilyClosedUntil"]),
 }
 
 const repoRoot = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "..")

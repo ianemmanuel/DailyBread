@@ -77,6 +77,13 @@ model AdminUser {
   reviewAssignmentsFrom    ReviewAssignment[] @relation("ReviewAssignmentFrom")
   reviewAssignmentsTo      ReviewAssignment[] @relation("ReviewAssignmentTo")
   reviewAssignmentsBy      ReviewAssignment[] @relation("ReviewAssignmentBy")
+  documentDecisions DocumentDecision[]
+  documentRequirements DocumentRequirement[]
+  requirementSets ApplicationRequirementSet[]
+  inspectionEvidence InspectionEvidence[]
+  inspectionsScheduled OutletInspection[] @relation("OutletInspectionScheduledBy")
+  inspectionsAssigned OutletInspection[] @relation("OutletInspectionInspector")
+  inspectionsDecided OutletInspection[] @relation("OutletInspectionDecidedBy")
 
   @@index([externalAuthId])
   @@index([roleId])
@@ -119,7 +126,7 @@ enum AdminPermissionSetupStatus {
 
 //* Admin-facing in-app notification center — the AdminUser counterpart to
 //* MerchantNotification. Starts with one type (a stale-unclaimed compliance
-//* case nudge, see compliance-case-sync.job.ts); metadata carries enough
+//* case nudge, see the Go backend's compliance-stale-cases job); metadata carries enough
 //* to deep-link (e.g. merchantId/documentTypeId) without needing per-type
 //* columns. Deliberately no email/push here — this is the in-app-only
 //* notification the user asked for; email escalation for admins, if ever
@@ -415,6 +422,8 @@ model Country {
   operatingFormatCountries  OperatingFormatCountry[]
   outletApplications        OutletApplication[]
   businessCategoryCountries BusinessCategoryCountry[]
+  documentRequirements DocumentRequirement[]
+
   @@index([status])
   @@index([slug])
   @@index([currencyCode])
@@ -443,6 +452,7 @@ model City {
   documentTypes   DocumentTypeConfig[]
   outlets         Outlet[]
   outletApplications OutletApplication[]
+  documentRequirements DocumentRequirement[]
 
   @@unique([countryId, name])
   @@index([countryId])
@@ -931,6 +941,7 @@ model MerchantType {
   merchantAccounts      MerchantAccount[]
   merchantApplications  MerchantApplication[]
   countries           MerchantTypeCountry[]
+  documentRequirements DocumentRequirement[]
 
   @@index([status])
 }
@@ -964,10 +975,9 @@ model DocumentTypeConfig {
   isRequired         Boolean                    @default(true)
   requiresExpiry     Boolean                    @default(true)
   expiryWarningDays  Int                        @default(30)
-  //* Compliance framework (phase 2) — see admin.merchant.compliance.service.ts.
-  //* complianceSeverity: how urgent an issue on this document type is,
-  //* shown/sorted on /merchants/compliance — purely informational today, no
-  //* automatic enforcement reads it yet.
+  //* complianceSeverity: how urgent an issue on this document type is. Since
+  //* merchant PLAN Part 3 what applies is DocumentRequirement's (the Go
+  //* backend's); these columns describe the type only.
   //* gracePeriodDays: tolerance window after expiryDate before an expired
   //* document counts as a hard EXPIRED issue instead of the softer
   //* "in grace period" state.
@@ -979,6 +989,9 @@ model DocumentTypeConfig {
   complianceSeverity DocumentComplianceSeverity @default(MEDIUM)
   gracePeriodDays    Int                        @default(0)
   enforcedFrom       DateTime?
+  //* When it was last put back to use after a deactivation (the Go backend's):
+  //* its requirements apply anew from then.
+  activatedAt        DateTime?
   instructions       String?
   sampleUrl          String?
   status             DocumentTypeStatus         @default(ACTIVE)
@@ -1002,6 +1015,8 @@ model DocumentTypeConfig {
   complianceWaivers MerchantComplianceWaiver[]
   complianceCases   MerchantComplianceCase[]
   revisionItems ReviewRevisionItem[]
+  requirements DocumentRequirement[]
+  payoutProofs PayoutAccountProof[]
 
   @@unique([code, countryId, cityId])
   @@index([countryId])
@@ -1024,17 +1039,14 @@ model DocumentTypeMerchantType {
   @@index([merchantTypeId])
 }
 
-//* Compliance framework (phase 3) — an admin-granted exception that
-//* suppresses one merchant+documentType compliance issue (of any kind —
-//* MISSING, EXPIRED, EXPIRING_SOON) from counting toward "open issues"
-//* until it expires, without faking the underlying document as approved.
-//* Merchant-scoped only for now (MerchantComplianceWaiver, not a generic
-//* polymorphic waiver) — when outlet administration is built, an
-//* analogous OutletComplianceWaiver is the expected shape, not a
-//* migration of this model; see CLAUDE.md's compliance section.
+//* An admin-granted exception from one document requirement of a merchant or
+//* one of its outlets, for a time: the issue stays visible, nothing is enforced.
+//* Never for what the law requires. The Go backend's Compliance writes it.
 model MerchantComplianceWaiver {
   id               String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId         String
+  //* Set when the requirement is an outlet's.
+  outletId String?
   documentTypeId   String
   reason           String
   expiresAt        DateTime
@@ -1049,33 +1061,26 @@ model MerchantComplianceWaiver {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
+  merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  outlet Outlet? @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
+  @@index([outletId])
   @@index([merchantId])
   @@index([documentTypeId])
   @@index([expiresAt])
 }
 
-//* Compliance case workflow (phase "claim/escalate", 2026-08-25) — a
-//* persistent, claimable/escalatable record of one open compliance issue,
-//* modeled deliberately close to MerchantApplication's review workflow
-//* (assignedReviewerId/escalatedByAdminId/escalationReason) so the two
-//* feel like siblings, not two different systems. Distinct from
-//* MerchantComplianceWaiver (an exception on the underlying issue) — a case
-//* can be OPEN/CLAIMED/ESCALATED while a waiver is separately granted or
-//* not; when it is, the case moves to WAIVED too (see
-//* admin.merchant.compliance-case.service.ts).
-//*
-//* Kept in sync with live detection (getComplianceOverview's candidate
-//* list) by a periodic reconciliation job
-//* (jobs/merchant/compliance-case-sync.job.ts), not synchronously on every
-//* read — same "detect on a schedule, not instantly" philosophy as the
-//* document-expiry cron. A case for an issue that no longer exists (the
-//* merchant fixed it) is auto-marked RESOLVED by that same job.
+//* One open compliance issue of a merchant or one of its outlets, claimed and
+//* escalated like an application's review. Distinct from
+//* MerchantComplianceWaiver (an exception on the underlying issue). The Go
+//* backend's Compliance opens and resolves it in the write that changed the
+//* issue. Express only counts them, for the session's Compliance dot.
 model MerchantComplianceCase {
   id             String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
   merchantId       String
+  //* Set when the requirement is an outlet's.
+  outletId String?
   documentTypeId String
   issueType      ComplianceIssueKind
   //* Snapshotted from DocumentTypeConfig.complianceSeverity at case-open
@@ -1093,7 +1098,7 @@ model MerchantComplianceCase {
   //* pool only by holders of MERCHANTS_COMPLIANCE_RECEIVE_ESCALATION who are
   //* ALSO country-scoped to the merchant's own country — deliberately
   //* excludes globally-scoped admins, unlike the applications escalation
-  //* pool (see claimEscalatedComplianceCase). Compliance follow-up stays
+  //* pool. Compliance follow-up stays
   //* with the local country team.
   escalatedByAdminId String?
   escalatedAt        DateTime?
@@ -1101,8 +1106,7 @@ model MerchantComplianceCase {
 
   //* Roadmap "compliance case workflow refinement" (CLAUDE.md) — true only
   //* while the CURRENT assignment was obtained by self-service claiming
-  //* out of the open escalation pool (claimComplianceCase's escalation
-  //* branch). Distinct from escalatedByAdminId (which is permanent and
+  //* out of the open escalation pool. Distinct from escalatedByAdminId (which is permanent and
   //* tracks WHO escalated, for their own lock-out) — this tracks HOW the
   //* current holder got it, and gates whether THEY may escalate again:
   //* a self-service escalation claim is terminal (must resolve directly),
@@ -1120,7 +1124,7 @@ model MerchantComplianceCase {
   lastNotifiedAt DateTime?
 
   //* Set once the 24h-unclaimed stale alert has fired for this case (see
-  //* COMPLIANCE_CASE_STALE_NOTIFY_HOURS, compliance-case-sync.job.ts) —
+  //* COMPLIANCE_CASE_STALE_NOTIFY_HOURS, the Go backend's compliance-stale-cases job) —
   //* prevents re-notifying every cron run. Independent of the separate
   //* 7-day auto-escalation threshold (COMPLIANCE_CASE_STALE_DAYS) — this
   //* is a softer, earlier nudge to designated staff, not an escalation.
@@ -1129,9 +1133,11 @@ model MerchantComplianceCase {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
-  merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Cascade)
+  merchant       MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  outlet Outlet? @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
+  @@index([outletId])
   @@index([merchantId])
   @@index([documentTypeId])
   @@index([status])
@@ -1214,6 +1220,9 @@ model MerchantUser {
   auditLogs             AuditLog[]
   outletApplicationsCreated OutletApplication[]
   reviewSubmissions         ReviewSubmission[]
+  submittedMerchantDocuments MerchantDocument[]
+  submittedOutletDocuments OutletDocument[]
+  requirementSets ApplicationRequirementSet[]
 
   @@index([externalAuthId])
   @@index([email])
@@ -1485,6 +1494,7 @@ model MerchantApplication {
   merchantType    MerchantType       @relation(fields: [merchantTypeId], references: [id])
   documents     MerchantDocument[]
   appeals       MerchantAppeal[]   @relation("ApplicationAppeals")
+  requirementSets ApplicationRequirementSet[]
 
   @@unique([id, countryId])
   @@index([userId])
@@ -1604,6 +1614,11 @@ enum AppealStatus {
 //*   merchantId       — an account-level merchant document
 //*   payoutAccountId— proof of ownership for ONE bank payout account
 //*                    (DocumentScope.PAYOUT_ACCOUNT, MANUAL-mode countries)
+//* A merchant's document, or a merchant application's until its approval.
+//* Compliance's (Go): Express never writes it. One in force (APPROVED,
+//* EXPIRED) and one waiting (PENDING, REJECTED) per merchant and type
+//* (partial unique indexes). Rows with a payoutAccountId are the copies left
+//* behind when Finance's proofs moved to PayoutAccountProof.
 model MerchantDocument {
   id              String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   applicationId   String?
@@ -1630,11 +1645,27 @@ model MerchantDocument {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @default(now()) @updatedAt
 
-  application       MerchantApplication?          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application       MerchantApplication?          @relation(fields: [applicationId], references: [id], onDelete: Restrict)
   documentType      DocumentTypeConfig          @relation(fields: [documentTypeId], references: [id])
-  merchant            MerchantAccount?              @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  payoutAccount     MerchantPayoutAccount?        @relation(fields: [payoutAccountId], references: [id], onDelete: Cascade)
+  merchant            MerchantAccount?              @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  payoutAccount     MerchantPayoutAccount?        @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
   inheritedByStores OutletDocumentInheritance[]
+
+  //* Evidence (Go ADR on sealed documents). uploadId makes a registration
+  //* idempotent. sealedAt: copied to a key no client can write, with this
+  //* SHA-256; a row with hashedAt and no sealedAt predates sealing, and its
+  //* integrity is known only from hashedAt on.
+  submittedByMerchantUserId String?
+  uploadId                  String?   @unique
+  contentSha256             String?
+  contentEtag               String?
+  hashedAt                  DateTime?
+  sealedAt                  DateTime?
+  invalidatedAt             DateTime?
+  lastExpiryReminderDaysOut Int?
+
+  submittedByMerchantUser MerchantUser? @relation(fields: [submittedByMerchantUserId], references: [id], onDelete: SetNull)
+  decisions DocumentDecision[]
 
   @@index([applicationId])
   @@index([merchantId])
@@ -1750,6 +1781,7 @@ model MerchantPayoutAccount {
   //* proof rather than overwriting it — same versioning convention as every
   //* other MerchantDocument.
   proofDocuments       MerchantDocument[]
+  proofs PayoutAccountProof[]
 
   @@index([merchantId])
   @@index([countryPaymentMethodId])
@@ -1867,6 +1899,8 @@ model Outlet {
   inspections              OutletInspection[]
   operatingHours           OutletOperatingHours[]
   inheritedMerchantDocuments OutletDocumentInheritance[]
+  complianceCases MerchantComplianceCase[]
+  complianceWaivers MerchantComplianceWaiver[]
 
   @@unique([merchantId, name])
   @@unique([id, merchantId])
@@ -1932,9 +1966,24 @@ model OutletDocument {
 
   documentType DocumentTypeConfig @relation(fields: [documentTypeId], references: [id])
   outletApplication OutletApplication? @relation(fields: [outletApplicationId], references: [id], onDelete: Restrict)
-  outlet       Outlet?            @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  outlet       Outlet?            @relation(fields: [outletId], references: [id], onDelete: Restrict)
 
-  @@unique([outletId, documentTypeId, supersededAt])
+  //* Evidence (Go ADR on sealed documents). uploadId makes a registration
+  //* idempotent. sealedAt: copied to a key no client can write, with this
+  //* SHA-256; a row with hashedAt and no sealedAt predates sealing, and its
+  //* integrity is known only from hashedAt on.
+  submittedByMerchantUserId String?
+  uploadId                  String?   @unique
+  contentSha256             String?
+  contentEtag               String?
+  hashedAt                  DateTime?
+  sealedAt                  DateTime?
+  invalidatedAt             DateTime?
+
+  submittedByMerchantUser MerchantUser? @relation(fields: [submittedByMerchantUserId], references: [id], onDelete: SetNull)
+  decisions DocumentDecision[]
+
+  @@index([outletId, documentTypeId])
   @@index([outletId])
   @@index([outletApplicationId])
   @@index([documentTypeId])
@@ -1964,12 +2013,23 @@ model OutletInspection {
   findings           String?
   failureReasons     String[] // populated on FAILED, surfaced to the merchant
   waiveReason        String? // populated on WAIVED
-  photos             String[] // R2 storage keys captured during the visit
+  photos             String[] // legacy: moved to InspectionEvidence, no longer written
   notes              String? // scheduling / cancellation context
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @default(now()) @updatedAt
 
-  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  //* Who decided the outcome or granted the waiver; the visit this one follows.
+  decidedByAdminId     String?
+  remediationDueAt     DateTime?
+  previousInspectionId String?
+
+  outlet      Outlet               @relation(fields: [outletId], references: [id], onDelete: Restrict)
+  scheduledBy AdminUser?           @relation("OutletInspectionScheduledBy", fields: [scheduledByAdminId], references: [id], onDelete: SetNull)
+  inspector   AdminUser?           @relation("OutletInspectionInspector", fields: [inspectorAdminId], references: [id], onDelete: SetNull)
+  decidedBy   AdminUser?           @relation("OutletInspectionDecidedBy", fields: [decidedByAdminId], references: [id], onDelete: SetNull)
+  previous    OutletInspection?    @relation("OutletInspectionFollowUp", fields: [previousInspectionId], references: [id], onDelete: Restrict)
+  followUps   OutletInspection[]   @relation("OutletInspectionFollowUp")
+  evidence    InspectionEvidence[]
 
   @@index([outletId])
   @@index([status])
@@ -3035,12 +3095,13 @@ enum OutletInspectionStatus {
 }
 
 //* What triggered a MerchantComplianceCase — mirrors the detection-time
-//* ComplianceIssueStatus in admin.merchant.compliance.service.ts minus
+//* the Go backend's compliance issue kinds minus
 //* WAIVED (a resolution/exception, not a trigger kind).
 enum ComplianceIssueKind {
   MISSING
   EXPIRED
   EXPIRING_SOON
+  INVALIDATED
 }
 
 enum ComplianceCaseStatus {
@@ -3075,8 +3136,7 @@ enum MerchantNotificationType {
   MEAL_OPTIONS_APPROVED
   MEAL_OPTIONS_REJECTED
   // "Operational" compliance issue — not document-shaped, so it never
-  // gets a MerchantComplianceCase row (see getMerchantOperationalIssues in
-  // admin.merchant.compliance.service.ts). Notify is a one-off nudge, no
+  // gets a MerchantComplianceCase row. Notify is a one-off nudge, no
   // case/claim/waive workflow behind it.
   PAYOUT_ACCOUNT_MISSING
   //* DORMANT since geography slice 12 (decision D3): written only by the
@@ -3110,6 +3170,12 @@ enum MerchantNotificationType {
   //* immediately in /setup/payout and don't need a proactive nudge).
   PAYOUT_VERIFICATION_FAILED
   PAYOUT_REVIEW_REQUIRED
+  DOCUMENT_APPROVED
+  DOCUMENT_SENT_BACK
+  DOCUMENT_INVALIDATED
+  MERCHANT_SUSPENDED_COMPLIANCE
+  //* A stricter document requirement is decided and comes into force on a later day.
+  COMPLIANCE_REQUIREMENT_CHANGED
 }
 
 enum DocumentScope {
@@ -3141,6 +3207,7 @@ enum DocumentStatus {
   EXPIRED
   SUPERSEDED
   WITHDRAWN
+  INVALIDATED
 }
 
 //* Two types only, deliberately. These cover most of what a merchant actually
@@ -3715,6 +3782,7 @@ model OperatingFormat {
   countries OperatingFormatCountry[]
   outlets   Outlet[]
   outletApplications OutletApplication[]
+  documentRequirements DocumentRequirement[]
 }
 
 model OperatingFormatCountry {
@@ -4030,6 +4098,7 @@ model OutletApplication {
   documents             OutletDocument[]
   //* At most one (ReviewCase_outletApplicationId_key).
   reviewCases           ReviewCase[]
+  requirementSets ApplicationRequirementSet[]
 
   @@unique([id, countryId])
   @@index([merchantId, status])
@@ -4080,11 +4149,15 @@ model ReviewSubmission {
   riskMatches               Json     @default("[]")
   termsVersion              String?
   migrated                  Boolean  @default(false)
+  //* The requirements it is judged by.
+  requirementSetId          String?
   createdAt                 DateTime @default(now())
 
   case                    ReviewCase       @relation(fields: [caseId], references: [id], onDelete: Restrict)
   submittedByMerchantUser MerchantUser?    @relation(fields: [submittedByMerchantUserId], references: [id], onDelete: SetNull)
   decisions               ReviewDecision[]
+  requirementSet          ApplicationRequirementSet? @relation(fields: [requirementSetId], references: [id], onDelete: Restrict)
+  documentDecisions       DocumentDecision[]
 
   @@unique([caseId, round])
   @@unique([id, caseId])
@@ -4153,4 +4226,170 @@ model ReviewAssignment {
 
   @@index([caseId, createdAt])
   @@index([appealId, createdAt])
+}
+
+//* ================== DOCUMENTS & COMPLIANCE (Go, merchant PLAN Part 3) ==================
+//* Written only by the Go backend's Compliance module. CHECKs and partial
+//* unique indexes are in backend/db/schema/schema.sql.
+
+enum DocumentVerificationMethod {
+  MANUAL
+  EXTERNAL
+  HYBRID
+}
+
+enum RequirementEnforcementAction {
+  WARN
+  RESTRICT_ORDERS
+  SUSPEND_OUTLET
+  SUSPEND_MERCHANT
+}
+
+enum RequirementSetReason {
+  SUBMISSION
+  SCOPE_CHANGED
+  REEVALUATION
+  BACKFILL
+}
+
+enum DocumentDecisionKind {
+  VERIFIED
+  SENT_BACK
+  INVALIDATED
+}
+
+//* One version of one rule asking for a document. An edit ends a version and
+//* writes the next; what a version said is never changed.
+model DocumentRequirement {
+  id                 String                       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  ruleId             String
+  version            Int
+  documentTypeId     String
+  scope              DocumentScope
+  countryId          String
+  cityId             String?
+  merchantTypeId     String?
+  operatingFormatId  String?
+  isRequired         Boolean
+  legallyMandatory   Boolean                      @default(false)
+  verificationMethod DocumentVerificationMethod   @default(MANUAL)
+  severity           DocumentComplianceSeverity
+  requiresExpiry     Boolean
+  expiryWarningDays  Int
+  gracePeriodDays    Int
+  enforcementAction  RequirementEnforcementAction
+  effectiveFrom      DateTime
+  effectiveTo        DateTime?
+  createdByAdminId   String?
+  changeReason       String?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @default(now()) @updatedAt
+
+  documentType    DocumentTypeConfig @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+  country         Country            @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  city            City?              @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  merchantType    MerchantType?      @relation(fields: [merchantTypeId], references: [id], onDelete: Restrict)
+  operatingFormat OperatingFormat?   @relation(fields: [operatingFormatId], references: [id], onDelete: Restrict)
+  createdBy       AdminUser?         @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+
+  @@unique([ruleId, version])
+  @@index([cityId])
+  @@index([countryId, scope])
+}
+
+//* Append-only: everything one application was asked for, as resolved then.
+model ApplicationRequirementSet {
+  id                      String               @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantApplicationId   String?
+  outletApplicationId     String?
+  revision                Int
+  reason                  RequirementSetReason
+  countryId               String
+  cityId                  String?
+  merchantTypeId          String
+  operatingFormatId       String?
+  requirements            Json
+  resolvedAt              DateTime
+  createdByAdminId        String?
+  createdByMerchantUserId String?
+  justification           String?
+  createdAt               DateTime             @default(now())
+
+  merchantApplication   MerchantApplication? @relation(fields: [merchantApplicationId], references: [id], onDelete: Restrict)
+  outletApplication     OutletApplication?   @relation(fields: [outletApplicationId], references: [id], onDelete: Restrict)
+  createdByAdmin        AdminUser?           @relation(fields: [createdByAdminId], references: [id], onDelete: Restrict)
+  createdByMerchantUser MerchantUser?        @relation(fields: [createdByMerchantUserId], references: [id], onDelete: Restrict)
+  submissions           ReviewSubmission[]
+
+  @@unique([merchantApplicationId, revision])
+  @@unique([outletApplicationId, revision])
+}
+
+//* Append-only: what an admin decided about one exact version of a document.
+model DocumentDecision {
+  id                 String               @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantDocumentId String?
+  outletDocumentId   String?
+  documentVersion    Int
+  contentSha256      String?
+  kind               DocumentDecisionKind
+  previousStatus     DocumentStatus
+  reasonCode         String?
+  message            String?
+  internalNote       String?
+  reviewSubmissionId String?
+  decidedByAdminId   String
+  decidedAt          DateTime
+  createdAt          DateTime             @default(now())
+
+  merchantDocument MerchantDocument? @relation(fields: [merchantDocumentId], references: [id], onDelete: Restrict)
+  outletDocument   OutletDocument?   @relation(fields: [outletDocumentId], references: [id], onDelete: Restrict)
+  reviewSubmission ReviewSubmission? @relation(fields: [reviewSubmissionId], references: [id], onDelete: Restrict)
+  decidedBy        AdminUser         @relation(fields: [decidedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([merchantDocumentId])
+  @@index([outletDocumentId])
+}
+
+//* A photo taken at an inspection.
+model InspectionEvidence {
+  id                String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  inspectionId      String
+  storageKey        String
+  mimeType          String?
+  fileSize          Int?
+  uploadId          String?   @unique
+  contentSha256     String?
+  contentEtag       String?
+  hashedAt          DateTime?
+  sealedAt          DateTime?
+  uploadedByAdminId String?
+  uploadedAt        DateTime
+  createdAt         DateTime  @default(now())
+
+  inspection OutletInspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  uploadedBy AdminUser?       @relation(fields: [uploadedByAdminId], references: [id], onDelete: SetNull)
+
+  @@unique([inspectionId, storageKey])
+}
+
+//* Proof that a payout account is the merchant's. FINANCE's, written by
+//* Express until Finance moves; Compliance neither reads nor writes it.
+model PayoutAccountProof {
+  id              String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  payoutAccountId String
+  documentTypeId  String
+  storageKey      String
+  documentName    String?
+  fileSize        Int?
+  mimeType        String?
+  status          DocumentStatus @default(PENDING)
+  uploadedAt      DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @default(now()) @updatedAt
+
+  payoutAccount MerchantPayoutAccount @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
+  documentType  DocumentTypeConfig    @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+
+  @@index([payoutAccountId])
 }

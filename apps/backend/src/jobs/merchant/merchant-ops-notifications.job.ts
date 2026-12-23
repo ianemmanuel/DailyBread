@@ -5,7 +5,7 @@ import { AdminPermissions } from "@repo/types/enums"
 import { logger } from "@/lib/pino/logger"
 import { createAdminNotification } from "@/modules/admin/services/admin.notification.service"
 import {
-  DOCUMENT_EXPIRY_CRON_INTERVAL_HOURS,
+  MERCHANT_OPS_CRON_INTERVAL_HOURS,
   PROFILE_STALE_NOTIFY_HOURS,
 } from "@/constants/merchant"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
@@ -26,9 +26,7 @@ const cronLog = logger.child({ module: "merchant-ops-notifications-cron" })
  */
 
 export function startMerchantOpsNotificationsCron(): ReturnType<typeof cron.schedule> {
-  // Offset by 45 minutes from document-expiry's :00 and compliance-case-
-  // sync's :15, so all three stay clear of each other.
-  const cronExpression = `45 */${DOCUMENT_EXPIRY_CRON_INTERVAL_HOURS} * * *`
+  const cronExpression = `45 */${MERCHANT_OPS_CRON_INTERVAL_HOURS} * * *`
 
   const task = cron.schedule(cronExpression, () => runSingleFlight("merchant-ops-notifications", async () => {
     try {
@@ -81,7 +79,7 @@ export function startMerchantOpsNotificationsCron(): ReturnType<typeof cron.sche
     }
   }))
 
-  cronLog.info({ expression: cronExpression, intervalHours: DOCUMENT_EXPIRY_CRON_INTERVAL_HOURS }, "Merchant-ops notifications cron scheduled")
+  cronLog.info({ expression: cronExpression, intervalHours: MERCHANT_OPS_CRON_INTERVAL_HOURS }, "Merchant-ops notifications cron scheduled")
 
   return task
 }

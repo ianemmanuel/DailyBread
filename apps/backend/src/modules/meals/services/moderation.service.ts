@@ -293,7 +293,7 @@ export async function getMenuItemForAdmin(itemId: string, scope: AdminScopeConte
             outlet: {
               select: {
                 id: true, name: true, addressLine1: true, cityId: true,
-                adminStatus: true, reviewStatus: true, clearanceStatus: true,
+                status: true, reviewStatus: true, clearanceStatus: true,
               },
             },
           },
@@ -396,7 +396,7 @@ export async function getMenuItemForAdmin(itemId: string, scope: AdminScopeConte
       outletName        : m.outlet.name,
       outletAddress     : m.outlet.addressLine1,
       outletCity        : cityName.get(m.outlet.cityId) ?? null,
-      outletAdminStatus : m.outlet.adminStatus,
+      outletAdminStatus : m.outlet.status, // the lifecycle; the legacy marker is ACTIVE on every row
       outletReviewStatus: m.outlet.reviewStatus,
       outletClearance   : m.outlet.clearanceStatus,
       isAvailable       : m.isAvailable,

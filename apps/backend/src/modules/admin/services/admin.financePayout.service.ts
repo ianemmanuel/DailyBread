@@ -299,7 +299,7 @@ export async function getMerchantPayoutAccountForReview(accountId: string, scope
    * short-lived signed URL, same mechanism as every other admin document
    * preview. Empty for PROVIDER-mode countries, which never ask for one.
    */
-  const proofRows = await prisma.merchantDocument.findMany({
+  const proofRows = await prisma.payoutAccountProof.findMany({
     where  : { payoutAccountId: accountId },
     orderBy: { uploadedAt: "desc" },
     include: { documentType: { select: { name: true, instructions: true } } },

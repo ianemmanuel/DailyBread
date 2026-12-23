@@ -14,19 +14,22 @@ import {
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession }     from "@/lib/auth/session"
 import { getInitials }         from "@/lib/initials"
-import { DocumentsSection }    from "@/components/merchants/DocumentsSection"
+import { ComplianceDocumentsPanel } from "@/components/documents/ComplianceDocumentsPanel"
 import { MerchantAccountActions } from "@/components/merchants/MerchantAccountActions"
 import { MerchantOutletsMap }    from "@/components/merchants/MerchantOutletsMap"
 import { RevenueAreaChart }    from "@/components/countries/RevenueAreaChart"
 import { EmptyState }          from "@/components/shared/EmptyState"
 import { ComplianceIssueBadge } from "@/components/merchants/ComplianceIssueBadge"
+import { NotifyMissingPayoutAccount } from "@/components/merchants/NotifyMissingPayoutAccount"
 import { MerchantPayoutAccountsSection } from "@/components/merchants/MerchantPayoutAccountsSection"
 import { MerchantCommissionRateSection } from "@/components/merchants/MerchantCommissionRateSection"
 import { MerchantReadinessCard } from "@/components/merchants/MerchantReadinessCard"
 import { LogAppealDialog }     from "@/components/merchants/LogAppealDialog"
 import { getMockMerchantRevenue, getMockMerchantRevenueSeries, getMockOutletRevenue, formatMockCurrency } from "@/lib/mock/merchant-revenue"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { ComplianceIssueItem, CommissionRateHistoryEntry } from "@/types"
+import { OUTLET_STATUS_BADGE, OUTLET_STATUS_LABEL, outletDisplayStatus } from "@/lib/merchants/outletStatus"
+import { calendarDay } from "@/lib/documents/labels"
+import type { AdminComplianceState, CommissionRateHistoryEntry, MerchantComplianceDetail, MerchantFinanceOperations } from "@/types"
 
 export const metadata: Metadata = { title: "Merchant Account" }
 
@@ -52,26 +55,31 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
 
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_READ)) redirect("/merchants")
 
-  // The merchant's own data is the Go backend's; its documents, compliance
-  // issues and payout accounts (Compliance and Finance) are the Express
-  // backend's. One page, two reads, merged: the shape the page always saw.
   let account: any
   try {
-    const next = { revalidate: 60, tags: [`merchant-account-${id}`] }
-    const [own, operations] = await Promise.all([
-      adminFetch<any>(`/admin/v1/merchants/accounts/${id}`, { next }),
-      adminFetch<{ documents: unknown[]; payoutAccounts: unknown[]; compliance: unknown }>(`/admin/v1/merchants/accounts/${id}/operations`, { next }),
-    ])
-    account = { ...own, ...operations }
+    account = await adminFetch<any>(`/admin/v1/merchants/accounts/${id}`, { next: { revalidate: 60, tags: [`merchant-account-${id}`] } })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
   }
 
+  // Finance's and Compliance's sections are read on their own: one of them
+  // failing (null here) leaves the rest of the page standing.
+  const has = (p: string) => (session.permissions as string[]).includes(p)
+  const seesDocuments  = has(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW) || has(AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW)
+  const seesCompliance = has(AdminPermissions.MERCHANTS_COMPLIANCE_READ)
+  const [finance, documents, compliance] = await Promise.all([
+    adminFetch<MerchantFinanceOperations>(`/admin/v1/merchants/accounts/${id}/operations`, { next: { revalidate: 60, tags: [`merchant-account-${id}`] } }).catch(() => null),
+    seesDocuments ? adminFetch<AdminComplianceState>(`/admin/v1/merchants/accounts/${id}/documents`, { cache: "no-store" }).catch(() => null) : null,
+    seesCompliance ? adminFetch<MerchantComplianceDetail>(`/admin/v1/merchants/compliance/merchant/${id}`, { cache: "no-store" }).catch(() => null) : null,
+  ])
+  const openIssues = (compliance?.issues ?? []).filter((i) => i.issueStatus !== "WAIVED")
+
   const canSuspend   = session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_SUSPEND)
   const canReinstate = session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_REINSTATE)
   const canBan       = session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_BAN)
   const canManagePayouts = session.permissions.includes(AdminPermissions.MERCHANTS_PAYOUT_ACCOUNTS_MANAGE)
+  const canRemindPayout  = session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_COMPLIANCE_MANAGE)
   const canManageCommission = session.permissions.includes(AdminPermissions.MERCHANTS_ACCOUNTS_COMMISSION_MANAGE)
   // Roadmap VM-P1-04 (CLAUDE.md) — log a formal appeal against a ban or suspension.
   const canLogAppeal = session.permissions.includes(AdminPermissions.MERCHANTS_APPEALS_MANAGE)
@@ -106,7 +114,7 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
   // STATIC — no Orders/Payments model exists yet, see lib/mock/merchant-revenue.ts.
   // A merchant's own revenue trend, aggregated across all its outlets.
   const outlets: {
-    id: string; name: string; adminStatus: string; reviewStatus: string
+    id: string; name: string; status: string; reviewStatus: string
     latitude: number; longitude: number; city: { id: string; name: string } | null
   }[] = account.outlets ?? []
   const mappableOutlets = outlets.filter((o) => o.latitude != null && o.longitude != null)
@@ -222,70 +230,34 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
           these (the merchant does), this just shows where the merchant stands. */}
       {account.goLiveStatus && <MerchantReadinessCard status={account.goLiveStatus} />}
 
-      {/* Compliance — document expiry + missing-document visibility. Data
-          comes pre-computed from getMerchantAccount (account.compliance,
-          only present at all if the viewer holds MERCHANTS_COMPLIANCE_READ);
-          this only renders it. Actions (waive/notify/claim/escalate) stay
-          centralized on /merchants/compliance rather than duplicated here —
-          this section is read + link-out only. */}
-      {account.compliance && (
-        <div
-          className={[
-            "rounded-2xl border px-5 py-4",
-            account.compliance.hasIssues ? "border-warning/30 bg-warning-bg" : "border-border/60 bg-muted/20",
-          ].join(" ")}
-        >
+      {/* Compliance: read and link only; cases are worked on the compliance page. */}
+      {seesCompliance && (
+        <div className={["rounded-2xl border px-5 py-4", openIssues.length > 0 || !compliance ? "border-warning/30 bg-warning-bg" : "border-border/60 bg-muted/20"].join(" ")}>
           <div className="flex items-center gap-2">
-            {account.compliance.hasIssues
+            {openIssues.length > 0 || !compliance
               ? <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
               : <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />}
             <p className="text-sm font-semibold text-foreground">Compliance</p>
           </div>
-          {account.compliance.hasIssues ? (
-            <>
-              <p className="mt-0.5 text-sm text-foreground">
-                {[
-                  account.compliance.missingCount > 0
-                    ? `${account.compliance.missingCount} document${account.compliance.missingCount === 1 ? "" : "s"} missing`
-                    : null,
-                  account.compliance.expiredCount > 0
-                    ? `${account.compliance.expiredCount} expired`
-                    : null,
-                  account.compliance.expiringCount > 0
-                    ? `${account.compliance.expiringCount} expiring soon`
-                    : null,
-                  account.compliance.hasMissingPayoutAccount ? "no verified payout account" : null,
-                ].filter(Boolean).join(" · ")}
-              </p>
-              <ul className="mt-3 space-y-1.5">
-                {account.compliance.hasMissingPayoutAccount && (
-                  <li className="flex items-center justify-between gap-3 text-xs">
-                    <span className="text-foreground">Payout account</span>
-                    <span className="badge-warning">No verified account</span>
-                  </li>
-                )}
-                {account.compliance.issues
-                  .filter((i: ComplianceIssueItem) => i.issueStatus !== "WAIVED")
-                  .map((issue: ComplianceIssueItem) => (
-                    <li key={issue.id} className="flex items-center justify-between gap-3 text-xs">
-                      <span className="text-foreground">{issue.documentType.name}</span>
-                      <span className="flex items-center gap-2">
-                        {issue.expiryDate && (
-                          <span className="text-muted-foreground">
-                            {issue.issueStatus === "EXPIRING_SOON" ? "Expires" : "Expired"} {new Date(issue.expiryDate).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}
-                          </span>
-                        )}
-                        <ComplianceIssueBadge issue={issue} />
-                      </span>
-                    </li>
-                  ))}
-              </ul>
-              <Link href={`/merchants/compliance/${id}`} className="view-all-link mt-3 inline-block text-xs">
-                Manage compliance issues →
-              </Link>
-            </>
-          ) : (
-            <p className="mt-0.5 text-sm text-muted-foreground">No compliance issues</p>
+          {!compliance && <p className="mt-0.5 text-sm text-foreground">The compliance cases could not be loaded. Reload the page.</p>}
+          {compliance && openIssues.length === 0 && <p className="mt-0.5 text-sm text-muted-foreground">No compliance issues</p>}
+          {openIssues.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {openIssues.map((issue) => (
+                <li key={issue.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                  <span className="text-foreground">{issue.documentType.name}{issue.outlet ? ` · ${issue.outlet.name}` : ""}</span>
+                  <span className="flex items-center gap-2">
+                    {issue.expiryDate && <span className="text-muted-foreground">Valid until {calendarDay(issue.expiryDate)}</span>}
+                    <ComplianceIssueBadge issue={issue} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {compliance && (
+            <Link href={`/merchants/compliance/${id}`} className="view-all-link mt-3 inline-block text-xs">
+              {openIssues.length > 0 ? "Manage compliance issues →" : "Compliance history →"}
+            </Link>
           )}
         </div>
       )}
@@ -318,7 +290,22 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <MerchantPayoutAccountsSection merchantId={id} accounts={account.payoutAccounts ?? []} canManage={canManagePayouts} holdStatus={account.payoutHoldStatus ?? "NONE"} holdReason={account.payoutHoldReason ?? null} />
+        {finance ? (
+          <div className="space-y-3">
+            {finance.hasMissingPayoutAccount && account.status === "ACTIVE" && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning-bg px-5 py-4">
+                <p className="text-sm text-foreground">No verified payout account: this merchant cannot be paid yet.</p>
+                {canRemindPayout && <NotifyMissingPayoutAccount merchantId={id} />}
+              </div>
+            )}
+            <MerchantPayoutAccountsSection merchantId={id} accounts={finance.payoutAccounts} canManage={canManagePayouts} holdStatus={account.payoutHoldStatus ?? "NONE"} holdReason={account.payoutHoldReason ?? null} />
+          </div>
+        ) : (
+          <div className="admin-card">
+            <h2 className="text-sm font-semibold text-foreground">Payout accounts</h2>
+            <p className="mt-1 text-sm text-destructive">The payout accounts could not be loaded. Reload the page.</p>
+          </div>
+        )}
         {canManageCommission && (
           <MerchantCommissionRateSection merchantId={id} currentRateBps={account.commissionRateBps} history={commissionHistory} canManage={canManageCommission} />
         )}
@@ -432,8 +419,8 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
                     {outlet.city?.name ?? "—"}
                   </TableCell>
                   <TableCell>
-                    <span className={outlet.adminStatus === "ACTIVE" ? "badge-success" : "badge-warning"}>
-                      {outlet.adminStatus === "ACTIVE" ? "Active" : outlet.adminStatus}
+                    <span className={OUTLET_STATUS_BADGE[outletDisplayStatus(outlet)] ?? "badge-neutral"}>
+                      {OUTLET_STATUS_LABEL[outletDisplayStatus(outlet)] ?? outlet.status}
                     </span>
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums text-foreground">
@@ -446,21 +433,7 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
         </div>
       )}
 
-      {/*
-        Documents — uses DocumentsSection (same component as application review).
-        Read-only here: canActOnDocuments=false hides approve/reject, so
-        statusMap is just a static snapshot of what the backend returned,
-        not live-tracked state. applicationId is passed as the merchantId —
-        DocumentRow only uses it for the doc-id-based view signed-url route.
-      */}
-      {account.documents?.length > 0 && (
-        <DocumentsSection
-          docs={account.documents}
-          applicationId={id}
-          canActOnDocuments={false}
-          statusMap={Object.fromEntries(account.documents.map((d: { id: string; status: string }) => [d.id, d.status]))}
-        />
-      )}
+      {seesDocuments && <ComplianceDocumentsPanel state={documents} />}
 
     </div>
   )

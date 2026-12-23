@@ -1,4 +1,6 @@
 import { Ban, ShieldAlert } from "lucide-react"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
 /*
@@ -11,9 +13,12 @@ import { Card, CardContent } from "@/components/ui/card"
 export function AccountStatusNotice({
   variant,
   reason,
+  canFixDocuments = false,
 }: {
   variant: "SUSPENDED" | "BANNED"
   reason: string | null
+  /** Only its documents stop it: the merchant can put them right. */
+  canFixDocuments?: boolean
 }) {
   const isBanned = variant === "BANNED"
 
@@ -33,6 +38,9 @@ export function AccountStatusNotice({
         <p className="max-w-sm text-sm text-muted-foreground">
           {reason ?? "Contact DailyBread support for more information about your account status."}
         </p>
+        {canFixDocuments && (
+          <Button asChild className="mt-1"><Link href="/settings/documents">Go to your documents</Link></Button>
+        )}
       </CardContent>
     </Card>
   )
