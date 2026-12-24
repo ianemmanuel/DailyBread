@@ -8,6 +8,9 @@ import type { NextFunction, Request, RequestHandler, Response } from "express"
  */
 
 const db = vi.hoisted(() => {
+  // Adding an account encrypts its number: throwaway keys, so no .env is needed.
+  process.env.PAYOUT_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64")
+  process.env.PAYOUT_BLIND_INDEX_KEY = Buffer.alloc(32, 2).toString("base64")
   const cipher = (of: string) => ["enc:v1", "iv", "tag", of].join(".")
   const METHOD = {
     id: "cpm-1", countryId: "ke", direction: "OUTBOUND", status: "ACTIVE",
