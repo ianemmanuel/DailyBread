@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { tradingBadge, outletFlagLabel } from "@/lib/merchants/outletCodes"
 import { outletDisplayStatus, OUTLET_STATUS_BADGE, OUTLET_STATUS_LABEL } from "@/lib/merchants/outletStatus"
 import { redirect } from "next/navigation"
 import Link from "next/link"
@@ -19,7 +20,8 @@ import { TablePagination } from "@/components/shared/TablePagination"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { OutletModerationActions } from "@/components/merchants/OutletModerationActions"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { AdminOutletListResult, OutletReviewStatus } from "@/types"
+import type { AdminOutletList } from "@repo/types/admin-app"
+import type { OutletReviewStatus } from "@/types"
 
 export const metadata: Metadata = { title: "Merchant Outlets" }
 export const revalidate = 60
@@ -67,12 +69,6 @@ const REVIEW_LABEL: Record<OutletReviewStatus, string> = {
 }
 
 
-const FLAG_REASON_LABEL: Record<string, string> = {
-  INAPPROPRIATE_NAME    : "Inappropriate name",
-  DUPLICATE_NAME_IN_CITY: "Duplicate name in city",
-  DUPLICATE_COORDINATES : "Duplicate coordinates",
-}
-
 export default async function MerchantOutletsPage({ searchParams }: PageProps) {
   const session = await getAdminSession()
 
@@ -99,7 +95,7 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
   if (search)      qsParams.search       = search
   if (country)     qsParams.country      = country
   if (status)      qsParams.reviewStatus = status
-  if (adminStatus) qsParams.adminStatus  = adminStatus
+  if (adminStatus) qsParams.status       = adminStatus
   if (merchant)      qsParams.merchant       = merchant
   const qs = new URLSearchParams(qsParams)
 
@@ -114,25 +110,25 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
     return `/outlets?${qp}`
   }
 
-  const result = await adminFetch<AdminOutletListResult>(`/admin/v1/merchants/outlets?${qs}`, {
+  const result = await adminFetch<AdminOutletList>(`/admin/v1/merchants/outlets?${qs}`, {
     next: { revalidate: 60, tags: ["merchant-outlets-admin"] },
   }).catch(() => null)
 
-  const counts = result?.counts ?? { flagged: 0, suspended: 0, complianceSuspended: 0, banned: 0, pendingDocs: 0 }
+  const counts = result?.counts ?? { flagged: 0, suspended: 0, suspendedByCompliance: 0, decommissioned: 0, pendingDocuments: 0 }
   /*
    * Counts cover the whole scope, not the current tab — that is what lets an
    * empty work queue say "nothing needs attention, here is everything" instead
    * of reading as a broken fetch.
    */
   const anyNeedsAttention =
-    counts.flagged + counts.suspended + counts.complianceSuspended + counts.banned > 0
+    counts.flagged + counts.suspended + counts.suspendedByCompliance + counts.decommissioned > 0
 
   const statCards = [
     { label: "Flagged",       value: counts.flagged,             icon: Flag,        badgeClass: "icon-badge-warning" },
-    { label: "Pending docs",  value: counts.pendingDocs,          icon: FileClock,   badgeClass: "icon-badge-warning" },
-    { label: "Held by documents", value: counts.complianceSuspended,  icon: ShieldAlert, badgeClass: "icon-badge-danger" },
+    { label: "Pending docs",  value: counts.pendingDocuments,          icon: FileClock,   badgeClass: "icon-badge-warning" },
+    { label: "Held by documents", value: counts.suspendedByCompliance,  icon: ShieldAlert, badgeClass: "icon-badge-danger" },
     { label: "Suspended",     value: counts.suspended,            icon: ShieldAlert, badgeClass: "icon-badge-warning" },
-    { label: "Banned",        value: counts.banned,               icon: Ban,         badgeClass: "icon-badge-danger" },
+    { label: "Decommissioned", value: counts.decommissioned,               icon: Ban,         badgeClass: "icon-badge-danger" },
   ]
 
   return (
@@ -151,7 +147,7 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
             <div>
               <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Outlets</h1>
               <p className="text-sm text-muted-foreground">
-                Cross-merchant outlet moderation — outlets flagged for a profane name, a duplicate name in their city, or near-duplicate coordinates, plus suspend/ban controls independent of the merchant account itself.
+                Cross-merchant outlet moderation — outlets flagged for a profane name, a duplicate name in their city, or near-duplicate coordinates, plus activation, suspension and decommissioning, independent of the merchant account itself.
               </p>
             </div>
           </div>
@@ -234,8 +230,8 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
             statusTab === "all"
               ? "Nothing matches these filters. Clear the search, country or status filter to widen the view."
               : anyNeedsAttention
-                ? `Nothing in this tab. Your scope has ${counts.flagged} flagged, ${counts.suspended} suspended and ${counts.banned} banned outlets — switch tabs, or view all of them.`
-                : "No outlet in your scope is flagged, suspended or banned. View all outlets to browse the ones operating normally."
+                ? `Nothing in this tab. Your scope has ${counts.flagged} flagged, ${counts.suspended} suspended and ${counts.decommissioned} decommissioned outlets — switch tabs, or view all of them.`
+                : "No outlet in your scope is flagged, suspended or decommissioned. View all outlets to browse the ones operating normally."
           }
           {...(statusTab === "all" ? {} : { actionLabel: "View all outlets", actionHref: tabHref("all") })}
         />
@@ -249,6 +245,7 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
                   <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">City</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Review</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Status</TableHead>
+                  <TableHead className="hidden text-xs uppercase tracking-wide md:table-cell">Trading</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide lg:table-cell">Flag reasons</TableHead>
                   <TableHead className="text-right text-xs uppercase tracking-wide">Actions</TableHead>
                 </TableRow>
@@ -273,9 +270,12 @@ export default async function MerchantOutletsPage({ searchParams }: PageProps) {
                     <TableCell>
                       <span className={OUTLET_STATUS_BADGE[outletDisplayStatus(outlet)]}>{OUTLET_STATUS_LABEL[outletDisplayStatus(outlet)] ?? outletDisplayStatus(outlet)}</span>
                     </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <span className={tradingBadge(outlet.trading).badge}>{tradingBadge(outlet.trading).label}</span>
+                    </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                       {outlet.flagReasons.length > 0
-                        ? outlet.flagReasons.map((r) => FLAG_REASON_LABEL[r] ?? r).join(", ")
+                        ? outlet.flagReasons.map((r) => outletFlagLabel(r)).join(", ")
                         : "—"}
                     </TableCell>
                     <TableCell className="text-right">

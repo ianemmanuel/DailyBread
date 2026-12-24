@@ -35,7 +35,7 @@ describe("navGroupsFor with permissions", () => {
     expect(navGroupsFor(true, []).every((g) => g.links.length > 0)).toBe(true)
   })
 
-  it("the setup checklist stays for anyone while the merchant is not live", () => {
+  it("the setup checklist stays for anyone while the merchant cannot sell yet", () => {
     expect(navGroupsFor(false, perms.STAFF!).some((g) => g.id === "setup")).toBe(true)
   })
 

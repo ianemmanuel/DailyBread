@@ -1,62 +1,44 @@
 import { prisma, type Prisma } from "@repo/db"
-import { logger } from "@/lib/pino/logger"
+import { askOutlets, type OfferedOutlet } from "@/lib/outlets"
 import type { DeliveryEstimate } from "@repo/types/backend"
 import { SELLABLE_MEAL_WHERE } from "@/modules/meals"
-import {
-  boundingBox, distanceTo, effectiveRadiusMeters, estimateDelivery, isOpenAt, type TradingDay,
-} from "./customer.discovery"
-import {
-  deliveryPolicies, pointPolicies, pointPolicy, toOutletGeography, type LatLng,
-} from "./customer.geography"
-import { sellableOutletWhere } from "./customer.visibility"
+import { boundingBox, distanceTo, effectiveRadiusMeters, estimateDelivery } from "./customer.discovery"
+import { deliveryPolicies, type LatLng } from "./customer.geography"
 
 /*
- * WHICH OUTLETS a customer may be offered — the ONE answer, for places and
- * meals alike.
+ * WHICH OUTLETS a customer may be offered — the ONE answer, for places, meals,
+ * the storefront and the cart alike.
  *
  * Places and meals must derive their inventory from the same set of outlets,
  * or the two rows on one page disagree: a dish listed from a kitchen the
  * places row says cannot reach you. So both feeds call this, and neither
- * restates any part of it. Each module keeps its own part:
+ * restates any part of it. Each part has one owner:
  *
- *   this module  candidate selection in SQL (sellableOutletWhere, the
- *                caller's filters, a bounding box or the market's country),
- *                the outlet's own delivery radius (re-clamped), open-now;
- *   Geography    (geography slice 10, through customer.geography.ts) where
- *                each outlet trades and whether it may take orders there
- *                (point policy at the outlet's point), and, with a point,
- *                which delivery arrangements it may use to that point
- *                (delivery policy, decision 5).
+ *   Merchant Management (the Go backend, lib/outlets) which outlets may trade,
+ *                where, whether each is open now, and the profile it presents;
+ *   Geography    with a point, which delivery arrangements an outlet may use to
+ *                that point (delivery policy, decision 5);
+ *   this module  the caller's filters, and the outlet's own delivery radius
+ *                (re-clamped).
  *
- * Every candidate that survives the SQL and radius checks is evaluated, in
- * batches of Geography's maximum, BEFORE the callers rank, page and count —
- * evaluating only the visible page would short pages and miscount totals.
- * `Outlet.cityId` decides nothing here (and `Outlet.zoneId` is gone, slice 12).
+ * Nothing here decides why an outlet is offered or not. An outlet Go left out
+ * does not exist for a customer. One that is offered but closed (its hours, or
+ * its merchant closed it by hand) is shown as closed.
  *
- * MAX_CANDIDATE_SCAN bounds the in-memory pass honestly; the upgrade when a
- * market outgrows it is PostGIS candidate selection (see the discovery
- * service header).
+ * Every candidate is evaluated BEFORE the callers rank, page and count.
  */
-
-const log = logger.child({ module: "customer-discovery-service" })
-
-export const MAX_CANDIDATE_SCAN = 2_000
 
 /** How far out to look before the per-outlet radius does the real filtering.
  *  An outlet only appears if the customer is inside ITS radius, so this is a
  *  ceiling on the search, not a promise about range. */
 const SEARCH_RADIUS_METERS = 30_000
 
-/** Only what ranking and eligibility read. */
+/** Only what ranking and reach read. */
 const CANDIDATE_SELECT = {
   id: true, merchantId: true, name: true,
   latitude: true, longitude: true, deliveryRadius: true,
   ratings: true, totalReviews: true, isFeatured: true,
   deliveryFeeMinor: true, minimumOrderMinor: true,
-  operatingHours: {
-    where : { isActive: true, validFrom: null },
-    select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
-  },
   meals: {
     where : SELLABLE_MEAL_WHERE,
     select: { menuItem: { select: { prepTimeMinutes: true } } },
@@ -67,19 +49,20 @@ export type CandidateOutlet = Prisma.OutletGetPayload<{ select: typeof CANDIDATE
 
 /** A market (MarketplaceArea) as the customer module carries it: Geography's
  *  public identity of the place an outlet trades in, and its clock. */
-export interface MarketRef {
-  id       : string
-  name     : string
-  slug     : string
-  timezone : string
-  countryId: string
-}
+export type MarketRef = OfferedOutlet["market"]
+
+/** The caller's filters, given what Go says each outlet presents (a search by
+ *  name or cuisine reads the profile customers see, not the stored rows). */
+export type OutletFilter = (offered: readonly OfferedOutlet[]) => Prisma.OutletWhereInput
+
+const everything: OutletFilter = () => ({})
 
 export interface EligibleMarketOutlet {
   outlet   : CandidateOutlet
   isOpenNow: boolean
   /** Where the outlet trades; its timezone is the outlet's clock. */
   market   : MarketRef
+  profile  : OfferedOutlet["profile"]
 }
 
 export interface EligibleNearbyOutlet extends EligibleMarketOutlet {
@@ -89,107 +72,75 @@ export interface EligibleNearbyOutlet extends EligibleMarketOutlet {
   platformDelivers: boolean
 }
 
-/** Every outlet that sells in the MARKET — no point, so no distance claims.
- *  Candidates are the sellable outlets of the market's country; Geography
- *  says which of them trade in this market and may take orders. */
+/** ONE outlet with its weekly hours; null when a customer may not be offered it
+ *  (the storefront, a meal and the cart 404 on null). */
+export async function offeredOutlet(outletId: string, now: Date): Promise<OfferedOutlet | null> {
+  return (await askOutlets({ outletIds: [outletId], hours: true, at: now }))[0] ?? null
+}
+
+/** Every outlet that sells in the MARKET — no point, so no distance claims. */
 export async function eligibleMarketOutlets(
-  market     : MarketRef,
-  outletWhere: Prisma.OutletWhereInput,
-  now        : Date,
+  market: { id: string; countryId: string },
+  filter: OutletFilter,
+  now   : Date,
 ): Promise<EligibleMarketOutlet[]> {
-  const scanned = await scan(
-    sellableOutletWhere(now, { AND: [{ merchant: { countryId: market.countryId } }, outletWhere] }),
-    "Market browse scan cap hit — this market has outgrown an in-memory pass",
-  )
-  const policies = await pointPolicies(scanned.map(pointOf), now)
-  const eligible: EligibleMarketOutlet[] = []
-  scanned.forEach((outlet, i) => {
-    const geo = toOutletGeography(policies[i]!)
-    if (!geo.sells || geo.market?.id !== market.id) return
-    eligible.push({
-      outlet,
-      market,
-      isOpenNow: isOpenAt(outlet.operatingHours as TradingDay[], now, market.timezone),
-    })
-  })
-  return eligible
+  const offered = await askOutlets({ market: { id: market.id, countryId: market.countryId }, at: now })
+  return (await matching(offered, filter)).map(({ outlet, offer }) => eligible(outlet, offer))
 }
 
 /** Every outlet that can reach this POINT: within its own delivery radius,
  *  and with at least one delivery arrangement Geography permits to the point.
  *  Outlets of any market may qualify; Geography refuses another market's
  *  ground (decision 6) and applies the external switches outside every area. */
-export async function eligibleOutletsNear(
-  point      : LatLng,
-  outletWhere: Prisma.OutletWhereInput,
-  now        : Date,
-): Promise<EligibleNearbyOutlet[]> {
+export async function eligibleOutletsNear(point: LatLng, filter: OutletFilter, now: Date): Promise<EligibleNearbyOutlet[]> {
   const box = boundingBox(point, SEARCH_RADIUS_METERS)
-  const scanned = await scan(
-    sellableOutletWhere(now, {
-      AND: [
-        {
-          latitude : { gte: box.minLat, lte: box.maxLat },
-          longitude: { gte: box.minLng, lte: box.maxLng },
-        },
-        outletWhere,
-      ],
-    }),
-    "Discovery candidate scan cap hit — this area has outgrown the in-memory distance filter and wants PostGIS",
-  )
+  return reaching(point, await askOutlets({
+    box: { minLatitude: box.minLat, maxLatitude: box.maxLat, minLongitude: box.minLng, maxLongitude: box.maxLng }, at: now,
+  }), filter, now)
+}
 
+/** Of these offered outlets, those that can reach the point. */
+export async function reaching(
+  point: LatLng, offered: readonly OfferedOutlet[], filter: OutletFilter = everything, now: Date = new Date(),
+): Promise<EligibleNearbyOutlet[]> {
   /* The outlet's reach is this module's (and, later, Delivery's), not
    * Geography's: applied first, so Geography is asked only about outlets that
    * could reach the point at all. */
-  const inReach = scanned
-    .map((outlet) => ({ outlet, distanceMeters: distanceTo(point, pointOf(outlet)) }))
+  const inReach = (await matching(offered, filter))
+    .map((m) => ({ ...m, distanceMeters: distanceTo(point, m.outlet) }))
     .filter(({ outlet, distanceMeters }) => distanceMeters <= effectiveRadiusMeters(outlet.deliveryRadius))
 
-  const [placed, delivery] = await Promise.all([
-    pointPolicies(inReach.map(({ outlet }) => pointOf(outlet)), now),
-    deliveryPolicies(point, inReach.map(({ outlet }) => ({ id: outlet.id, ...pointOf(outlet) })), now),
-  ])
+  const delivery = await deliveryPolicies(point, inReach.map(({ outlet }) => outlet), now)
 
-  const eligible: EligibleNearbyOutlet[] = []
-  inReach.forEach(({ outlet, distanceMeters }, i) => {
-    const geo = toOutletGeography(placed[i]!)
+  return inReach.flatMap(({ outlet, offer, distanceMeters }, i) => {
     const answer = delivery[i]!
     const platform = answer.platformDelivery.allowed
-    if (!geo.sells || !geo.market || !(platform || answer.merchantDelivery.allowed)) return
-    eligible.push({
-      outlet,
-      market          : geo.market,
+    if (!platform && !answer.merchantDelivery.allowed) return []
+    return [{
+      ...eligible(outlet, offer),
       distanceMeters,
       platformDelivers: platform,
-      isOpenNow       : isOpenAt(outlet.operatingHours as TradingDay[], now, geo.market.timezone),
       eta             : estimateDelivery(distanceMeters, slowestPrepTime(outlet.meals)),
-    })
+    }]
   })
-  return eligible
 }
 
-/** Where ONE outlet trades, if Geography lets it take orders there; null
- *  otherwise (the storefront, a meal and the cart 404 on null). */
-export async function sellingMarketOf(outlet: LatLng, now: Date): Promise<MarketRef | null> {
-  const geo = toOutletGeography(await pointPolicy(pointOf(outlet), now))
-  return geo.sells ? geo.market : null
+function eligible(outlet: CandidateOutlet, offer: OfferedOutlet): EligibleMarketOutlet {
+  return { outlet, market: offer.market, isOpenNow: offer.acceptingOrders, profile: offer.profile }
 }
 
-/** The bounded query. */
-async function scan(where: Prisma.OutletWhereInput, capHint: string): Promise<CandidateOutlet[]> {
-  const candidates = await prisma.outlet.findMany({
-    where,
-    select: CANDIDATE_SELECT,
-    take  : MAX_CANDIDATE_SCAN + 1,
+/** The rows of the offered outlets that pass the caller's filters. */
+async function matching(
+  offered: readonly OfferedOutlet[], filter: OutletFilter,
+): Promise<Array<{ outlet: CandidateOutlet; offer: OfferedOutlet }>> {
+  if (offered.length === 0) return []
+  const byId = new Map(offered.map((o) => [o.id, o]))
+  const rows = await prisma.outlet.findMany({
+    where  : { AND: [{ id: { in: [...byId.keys()] } }, filter(offered)] },
+    select : CANDIDATE_SELECT,
+    orderBy: { id: "asc" },
   })
-  if (candidates.length > MAX_CANDIDATE_SCAN) {
-    log.warn({ count: candidates.length }, capHint)
-  }
-  return candidates.slice(0, MAX_CANDIDATE_SCAN)
-}
-
-function pointOf(o: LatLng): LatLng {
-  return { latitude: o.latitude, longitude: o.longitude }
+  return rows.map((outlet) => ({ outlet, offer: byId.get(outlet.id)! }))
 }
 
 /** The slowest dish decides the ticket — a ticket is ready when its last item

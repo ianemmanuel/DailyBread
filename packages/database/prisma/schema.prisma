@@ -84,6 +84,8 @@ model AdminUser {
   inspectionsScheduled OutletInspection[] @relation("OutletInspectionScheduledBy")
   inspectionsAssigned OutletInspection[] @relation("OutletInspectionInspector")
   inspectionsDecided OutletInspection[] @relation("OutletInspectionDecidedBy")
+  outletReadinessPoliciesCreated OutletReadinessPolicy[] @relation("OutletReadinessPolicyCreatedBy")
+  outletReadinessPoliciesUpdated OutletReadinessPolicy[] @relation("OutletReadinessPolicyUpdatedBy")
 
   @@index([externalAuthId])
   @@index([roleId])
@@ -423,6 +425,7 @@ model Country {
   outletApplications        OutletApplication[]
   businessCategoryCountries BusinessCategoryCountry[]
   documentRequirements DocumentRequirement[]
+  outletReadinessPolicies OutletReadinessPolicy[]
 
   @@index([status])
   @@index([slug])
@@ -453,6 +456,7 @@ model City {
   outlets         Outlet[]
   outletApplications OutletApplication[]
   documentRequirements DocumentRequirement[]
+  outletReadinessPolicies OutletReadinessPolicy[]
 
   @@unique([countryId, name])
   @@index([countryId])
@@ -942,6 +946,7 @@ model MerchantType {
   merchantApplications  MerchantApplication[]
   countries           MerchantTypeCountry[]
   documentRequirements DocumentRequirement[]
+  outletReadinessPolicies OutletReadinessPolicy[]
 
   @@index([status])
 }
@@ -1223,6 +1228,8 @@ model MerchantUser {
   submittedMerchantDocuments MerchantDocument[]
   submittedOutletDocuments OutletDocument[]
   requirementSets ApplicationRequirementSet[]
+  outletOverridesCreated OutletAvailabilityOverride[] @relation("OutletOverrideCreatedBy")
+  outletOverridesEnded   OutletAvailabilityOverride[] @relation("OutletOverrideEndedBy")
 
   @@index([externalAuthId])
   @@index([email])
@@ -1311,6 +1318,7 @@ model MerchantAccount {
   menuItems             MenuItem[]
   modifierGroups        ModifierGroup[]
   discounts             Discount[]
+  operatingHours MerchantOperatingHours[]
 
   @@index([legalEntityId])
   @@index([userId])
@@ -1350,6 +1358,8 @@ model MerchantProfile {
   isVerifiedBadge     Boolean   @default(false)
   isTopRated          Boolean   @default(false)
   isCommunityFavorite Boolean   @default(false)
+  //* Retired (merchant PLAN 4.10): read and written by nothing. A merchant sells
+  //* when one of its outlets may trade. Kept until the column's removal is agreed.
   isPublished         Boolean   @default(false)
   isFeatured          Boolean   @default(false)
   //* Unused today, kept as-is: no merchant-facing writer and no admin surface.
@@ -1358,9 +1368,8 @@ model MerchantProfile {
 
   //* Profanity/impersonation flagging — mirrors Outlet's reviewStatus/
   //* flagReasons/flaggedAt convention exactly (see runFlagChecks in
-  //* merchant.outlet.service.ts). A profile can only be published while
-  //* reviewStatus is AUTO_APPROVED or MANUALLY_APPROVED — see
-  //* publishMerchantProfile in merchant.profile.service.ts.
+  //* merchant.outlet.service.ts). An outlet of a merchant whose profile
+  //* is FLAGGED or MANUALLY_REJECTED cannot trade (the Go backend's rule).
   reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
   flagReasons       String[]
   //* Field-granular breakdown behind flagReasons — an array of
@@ -1844,7 +1853,10 @@ model Outlet {
   reviewedAt         DateTime?
 
   //* A merchant's temporary closure. Closed while this is in the future; the
-  //* closure ends by the clock alone (lib/outlet/temporaryClosure.ts).
+  //* closure ends by the clock alone. Not written since Part 4: a closure is an
+  //* OutletAvailabilityOverride. One set before then is still honoured by the
+  //* Go backend until it lapses or the merchant chooses again, and the same
+  //* goes for merchantDisabledAt below.
   temporarilyClosedUntil DateTime?
 
   adminReviewedBy       String?
@@ -1874,6 +1886,8 @@ model Outlet {
   decommissionReason      String?
   decommissionedByAdminId String?
   operatingFormatId       String?
+  //* Follows its merchant's default week (MerchantOperatingHours).
+  inheritsOperatingHours  Boolean      @default(false)
 
   //* Restrict: an outlet ends by lifecycle, never by deleting its merchant.
   merchant                   MerchantAccount               @relation(fields: [merchantId], references: [id], onDelete: Restrict)
@@ -1898,6 +1912,7 @@ model Outlet {
   applications             OutletApplication[]
   inspections              OutletInspection[]
   operatingHours           OutletOperatingHours[]
+  availabilityOverrides    OutletAvailabilityOverride[]
   inheritedMerchantDocuments OutletDocumentInheritance[]
   complianceCases MerchantComplianceCase[]
   complianceWaivers MerchantComplianceWaiver[]
@@ -1930,6 +1945,87 @@ model OutletOperatingHours {
 
   @@unique([outletId, dayOfWeek, validFrom])
   @@index([outletId])
+}
+
+//* A merchant's default week, for the outlets that inherit it. Go backend only
+//* (merchant PLAN 4.6). One active row per day (partial unique index); a
+//* replaced one is kept as history with validUntil.
+model MerchantOperatingHours {
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId String
+  dayOfWeek  DayOfWeek
+  openTime   String
+  closeTime  String
+  isClosed   Boolean   @default(false)
+  isActive   Boolean   @default(true)
+  validUntil DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+
+  @@index([merchantId])
+}
+
+enum OutletOverrideMode {
+  FORCE_OPEN
+  FORCE_CLOSED
+}
+
+//* A merchant opening or closing an outlet against its hours, until endsAt. Go
+//* backend only (merchant PLAN 4.7). At most one with no endedAt per outlet
+//* (partial unique index); none in force is AUTO.
+model OutletAvailabilityOverride {
+  id                      String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  outletId                String
+  merchantId              String
+  mode                    OutletOverrideMode
+  startsAt                DateTime
+  endsAt                  DateTime
+  //* endsAt is the schedule's next change, not a time the merchant chose.
+  untilBoundary           Boolean
+  createdByMerchantUserId String?
+  endedAt                 DateTime?
+  endedByMerchantUserId   String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @default(now()) @updatedAt
+
+  outlet    Outlet        @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  createdBy MerchantUser? @relation("OutletOverrideCreatedBy", fields: [createdByMerchantUserId], references: [id], onDelete: SetNull)
+  endedBy   MerchantUser? @relation("OutletOverrideEndedBy", fields: [endedByMerchantUserId], references: [id], onDelete: SetNull)
+
+  @@index([outletId])
+}
+
+//* What an outlet needs before it is activated, narrowed by city, business type
+//* and operating format. Go backend only (merchant PLAN 4.1). A null level says
+//* nothing at that scope; the CHECKs and the one-open-policy-per-scope index are
+//* the Go schema's. financeLegalBasis is the law behind finance = REQUIRED, and
+//* null for every other level (a CHECK).
+model OutletReadinessPolicy {
+  id                String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  countryId         String
+  cityId            String?
+  merchantTypeId    String?
+  operatingFormatId String?
+  activation        String?
+  finance           String?
+  catalogue         String?
+  inspection        String?
+  reason            String
+  financeLegalBasis String?
+  createdByAdminId  String?
+  updatedByAdminId  String?
+  endedAt           DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  country         Country          @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  city            City?            @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  merchantType    MerchantType?    @relation(fields: [merchantTypeId], references: [id], onDelete: Restrict)
+  operatingFormat OperatingFormat? @relation(fields: [operatingFormatId], references: [id], onDelete: Restrict)
+  createdBy       AdminUser?       @relation("OutletReadinessPolicyCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  updatedBy       AdminUser?       @relation("OutletReadinessPolicyUpdatedBy", fields: [updatedByAdminId], references: [id], onDelete: SetNull)
 }
 
 model OutletDocument {
@@ -1994,7 +2090,7 @@ model OutletDocument {
 //* A physical premises inspection of an outlet. Required (per
 //* Country.outletInspectionPolicy) before an outlet can offer meal plans —
 //* the meal-plan-eligibility gate, deliberately NOT an on-demand gate (see
-//* getOutletMealPlanReadiness). Deliberately simpler than the compliance-case
+//* the Go backend (merchant PLAN 4.9)). Deliberately simpler than the compliance-case
 //* machinery: no claim/escalate/reassign — an admin schedules a visit,
 //* conducts it, records PASS/FAIL with a checklist + photos, or waives the
 //* requirement. A PASSED inspection may carry validUntil for a re-inspection
@@ -3075,7 +3171,7 @@ enum DocumentComplianceSeverity {
 //* Whether a country requires a physical premises inspection of an outlet,
 //* and when. Default MEAL_PLAN_ONLY mirrors how Uber Eats / DoorDash gate:
 //* on-demand marketplace listings never require a physical visit, meal-plan
-//* (subscription kitchen) eligibility does. See getOutletMealPlanReadiness.
+//* (subscription kitchen) eligibility does. See the Go backend (merchant PLAN 4.9).
 enum OutletInspectionPolicy {
   NONE // never require an inspection in this country
   MEAL_PLAN_ONLY // required before an outlet can offer meal plans (default)
@@ -3783,6 +3879,7 @@ model OperatingFormat {
   outlets   Outlet[]
   outletApplications OutletApplication[]
   documentRequirements DocumentRequirement[]
+  outletReadinessPolicies OutletReadinessPolicy[]
 }
 
 model OperatingFormatCountry {

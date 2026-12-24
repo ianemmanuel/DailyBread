@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url"
  * Merchant Management guard (Go backend docs/merchant/PLAN.md 1.10, 2.8): the
  * Go backend is the ONLY writer of membership, invitations, suspension records,
  * legal entities, merchant and outlet applications, their review record,
- * appeals and operating formats. No source under apps/backend/src or
+ * appeals, operating formats, opening hours, availability overrides and
+ * readiness policies. No source under apps/backend/src or
  * packages/database/src may write them, through Prisma or raw SQL. Express
  * READS MerchantMember (loadMerchantContext). Unit tests are exempt.
  */
@@ -15,11 +16,13 @@ import { fileURLToPath } from "node:url"
 const MODELS = ["merchantMember", "merchantMemberOutlet", "merchantInvitation", "merchantInvitationOutlet",
   "merchantSuspension", "outletSuspension", "legalEntity",
   "merchantApplication", "outletApplication", "reviewCase", "reviewSubmission", "reviewDecision", "reviewRevisionItem", "reviewAssignment",
-  "merchantAppeal", "operatingFormat", "operatingFormatCountry"]
+  "merchantAppeal", "operatingFormat", "operatingFormatCountry",
+  "outletOperatingHours", "merchantOperatingHours", "outletAvailabilityOverride", "outletReadinessPolicy"]
 const TABLES = ["MerchantMember", "MerchantMemberOutlet", "MerchantInvitation", "MerchantInvitationOutlet",
   "MerchantSuspension", "OutletSuspension", "LegalEntity",
   "MerchantApplication", "OutletApplication", "ReviewCase", "ReviewSubmission", "ReviewDecision", "ReviewRevisionItem", "ReviewAssignment",
-  "MerchantAppeal", "OperatingFormat", "OperatingFormatCountry"]
+  "MerchantAppeal", "OperatingFormat", "OperatingFormatCountry",
+  "OutletOperatingHours", "MerchantOperatingHours", "OutletAvailabilityOverride", "OutletReadinessPolicy"]
 const WRITE_METHODS = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]
 
 const prismaWrite = new RegExp(`\\.(${MODELS.join("|")})\\s*\\.\\s*(${WRITE_METHODS.join("|")})\\s*\\(`, "g")

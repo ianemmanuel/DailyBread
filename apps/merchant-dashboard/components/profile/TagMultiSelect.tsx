@@ -20,7 +20,7 @@ import type { MerchantFoodTag } from "@repo/types/merchant-app"
 interface Props {
   label      : string
   hint       : string
-  options    : MerchantFoodTag[]
+  options    : (Pick<MerchantFoodTag, "id" | "name"> & { description?: string | null })[]
   selected   : string[]
   onChange   : (ids: string[]) => void
   max        : number

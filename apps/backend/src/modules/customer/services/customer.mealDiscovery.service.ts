@@ -12,7 +12,7 @@ import { sortOutlets, type DiscoverySort } from "./customer.discovery"
 import {
   currenciesFor, loadRunningOffers, marketRefOf, resolveDiscoveryLocation, type DiscoveryLocationInput,
 } from "./customer.discovery.service"
-import { eligibleMarketOutlets, eligibleOutletsNear, type CandidateOutlet, type MarketRef } from "./customer.eligibleOutlets"
+import { eligibleMarketOutlets, eligibleOutletsNear, type CandidateOutlet, type EligibleMarketOutlet, type MarketRef } from "./customer.eligibleOutlets"
 import { marketBySlug } from "./customer.geography"
 import { signKey } from "./customer.presentation"
 
@@ -55,6 +55,8 @@ interface OutletFacts {
   isOpenNow: boolean
   /** Where the outlet trades: its clock and its currency's country. */
   market   : MarketRef
+  /** What the outlet presents to customers. */
+  profile  : EligibleMarketOutlet["profile"]
   delivery : { distanceMeters: number; eta: DeliveryEstimate } | null
 }
 
@@ -72,7 +74,7 @@ export async function discoverCityMeals(
   if (!found) return null
   const market = marketRefOf(found)
 
-  const eligible = await eligibleMarketOutlets(market, {}, now)
+  const eligible = await eligibleMarketOutlets(market, () => ({}), now)
   /* No point, so no distance-derived ordering: open first, then featured,
    * then rating, then name — the city places list's own order. */
   const ranked = [...eligible].sort((a, b) =>
@@ -84,7 +86,7 @@ export async function discoverCityMeals(
   )
 
   const page = await discoverMealsAt(
-    ranked.map(({ outlet, isOpenNow }) => ({ outlet, isOpenNow, market, delivery: null })), filters, now,
+    ranked.map(({ outlet, isOpenNow, market: trades, profile }) => ({ outlet, isOpenNow, market: trades, profile, delivery: null })), filters, now,
   )
   return { city: found.city, ...page }
 }
@@ -99,7 +101,7 @@ export async function discoverMeals(
 ): Promise<MealDiscoveryResult> {
   const resolved = await resolveDiscoveryLocation(location, customerId)
   /* The places feed's eligible set for this point (see discoverOutlets). */
-  const eligible = await eligibleOutletsNear(resolved.point, {}, now)
+  const eligible = await eligibleOutletsNear(resolved.point, () => ({}), now)
 
   /* The places feed's own ranking of these outlets, so "nearest" means the
    * same thing in both rows. */
@@ -121,6 +123,7 @@ export async function discoverMeals(
       outlet   : entry.outlet,
       isOpenNow: entry.isOpenNow,
       market   : entry.market,
+      profile  : entry.profile,
       delivery : { distanceMeters: entry.distanceMeters, eta: entry.eta },
     })),
     filters,
@@ -152,7 +155,7 @@ async function discoverMealsAt(
           SELLABLE_MEAL_WHERE,
           { isAvailable: true },
           { outletId: { in: [...factsById.keys()] } },
-          ...mealFilterWhere(filters),
+          ...mealFilterWhere(filters, outlets),
         ],
       },
       select: {
@@ -254,12 +257,7 @@ async function hydratePage(
           dietaryTags: { select: { dietaryTag: { select: { id: true, name: true, slug: true } } } },
         },
       },
-      outlet: {
-        select: {
-          name  : true,
-          merchant: { select: { merchantProfile: { select: { displayName: true, logoStorageKey: true } } } },
-        },
-      },
+      outlet: { select: { name: true } },
     },
   })
   const byId = new Map(details.map((d) => [d.id, d]))
@@ -268,7 +266,7 @@ async function hydratePage(
   return Promise.all(rows.map(async ({ meal, price, currency }): Promise<DiscoveryMeal> => {
     const detail = byId.get(meal.id)!
     const facts = factsById.get(meal.outletId)!
-    const profile = detail.outlet.merchant.merchantProfile
+    const { profile } = facts
     const image = detail.menuItem.images[0]
     return {
       mealId     : meal.id,
@@ -286,8 +284,8 @@ async function hydratePage(
       outlet: {
         outletId   : meal.outletId,
         name       : detail.outlet.name,
-        displayName: profile?.displayName ?? detail.outlet.name,
-        logoUrl    : await signKey(profile?.logoStorageKey),
+        displayName: profile.displayName ?? detail.outlet.name,
+        logoUrl    : await signKey(profile.logoStorageKey),
       },
       /* Sold-out meals never reach a feed, so the only reason left is a
        * kitchen that is closed right now. */
@@ -312,7 +310,7 @@ async function hydratePage(
  * finds its dishes); cuisine and dietary filters match the dish's own tags —
  * never the merchant profile's, because the row is the dish.
  */
-function mealFilterWhere(filters: MealDiscoveryFilters): Prisma.MealWhereInput[] {
+function mealFilterWhere(filters: MealDiscoveryFilters, outlets: readonly OutletFacts[]): Prisma.MealWhereInput[] {
   const clauses: Prisma.MealWhereInput[] = []
   const search = filters.search?.trim()
   if (search) {
@@ -320,7 +318,9 @@ function mealFilterWhere(filters: MealDiscoveryFilters): Prisma.MealWhereInput[]
       OR: [
         { menuItem: { name: { contains: search, mode: "insensitive" } } },
         { outlet: { name: { contains: search, mode: "insensitive" } } },
-        { outlet: { merchant: { merchantProfile: { displayName: { contains: search, mode: "insensitive" } } } } },
+        { outletId: { in: outlets
+          .filter((o) => o.profile.displayName?.toLowerCase().includes(search.toLowerCase()))
+          .map((o) => o.outlet.id) } },
       ],
     })
   }

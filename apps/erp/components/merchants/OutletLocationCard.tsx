@@ -1,13 +1,13 @@
 import Link from "next/link"
 import { Check, Minus, MapPin } from "lucide-react"
-import type { GeographyCheckResult, OutletGeography } from "@repo/types/admin-app"
+import type { GeographyCheckResult, OutletPlace } from "@repo/types/admin-app"
 import { CheckResultPanel } from "@/components/geography/check/CheckResultPanel"
 
 /**
  * Where the outlet is, and what Geography permits there (geography slice 9).
  *
  * Both answers are the Go backend's, never re-derived here:
- *  - `geography` (inside the go-live status) is what every outlet reader sees:
+ *  - `place` is what every outlet reader sees:
  *    the area and zone by public name and the capabilities at the point.
  *  - `check` is the admin location check (GET /api/admin/v1/geography/check)
  *    at the outlet's coordinates, for admins holding settings:geography:read
@@ -22,7 +22,7 @@ interface Props {
     longitude   : number
     city        : { id: string; name: string } | null
   }
-  geography: OutletGeography | null
+  place: OutletPlace
   /** null when the admin cannot run the check (permission, or the route refused). */
   check: GeographyCheckResult | null
   /** Why `check` is null, when the admin holds the permission. */
@@ -38,13 +38,13 @@ const CAPABILITY_ROWS = [
   { key: "mealPlans"        as const, label: "Meal plan subscriptions" },
 ]
 
-export function OutletLocationCard({ outlet, geography, check, checkUnavailable, canCheck }: Props) {
+export function OutletLocationCard({ outlet, place, check, checkUnavailable, canCheck }: Props) {
   const fields: [string, string][] = [
     ["Address", outlet.addressLine1],
     ["City", outlet.city?.name ?? "—"],
     ["Coordinates", `${outlet.latitude.toFixed(5)}, ${outlet.longitude.toFixed(5)}`],
-    ["Marketplace area", geography?.area?.publicName ?? (geography?.available ? "None — outside every area" : "—")],
-    ["Zone", geography?.zone?.publicName ?? "—"],
+    ["Marketplace area", place.area?.publicName ?? "None — outside every area"],
+    ["Zone", place.zone?.publicName ?? "—"],
   ]
   const checkHref = `/geography/check?latitude=${outlet.latitude}&longitude=${outlet.longitude}`
 
@@ -68,22 +68,16 @@ export function OutletLocationCard({ outlet, geography, check, checkUnavailable,
         ))}
       </dl>
 
-      {geography && !geography.available ? (
-        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
-          The location could not be checked just now; the outlet is treated as not live until it can be.
-        </p>
-      ) : geography && (
-        <ul className="grid gap-1 border-t border-border pt-3 sm:grid-cols-2">
-          {CAPABILITY_ROWS.map(({ key, label }) => (
-            <li key={key} className="flex items-center gap-1.5 text-xs">
-              {geography.capabilities[key]
-                ? <Check className="h-3 w-3 text-success" />
-                : <Minus className="h-3 w-3 text-muted-foreground" />}
-              <span className={geography.capabilities[key] ? "text-foreground" : "text-muted-foreground"}>{label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="grid gap-1 border-t border-border pt-3 sm:grid-cols-2">
+        {CAPABILITY_ROWS.map(({ key, label }) => (
+          <li key={key} className="flex items-center gap-1.5 text-xs">
+            {place.capabilities[key]
+              ? <Check className="h-3 w-3 text-success" />
+              : <Minus className="h-3 w-3 text-muted-foreground" />}
+            <span className={place.capabilities[key] ? "text-foreground" : "text-muted-foreground"}>{label}</span>
+          </li>
+        ))}
+      </ul>
 
       {check && <CheckResultPanel result={check} />}
       {canCheck && !check && checkUnavailable && (

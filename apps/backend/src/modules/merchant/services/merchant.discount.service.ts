@@ -2,6 +2,7 @@ import { prisma } from "@repo/db"
 import type { Prisma, DiscountType } from "@repo/db"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
+import { sellingMerchants } from "@/lib/outlets"
 import { getCountryTaxProfile } from "@/modules/tax"
 import { getCurrencyForCountry } from "@/modules/finance"
 import { deriveDiscountState, MAX_DISCOUNT_BPS, type DiscountState } from "@/lib/pricing/discount"
@@ -35,10 +36,6 @@ async function loadActiveMerchant(merchantId: string) {
     where : { id: merchantId },
     select: {
       id: true, status: true, countryId: true, commissionRateBps: true,
-      // Publishing the profile IS going live — the only such concept in the
-      // schema today. One cheap read rather than the full go-live resolver,
-      // which also checks payout and outlets and is not what this needs.
-      merchantProfile: { select: { isPublished: true } },
     },
   })
   if (!merchant) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
@@ -114,7 +111,7 @@ function asOfferRow(discount: DiscountRow): OfferRow {
 export async function getDiscountContext(merchantId: string) {
   const merchant = await loadActiveMerchant(merchantId)
 
-  const [currency, outlets, items, taxProfile, clocks] = await Promise.all([
+  const [currency, outlets, items, taxProfile, clocks, selling] = await Promise.all([
     // Finance's answer, never a guess — see getCurrencyForCountry.
     getCurrencyForCountry(merchant.countryId),
     prisma.outlet.findMany({
@@ -129,6 +126,7 @@ export async function getDiscountContext(merchantId: string) {
     }),
     getCountryTaxProfile(merchant.countryId),
     loadOutletClocks([merchantId]),
+    sellingMerchants([merchantId]),
   ])
 
   const zones = [...new Set((clocks.get(merchantId) ?? []).map((c) => c.timeZone))]
@@ -156,38 +154,39 @@ export async function getDiscountContext(merchantId: string) {
     },
     maxDiscountBps: MAX_DISCOUNT_BPS,
     /** So the form can explain why a brand-new offer will not run yet. */
-    merchantIsLive  : merchant.merchantProfile?.isPublished === true,
+    merchantIsLive  : selling.has(merchantId),
   }
 }
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
 
 export async function listDiscounts(merchantId: string) {
-  const merchant = await loadActiveMerchant(merchantId)
+  await loadActiveMerchant(merchantId)
   const now = new Date()
 
-  const [discounts, clocks] = await Promise.all([
+  const [discounts, clocks, selling] = await Promise.all([
     prisma.discount.findMany({
       where  : { merchantId, deletedAt: null },
       orderBy: [{ startsAt: "desc" }],
       select : DISCOUNT_SELECT,
     }),
     loadOutletClocks([merchantId]),
+    sellingMerchants([merchantId], now),
   ])
 
-  const live = merchant.merchantProfile?.isPublished === true
+  const live = selling.has(merchantId)
   return discounts.map((d) => presentDiscount(d, live, now, clocks.get(merchantId) ?? []))
 }
 
 export async function getDiscount(merchantId: string, discountId: string) {
-  const merchant = await loadActiveMerchant(merchantId)
+  await loadActiveMerchant(merchantId)
   const discount = await prisma.discount.findFirst({
     where : { id: discountId, merchantId, deletedAt: null },
     select: DISCOUNT_SELECT,
   })
   if (!discount) throw new ApiError(404, "That offer doesn't exist", "NOT_FOUND")
-  const clocks = await loadOutletClocks([merchantId])
-  return presentDiscount(discount, merchant.merchantProfile?.isPublished === true, new Date(), clocks.get(merchantId) ?? [])
+  const [clocks, selling] = await Promise.all([loadOutletClocks([merchantId]), sellingMerchants([merchantId])])
+  return presentDiscount(discount, selling.has(merchantId), new Date(), clocks.get(merchantId) ?? [])
 }
 
 // ─── Writing ──────────────────────────────────────────────────────────────────
@@ -413,11 +412,8 @@ export async function deleteDiscount(merchantId: string, discountId: string) {
  * own view says one is coming or why it is not running.
  */
 export async function getMerchantOfferSource(merchantId: string, now: Date = new Date()): Promise<MerchantOffers> {
-  const [merchant, rows] = await Promise.all([
-    prisma.merchantAccount.findUnique({
-      where : { id: merchantId },
-      select: { merchantProfile: { select: { isPublished: true } } },
-    }),
+  const [selling, rows] = await Promise.all([
+    sellingMerchants([merchantId], now),
     prisma.discount.findMany({
       where : { merchantId, deletedAt: null, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
       select: OFFER_SELECT,
@@ -425,6 +421,6 @@ export async function getMerchantOfferSource(merchantId: string, now: Date = new
   ])
   return {
     offers      : rows as unknown as OfferRow[],
-    merchantIsLive: merchant?.merchantProfile?.isPublished === true,
+    merchantIsLive: selling.has(merchantId),
   }
 }

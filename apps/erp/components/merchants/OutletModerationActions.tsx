@@ -15,10 +15,10 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
-import type { AdminOutlet } from "@/types"
+import type { AdminOutletRecord } from "@repo/types/admin-app"
 
 interface Props {
-  outlet: AdminOutlet
+  outlet: Pick<AdminOutletRecord, "id" | "name" | "status" | "reviewStatus">
   /** MERCHANTS_OUTLETS_MODERATE */
   canModerate: boolean
 }

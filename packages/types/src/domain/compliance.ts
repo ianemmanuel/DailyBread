@@ -60,8 +60,9 @@ export interface DocumentTypeConfig {
   deactivatedByName : string | null
   createdAt         : string
   updatedAt         : string
-  /** Documents of this type; while there are any, its scope cannot change. */
-  documentCount     : number
+  /** Documents of this type, payout proofs included; while there are any, its scope cannot change.
+   *  null: Finance could not count its proofs, so the number is unknown. */
+  documentCount     : number | null
   /** In force and scheduled. */
   requirements      : RequirementRule[]
   /** Every version, only on the single-type read. */

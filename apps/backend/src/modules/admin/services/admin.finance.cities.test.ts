@@ -11,7 +11,6 @@ const groupBy = vi.fn()
 
 vi.mock("@repo/db", () => ({
   prisma: { city: { findMany: cityFindMany }, outlet: { groupBy } },
-  OutletAdminStatus: { ACTIVE: "ACTIVE" },
   GeoStatus: { ACTIVE: "ACTIVE" },
 }))
 vi.mock("../helpers/get-country-id.helper", () => ({ getCountryIdFromSlug: async () => "country-1" }))

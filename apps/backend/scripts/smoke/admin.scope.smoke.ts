@@ -27,7 +27,7 @@ import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
 import { listListingsForAdmin, applyListingControl } from "@/modules/meals/services/listings.service"
 import { setMenuItemStatus } from "@/modules/meals/services/moderation.service"
 import { listMenusForAdmin, getMenuForAdmin } from "@/modules/meals/services/menus.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { insertMarket, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-adminscope"
 const SMOKE_REASON = `${MARKER}-reason`
@@ -67,7 +67,7 @@ async function sweep() {
   const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
   const meals = await prisma.meal.findMany({ where: { outlet: { merchantId: { in: merchants.map((v) => v.id) } } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: meals.map((m) => m.id) } } })
-  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
+  await sweepMerchants({ id: { in: merchants.map((v) => v.id) } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.city.deleteMany({ where: { name: { startsWith: `${MARKER} ` } } })

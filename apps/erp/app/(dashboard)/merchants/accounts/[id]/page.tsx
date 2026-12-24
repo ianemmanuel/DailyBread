@@ -225,10 +225,8 @@ export default async function MerchantAccountDetailPage({ params }: Props) {
         </div>
       )}
 
-      {/* Selling readiness — the authoritative getMerchantGoLiveStatus, computed
-          server-side in getMerchantAccount. Read-only: an admin doesn't resolve
-          these (the merchant does), this just shows where the merchant stands. */}
-      {account.goLiveStatus && <MerchantReadinessCard status={account.goLiveStatus} />}
+      {/* Read-only: the merchant settles these, this shows where it stands. */}
+      {account.setupStatus && <MerchantReadinessCard status={account.setupStatus} />}
 
       {/* Compliance: read and link only; cases are worked on the compliance page. */}
       {seesCompliance && (

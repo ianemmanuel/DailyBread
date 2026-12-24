@@ -10,7 +10,7 @@ export { requireMerchantState } from "./requireMerchantState"
  * Every lifecycle state except BANNED — pass to requireMerchantState(...)
  * on any router that should stay reachable to a merchant regardless of
  * onboarding/account stage, but must still reject a banned identity.
- * (GET /auth/session deliberately does NOT use this — a banned merchant
+ * (The Go backend's GET /auth/session deliberately does NOT use this — a banned merchant
  * still needs to be able to see that they're banned.)
  */
 export const NON_BANNED_STATES: MerchantLifecycleState[] = [
@@ -41,8 +41,6 @@ export const merchantAuthChain = [
 export {
   requireMerchantPermission,
   requireAllOutlets,
-  requireOutletPermission,
   requireReadOrManage,
-  memberCoversOutlet,
   memberOutletFilter,
 } from "./requireMerchantPermission"

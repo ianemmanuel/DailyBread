@@ -5,17 +5,15 @@ import { isGroupRequired } from "@/lib/pricing/line"
 import type {
   MealDetail, Storefront, StorefrontDelivery, StorefrontMenuItem, StorefrontSection, StorefrontModifierGroup,
 } from "@repo/types/backend"
-import {
-  distanceTo, estimateDelivery, isOpenAt, type TradingDay,
-} from "./customer.discovery"
-import { resolveDiscoveryLocation, type DiscoveryLocationInput } from "./customer.discovery.service"
-import { eligibleOutletsNear, sellingMarketOf, type MarketRef } from "./customer.eligibleOutlets"
+import { distanceTo, estimateDelivery } from "./customer.discovery"
+import { cuisineTags, resolveDiscoveryLocation, type DiscoveryLocationInput } from "./customer.discovery.service"
+import { offeredOutlet, reaching, type MarketRef } from "./customer.eligibleOutlets"
+import type { OfferedOutlet } from "@/lib/outlets"
 import {
   SELLABLE_MEAL_WHERE, MEAL_IMAGE_SELECT, presentMealImage,
   offerAppliesNow, priceAtOutlet, sortOffersStable, toDiscountOffer,
   type OfferRow, type OutletClock,
 } from "@/modules/meals"
-import { sellableOutletWhere } from "./customer.visibility"
 import {
   breakdownFor, getCountryTaxProfile, loadMerchantOffers, signKey,
 } from "./customer.presentation"
@@ -82,8 +80,16 @@ export async function getStorefront(
   customerId: string | null,
   now       : Date = new Date(),
 ): Promise<Storefront> {
-  const outlet = await prisma.outlet.findFirst({
-    where : sellableOutletWhere(now, { id: outletId }),
+  /*
+   * 404, never 403. An outlet that may not trade — suspended, not cleared, in a
+   * zone that takes no orders — is indistinguishable from one that does not
+   * exist: the same "opaque ids do not leak" rule the admin module applies for
+   * scope. A customer has no business learning that a guessed id belongs to a
+   * real business that happens to be suspended.
+   */
+  const offer = await offeredOutlet(outletId, now)
+  const outlet = offer && await prisma.outlet.findUnique({
+    where : { id: offer.id },
     select: {
       id: true, merchantId: true, name: true,
       addressLine1: true, neighborhood: true, latitude: true, longitude: true,
@@ -93,57 +99,34 @@ export async function getStorefront(
         select: {
           countryId: true,
           merchantProfile: {
-            select: {
-              displayName: true, tagline: true, description: true,
-              logoStorageKey: true, coverStorageKey: true,
-              cuisines   : { select: { cuisine   : { select: { id: true, name: true, slug: true } } } },
-              dietaryTags: { select: { dietaryTag: { select: { id: true, name: true, slug: true } } } },
-            },
+            select: { dietaryTags: { select: { dietaryTag: { select: { id: true, name: true, slug: true } } } } },
           },
         },
       },
-      operatingHours: {
-        where : { isActive: true, validFrom: null },
-        select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
-      },
     },
   })
+  if (!offer || !outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
+  const { market: city, profile, acceptingOrders: isOpenNow } = offer
 
-  /*
-   * 404, never 403. An outlet that is suspended, unpublished or where
-   * Geography does not let it take orders (its point's market and zone,
-   * decision 5) is indistinguishable from one that does not exist — the same
-   * "opaque ids do not leak" rule the admin module applies for scope. A
-   * customer has no business learning that a guessed id belongs to a real
-   * business that happens to be suspended.
-   */
-  if (!outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
-
-  const city = await sellingMarketOf(outlet, now)
-  if (!city) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
-
-  const [items, offers, currency, taxProfile, resolved] = await Promise.all([
+  const [items, offers, currency, taxProfile, cuisines, resolved] = await Promise.all([
     loadMenu(outlet.merchantId, outlet.id),
     loadMerchantOffers(outlet.merchantId),
     getCurrencyForCountry(outlet.merchant.countryId),
     getCountryTaxProfile(outlet.merchant.countryId),
+    cuisineTags([profile]),
     location ? resolveDiscoveryLocation(location, customerId) : Promise.resolve(null),
   ])
 
   /* The outlet's own clock decides every daily window, and a stable order means
-   * the chips lead with the same offer on every render. `true`: an outlet only
-   * reaches this point through sellableOutletWhere, which requires the
-   * merchant's storefront to be published. */
+   * the chips lead with the same offer on every render. `true`: an outlet that
+   * reaches this point is trading. */
   const clock: OutletClock = { id: outlet.id, timeZone: city.timezone }
   const liveOffers = sortOffersStable(
     offers.filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone)),
   )
-  const isOpenNow = isOpenAt(outlet.operatingHours as TradingDay[], now, city.timezone)
-
-  const profile = outlet.merchant.merchantProfile
   const [logoUrl, coverUrl] = await Promise.all([
-    signKey(profile?.logoStorageKey),
-    signKey(profile?.coverStorageKey),
+    signKey(profile.logoStorageKey),
+    signKey(profile.coverStorageKey),
   ])
 
   const sections = buildSections(items, {
@@ -158,9 +141,9 @@ export async function getStorefront(
     outletId    : outlet.id,
     merchantId    : outlet.merchantId,
     name        : outlet.name,
-    displayName : profile?.displayName ?? outlet.name,
-    tagline     : profile?.tagline ?? null,
-    description : profile?.description ?? null,
+    displayName : profile.displayName ?? outlet.name,
+    tagline     : profile.tagline,
+    description : profile.description,
     logoUrl,
     coverUrl,
     addressLine1: outlet.addressLine1,
@@ -170,23 +153,23 @@ export async function getStorefront(
     phone       : outlet.phone,
     rating      : outlet.ratings,
     reviewCount : outlet.totalReviews,
-    cuisines    : (profile?.cuisines ?? []).map((c) => c.cuisine),
-    dietaryTags : (profile?.dietaryTags ?? []).map((d) => d.dietaryTag),
+    cuisines    : profile.cuisineIds.flatMap((id) => cuisines.get(id) ?? []),
+    dietaryTags : (outlet.merchant.merchantProfile?.dietaryTags ?? []).map((d) => d.dietaryTag),
     currency,
     deliveryFeeMinor : outlet.deliveryFeeMinor,
     minimumOrderMinor: outlet.minimumOrderMinor,
     isOpenNow,
-    // Everything structural was already proven by the query and the zone check
-    // above, so what is left is whether the kitchen is trading right now.
+    // An outlet that may not trade was a 404 above, so what is left is whether
+    // it is open right now.
     isAcceptingOrders: isOpenNow,
-    hours : outlet.operatingHours,
+    hours : offer.hours ?? [],
     offers: liveOffers.map((o) => toDiscountOffer(o, currency)),
     distanceMeters,
     eta   : distanceMeters === null
       ? null
       : estimateDelivery(distanceMeters, slowestPrep(items)),
     city    : marketCity(city),
-    delivery: resolved ? await deliveryVerdict(resolved, outlet.id, now) : null,
+    delivery: resolved ? await deliveryVerdict(resolved, offer, now) : null,
     sections,
   }
 }
@@ -200,10 +183,10 @@ export async function getStorefront(
  */
 async function deliveryVerdict(
   resolved: Awaited<ReturnType<typeof resolveDiscoveryLocation>>,
-  outletId: string,
+  offer   : OfferedOutlet,
   now     : Date,
 ): Promise<StorefrontDelivery> {
-  const deliversHere = (await eligibleOutletsNear(resolved.point, { id: outletId }, now)).length > 0
+  const deliversHere = (await reaching(resolved.point, [offer], undefined, now)).length > 0
   return { serviceability: resolved.serviceability, deliversHere }
 }
 
@@ -214,9 +197,9 @@ async function deliveryVerdict(
  *
  * The same gates as the storefront, in the same order: the Meal must pass the
  * meals module's own SELLABLE_MEAL_WHERE (not deleted from the outlet, not
- * archived, not hidden by moderation), its outlet must be sellable, and
- * Geography must let the outlet take orders at its point. Anything else is a 404 — an opaque id
- * does not say which gate it failed (principle 6).
+ * archived, not hidden by moderation), and its outlet must be one a customer
+ * may be offered. Anything else is a 404 — an opaque id does not say which gate
+ * it failed (principle 6).
  *
  * A SOLD-OUT meal is still found and shown as unavailable, exactly as its
  * storefront shows it: it exists at that outlet, it just cannot be ordered
@@ -224,44 +207,34 @@ async function deliveryVerdict(
  */
 export async function getMealDetail(mealId: string, now: Date = new Date()): Promise<MealDetail> {
   const meal = await prisma.meal.findFirst({
-    where : { id: mealId, ...SELLABLE_MEAL_WHERE, outlet: sellableOutletWhere(now) },
+    where : { id: mealId, ...SELLABLE_MEAL_WHERE },
     select: {
       id: true, isAvailable: true, priceMinorOverride: true,
       menuItem: { select: MENU_ITEM_SELECT },
       outlet  : {
         select: {
-          id: true, merchantId: true, name: true, neighborhood: true, latitude: true, longitude: true,
-          merchant: {
-            select: {
-              countryId    : true,
-              merchantProfile: { select: { displayName: true, logoStorageKey: true } },
-            },
-          },
-          operatingHours: {
-            where : { isActive: true, validFrom: null },
-            select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
-          },
+          id: true, merchantId: true, name: true, neighborhood: true,
+          merchant: { select: { countryId: true } },
         },
       },
     },
   })
-  if (!meal) throw new ApiError(HttpStatus.NOT_FOUND, "Meal not found.", "MEAL_NOT_FOUND")
+  const offer = meal && await offeredOutlet(meal.outlet.id, now)
+  if (!meal || !offer) throw new ApiError(HttpStatus.NOT_FOUND, "Meal not found.", "MEAL_NOT_FOUND")
 
   const outlet = meal.outlet
-  const city = await sellingMarketOf(outlet, now)
-  if (!city) throw new ApiError(HttpStatus.NOT_FOUND, "Meal not found.", "MEAL_NOT_FOUND")
+  const { market: city, profile, acceptingOrders: isOpenNow } = offer
 
   const [offers, currency, taxProfile, logoUrl] = await Promise.all([
     loadMerchantOffers(outlet.merchantId),
     getCurrencyForCountry(outlet.merchant.countryId),
     getCountryTaxProfile(outlet.merchant.countryId),
-    signKey(outlet.merchant.merchantProfile?.logoStorageKey),
+    signKey(profile.logoStorageKey),
   ])
 
   const liveOffers = sortOffersStable(
     offers.filter((o) => offerAppliesNow(o, outlet.id, true, now, city.timezone)),
   )
-  const isOpenNow = isOpenAt(outlet.operatingHours as TradingDay[], now, city.timezone)
 
   const { id: menuItemId, mealId: _mealId, ...item } = presentItem(meal.menuItem, meal, {
     liveOffers, clock: { id: outlet.id, timeZone: city.timezone }, now, currency, taxProfile, isOpenNow,
@@ -278,7 +251,7 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
     outlet    : {
       outletId   : outlet.id,
       name       : outlet.name,
-      displayName: outlet.merchant.merchantProfile?.displayName ?? outlet.name,
+      displayName: profile.displayName ?? outlet.name,
       logoUrl,
       neighborhood: outlet.neighborhood,
     },
@@ -473,25 +446,19 @@ export async function assertSellableOutlet(outletId: string, now: Date = new Dat
     countryId: string
     deliveryFeeMinor: number | null; minimumOrderMinor: number | null
   }
-  /** Where Geography places the outlet: its clock. */
+  /** Where the outlet trades: its clock. */
   market: MarketRef
+  isOpenNow: boolean
 }> {
-  const outlet = await prisma.outlet.findFirst({
-    where : sellableOutletWhere(now, { id: outletId }),
+  const offer = await offeredOutlet(outletId, now)
+  const outlet = offer && await prisma.outlet.findUnique({
+    where : { id: offer.id },
     select: {
-      id: true, merchantId: true, latitude: true, longitude: true,
-      deliveryFeeMinor: true, minimumOrderMinor: true,
+      id: true, merchantId: true, deliveryFeeMinor: true, minimumOrderMinor: true,
       merchant: { select: { countryId: true } },
-      operatingHours: {
-        where : { isActive: true, validFrom: null },
-        select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
-      },
     },
   })
-  if (!outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
-
-  const market = await sellingMarketOf(outlet, now)
-  if (!market) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
+  if (!offer || !outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
 
   return {
     outlet: {
@@ -501,7 +468,8 @@ export async function assertSellableOutlet(outletId: string, now: Date = new Dat
       deliveryFeeMinor : outlet.deliveryFeeMinor,
       minimumOrderMinor: outlet.minimumOrderMinor,
     },
-    market,
+    market   : offer.market,
+    isOpenNow: offer.acceptingOrders,
   }
 }
 

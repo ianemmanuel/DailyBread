@@ -72,15 +72,6 @@ export type {
     MerchantTypeSummary,
     MerchantTypeListResult,
     MerchantTypeStats,
-    MerchantGoLiveStatus,
-    MerchantGoLiveBlocker,
-    OutletGoLiveStatus,
-    OutletClearanceStatus,
-    OutletGoLiveBlocker,
-    OutletGeography,
-    OutletGeographyBlocker,
-    OutletMealPlanBlocker,
-    OutletMealPlanReadiness,
 } from "../domain/merchant"
 export type { MerchantTypeStatus } from "../enums/merchant"
 export type {
@@ -355,3 +346,34 @@ export type {
     OutletInspectionDetail,
 } from "../domain/compliance"
 export { DOCUMENT_REASONS } from "../domain/compliance"
+
+//* Outlets: trading, readiness, hours and availability (merchant Part 4;
+//* served by the Go backend)
+export type {
+  OutletRecord,
+  OutletRecordDetail,
+  OutletLifecycleStatus,
+  OutletClearanceStatus,
+  OutletTrading,
+  OutletTradingReason,
+  OutletClosedReason,
+  OutletAvailabilityMode,
+  OutletPlace,
+  OperatingDay,
+  OutletOperatingHours,
+  OutletReadiness,
+  OutletReadinessCode,
+  OutletReadinessSeverity,
+  OutletMealPlans,
+  OutletMealPlanBlocker,
+  MerchantSetupStatus,
+  MerchantSetupItem,
+  AdminOutletRecord,
+  AdminOutletDetail,
+  AdminOutletList,
+  OutletProfile,
+  ReadinessLevel,
+  OutletReadinessLevels,
+  OutletReadinessPolicy,
+  OutletReadinessPolicyList,
+} from "../domain/outlet"

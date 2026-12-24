@@ -4,7 +4,7 @@ import type { ServiceabilityStatus } from "@repo/types/customer-app"
  * What each geography answer means, in words a customer reads.
  *
  * The backend returns a CODE (Geography's, ADR-0003) and the storefront owns
- * the wording — the same split MerchantGoLiveBlocker makes on the merchant
+ * the wording — the same split MerchantSetupItem makes on the merchant
  * side. One code, one meaning, and the copy can be rewritten without touching
  * a service.
  *

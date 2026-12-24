@@ -22,8 +22,8 @@
 --                      clause — the dish's own verdict   meals/lib/visibility.ts
 --   blocking_links     groupBlocksDish                meals/lib/moderation.rules.ts
 --                      (= NOT in CUSTOMER_VISIBLE_REVIEW_STATUSES)
---   listing_outlets    SELLABLE_MEAL_WHERE + the SQL half of
---                      sellableOutletWhere            customer/services/customer.visibility.ts
+--   listing_outlets    SELLABLE_MEAL_WHERE + the stored part of what the Go
+--                      backend asks of an outlet that may trade (merchant/internal/trading)
 --
 -- ── Population ─────────────────────────────────────────────────────────────
 --   ROWS: one per (dish, blocking group) for every dish whose OWN status would
@@ -33,13 +33,9 @@
 --   outlets_listing_upper_bound — outlets whose listing the dish is in (before
 --   the Phase 10 deploy: where customers SEE it; after: where it would be
 --   but for the read-side guard). Every customer read (storefront, meal page,
---   city and nearby feeds, cart) admits an outlet only through
---   sellableOutletWhere, which excludes an outlet whose temporarilyClosedUntil is still ahead — a
---   temporarily closed outlet lists nothing, so it is correctly not counted.
---   Two filters the app applies in memory are omitted, and both only ever
---   REMOVE outlets, so this is an upper bound: the outlet's zone must permit
---   selling, and its city must be operating (ACTIVE, with a boundary, in a
---   country readyForCustomerOperations). Listed ≠ orderable: a dish 86'd at an
+--   city and nearby feeds, cart) admits an outlet only when the Go backend says
+--   it may trade. What it asks of Geography is omitted here, and only ever
+--   REMOVES outlets, so this is an upper bound. Listed ≠ orderable: a dish 86'd at an
 --   outlet (Meal.isAvailable = false) is still listed greyed out, so it is
 --   counted; opening hours and availability affect ordering, not this.
 --
@@ -107,14 +103,11 @@ listing_outlets AS (
    WHERE m."deletedAt" IS NULL
      AND m."adminStatus" = 'ACTIVE'
      AND o."deletedAt" IS NULL
-     AND o."merchantDisabledAt" IS NULL
-     AND o."adminStatus" = 'ACTIVE'
+     AND o."status" = 'ACTIVE'
      AND o."clearanceStatus" = 'CLEARED'
-     AND (o."temporarilyClosedUntil" IS NULL OR o."temporarilyClosedUntil" <= now())
      AND o."reviewStatus" IN ('AUTO_APPROVED', 'MANUALLY_APPROVED')
      AND v."deletedAt" IS NULL
      AND v.status = 'ACTIVE'
-     AND vp."isPublished" = true
      AND vp."reviewStatus" IN ('AUTO_APPROVED', 'MANUALLY_APPROVED')
    GROUP BY m."menuItemId"
 ),

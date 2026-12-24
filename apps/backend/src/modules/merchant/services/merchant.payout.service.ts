@@ -55,11 +55,6 @@ const serviceLog = logger.child({ module: "merchant-payout-service" })
  *     itself is the pure, tested merchant.payoutRisk.ts core.
  */
 
-// presentPayoutAccount / PayoutMaskedDetails / SENSITIVE_FIELDS now live in
-// merchant.payoutPresentation.ts (pure, unit-tested) — re-exported here so
-// admin.merchant.service.ts's existing import keeps working unchanged.
-export { presentPayoutAccount, type PayoutMaskedDetails }
-
 // Validates that the CountryPaymentMethod exists, is ACTIVE, is OUTBOUND,
 // and belongs to the merchant's registered country.
 async function assertValidPayoutMethod(
@@ -394,8 +389,7 @@ async function notifyMerchantAboutVerificationOutcome(
 export async function removePayoutAccount(merchantId: string, accountId: string) {
   const account = await prisma.merchantPayoutAccount.findUnique({ where: { id: accountId } })
 
-  if (!account || account.deletedAt) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
-  if (account.merchantId !== merchantId) throw new ApiError(403, "Unauthorized", "FORBIDDEN")
+  if (!account || account.deletedAt || account.merchantId !== merchantId) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
 
   const isVerified = account.verificationStatus === PayoutVerificationStatus.VERIFIED
 
@@ -446,8 +440,7 @@ export async function setDefaultPayoutAccount(merchantId: string, accountId: str
         where: { id: accountId },
     })
 
-    if (!account || account.deletedAt) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
-    if (account.merchantId !== merchantId)  throw new ApiError(403, "Unauthorized", "FORBIDDEN")
+    if (!account || account.deletedAt || account.merchantId !== merchantId) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
     if (!account.isActive) throw new ApiError(400, "This account is not active", "ACCOUNT_INACTIVE")
 
     if (account.verificationStatus !== PayoutVerificationStatus.VERIFIED) {
@@ -512,8 +505,7 @@ export async function getPayoutAccount(merchantId: string, accountId: string) {
     },
   })
 
-  if (!account || account.deletedAt) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
-  if (account.merchantId !== merchantId)  throw new ApiError(403, "Unauthorized", "FORBIDDEN")
+  if (!account || account.deletedAt || account.merchantId !== merchantId) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
 
   return presentPayoutAccount(account)
 }

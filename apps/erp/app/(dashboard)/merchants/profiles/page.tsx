@@ -171,7 +171,6 @@ export default async function MerchantProfilesPage({ searchParams }: PageProps) 
                   <TableHead className="text-xs uppercase tracking-wide">Merchant</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Status</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide lg:table-cell">Flag reasons</TableHead>
-                  <TableHead className="hidden text-xs uppercase tracking-wide sm:table-cell">Published</TableHead>
                   <TableHead className="text-right text-xs uppercase tracking-wide">Review</TableHead>
                 </TableRow>
               </TableHeader>
@@ -189,11 +188,6 @@ export default async function MerchantProfilesPage({ searchParams }: PageProps) 
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                       {flagSummary(profile)}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <span className={profile.isPublished ? "badge-success" : "badge-neutral"}>
-                        {profile.isPublished ? "Live" : "Not live"}
-                      </span>
                     </TableCell>
                     <TableCell className="text-right">
                       {/* One obvious way in. Moderating from the row meant

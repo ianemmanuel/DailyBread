@@ -15,7 +15,7 @@ export function DocumentScopeAction({ documentType, lawful }: { documentType: Do
   const router = useRouter()
   const [target, setTarget]   = useState<"MERCHANT" | "OUTLET" | null>(null)
   const [pending, setPending] = useState(false)
-  if (documentType.documentCount > 0 || documentType.scope === "PAYOUT_ACCOUNT") return null
+  if (documentType.documentCount !== 0 || documentType.scope === "PAYOUT_ACCOUNT") return null
   const options = (["MERCHANT", "OUTLET"] as const).filter((s) => s !== documentType.scope)
 
   async function submit() {

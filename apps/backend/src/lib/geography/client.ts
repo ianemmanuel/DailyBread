@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { GEOGRAPHY_REASON_CODES } from "@repo/types/backend"
+import { askGo, GO_INTERNAL_TIMEOUT_MS, type GoInternalConfig, type GoUnavailableCause } from "@/lib/go/internal"
 
 /*
  * The Express backend's ONLY way to a geography decision (geography slice 8).
@@ -17,19 +18,17 @@ import { GEOGRAPHY_REASON_CODES } from "@repo/types/backend"
  * default "allowed", no cache, no retry, no rule logic of its own: a caller
  * that cannot get Go's answer must refuse or report the check as unavailable.
  *
- * Callers since slice 9: the merchant outlet create/update path (registration
- * eligibility) and the outlet go-live and meal-plan readiness (point policy at
- * the outlet's own point). Since slice 10 the customer module: discovery,
- * storefront, cart and the address book (point policy, delivery policy, and
- * one market by slug for city-wide browsing).
+ * Callers: the customer module (a customer's own point, delivery policy to it,
+ * and one market by slug for city-wide browsing), the meal module's outlet
+ * clocks and market reach, and marketing. Where an outlet trades and whether it
+ * may is part of Merchant Management's answer (lib/outlets).
  */
 
-export const GEOGRAPHY_TIMEOUT_MS = 2_000
+export const GEOGRAPHY_TIMEOUT_MS = GO_INTERNAL_TIMEOUT_MS
 /** Go refuses a larger batch (`MaxBatch`). */
 export const GEOGRAPHY_MAX_BATCH = 200
 
-export type GeographyUnavailableCause =
-  | "NOT_CONFIGURED" | "TIMEOUT" | "NETWORK" | "HTTP_STATUS" | "MALFORMED_RESPONSE"
+export type GeographyUnavailableCause = GoUnavailableCause
 
 /** The decision could not be obtained. Never treat it as allowed. */
 export class GeographyUnavailableError extends Error {
@@ -127,9 +126,6 @@ const listedMarket = z.object({
 
 const marketsResponse = z.object({ markets: z.array(listedMarket) }).strict()
 
-/** The Express envelope Go answers in. */
-const envelope = <T extends z.ZodTypeAny>(data: T) => z.object({ status: z.literal("success"), data })
-
 export type GeographyPlacement = z.infer<typeof placement>
 export type GeographyCapabilityState = z.infer<typeof capabilityState>
 export type RegistrationEligibility = z.infer<typeof registrationResult>
@@ -142,14 +138,7 @@ export interface Point { latitude: number; longitude: number }
 
 // ---- the client --------------------------------------------------------------
 
-export interface GeographyClientConfig {
-  /** The Go backend's own origin (GO_INTERNAL_URL). */
-  baseUrl?: string
-  /** INTERNAL_API_SECRET. */
-  secret?: string
-  fetch?: typeof fetch
-  timeoutMs?: number
-}
+export type GeographyClientConfig = GoInternalConfig
 
 export interface GeographyClient {
   registrationEligibility(input: { countryId: string; point: Point; at?: Date }): Promise<RegistrationEligibility>
@@ -164,55 +153,8 @@ export interface GeographyClient {
 }
 
 export function createGeographyClient(config: GeographyClientConfig): GeographyClient {
-  const doFetch   = config.fetch ?? globalThis.fetch
-  const timeoutMs = config.timeoutMs ?? GEOGRAPHY_TIMEOUT_MS
-
-  async function call<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
-    if (!config.baseUrl || !config.secret) {
-      throw new GeographyUnavailableError("NOT_CONFIGURED", "Geography evaluation is not configured (GO_INTERNAL_URL, INTERNAL_API_SECRET)")
-    }
-    const url = `${config.baseUrl.replace(/\/+$/, "")}/internal/v1/geography/${path}`
-
-    let res: Response
-    try {
-      res = await doFetch(url, {
-        method  : "POST",
-        headers : { "Content-Type": "application/json", "X-Internal-Secret": config.secret },
-        body    : JSON.stringify(body),
-        signal  : AbortSignal.timeout(timeoutMs),
-        redirect: "error",
-      })
-    } catch (err) {
-      const name = (err as { name?: string } | null)?.name
-      if (name === "TimeoutError" || name === "AbortError") {
-        throw new GeographyUnavailableError("TIMEOUT", `Geography ${path} timed out after ${timeoutMs} ms`)
-      }
-      throw new GeographyUnavailableError("NETWORK", `Geography ${path} could not be reached`)
-    }
-
-    if (!res.ok) {
-      // The body is not read into the error: it is Go's, and the caller
-      // needs only "unavailable".
-      await res.body?.cancel().catch(() => undefined)
-      throw new GeographyUnavailableError("HTTP_STATUS", `Geography ${path} answered ${res.status}`, res.status)
-    }
-
-    let json: unknown
-    try {
-      json = await res.json()
-    } catch (err) {
-      const name = (err as { name?: string } | null)?.name
-      if (name === "TimeoutError" || name === "AbortError") {
-        throw new GeographyUnavailableError("TIMEOUT", `Geography ${path} timed out after ${timeoutMs} ms`)
-      }
-      throw new GeographyUnavailableError("MALFORMED_RESPONSE", `Geography ${path} answered a body that is not JSON`)
-    }
-    const parsed = envelope(schema).safeParse(json)
-    if (!parsed.success) {
-      throw new GeographyUnavailableError("MALFORMED_RESPONSE", `Geography ${path} answered outside the contract`)
-    }
-    return parsed.data.data as T
-  }
+  const call = <T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> =>
+    askGo(config, GeographyUnavailableError, `Geography ${path}`, `geography/${path}`, body, schema)
 
   /** A batch whose results do not line up with its inputs is malformed. */
   function sameLength(path: string, got: number, want: number) {

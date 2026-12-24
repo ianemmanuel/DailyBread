@@ -18,7 +18,8 @@ export interface MenuOutletOption {
   name        : string
   addressLine1: string
   isMainOutlet: boolean
-  adminStatus : string
+  /** Its lifecycle status. */
+  status      : string
 }
 
 export interface MenuSectionOption {

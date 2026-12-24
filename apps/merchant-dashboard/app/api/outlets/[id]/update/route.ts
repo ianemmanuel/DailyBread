@@ -29,7 +29,6 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     if (res.ok) {
       expireTags("merchant-outlets")
-      expireTags(`merchant-outlet-${id}`)
     }
     return NextResponse.json(data, { status: res.status })
   } catch {

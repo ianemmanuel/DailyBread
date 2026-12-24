@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation"
 
 /*
  * Re-render the server components on screen after a write that changes what
- * they show — specifically go-live READINESS.
+ * they show — specifically the SETUP status.
  *
- * The "your store isn't live yet" banner and the sidebar's selling-ready split
+ * The setup banner and the sidebar's selling-ready split
  * are rendered by the (dashboard) LAYOUT from getMerchantSession (no-store). The
  * App Router keeps a shared layout across client navigations and never
  * re-renders it on its own, and React Query invalidation only reaches client
- * caches — so after publishing, or fixing the profile, the banner went on
+ * caches — so after fixing the profile the banner went on
  * naming a blocker the merchant had just cleared until a full reload.
  *
  * `router.refresh()` is one request that re-renders the current route,

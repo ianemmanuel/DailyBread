@@ -31,7 +31,7 @@ import {
   discoverCityOutlets,
   discoverOutlets,
 } from "@/modules/customer/services/customer.discovery.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { insertMarket, OPEN_ALL_DAY, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-browse"
 
@@ -58,8 +58,7 @@ function check(label: string, condition: boolean, detail?: unknown) {
  * marker-named and removed afterwards.
  */
 async function sweep() {
-  /* The merchant cascades its profile, outlets → meals and menu items. */
-  await prisma.merchantAccount.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await sweepMerchants({ businessEmail: { startsWith: MARKER } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.meal.deleteMany({ where: { outlet: { name: { startsWith: MARKER } } } })
@@ -125,7 +124,7 @@ async function main() {
       userId: merchantUser.id, merchantTypeId: merchantType.id, countryId: country.id, applicationId: application.id,
       legalBusinessName: `${MARKER} Kitchen`, businessEmail: email, businessPhone: "+99930000000",
       ownerFirstName: "Smoke", ownerLastName: "Browse", businessAddress: "1 Test Road", status: "ACTIVE",
-      merchantProfile: { create: { displayName: `${MARKER} Kitchen`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} Kitchen`, reviewStatus: "AUTO_APPROVED" } },
     },
     select: { id: true },
   })
@@ -150,7 +149,7 @@ async function main() {
     },
   })
 
-  /** An outlet that can sell, with one dish, so sellableOutletWhere passes. */
+  /** An outlet that can sell, with one dish, so Merchant Management offers it. */
   async function makeOutlet(
     name: string, at: typeof WEST, radiusKm: number,
     deliveryFeeMinor: number | null = null,
@@ -161,7 +160,8 @@ async function main() {
         name, addressLine1: "1 Test Road",
         latitude: at.latitude, longitude: at.longitude,
         deliveryRadius: radiusKm, deliveryFeeMinor,
-        adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        status: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        operatingHours: { create: OPEN_ALL_DAY },
       },
     })
     await prisma.meal.create({

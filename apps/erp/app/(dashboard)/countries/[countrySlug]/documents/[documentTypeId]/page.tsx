@@ -119,7 +119,7 @@ export default async function CountryDocumentDetailPage({ params }: Props) {
 
         <div className="admin-card space-y-2.5 text-sm">
           <Fact label="Now"><span className={need.cls}>{need.label}</span></Fact>
-          <Fact label="Uploaded so far">{documentType.documentCount}</Fact>
+          <Fact label="Uploaded so far">{documentType.documentCount ?? "Not available right now"}</Fact>
           {documentType.status === "INACTIVE" && <Fact label="Deactivated by">{documentType.deactivatedByName ?? "—"}</Fact>}
           {documentType.deactivationReason && documentType.status === "INACTIVE" && <p className="text-xs text-muted-foreground">{documentType.deactivationReason}</p>}
         </div>

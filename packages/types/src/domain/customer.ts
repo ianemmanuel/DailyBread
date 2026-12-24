@@ -505,8 +505,8 @@ export interface Storefront {
   deliveryFeeMinor : number | null
   minimumOrderMinor: number | null
   isOpenNow   : boolean
-  /** Whether the outlet can take an order at all right now — the customer-side
-   *  reading of getOutletGoLiveStatus. */
+  /** Whether the outlet can take an order at all right now (Merchant
+   *  Management's answer). */
   isAcceptingOrders: boolean
   hours       : StorefrontHours[]
   offers      : DiscoveryOffer[]

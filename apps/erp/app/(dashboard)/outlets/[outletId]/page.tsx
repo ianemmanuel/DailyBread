@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { outletTime, tradingBadge, outletFlagLabel } from "@/lib/merchants/outletCodes"
 import { outletDisplayStatus, OUTLET_STATUS_BADGE, OUTLET_STATUS_LABEL } from "@/lib/merchants/outletStatus"
 import { redirect, notFound } from "next/navigation"
 import { BackButton } from "@/components/shared/BackButton"
@@ -9,14 +10,15 @@ import { getAdminSession } from "@/lib/auth/session"
 import { getInitials } from "@/lib/initials"
 import { OutletModerationActions } from "@/components/merchants/OutletModerationActions"
 import { OutletLocationCard } from "@/components/merchants/OutletLocationCard"
-import { OutletGoLiveStatus } from "@/components/merchants/OutletGoLiveStatus"
+import { OutletProfileCard } from "@/components/merchants/OutletProfileCard"
+import { OutletReadinessCard, OutletTradingCard } from "@/components/merchants/OutletTradingCard"
 import { ComplianceDocumentsPanel } from "@/components/documents/ComplianceDocumentsPanel"
 import { OutletMealPlanReadiness } from "@/components/merchants/OutletMealPlanReadiness"
 import { OutletInspectionsPanel } from "@/components/merchants/OutletInspectionsPanel"
 import { OutletMenusPanel, type AdminOutletMenu } from "@/components/merchants/OutletMenusPanel"
 import { AdminPermissions } from "@repo/types/admin-app"
-import type { GeographyCheckResult } from "@repo/types/admin-app"
-import type { AdminComplianceState, AdminOutlet, AdminOutletInspectionRow, OutletReviewStatus } from "@/types"
+import type { AdminOutletDetail, GeographyCheckResult, OutletProfile } from "@repo/types/admin-app"
+import type { AdminComplianceState, AdminOutletInspectionRow, OutletReviewStatus } from "@/types"
 
 export const metadata: Metadata = { title: "Outlet" }
 
@@ -31,12 +33,6 @@ const REVIEW_BADGE: Record<OutletReviewStatus, string> = {
 const REVIEW_LABEL: Record<OutletReviewStatus, string> = {
   AUTO_APPROVED: "Auto-approved", FLAGGED: "Flagged", MANUALLY_APPROVED: "Approved", MANUALLY_REJECTED: "Rejected",
 }
-const FLAG_REASON_LABEL: Record<string, string> = {
-  INAPPROPRIATE_NAME    : "Inappropriate name",
-  DUPLICATE_NAME_IN_CITY: "Duplicate name in city",
-  DUPLICATE_COORDINATES : "Duplicate coordinates",
-}
-
 export default async function OutletDetailPage({ params }: Props) {
   const { outletId } = await params
   const session = await getAdminSession()
@@ -52,17 +48,17 @@ export default async function OutletDetailPage({ params }: Props) {
   // applies its own permission and the merchant's country scope.
   const canReadMeals = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)
 
-  let outlet: AdminOutlet
+  // Never cached: whether it trades and is open depends on the clock.
+  let outlet: AdminOutletDetail
   try {
-    outlet = await adminFetch<AdminOutlet>(`/admin/v1/merchants/outlets/${outletId}`, {
-      next: { revalidate: 60, tags: [`outlet-${outletId}`, "merchant-outlets-admin"] },
-    })
+    outlet = await adminFetch<AdminOutletDetail>(`/admin/v1/merchants/outlets/${outletId}`, { cache: "no-store" })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
   }
 
-  const [outletDocuments, outletInspections, outletMenus, geographyCheck] = await Promise.all([
+  const [profile, outletDocuments, outletInspections, outletMenus, geographyCheck] = await Promise.all([
+    adminFetch<OutletProfile>(`/admin/v1/merchants/outlets/${outletId}/profile`, { cache: "no-store" }).catch(() => null),
     // Never cached: decisions are made from what is shown. null: the read failed.
     seesDocuments
       ? adminFetch<AdminComplianceState>(`/admin/v1/merchants/outlets/${outletId}/documents`, { cache: "no-store" }).catch(() => null)
@@ -127,7 +123,7 @@ export default async function OutletDetailPage({ params }: Props) {
               <span className={OUTLET_STATUS_BADGE[outletDisplayStatus(outlet)]}>{OUTLET_STATUS_LABEL[outletDisplayStatus(outlet)] ?? outletDisplayStatus(outlet)}</span>
               {outlet.clearanceStatus === "PENDING_DOCUMENTS" && <span className="badge-warning">Pending document</span>}
               {outlet.isMainOutlet && <span className="badge-neutral">Main outlet</span>}
-              {outlet.isTemporarilyClosed && <span className="badge-warning">Temporarily closed</span>}
+              <span className={tradingBadge(outlet.trading).badge}>{tradingBadge(outlet.trading).label}</span>
             </div>
           </div>
         </div>
@@ -149,7 +145,7 @@ export default async function OutletDetailPage({ params }: Props) {
             <p className="text-sm font-semibold text-foreground">Flagged</p>
           </div>
           <p className="mt-0.5 text-sm text-foreground">
-            {outlet.flagReasons.map((r) => FLAG_REASON_LABEL[r] ?? r).join(", ")}
+            {outlet.flagReasons.map((r) => outletFlagLabel(r)).join(", ")}
           </p>
           {outlet.flaggedAt && <p className="mt-1 text-xs text-muted-foreground">Since {new Date(outlet.flaggedAt).toLocaleDateString()}</p>}
         </div>
@@ -161,10 +157,10 @@ export default async function OutletDetailPage({ params }: Props) {
             <ShieldAlert className="h-4 w-4 shrink-0 text-warning" />
             <p className="text-sm font-semibold text-warning">Suspended</p>
           </div>
-          <p className="mt-0.5 text-sm text-foreground">{outlet.adminSuspensionReason ?? "No reason on record"}</p>
+          <p className="mt-0.5 text-sm text-foreground">{outlet.suspensionReason ?? "No reason on record"}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {outlet.adminSuspendedAt && `Since ${new Date(outlet.adminSuspendedAt).toLocaleDateString()}`}
-            {outlet.adminSuspendUntil && ` — until ${new Date(outlet.adminSuspendUntil).toLocaleDateString()}`}
+            {outlet.suspendedAt && `Since ${new Date(outlet.suspendedAt).toLocaleDateString()}`}
+            {outlet.suspendedUntil && ` — until ${new Date(outlet.suspendedUntil).toLocaleDateString()}`}
           </p>
           {outlet.suspendedByCompliance && (
             <p className="mt-1 text-xs text-muted-foreground">
@@ -180,14 +176,23 @@ export default async function OutletDetailPage({ params }: Props) {
             <Ban className="h-4 w-4 shrink-0 text-destructive" />
             <p className="text-sm font-semibold text-destructive">Decommissioned</p>
           </div>
-          <p className="mt-0.5 text-sm text-foreground">{outlet.decommissionReason ?? outlet.adminBanReason ?? "No reason on record"}</p>
-          {(outlet.decommissionedAt ?? outlet.adminBannedAt) && <p className="mt-1 text-xs text-muted-foreground">Since {new Date((outlet.decommissionedAt ?? outlet.adminBannedAt)!).toLocaleDateString()}</p>}
+          <p className="mt-0.5 text-sm text-foreground">{outlet.decommissionReason ?? "No reason on record"}</p>
+          {outlet.decommissionedAt && <p className="mt-1 text-xs text-muted-foreground">Since {new Date(outlet.decommissionedAt).toLocaleDateString()}</p>}
         </div>
       )}
 
-      {outlet.goLiveStatus && <OutletGoLiveStatus status={outlet.goLiveStatus} />}
+      {(outlet.status === "PENDING_ACTIVATION" || outlet.status === "SUSPENDED") && <OutletReadinessCard readiness={outlet.readiness} />}
 
-      {outlet.mealPlanReadiness && <OutletMealPlanReadiness readiness={outlet.mealPlanReadiness} />}
+      <OutletTradingCard outlet={outlet} />
+      {outlet.activatedAt && (
+        <p className="px-1 text-xs text-muted-foreground">
+          Activated {outletTime(outlet.activatedAt, outlet.trading.timezone)}{outlet.activatedByItself ? " automatically, once every requirement was met" : " by an admin"}.
+        </p>
+      )}
+
+      <OutletProfileCard profile={profile} />
+
+      <OutletMealPlanReadiness readiness={outlet.mealPlans} allowedHere={outlet.place.capabilities.mealPlans} />
 
       {outletMenus !== undefined && <OutletMenusPanel menus={outletMenus} />}
 
@@ -196,14 +201,14 @@ export default async function OutletDetailPage({ params }: Props) {
         inspections={outletInspections}
         canInspect={canInspect}
         canWaive={canWaive}
-        inspectionRequired={outlet.mealPlanReadiness?.inspectionRequired ?? true}
+        inspectionRequired={outlet.mealPlans.inspectionRequired}
       />
 
       {seesDocuments && <ComplianceDocumentsPanel state={outletDocuments} />}
 
       <OutletLocationCard
         outlet={outlet}
-        geography={outlet.goLiveStatus?.geography ?? null}
+        place={outlet.place}
         check={geographyCheck.result}
         checkUnavailable={geographyCheck.unavailable}
         canCheck={canCheckGeography}

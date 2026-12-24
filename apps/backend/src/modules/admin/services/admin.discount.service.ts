@@ -5,6 +5,7 @@ import { ApiError } from "@/errors/ApiError"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { deriveDiscountState, type DiscountState } from "@/lib/pricing/discount"
+import { sellingMerchants } from "@/lib/outlets"
 import { loadOutletClocks, offerAppliesAtAnyOutlet, type OfferRow, type OutletClock } from "@/modules/meals"
 import { isFilterableState } from "@/lib/pricing/discount-state-filter"
 
@@ -38,7 +39,6 @@ const LIST_SELECT = {
     select: {
       id: true, legalBusinessName: true, countryId: true,
       country      : { select: { name: true, currencyCode: true } },
-      merchantProfile: { select: { isPublished: true } },
     },
   },
   _count: { select: { outlets: true, items: true } },
@@ -52,11 +52,13 @@ type Row = Prisma.DiscountGetPayload<{ select: typeof LIST_SELECT }>
 function present(
   row   : Row,
   now   : Date,
+  /** The merchants selling now (Merchant Management's answer). */
+  selling: ReadonlySet<string>,
   /** The merchant's live outlets, each on its own city's clock. */
   clocks: readonly OutletClock[],
 ) {
   const { merchant, _count, outlets: _outlets, items: _items, ...rest } = row
-  const live = merchant.merchantProfile?.isPublished === true
+  const live = selling.has(merchant.id)
   const state = deriveDiscountState(row, now, live)
 
   return {
@@ -107,7 +109,7 @@ export interface ListDiscountsParams {
  * exhausted, scheduled, awaiting-go-live, running — so each clause excludes the
  * ones above it.
  */
-function stateWhere(state: DiscountState, now: Date): Prisma.DiscountWhereInput {
+function stateWhere(state: DiscountState, now: Date, selling: ReadonlySet<string>): Prisma.DiscountWhereInput {
   const notSuspended = { suspendedAt: null }
   const notPaused = { isPaused: false }
   const notExpired: Prisma.DiscountWhereInput = {
@@ -123,10 +125,8 @@ function stateWhere(state: DiscountState, now: Date): Prisma.DiscountWhereInput 
   }
   const notExhausted: Prisma.DiscountWhereInput = { NOT: exhausted }
   const started = { startsAt: { lte: now } }
-  const live: Prisma.DiscountWhereInput = { merchant: { merchantProfile: { isPublished: true } } }
-  const notLive: Prisma.DiscountWhereInput = {
-    NOT: { merchant: { merchantProfile: { isPublished: true } } },
-  }
+  const live: Prisma.DiscountWhereInput = { merchantId: { in: [...selling] } }
+  const notLive: Prisma.DiscountWhereInput = { NOT: live }
 
   switch (state) {
     case "SUSPENDED":
@@ -144,6 +144,18 @@ function stateWhere(state: DiscountState, now: Date): Prisma.DiscountWhereInput 
     case "RUNNING":
       return { AND: [notSuspended, notPaused, notExpired, notExhausted, started, live] }
   }
+}
+
+/** Of the merchants whose offers the list could hold, those selling now. Only
+ *  the two states that differ by it ask, before paging and counting. */
+async function sellersAmong(state: DiscountState, where: Prisma.DiscountWhereInput, now: Date): Promise<Set<string>> {
+  if (state !== "RUNNING" && state !== "AWAITING_GO_LIVE") return new Set()
+  const rows = await prisma.discount.findMany({
+    where   : { AND: [where, { startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] }] },
+    distinct: ["merchantId"],
+    select  : { merchantId: true },
+  })
+  return sellingMerchants(rows.map((r) => r.merchantId), now)
 }
 
 /**
@@ -181,8 +193,8 @@ export async function listDiscountsForAdmin(scope: AdminScopeContext, params: Li
           ],
         }
       : {}),
-    ...(isFilterableState(params.state) ? stateWhere(params.state, now) : {}),
   }
+  if (isFilterableState(params.state)) where.AND = [stateWhere(params.state, now, await sellersAmong(params.state, where, now))]
 
   const [rows, total] = await Promise.all([
     prisma.discount.findMany({
@@ -195,9 +207,10 @@ export async function listDiscountsForAdmin(scope: AdminScopeContext, params: Li
     prisma.discount.count({ where }),
   ])
 
-  const clocks = await loadOutletClocks(rows.map((r) => r.merchant.id))
+  const merchantIds = rows.map((r) => r.merchant.id)
+  const [clocks, selling] = await Promise.all([loadOutletClocks(merchantIds), sellingMerchants(merchantIds, now)])
   return {
-    discounts : rows.map((r) => present(r, now, clocks.get(r.merchant.id) ?? [])),
+    discounts : rows.map((r) => present(r, now, selling, clocks.get(r.merchant.id) ?? [])),
     total,
     page,
     pageSize,
@@ -225,8 +238,8 @@ async function loadInScope(discountId: string, scope: AdminScopeContext) {
 
 export async function getDiscountForAdmin(discountId: string, scope: AdminScopeContext) {
   const discount = await loadInScope(discountId, scope)
-  const clocks = await loadOutletClocks([discount.merchant.id])
-  return present(discount, new Date(), clocks.get(discount.merchant.id) ?? [])
+  const [clocks, selling] = await Promise.all([loadOutletClocks([discount.merchant.id]), sellingMerchants([discount.merchant.id])])
+  return present(discount, new Date(), selling, clocks.get(discount.merchant.id) ?? [])
 }
 
 /**
@@ -256,8 +269,8 @@ export async function getDiscountDetailForAdmin(discountId: string, scope: Admin
       : Promise.resolve(null),
   ])
 
-  const clocks = await loadOutletClocks([base.merchant.id])
-  const presented = present(base, new Date(), clocks.get(base.merchant.id) ?? [])
+  const [clocks, selling] = await Promise.all([loadOutletClocks([base.merchant.id]), sellingMerchants([base.merchant.id])])
+  const presented = present(base, new Date(), selling, clocks.get(base.merchant.id) ?? [])
 
   return {
     ...presented,

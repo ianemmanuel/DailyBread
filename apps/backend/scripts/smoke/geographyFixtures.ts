@@ -1,4 +1,6 @@
-import { prisma } from "@repo/db"
+import { prisma, type Prisma } from "@repo/db"
+import type { MerchantContext } from "@repo/types/backend"
+import { permissionsOf } from "@/modules/merchant/access/permissions"
 
 /*
  * Geography fixture rows for the customer and meals smokes (geography slice 10).
@@ -16,6 +18,11 @@ import { prisma } from "@repo/db"
  * builds its world in the same empty stretch of the Pacific and sweeps its own
  * rows, so run them one at a time.
  */
+
+/** Open every day but for its last minute (Go: a day whose open and close are
+ *  equal is no window at all). An outlet with no hours is closed. */
+export const OPEN_ALL_DAY = (["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const)
+  .map((dayOfWeek) => ({ dayOfWeek, openTime: "00:00", closeTime: "23:59" }))
 
 export type Polygon = { type: "Polygon"; coordinates: number[][][] }
 
@@ -90,4 +97,32 @@ export async function sweepGeography(marker: string): Promise<void> {
   await prisma.$executeRaw`DELETE FROM "GeographicRestriction" WHERE "id" LIKE ${marker + "%"}`
   await prisma.$executeRaw`DELETE FROM "OperationalZone" WHERE "marketplaceAreaId" LIKE ${marker + "%"}`
   await prisma.$executeRaw`DELETE FROM "MarketplaceArea" WHERE "id" LIKE ${marker + "%"}`
+}
+
+/** Remove these merchants and what they own. An outlet and a membership end by
+ *  their lifecycle, never with their merchant (RESTRICT), so they go first;
+ *  the rest (profile, listings, menu, discounts) cascades. */
+export async function sweepMerchants(where: Prisma.MerchantAccountWhereInput): Promise<void> {
+  await prisma.merchantMember.deleteMany({ where: { merchant: where } })
+  await prisma.outlet.deleteMany({ where: { merchant: where } })
+  await prisma.merchantAccount.deleteMany({ where })
+}
+
+/** What loadMerchantContext puts on a request, for the merchant this login
+ *  founded: its administrator, reaching every outlet. `state` is the caller's. */
+export async function founderContext(userId: string, state: string = "ACTIVE"): Promise<MerchantContext> {
+  const account = await prisma.merchantAccount.findFirst({
+    where : { userId },
+    select: { id: true, status: true, countryId: true, merchantTypeId: true, legalBusinessName: true },
+  })
+  return {
+    user       : { id: userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
+    application: null,
+    account    : account && {
+      ...account, status: account.status as NonNullable<MerchantContext["account"]>["status"],
+      suspensionReason: null, suspendedAt: null, suspensionUntil: null,
+    },
+    member: { id: null, role: "MERCHANT_ADMIN", permissions: permissionsOf("MERCHANT_ADMIN"), outletScope: "ALL", outletIds: [] },
+    state : state as MerchantContext["state"],
+  }
 }

@@ -73,7 +73,7 @@ export interface AdminDiscountListResult {
 export const DISCOUNT_STATE_LABEL: Record<AdminDiscountState, string> = {
   RUNNING         : "Running",
   SCHEDULED       : "Scheduled",
-  AWAITING_GO_LIVE: "Waiting on go-live",
+  AWAITING_GO_LIVE: "Waiting for an outlet",
   PAUSED          : "Paused by merchant",
   SUSPENDED       : "Stopped by us",
   EXPIRED         : "Finished",

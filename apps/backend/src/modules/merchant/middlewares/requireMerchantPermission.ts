@@ -39,13 +39,6 @@ export function requireReadOrManage(read: MerchantPermission, manage: MerchantPe
     (req.method === "GET" || req.method === "HEAD" ? r : m)(req, res, next)
 }
 
-/** Whether the request's member reaches the outlet. */
-export function memberCoversOutlet(req: Request, outletId: string): boolean {
-  const member = (req as MerchantRequest).merchant?.member
-  if (!member) return false
-  return member.outletScope === "ALL" || member.outletIds.includes(outletId)
-}
-
 /** The outlets a RESTRICTED member reaches, or null for every outlet. */
 export function memberOutletFilter(req: Request): string[] | null {
   const member = (req as MerchantRequest).merchant?.member
@@ -58,19 +51,4 @@ export function requireAllOutlets(req: Request, _res: Response, next: NextFuncti
   const member = (req as MerchantRequest).merchant?.member
   if (member?.outletScope === "ALL") return next()
   next(new ApiError(HttpStatus.FORBIDDEN, "Your role does not allow this action.", "MERCHANT_PERMISSION_DENIED"))
-}
-
-/** The permission, on the outlet named by the route's `param`. */
-export function requireOutletPermission(permission: MerchantPermission, param = "id") {
-  const gate = requireMerchantPermission(permission)
-  return (req: Request, res: Response, next: NextFunction) => {
-    gate(req, res, (err?: unknown) => {
-      if (err) return next(err)
-      const outletId = String((req.params as Record<string, string>)[param] ?? "")
-      if (!memberCoversOutlet(req, outletId)) {
-        return next(new ApiError(HttpStatus.NOT_FOUND, "Outlet not found", "NOT_FOUND"))
-      }
-      next()
-    })
-  }
 }

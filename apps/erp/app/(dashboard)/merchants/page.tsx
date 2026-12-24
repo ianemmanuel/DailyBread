@@ -5,7 +5,7 @@ import { adminFetch } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { MerchantsSectionsGrid, type MerchantSectionCard } from "@/components/merchants/home/MerchantsSectionsGrid"
-import type { ApplicationListResult, MerchantListResult, ComplianceGroupsResult, MerchantAppealListResult, OutletApplicationListResult, MerchantProfileListResult, AdminOutletListResult } from "@/types"
+import type { ApplicationListResult, MerchantListResult, ComplianceGroupsResult, MerchantAppealListResult, OutletApplicationListResult, MerchantProfileListResult } from "@/types"
 
 export const metadata: Metadata = { title: "Merchants" }
 export const revalidate = 120
@@ -50,7 +50,7 @@ export default async function MerchantsPage() {
       ? adminFetch<MerchantListResult>(`/admin/v1/merchants/accounts?status=ACTIVE&pageSize=1`, { next: { revalidate: 120 } }).catch(() => ({ total: 0 }))
       : Promise.resolve({ total: 0 }),
     canReadOutlets
-      ? adminFetch<AdminOutletListResult>(`/admin/v1/merchants/outlets?reviewStatus=FLAGGED&pageSize=1`, { next: { revalidate: 120 } }).catch(() => ({ total: 0 }))
+      ? adminFetch<{ total: number }>(`/admin/v1/merchants/outlets?reviewStatus=FLAGGED&pageSize=1`, { next: { revalidate: 120 } }).catch(() => ({ total: 0 }))
       : Promise.resolve({ total: 0 }),
     canReadCompliance
       ? adminFetch<ComplianceGroupsResult>(`/admin/v1/merchants/compliance/by-merchant?pageSize=1`, { next: { revalidate: 120 } }).catch(() => ({ total: 0 }))

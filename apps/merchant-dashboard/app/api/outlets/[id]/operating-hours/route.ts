@@ -1,30 +1,21 @@
-import { auth } from "@clerk/nextjs/server"
+import { NextRequest } from "next/server"
+import { backendFetch } from "@/lib/api/server"
+import { proxyBackendCall } from "@/lib/api/route-handler"
 import { expireTags } from "@/lib/cache/expire"
-import { NextRequest, NextResponse } from "next/server"
+import type { OperatingDay, OutletOperatingHours } from "@repo/types/merchant-app"
 
-const BACKEND = process.env.BACKEND_API_URL
-
-type Params = { params: Promise<{ id: string }> }
-
-//* PUT /api/outlets/[id]/operating-hours
-export async function PUT(req: NextRequest, { params }: Params) {
+//* PUT /api/outlets/[id]/operating-hours — Body: { hours } for a week of the
+//* outlet's own, or { inherit: true } to follow the merchant's default.
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const body = (await req.json()) as { hours?: OperatingDay[]; inherit?: boolean }
 
-  const { getToken } = await auth()
-  const token = await getToken()
-  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-  try {
-    const body = await req.json()
-    const res = await fetch(`${BACKEND}/merchant/v1/outlets/${id}/operating-hours`, {
-      method : "PUT",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body   : JSON.stringify(body),
+  return proxyBackendCall(async () => {
+    const saved = await backendFetch<OutletOperatingHours>(`/merchant/v1/outlets/${encodeURIComponent(id)}/operating-hours`, {
+      method: "PUT",
+      body  : JSON.stringify(body.inherit ? { inherit: true } : { hours: body.hours }),
     })
-    const data = await res.json()
-    if (res.ok) expireTags(`merchant-outlet-${id}`)
-    return NextResponse.json(data, { status: res.status })
-  } catch {
-    return NextResponse.json({ status: "error", message: "Internal error" }, { status: 500 })
-  }
+    expireTags("merchant-outlets")
+    return saved
+  })
 }

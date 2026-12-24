@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils"
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter,
 } from "@/components/ui/sheet"
+import { toast } from "sonner"
+import { ClientApiError, clientFetch } from "@/lib/api/client"
+import type { OutletOperatingHours } from "@repo/types/merchant-app"
 import { DAY_LABELS, type DayOfWeek, type OperatingHours } from "@/types/outlet"
 import {
   buildWeek, summarizeHours, hasHoursSet, isClosedAllWeek, type DayEntry,
@@ -24,15 +27,36 @@ import {
  * Hours are edit-only, never part of outlet creation: creation is about
  * identity and location, and the merchant has no outlet id to hang a schedule
  * on until it exists.
+ *
+ * An outlet follows the merchant's default week until it is given its own;
+ * saving here gives it one, and "Use business hours" goes back to the default.
  */
 
 interface Props {
   outletId: string
-  existing: OperatingHours[]
+  schedule: OutletOperatingHours
+  /** outlets.hours.manage: a member without it reads the hours only. */
+  canEdit : boolean
 }
 
-export function OutletHoursCard({ outletId, existing }: Props) {
+export function OutletHoursCard({ outletId, schedule, canEdit }: Props) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const existing = schedule.hours
+
+  async function followDefault() {
+    setBusy(true)
+    try {
+      await clientFetch(`/api/outlets/${outletId}/operating-hours`, { method: "PUT", body: JSON.stringify({ inherit: true }) })
+      toast.success("This outlet follows your business hours")
+      router.refresh()
+    } catch (err) {
+      toast.error(err instanceof ClientApiError ? err.message : "That didn't work. Please try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const isSet   = hasHoursSet(existing)
   const week    = buildWeek(existing)
@@ -45,7 +69,7 @@ export function OutletHoursCard({ outletId, existing }: Props) {
           <Clock className="size-4 text-[var(--primary)]" />
           Opening hours
         </h2>
-        <Button
+        {canEdit && <Button
           variant="ghost"
           size="sm"
           className="h-7 gap-1.5 px-2 text-xs"
@@ -53,18 +77,18 @@ export function OutletHoursCard({ outletId, existing }: Props) {
         >
           <Pencil className="size-3" />
           {isSet ? "Edit" : "Set"}
-        </Button>
+        </Button>}
       </div>
 
       {!isSet ? (
         <div className="mt-4 flex flex-1 flex-col items-start justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] px-4 py-5">
           <p className="text-sm font-medium text-[var(--foreground)]">No hours set yet</p>
           <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
-            Customers need to know when you&apos;re open before they can order from this outlet.
+            Without hours this outlet stays closed to customers.
           </p>
-          <Button size="sm" className="mt-1 h-7 gap-1.5 text-xs" onClick={() => setOpen(true)}>
+          {canEdit && <Button size="sm" className="mt-1 h-7 gap-1.5 text-xs" onClick={() => setOpen(true)}>
             <Clock className="size-3" />Set hours
-          </Button>
+          </Button>}
         </div>
       ) : (
         <>
@@ -94,13 +118,49 @@ export function OutletHoursCard({ outletId, existing }: Props) {
         </>
       )}
 
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-xs text-[var(--muted-foreground)]">
+        <span>
+          {isSet && (schedule.inherits ? "Your business hours" : "This outlet's own hours")}
+          {isSet && schedule.timezone && ` · ${schedule.timezone.replaceAll("_", " ")} time`}
+        </span>
+        {canEdit && !schedule.inherits && schedule.defaultHours.length > 0 && (
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={busy} onClick={followDefault}>
+            Use business hours
+          </Button>
+        )}
+      </div>
+
       <HoursEditorSheet
         open={open}
         onOpenChange={setOpen}
-        outletId={outletId}
+        url={`/api/outlets/${outletId}/operating-hours`}
+        title="Opening hours"
+        description={schedule.inherits && isSet
+          ? "This outlet follows your business hours. Saving here gives it hours of its own."
+          : "When customers can order from this outlet. You can change these any time."}
         initial={week}
       />
     </div>
+  )
+}
+
+/** The merchant's default week, from the locations page. */
+export function DefaultHoursButton({ existing }: { existing: OperatingHours[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button type="button" variant="outline" className="gap-2 rounded-xl" onClick={() => setOpen(true)}>
+        <Clock className="size-4" />Business hours
+      </Button>
+      <HoursEditorSheet
+        open={open}
+        onOpenChange={setOpen}
+        url="/api/operating-hours"
+        title="Business hours"
+        description="Every outlet follows these unless it has hours of its own. Each reads them on its local clock."
+        initial={buildWeek(existing)}
+      />
+    </>
   )
 }
 
@@ -109,11 +169,14 @@ export function OutletHoursCard({ outletId, existing }: Props) {
 const WEEKDAYS: DayOfWeek[] = ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
 
 function HoursEditorSheet({
-  open, onOpenChange, outletId, initial,
+  open, onOpenChange, url, title, description, initial,
 }: {
   open        : boolean
   onOpenChange: (v: boolean) => void
-  outletId    : string
+  /** This app's route that saves the week. */
+  url         : string
+  title       : string
+  description : string
   initial     : DayEntry[]
 }) {
   const router = useRouter()
@@ -158,17 +221,11 @@ function HoursEditorSheet({
     setSaving(true)
     setError(null)
     try {
-      const res = await fetch(`/api/outlets/${outletId}/operating-hours`, {
-        method : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ hours }),
-      })
-      const data = await res.json()
-      if (!res.ok) { setError(data.message ?? "Couldn't save your hours"); return }
+      await clientFetch(url, { method: "PUT", body: JSON.stringify({ hours }) })
       onOpenChange(false)
       router.refresh()
-    } catch {
-      setError("Something went wrong. Please try again.")
+    } catch (err) {
+      setError(err instanceof ClientApiError ? [err.message, ...(err.errors ?? []).map((e) => e.message)].join(" ") : "Something went wrong. Please try again.")
     } finally {
       setSaving(false)
     }
@@ -178,9 +235,9 @@ function HoursEditorSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
         <SheetHeader className="border-b border-[var(--border)] px-5 py-4">
-          <SheetTitle className="text-base">Opening hours</SheetTitle>
+          <SheetTitle className="text-base">{title}</SheetTitle>
           <SheetDescription className="text-xs">
-            When customers can order from this outlet. You can change these any time.
+            {description}
           </SheetDescription>
         </SheetHeader>
 

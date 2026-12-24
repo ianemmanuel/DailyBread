@@ -1,29 +1,22 @@
 import { Request, Response, Router } from "express"
-import outletRouter from "./merchant.outlet.routes"
 import payoutRouter from "./merchant.payout.routes"
 import discountRouter from './merchant.discount.routes'
-import authRouter from "../merchant.auth.routes"
 import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage, memberOutletFilter, requireAllOutlets } from "../../middlewares"
 import { createMealsMerchantRouter, createMealsAvailabilityRouter } from "@/modules/meals"
 import { getMerchantOfferSource } from "../../services/merchant.discount.service"
 
 const v1Router: Router = Router()
 
-// Session must stay reachable even for a banned merchant, so it's
-// mounted before the ban gate below, not after.
-v1Router.use('/auth', authRouter)
-
-// Every other merchant route requires a non-banned identity. Beyond
-// that, each service enforces what its state allows.
+// Every merchant route requires a non-banned identity (the session, which a
+// banned one may still read, is the Go backend's). Beyond that, each service enforces what its state allows.
 v1Router.use(requireMerchantState(...NON_BANNED_STATES))
 
 //* /application* and /outlet-applications* are the Go backend's (merchant PLAN Part 2), and so are
 //* /documents, /account-documents and an outlet's documents and inspections (Part 3), routed by the gateway.
 /*
  * Role gates (merchant PLAN 1.3; the Go backend's table, access/permissions.ts).
- * The outlet routes gate per route, with the member's outlet scope.
+ * /outlets and /operating-hours are the Go backend's (Part 4).
  */
-v1Router.use('/outlets',outletRouter)
 v1Router.use('/payouts', requireMerchantPermission("finance.manage"), payoutRouter)
 //* /profile (the merchant's public profile: read, save, media, publish, food tags) is the
 //* Go backend's (merchant PLAN 1.7), routed there by the gateway.
@@ -49,11 +42,6 @@ v1Router.get('/', (req: Request, res: Response) => {
   res.json({
     module: 'merchant',
     version: 'v1',
-    endpoints: {
-      outlets: {
-        GET: '/outlets'
-      }
-    }
   })
 })
 

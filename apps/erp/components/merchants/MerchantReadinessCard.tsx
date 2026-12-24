@@ -1,37 +1,26 @@
 import { CheckCircle2, CircleSlash } from "lucide-react"
-import type { MerchantGoLiveStatus, MerchantGoLiveBlocker } from "@/types"
+import type { MerchantSetupStatus } from "@repo/types/admin-app"
 
 /*
- * Admin-facing render of the backend's getMerchantGoLiveStatus (attached to the
- * merchant account detail response). Factual, not instructional — an admin wants
- * to know at a glance whether a merchant is selling-ready and, if not, which of
- * the three independent requirements is outstanding. The backend is
- * authoritative; this only renders what it returned.
+ * How far a merchant's setup is, and whether it sells: the server's answer (in
+ * the account detail). There is no publish step: it sells as soon as one of its
+ * outlets may trade, and why one may not is on that outlet's page. The payout
+ * account is what it needs to be paid, not to sell.
  */
-
-const BLOCKER_LABEL: Record<MerchantGoLiveBlocker, string> = {
-  VERIFIED_PAYOUT_ACCOUNT: "No verified payout account",
-  PROFILE                : "No public profile created",
-  PROFILE_UNDER_REVIEW   : "Public profile is flagged / rejected in review",
-  OUTLET                 : "No qualifying active outlet",
-}
-
-export function MerchantReadinessCard({ status }: { status: MerchantGoLiveStatus }) {
+export function MerchantReadinessCard({ status }: { status: MerchantSetupStatus }) {
   const requirements: { label: string; met: boolean }[] = [
-    { label: "Verified payout account", met: status.hasVerifiedPayoutAccount },
-    { label: "Complete public profile", met: status.hasProfile && status.isProfileReviewClear },
-    { label: "Qualifying active outlet", met: status.hasActiveOutlet },
+    { label: "Public profile, clear in review", met: status.hasProfile && status.isProfileReviewClear },
+    { label: "Active outlet", met: status.hasActiveOutlet },
+    { label: "Verified payout account (to be paid)", met: status.hasVerifiedPayoutAccount },
   ]
 
   return (
     <div className="admin-card space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">Selling readiness</h2>
-        {status.isPublished
-          ? <span className="badge-success inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Live</span>
-          : status.canGoLive
-            ? <span className="badge-warning">Selling ready — not published</span>
-            : <span className="badge-danger inline-flex items-center gap-1"><CircleSlash className="h-3 w-3" /> Not selling ready</span>}
+        <h2 className="text-sm font-semibold text-foreground">Selling</h2>
+        {status.operational
+          ? <span className="badge-success inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Selling</span>
+          : <span className="badge-warning inline-flex items-center gap-1"><CircleSlash className="h-3 w-3" /> No outlet can trade yet</span>}
       </div>
 
       <ul className="space-y-1.5 text-xs">
@@ -46,13 +35,6 @@ export function MerchantReadinessCard({ status }: { status: MerchantGoLiveStatus
         ))}
       </ul>
 
-      {status.blockers.length > 0 && (
-        <ul className="space-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
-          {status.blockers.map((b) => (
-            <li key={b}>{BLOCKER_LABEL[b]}</li>
-          ))}
-        </ul>
-      )}
     </div>
   )
 }

@@ -252,7 +252,6 @@ export interface MerchantProfileAdmin {
   tagline           : string | null
   description       : string | null
   logoUrl           : string | null
-  isPublished       : boolean
   reviewStatus      : ProfileReviewStatus
   flagReasons       : string[]
   flagDetails       : ProfileFlagDetail[] | null
@@ -274,7 +273,6 @@ export interface MerchantProfileAdminDetail extends MerchantProfileAdmin {
   publicPhone   : string | null
   website       : string | null
   socialLinks   : Record<string, string> | null
-  publishedAt   : string | null
   staleNotifiedAt: string | null
   cuisines      : { id: string; name: string; status: string }[]
   dietaryTags   : { id: string; name: string; status: string }[]
@@ -293,59 +291,6 @@ export interface MerchantProfileListResult {
 //* Admin-side outlet moderation queue. reviewStatus mirrors
 //* ProfileReviewStatus's convention; `status` is the lifecycle.
 export type OutletReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
-export type OutletClearanceStatus = "PENDING_DOCUMENTS" | "CLEARED"
-export type {
-  MerchantGoLiveStatus, MerchantGoLiveBlocker,
-  OutletGoLiveStatus, OutletGoLiveBlocker,
-  OutletMealPlanBlocker, OutletMealPlanReadiness,
-} from "@repo/types/admin-app"
-
-export interface AdminOutlet {
-  id                    : string
-  merchantId              : string
-  name                  : string
-  addressLine1          : string
-  cityId                : string
-  city                  : { id: string; name: string } | null
-  latitude              : number
-  longitude             : number
-  reviewStatus          : OutletReviewStatus
-  clearanceStatus       : OutletClearanceStatus
-  flagReasons           : string[]
-  flaggedAt             : string | null
-  reviewedAt            : string | null
-  adminReviewedBy       : string | null
-  rejectionReason       : string | null
-  /** The lifecycle (the Go backend's, merchant PLAN 1.8). */
-  status                : "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "DECOMMISSIONED"
-  /** Suspended, and Compliance is one of those holding it (a document lapsed or is missing). */
-  suspendedByCompliance : boolean
-  decommissionedAt?     : string | null
-  decommissionReason?   : string | null
-  adminSuspendedAt      : string | null
-  adminSuspendUntil     : string | null
-  adminSuspensionReason : string | null
-  adminBannedAt         : string | null
-  adminBanReason        : string | null
-  merchantDisabledAt      : string | null
-  isTemporarilyClosed   : boolean
-  isMainOutlet          : boolean
-  createdAt             : string
-  merchant: { id: string; legalBusinessName: string; countryId: string }
-  /** Present on the single-outlet detail response (getOutletForAdmin). */
-  goLiveStatus?         : import("@repo/types/admin-app").OutletGoLiveStatus
-  mealPlanReadiness?    : import("@repo/types/admin-app").OutletMealPlanReadiness
-}
-
-export interface AdminOutletListResult {
-  outlets: AdminOutlet[]
-  counts: { flagged: number; suspended: number; complianceSuspended: number; banned: number; pendingDocs: number }
-  total     : number
-  page      : number
-  pageSize  : number
-  totalPages: number
-}
-
 export interface LatestMerchantApplication {
   id: string
   legalBusinessName: string

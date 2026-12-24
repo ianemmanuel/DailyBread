@@ -6,8 +6,8 @@ import { requireSetupAccess } from "@/lib/merchant/guards"
 /*
  * The merchant setup overview — "get your business ready to sell". Accessible
  * to any ACTIVE merchant (a selling-ready merchant lands on /dashboard instead,
- * but can still come here). Server-rendered off the authoritative
- * getMerchantGoLiveStatus carried on the session — it orchestrates the
+ * but can still come here). Server-rendered off the setup status
+ * the session carries — it orchestrates the
  * payout / profile / outlet areas and links into them; it owns none of
  * their logic and never re-derives readiness.
  */
@@ -18,10 +18,10 @@ export default async function SetupPage() {
     <PageGrid>
       <PageHeader
         title="Complete your setup"
-        description="Finish setting up your business so you can start selling on DailyBread."
+        description="What your business needs to start selling on DailyBread, and to be paid."
       />
-      {session.goLiveStatus ? (
-        <SetupOverview status={session.goLiveStatus} />
+      {session.setupStatus ? (
+        <SetupOverview status={session.setupStatus} />
       ) : (
         <p className="text-sm text-muted-foreground">
           We couldn&apos;t load your setup status just now. Refresh the page to try again.

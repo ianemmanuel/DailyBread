@@ -1,11 +1,11 @@
-import { prisma, OutletAdminStatus, GeoStatus } from "@repo/db"
+import { prisma, GeoStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { getCountryIdFromSlug } from "../helpers/get-country-id.helper"
 import { buildMerchantScopeFilter } from "./admin.merchant.service"
 
 /*
  * Read-only, lightweight lookups for the Finance domain (/finance/*) —
- * deliberately a separate service file, not a reuse of admin.outlet.
+ * deliberately a separate service file, not a reuse of the outlet pages (the Go backend's).
  * service.ts / admin.city.service.ts, because those are gated on
  * MERCHANTS_OUTLETS_READ / SETTINGS_GEOGRAPHY_READ respectively, permissions
  * a pure `finance`-role admin doesn't hold (confirmed: finance's pool has
@@ -37,7 +37,6 @@ export async function listOutletsForFinance(
   const where = {
     deletedAt  : null,
     status     : "ACTIVE" as const,
-    adminStatus: OutletAdminStatus.ACTIVE,
     ...(cityId ? { cityId } : {}),
     merchant: { ...buildMerchantScopeFilter(scope, countryId), deletedAt: null },
   }
@@ -92,7 +91,7 @@ export async function listCitiesForFinance(scope: AdminScopeContext, countrySlug
 
   const groups = await prisma.outlet.groupBy({
     by    : ["cityId"],
-    where : { cityId: { in: cities.map((c) => c.id) }, deletedAt: null, status: "ACTIVE", adminStatus: OutletAdminStatus.ACTIVE },
+    where : { cityId: { in: cities.map((c) => c.id) }, deletedAt: null, status: "ACTIVE" },
     _count: true,
   })
   const countByCity = new Map(groups.map((g) => [g.cityId, g._count]))

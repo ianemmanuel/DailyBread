@@ -19,6 +19,9 @@ function assertCountryInScope(countryId: string, scope: AdminScopeContext): void
   }
 }
 
+/** The columns the publish switch left behind (merchant PLAN 4.10): shown nowhere. */
+const RETIRED = { isPublished: true, publishedAt: true } as const
+
 interface MerchantProfileFilters {
   status?     : ProfileReviewStatus
   countrySlug?: string
@@ -74,6 +77,7 @@ export async function listMerchantProfiles(
       where,
       skip,
       take   : pageSize,
+      omit   : RETIRED,
       include: { merchantAccount: { select: { id: true, legalBusinessName: true, countryId: true } } },
       orderBy: [{ flaggedAt: "desc" }, { updatedAt: "desc" }],
     }),
@@ -116,7 +120,6 @@ export async function exportMerchantProfilesCsv(scope: AdminScopeContext, params
     merchant         : p.merchantAccount.legalBusinessName,
     displayName    : p.displayName,
     reviewStatus   : p.reviewStatus,
-    isPublished    : p.isPublished,
     flagReasons    : p.flagReasons.join("; "),
     rejectionReason: p.rejectionReason ?? "",
     updatedAt      : p.updatedAt.toISOString().slice(0, 10),
@@ -124,7 +127,6 @@ export async function exportMerchantProfilesCsv(scope: AdminScopeContext, params
     { key: "merchant",          label: "Merchant" },
     { key: "displayName",     label: "Display Name" },
     { key: "reviewStatus",    label: "Review Status" },
-    { key: "isPublished",     label: "Published" },
     { key: "flagReasons",     label: "Flag Reasons" },
     { key: "rejectionReason", label: "Rejection Reason" },
     { key: "updatedAt",       label: "Last Updated" },
@@ -139,7 +141,7 @@ async function getProfileWithScope(merchantId: string, scope: AdminScopeContext)
   if (!merchant || merchant.deletedAt) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
   assertCountryInScope(merchant.countryId, scope)
 
-  const profile = await prisma.merchantProfile.findUnique({ where: { merchantAccountId: merchantId } })
+  const profile = await prisma.merchantProfile.findUnique({ where: { merchantAccountId: merchantId }, omit: RETIRED })
   if (!profile) throw new ApiError(404, "This merchant has no public profile yet", "NOT_FOUND")
 
   return { merchant, profile }

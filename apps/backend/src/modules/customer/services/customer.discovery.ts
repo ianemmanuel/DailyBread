@@ -8,19 +8,12 @@
  */
 
 import { haversineMeters, type GeoPoint } from "@/lib/delivery/distance"
-import { localClock, parseHhMm, DAY_NAMES } from "@/lib/time/localClock"
 import {
   effectiveRadiusMeters,
   DEFAULT_DELIVERY_RADIUS_KM,
   MAX_DELIVERY_RADIUS_KM,
   MIN_DELIVERY_RADIUS_KM,
 } from "@/lib/delivery/radius"
-
-/* The clock lives in lib/time so the operating-hours reader below and the
- * discount-window reader in lib/pricing/discount.ts cannot disagree about what
- * "17:00" means or which day it falls on. Re-exported here because this
- * module's own tests and callers reach for them alongside the rules. */
-export { localClock, parseHhMm }
 
 // ─── Platform constants ──────────────────────────────────────────
 
@@ -140,59 +133,6 @@ export function estimateDelivery(
     minMinutes: Math.max(5, Math.round(midpoint - ETA_SPREAD_MIN)),
     maxMinutes: Math.max(10, Math.round(midpoint + ETA_SPREAD_MIN)),
   }
-}
-
-// ─── Open now ────────────────────────────────────────────────────────────────
-
-/** One day's trading, as stored on OutletOperatingHours. */
-export interface TradingDay {
-  dayOfWeek: string
-  openTime : string
-  closeTime: string
-  isClosed : boolean
-}
-
-/**
- * Whether an outlet is trading at this instant.
- *
- * Two cases, and the second is the one that gets forgotten:
- *   - today's window contains the current minute, and
- *   - YESTERDAY's window was overnight and has not closed yet. An outlet
- *     trading 18:00 to 02:00 is open at 01:00, and that open window belongs to
- *     the previous day's row.
- *
- * An outlet with NO hours rows at all reports open. That is deliberate: hours
- * are optional and most outlets have not set them (the merchant dashboard treats
- * "no hours set" as an explicit, distinct state), and hiding every such outlet
- * from discovery would empty the feed over a field nobody filled in. A real
- * closed day is an explicit isClosed row.
- */
-export function isOpenAt(hours: readonly TradingDay[], now: Date, timeZone: string): boolean {
-  if (hours.length === 0) return true
-
-  const { dayIndex, minutes } = localClock(now, timeZone)
-  const today     = DAY_NAMES[dayIndex]!
-  const yesterday = DAY_NAMES[(dayIndex + 6) % 7]!
-
-  const todayRow = hours.find((h) => h.dayOfWeek === today)
-  if (todayRow && !todayRow.isClosed) {
-    const open  = parseHhMm(todayRow.openTime)
-    const close = parseHhMm(todayRow.closeTime)
-    if (open !== null && close !== null) {
-      // close <= open is an overnight window: it runs to the end of the day and
-      // on into tomorrow, so any minute at or after opening is inside it.
-      if (close > open ? minutes >= open && minutes < close : minutes >= open) return true
-    }
-  }
-
-  const yesterdayRow = hours.find((h) => h.dayOfWeek === yesterday)
-  if (yesterdayRow && !yesterdayRow.isClosed) {
-    const open  = parseHhMm(yesterdayRow.openTime)
-    const close = parseHhMm(yesterdayRow.closeTime)
-    if (open !== null && close !== null && close <= open && minutes < close) return true
-  }
-
-  return false
 }
 
 // ─── Ranking ─────────────────────────────────────────────────────────────────

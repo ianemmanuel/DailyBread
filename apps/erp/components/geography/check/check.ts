@@ -18,12 +18,6 @@ export const REASON_LABELS: Record<GeographyReasonCode, string> = {
   EXTERNAL_DELIVERY_DISABLED: "Delivery outside the area is off",
 }
 
-/** Geography's blockers on an outlet (go-live, meal plans; slice 9): Go's reasons, or "could not ask". */
-export const OUTLET_GEOGRAPHY_LABELS: Record<GeographyReasonCode | "GEOGRAPHY_UNAVAILABLE", string> = {
-  ...REASON_LABELS,
-  GEOGRAPHY_UNAVAILABLE: "Geography could not be checked (Go backend unavailable); treated as not allowed",
-}
-
 export const CAPABILITY_LABELS: Record<GeographyCapability, string> = {
   registration    : "Outlet registration",
   ordering        : "Ordering",

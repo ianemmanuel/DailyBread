@@ -4,16 +4,12 @@ import {
   distanceTo,
   effectiveRadiusMeters,
   estimateDelivery,
-  isOpenAt,
-  localClock,
-  parseHhMm,
   relevanceScore,
   sortOutlets,
   DEFAULT_DELIVERY_RADIUS_KM,
   MAX_DELIVERY_RADIUS_KM,
   FALLBACK_PREP_MIN,
   type RankableOutlet,
-  type TradingDay,
 } from "./customer.discovery"
 
 // Nairobi CBD, and a point about 2.2 km away.
@@ -119,97 +115,6 @@ describe("estimateDelivery", () => {
   it("returns a range, always min before max", () => {
     const eta = estimateDelivery(4_200, 22)
     expect(eta.minMinutes).toBeLessThan(eta.maxMinutes)
-  })
-})
-
-describe("parseHhMm", () => {
-  it("reads a valid time", () => {
-    expect(parseHhMm("08:30")).toBe(510)
-    expect(parseHhMm("00:00")).toBe(0)
-    expect(parseHhMm("23:59")).toBe(1439)
-  })
-
-  it("refuses anything that is not HH:mm", () => {
-    for (const bad of ["8:30", "0830", "24:00", "12:60", "", null, undefined, "noon"]) {
-      expect(parseHhMm(bad as string)).toBeNull()
-    }
-  })
-})
-
-describe("localClock", () => {
-  it("resolves wall-clock time in the outlet's own zone, not the server's", () => {
-    // 2026-09-14 is a Monday. 22:30 UTC is already Tuesday 01:30 in Nairobi.
-    const instant = new Date("2026-09-14T22:30:00Z")
-
-    expect(localClock(instant, "UTC")).toMatchObject({ dayIndex: 1, day: "MONDAY", minutes: 22 * 60 + 30 })
-    expect(localClock(instant, "Africa/Nairobi")).toMatchObject({ dayIndex: 2, day: "TUESDAY", minutes: 90 })
-  })
-
-  it("falls back to UTC on an unknown zone rather than throwing", () => {
-    const instant = new Date("2026-09-14T10:00:00Z")
-    expect(localClock(instant, "Not/AZone")).toEqual(localClock(instant, "UTC"))
-  })
-})
-
-describe("isOpenAt", () => {
-  const week = (over: Partial<Record<string, Partial<TradingDay>>> = {}): TradingDay[] =>
-    ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"].map((day) => ({
-      dayOfWeek: day,
-      openTime : "08:00",
-      closeTime: "22:00",
-      isClosed : false,
-      ...(over[day] ?? {}),
-    }))
-
-  // Monday in Nairobi (UTC+3).
-  const mondayLocal = (hhmm: string) =>
-    new Date(`2026-09-14T${String(Number(hhmm.slice(0, 2)) - 3).padStart(2, "0")}:${hhmm.slice(3)}:00Z`)
-
-  it("is open inside the day's window", () => {
-    expect(isOpenAt(week(), mondayLocal("12:00"), "Africa/Nairobi")).toBe(true)
-  })
-
-  it("is shut before opening and after closing", () => {
-    expect(isOpenAt(week(), mondayLocal("07:00"), "Africa/Nairobi")).toBe(false)
-    expect(isOpenAt(week(), mondayLocal("23:00"), "Africa/Nairobi")).toBe(false)
-  })
-
-  it("is shut on an explicitly closed day", () => {
-    expect(isOpenAt(week({ MONDAY: { isClosed: true } }), mondayLocal("12:00"), "Africa/Nairobi")).toBe(false)
-  })
-
-  it("handles an overnight window on the day it opened", () => {
-    const late = week({ MONDAY: { openTime: "18:00", closeTime: "02:00" } })
-    expect(isOpenAt(late, mondayLocal("20:00"), "Africa/Nairobi")).toBe(true)
-    expect(isOpenAt(late, mondayLocal("12:00"), "Africa/Nairobi")).toBe(false)
-  })
-
-  it("stays open past midnight on YESTERDAY's overnight window", () => {
-    // The case that gets forgotten: at 01:00 Tuesday the open window belongs to
-    // Monday's row, and Tuesday's own row has not opened yet.
-    const hours = week({
-      MONDAY : { openTime: "18:00", closeTime: "02:00" },
-      TUESDAY: { openTime: "18:00", closeTime: "02:00" },
-    })
-    const tuesday0100Nairobi = new Date("2026-09-14T22:00:00Z")
-    expect(localClock(tuesday0100Nairobi, "Africa/Nairobi").dayIndex).toBe(2)
-    expect(isOpenAt(hours, tuesday0100Nairobi, "Africa/Nairobi")).toBe(true)
-  })
-
-  it("does NOT stay open past midnight when yesterday closed normally", () => {
-    const tuesday0100Nairobi = new Date("2026-09-14T22:00:00Z")
-    expect(isOpenAt(week(), tuesday0100Nairobi, "Africa/Nairobi")).toBe(false)
-  })
-
-  it("treats an outlet with no hours set as open", () => {
-    // Hours are optional and most outlets have not set them; hiding every such
-    // outlet would empty the feed over a field nobody filled in.
-    expect(isOpenAt([], mondayLocal("03:00"), "Africa/Nairobi")).toBe(true)
-  })
-
-  it("is shut when the stored times are malformed", () => {
-    const broken = week({ MONDAY: { openTime: "oops", closeTime: "22:00" } })
-    expect(isOpenAt(broken, mondayLocal("12:00"), "Africa/Nairobi")).toBe(false)
   })
 })
 

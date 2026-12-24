@@ -4,9 +4,10 @@ import { SidebarInset, SidebarStateProvider } from '@/components/dashboard/sideb
 import { SIDEBAR_COOKIE } from '@/components/dashboard/sidebar/sidebar-cookie'
 import { Navbar } from '@/components/dashboard/navbar/Navbar'
 import { DashboardFooter } from '@/components/dashboard/layout'
-import { NotLiveBanner } from '@/components/dashboard/layout/NotLiveBanner'
+import { SetupBanner } from '@/components/dashboard/layout/SetupBanner'
 import { MerchantNavProvider } from '@/components/dashboard/MerchantNavContext'
 import { getMerchantSession, isSellingReady } from '@/lib/merchant/guards'
+import { canUse } from '@/lib/merchant/access'
 
 export default async function DashboardLayout({
   children,
@@ -40,10 +41,12 @@ export default async function DashboardLayout({
             <Navbar />
 
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-              {/* A merchant may work in the authoring area (menu) before going
-                  live, so the outstanding-setup reminder belongs here, above
+              {/* A merchant may work in the authoring area (menu) before it can
+                  sell, so the outstanding-setup reminder belongs here, above
                   every dashboard page — not only on /setup. */}
-              {session?.goLiveStatus && <NotLiveBanner status={session.goLiveStatus} />}
+              {session?.setupStatus && (
+                <SetupBanner status={session.setupStatus} canManageFinance={canUse(session.membership, "finance.manage")} />
+              )}
               {children}
             </main>
 

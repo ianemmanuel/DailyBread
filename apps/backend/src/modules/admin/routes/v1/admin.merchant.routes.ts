@@ -19,11 +19,6 @@ import {
   handleExportMerchantProfilesCsv,
   handleGetMerchantProfileForAdmin,
 } from "../../controllers/admin.merchantProfile.controller"
-import {
-  handleListOutlets,
-  handleExportOutletsCsv,
-  handleGetOutletForAdmin,
-} from "../../controllers/admin.outlet.controller"
 
  
 const merchantRouter: Router = Router()
@@ -84,16 +79,8 @@ merchantRouter.get("/profiles", requirePermission(AdminPermissions.MERCHANTS_PRO
 merchantRouter.get("/profiles/export", requirePermission(AdminPermissions.MERCHANTS_PROFILES_READ), handleExportMerchantProfilesCsv)
 merchantRouter.get("/profiles/:merchantId", requirePermission(AdminPermissions.MERCHANTS_PROFILES_READ), handleGetMerchantProfileForAdmin)
 
-// Outlet review (approve/reject) and the profile review are the Go backend's
-// (merchant PLAN 1.7, 1.8), routed by the gateway.
-// Outlet moderation — Roadmap "Admin-side outlet moderation" (CLAUDE.md).
-// Review resolves a merchant-side flag (approve/reject). The operational
-// lifecycle (suspend/reinstate/ban(=decommission)/unban/activate) and the
-// merchant account's suspend/reinstate/ban/unban are the Go backend's
-// (merchant PLAN 1.6, 1.8), routed to it by the gateway.
-merchantRouter.get("/outlets", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleListOutlets)
-// Must be registered before "/outlets/:outletId".
-merchantRouter.get("/outlets/export", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleExportOutletsCsv)
-merchantRouter.get("/outlets/:outletId", requirePermission(AdminPermissions.MERCHANTS_OUTLETS_READ), handleGetOutletForAdmin)
+// The profile review and everything about outlets (list, detail, export, review,
+// lifecycle, readiness) are the Go backend's (merchant PLAN Parts 1-4), routed
+// by the gateway.
 
 export default merchantRouter

@@ -29,7 +29,7 @@ import { errorHandler } from "@/middleware/error"
 import { drainAuditQueue } from "@/services/audit"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
 import { discoverCityOutlets } from "@/modules/customer/services/customer.discovery.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { founderContext, insertMarket, OPEN_ALL_DAY, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { R2Service } from "@/lib/r2/r2.service"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
@@ -51,13 +51,8 @@ let merchantCtx: { userId: string } | null = null
 let adminCtx: { adminUser: { id: string }; adminPermissions: string[]; adminScope: AdminScopeContext } | null = null
 const app = express()
 app.use(express.json())
-app.use("/api/merchant", (req, _res, next) => {
-  if (merchantCtx) {
-    (req as unknown as Json).merchant = {
-      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
-      application: null, account: null, state: "ACTIVE",
-    }
-  }
+app.use("/api/merchant", async (req, _res, next) => {
+  if (merchantCtx) (req as unknown as Json).merchant = await founderContext(merchantCtx.userId)
   next()
 }, merchantRoutes)
 app.use("/api/admin/v1", (req, _res, next) => { if (adminCtx) Object.assign(req, adminCtx); next() }, adminV1Router)
@@ -100,7 +95,7 @@ async function sweep() {
     ]),
     ...[...stagedKeys, ...savedKeys].map((k) => R2Service.deleteObject(k).catch(() => undefined)),
   ])
-  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
+  await sweepMerchants({ id: { in: merchants.map((v) => v.id) } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
@@ -117,7 +112,7 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
       userId: user.id, merchantTypeId, countryId, applicationId: application.id,
       legalBusinessName: `${MARKER} ${tag}`, businessEmail: email, businessPhone: `+997${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road", status: "ACTIVE",
-      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
@@ -128,7 +123,8 @@ async function makeOutlet(merchantId: string, cityId: string, name: string) {
     data: {
       merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
-      adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        operatingHours: { create: OPEN_ALL_DAY },
     },
   })
 }

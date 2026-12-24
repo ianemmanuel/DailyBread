@@ -136,19 +136,3 @@ describe("toServiceability copies Geography's answer", () => {
     })
   })
 })
-
-describe("toOutletGeography", () => {
-  it("sells where Geography allows ordering at the outlet's point", () => {
-    expect(g.toOutletGeography(result())).toEqual({
-      sells : true,
-      market: { id: "a1", name: "Nairobi", slug: "nairobi-ke", timezone: "Africa/Nairobi", countryId: "c1" },
-    })
-  })
-
-  it("does not sell where ordering is not effective, or outside every area", () => {
-    const blocked = result()
-    blocked.capabilities.ordering = cap(["DESTINATION_NOT_OPEN"])
-    expect(g.toOutletGeography(blocked).sells).toBe(false)
-    expect(g.toOutletGeography(result({ placement: nowhere, destinationEligibility: null }))).toEqual({ sells: false, market: null })
-  })
-})

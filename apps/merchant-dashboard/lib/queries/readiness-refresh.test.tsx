@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
 /*
- * The go-live banner is rendered by the server LAYOUT, which a client
+ * The setup banner is rendered by the server LAYOUT, which a client
  * navigation never re-renders. Every write that changes readiness must
  * therefore refresh the server tree once it SUCCEEDS — and never when it
  * fails, which would be a wasted render at best.
@@ -23,7 +23,7 @@ vi.mock("@/lib/api/client", () => ({
   clientFetch: vi.fn(() => fetchResult()),
 }))
 
-import { usePublishProfile, useUnpublishProfile, useUpsertMerchantProfile } from "./profile"
+import { useUpsertMerchantProfile } from "./profile"
 import { useAddPayoutAccount, useRemovePayoutAccount, useSetDefaultPayoutAccount } from "./payout"
 
 type Mutation = { mutateAsync: (arg?: unknown) => Promise<unknown> }
@@ -42,8 +42,6 @@ async function run(useHook: () => unknown): Promise<void> {
 }
 
 const hooks: [string, () => unknown][] = [
-  ["publish",             usePublishProfile],
-  ["unpublish",           useUnpublishProfile],
   ["save profile",        useUpsertMerchantProfile],
   ["add payout account",  useAddPayoutAccount],
   ["set default payout",  useSetDefaultPayoutAccount],

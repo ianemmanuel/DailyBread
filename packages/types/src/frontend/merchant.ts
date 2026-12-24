@@ -37,16 +37,6 @@ export type {
   ProfileMediaKind,
   ProfileMediaPresignRequest,
   ProfileMediaPresignResponse,
-  MerchantGoLiveStatus,
-  MerchantGoLiveBlocker,
-  OutletGoLiveStatus,
-  MerchantOutletGoLiveStatus,
-  OutletGeography,
-  OutletGeographyBlocker,
-  OutletClearanceStatus,
-  OutletGoLiveBlocker,
-  OutletMealPlanBlocker,
-  OutletMealPlanReadiness,
   AddPayoutAccountRequest,
   PayoutVerificationRequirement,
   PayoutProofDocumentType,
@@ -253,3 +243,34 @@ export interface MerchantType {
   name: string
   description?: string | null
 }
+
+//* Outlets: trading, readiness, hours and availability (merchant Part 4;
+//* served by the Go backend)
+export type {
+  OutletRecord,
+  OutletRecordDetail,
+  OutletLifecycleStatus,
+  OutletClearanceStatus,
+  OutletTrading,
+  OutletTradingReason,
+  OutletClosedReason,
+  OutletAvailabilityMode,
+  OutletPlace,
+  OperatingDay,
+  OutletOperatingHours,
+  OutletReadiness,
+  OutletReadinessCode,
+  OutletReadinessSeverity,
+  OutletMealPlans,
+  OutletMealPlanBlocker,
+  MerchantSetupStatus,
+  MerchantSetupItem,
+  MerchantOutletDetail,
+  MerchantOutletList,
+  OutletAvailability,
+  SetOutletAvailabilityRequest,
+  MerchantOperatingHours,
+  OutletProfile,
+  OutletProfileChoice,
+  SaveOutletProfileRequest,
+} from "../domain/outlet"

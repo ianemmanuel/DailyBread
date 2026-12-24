@@ -2,7 +2,7 @@ import { prisma, Prisma, type PayoutVerificationStatus } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/errors/ApiError"
 import { resolveCountryIdInScope } from "@/modules/admin/lib/scope/resolve-country-id"
-import { presentPayoutAccount } from "@/modules/merchant"
+import { maskedDetails } from "@/modules/merchant"
 import { R2Service } from "@/lib/r2/r2.service"
 import { decryptOptional } from "@/lib/crypto/field-encryption"
 import { canManuallyVerify } from "./admin.merchant.payout.service"
@@ -19,9 +19,8 @@ import { payoutReviewState } from "./admin.payoutReview.state"
  * Scope: a country-scoped admin only ever sees accounts whose merchant is in
  * their country (enforced in the WHERE clause here — never trusted from a
  * query param). Global admins see all. Every identifier that reaches a
- * client goes through presentPayoutAccount() — the same single masking
- * boundary the merchant endpoints use; a raw account number never leaves the
- * backend.
+ * client is the masked form (maskedDetails(), beside the merchant's own
+ * presenter); a raw account number never leaves the backend.
  */
 
 const LIST_INCLUDE = {
@@ -45,12 +44,12 @@ const LIST_INCLUDE = {
 
 type PayoutRow = Prisma.MerchantPayoutAccountGetPayload<{ include: typeof LIST_INCLUDE }>
 
-function maskedIdentifier(masked: Record<string, unknown> | null, row: PayoutRow): string {
-  const m = masked ?? {}
+function maskedIdentifier(row: PayoutRow): string {
+  const m = maskedDetails(row)
   return (
-    (typeof m.accountNumber === "string" && m.accountNumber) ||
-    (typeof m.iban === "string" && m.iban) ||
-    (typeof m.mobileNumber === "string" && m.mobileNumber) ||
+    m?.accountNumber ||
+    m?.iban ||
+    m?.mobileNumber ||
     row.paypalEmail ||
     row.stripeAccountId ||
     "—"
@@ -58,7 +57,6 @@ function maskedIdentifier(masked: Record<string, unknown> | null, row: PayoutRow
 }
 
 function toListItem(row: PayoutRow) {
-  const presented = presentPayoutAccount(row, { includeRiskSignals: true })
   return {
     id                : row.id,
     merchantId          : row.merchantId,
@@ -73,7 +71,7 @@ function toListItem(row: PayoutRow) {
     bankName          : row.bankName,
     branchName        : row.branchName,
     accountHolderName : row.accountHolderName,
-    maskedAccount     : maskedIdentifier(presented.masked as Record<string, unknown> | null, row),
+    maskedAccount     : maskedIdentifier(row),
     verificationStatus: row.verificationStatus,
     verificationFailureCode: row.verificationFailureCode,
     verificationMethod: row.verificationMethod,

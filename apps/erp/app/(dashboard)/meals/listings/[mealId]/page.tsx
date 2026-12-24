@@ -78,10 +78,10 @@ export default async function MealListingDetailPage({ params }: Props) {
   const esc            = listing.escalation.latest
   const outletIssues   = [
     outlet.deletedAt                     && "Outlet deleted",
-    outlet.adminStatus !== "ACTIVE"      && `Outlet ${outlet.adminStatus.toLowerCase().replace("_", " ")}`,
-    outlet.clearanceStatus !== "CLEARED" && "Outlet not cleared to sell",
-    (outlet.reviewStatus === "FLAGGED" || outlet.reviewStatus === "MANUALLY_REJECTED") && "Outlet under review",
-    outlet.isTemporarilyClosed           && "Outlet temporarily closed",
+    // Whether customers can be offered the outlet is the server's answer; why
+    // not is on the outlet's own page.
+    !outlet.isTrading                     && "Outlet is not trading",
+    outlet.isTrading && !outlet.isOpenNow && "Outlet is closed right now",
   ].filter((x): x is string => !!x)
 
   return (

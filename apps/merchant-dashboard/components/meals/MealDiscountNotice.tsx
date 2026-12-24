@@ -132,7 +132,7 @@ export function MealDiscountNotice({
 function reason(discount: MenuItemDiscount): string {
   switch (discount.state) {
     case "SCHEDULED"       : return "Starts later"
-    case "AWAITING_GO_LIVE": return "Waiting for you to go live"
+    case "AWAITING_GO_LIVE": return "Waiting for a location"
     case "PAUSED"          : return "You paused it"
     case "SUSPENDED"       : return "Stopped by DailyBread"
     case "EXHAUSTED"       : return "Budget used up"

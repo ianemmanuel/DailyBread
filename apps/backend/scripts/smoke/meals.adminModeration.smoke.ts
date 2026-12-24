@@ -32,7 +32,7 @@ import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { getStorefront, getMealDetail } from "@/modules/customer/services/customer.storefront.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { founderContext, insertMarket, OPEN_ALL_DAY, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { hasFlaggedMealsForCountries } from "@/modules/meals"
 
@@ -59,13 +59,8 @@ let adminCtx : { adminUser: { id: string }; adminPermissions: string[]; adminSco
 
 const app = express()
 app.use(express.json())
-app.use("/api/merchant", (req, _res, next) => {
-  if (merchantCtx) {
-    (req as unknown as Json).merchant = {
-      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
-      application: null, account: null, state: "ACTIVE",
-    }
-  }
+app.use("/api/merchant", async (req, _res, next) => {
+  if (merchantCtx) (req as unknown as Json).merchant = await founderContext(merchantCtx.userId)
   next()
 }, merchantRoutes)
 app.use("/api/admin/v1", (req, _res, next) => {
@@ -131,7 +126,7 @@ async function sweep() {
   await prisma.auditLog.deleteMany({
     where: { entityId: { in: [...items, ...groups].map((r) => r.id) }, entityType: { in: ["MenuItem", "ModifierGroup"] } },
   })
-  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
+  await sweepMerchants({ id: { in: merchantIds } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
@@ -152,7 +147,7 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
       businessPhone: `+998${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road",
       status: "ACTIVE",
-      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
@@ -163,7 +158,8 @@ async function makeOutlet(merchantId: string, cityId: string, name: string) {
     data: {
       merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: POINT.latitude, longitude: POINT.longitude, deliveryRadius: 5,
-      adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        operatingHours: { create: OPEN_ALL_DAY },
     },
   })
 }

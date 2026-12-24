@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Flag, ShieldCheck, Clock, Undo2, CheckCircle2, ExternalLink } from "lucide-react"
+import { Flag, ShieldCheck, Clock, Undo2, ExternalLink } from "lucide-react"
 import type { MerchantProfileAdminDetail } from "@/types"
 import { describeFlag, FLAG_REASON_LABEL } from "./profile-flag-meta"
 import { MerchantProfileReviewActions } from "./MerchantProfileReviewActions"
@@ -20,7 +20,7 @@ const STATUS_META: Record<string, { label: string; badge: string; note: string }
   FLAGGED: {
     label: "Needs review",
     badge: "badge-warning",
-    note : "Automated screening flagged this. It cannot go live until someone decides.",
+    note : "Automated screening flagged this. The merchant cannot sell until someone decides.",
   },
   AUTO_APPROVED: {
     label: "Auto-approved",
@@ -30,7 +30,7 @@ const STATUS_META: Record<string, { label: string; badge: string; note: string }
   MANUALLY_APPROVED: {
     label: "Approved",
     badge: "badge-success",
-    note : "An admin cleared this. Publishing is still the merchant's own decision.",
+    note : "An admin cleared this. It no longer holds the merchant back from selling.",
   },
   MANUALLY_REJECTED: {
     label: "Sent back for revision",
@@ -55,7 +55,6 @@ export function MerchantProfileReviewPanel({ profile, canModerate, suggestedReas
   const timeline = [
     { icon: Clock,        label: "Profile created",  at: fmt(profile.createdAt) },
     { icon: Flag,         label: "Flagged",          at: fmt(profile.flaggedAt) },
-    { icon: CheckCircle2, label: "Went live",        at: fmt(profile.publishedAt) },
     {
       icon : profile.reviewStatus === "MANUALLY_REJECTED" ? Undo2 : ShieldCheck,
       label: profile.reviewStatus === "MANUALLY_REJECTED" ? "Sent back" : "Reviewed",
@@ -72,9 +71,6 @@ export function MerchantProfileReviewPanel({ profile, canModerate, suggestedReas
           <h2 className="text-sm font-semibold text-foreground">Review</h2>
           <div className="flex items-center gap-2">
             <span className={status.badge}>{status.label}</span>
-            <span className={profile.isPublished ? "badge-success" : "badge-neutral"}>
-              {profile.isPublished ? "Live" : "Not live"}
-            </span>
           </div>
         </div>
 

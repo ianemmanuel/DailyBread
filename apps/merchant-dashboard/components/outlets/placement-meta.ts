@@ -7,7 +7,7 @@ import type { GeographyReasonCode, MerchantPlacement } from "@repo/types/merchan
  * The Go backend decides (geography slice 9) and sends codes only — whether
  * an outlet may be registered at the pin and, when not, Geography's reason
  * codes; this file owns the phrasing, the same split lib/readiness.ts uses
- * for MerchantGoLiveBlocker. Colours are plain hex because they also feed
+ * for MerchantSetupItem. Colours are plain hex because they also feed
  * Mapbox paint expressions.
  *
  * Wording rule (Go ADR-0003 decision 16): generic. Never a restriction's
