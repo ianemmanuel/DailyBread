@@ -18,7 +18,7 @@ export default async function SetupPage() {
     <PageGrid>
       <PageHeader
         title="Complete your setup"
-        description="Finish setting up your business so you can start selling on DailyBread."
+        description="What your business needs to start selling on DailyBread, and to be paid."
       />
       {session.setupStatus ? (
         <SetupOverview status={session.setupStatus} />

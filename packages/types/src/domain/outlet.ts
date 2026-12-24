@@ -291,7 +291,11 @@ export interface OutletReadinessLevels {
   inspection: "REQUIRED" | null
 }
 
-/** Of every policy that covers an outlet the strictest level stands. */
+/**
+ * Of every policy that covers an outlet the strictest level stands. Without one
+ * a payout account is ADVISORY: being paid and being allowed to trade are
+ * separate decisions.
+ */
 export interface OutletReadinessPolicy extends OutletReadinessLevels {
   id               : string
   countryId        : string
@@ -299,6 +303,8 @@ export interface OutletReadinessPolicy extends OutletReadinessLevels {
   merchantTypeId   : string | null
   operatingFormatId: string | null
   reason           : string
+  /** The law or regulation behind finance REQUIRED; null for every other level. */
+  financeLegalBasis: string | null
   endedAt          : string | null
   createdAt        : string
   updatedAt        : string

@@ -27,6 +27,33 @@ describe("tradingNotes", () => {
     expect(notes.map((n) => n.code)).toEqual(["SCHEDULE_MISSING"])
   })
 
+  describe("a missing payout account, by the country's policy", () => {
+    const at = (severity: "INFO" | "REVIEW" | "BLOCKER") => tradingNotes(outlet({
+      status   : "PENDING_ACTIVATION",
+      trading  : trading({ operational: false, reasons: ["OUTLET_PENDING_ACTIVATION"] }),
+      readiness: { ready: severity !== "BLOCKER", automatic: severity === "INFO", activation: "AUTOMATIC", documents: [], items: [{ code: "PAYOUT_ACCOUNT_UNVERIFIED", severity }] },
+    }))
+
+    it("ADVISORY: says nothing stands in the way", () => {
+      expect(at("INFO")).toEqual([])
+    })
+
+    it("REVIEW: our team looks at it, and it is not called required", () => {
+      const [note] = at("REVIEW")
+      expect(note!.detail).toMatch(/our team/i)
+      expect(`${note!.title} ${note!.detail}`).not.toMatch(/requir|must|can't|law/i)
+      expect(note!.action?.href).toBe("/settings/payouts")
+    })
+
+    it("REQUIRED: must be verified first, with no hint of an exception", () => {
+      const [note] = at("BLOCKER")
+      expect(note!.title).toMatch(/required/)
+      expect(note!.detail).toMatch(/can't be activated until/)
+      expect(`${note!.title} ${note!.detail}`).not.toMatch(/our team|approv|admin|exception|without|support|unless/i)
+      expect(note!.action?.href).toBe("/settings/payouts")
+    })
+  })
+
   it("never drops a code it does not know", () => {
     const notes = tradingNotes(outlet({ trading: trading({ reasons: ["SOMETHING_NEW" as "NOTHING_TO_SELL"] }) }))
     expect(notes[0]!.title).toMatch(/holding this outlet back/)

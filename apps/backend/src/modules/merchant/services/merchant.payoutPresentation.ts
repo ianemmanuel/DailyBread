@@ -4,8 +4,10 @@
  * without a database, same rationale as merchant.payoutRisk.ts and
  * merchant.outletClearance.ts before it.
  *
- * presentPayoutAccount() is the ONLY exit to any client, merchant or admin —
- * see its own doc comment. Nothing here talks to Prisma or a provider.
+ * This file is the ONLY exit to any client: presentPayoutAccount() for the
+ * merchant, presentPayoutAccountForAdmin() and presentPayoutDecision() for the
+ * ERP. Each lists the fields it returns, so a column added to the table reaches
+ * nobody until it is named here. Nothing here talks to Prisma or a provider.
  */
 
 // The banking identifiers stored as ciphertext. paypalEmail / stripeAccountId
@@ -23,27 +25,61 @@ export interface PayoutMaskedDetails {
   mobileNumber? : string
 }
 
-/** Row shape returned to clients — ciphertext fields dropped, `masked` added.
- *  Used by both the merchant payout endpoints and admin.merchant.service.ts's
- *  getMerchantAccount, so payout accounts go through exactly one encryption
- *  boundary regardless of caller.
- *
- *  `includeRiskSignals` is admin-only: riskFlags / nameMatchScore /
- *  verificationMeta are internal review signals (DUPLICATE_IDENTIFIER in
- *  particular would confirm another merchant's account number to this one) —
- *  the merchant-facing endpoints strip them. */
-export function presentPayoutAccount(account: object, opts: { includeRiskSignals?: boolean } = {}): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...(account as Record<string, unknown>) }
-  for (const f of SENSITIVE_FIELDS) delete out[f]
-  const rawMask = out.maskedDetails
-  out.masked = rawMask && typeof rawMask === "object" ? (rawMask as PayoutMaskedDetails) : null
-  delete out.maskedDetails
-  delete out.accountNumberHash
-  delete out.mobileNumberHash
-  if (!opts.includeRiskSignals) {
-    delete out.riskFlags
-    delete out.nameMatchScore
-    delete out.verificationMeta
+type Row = Record<string, unknown>
+
+const pick = (row: Row, fields: readonly string[]): Row =>
+  Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]]))
+
+/** The "••••1234" forms, or null when none were captured. */
+export function maskedDetails(account: object): PayoutMaskedDetails | null {
+  const mask = (account as Row).maskedDetails
+  return mask && typeof mask === "object" ? (pick(mask as Row, SENSITIVE_FIELDS) as PayoutMaskedDetails) : null
+}
+
+/** The method's public name. The rest of CountryPaymentMethod (provider wiring,
+ *  our own account details) is Finance's configuration. */
+function method(row: Row): Row {
+  const m = (row.countryPaymentMethod as { paymentMethod?: Row } | undefined)?.paymentMethod
+  return m ? { countryPaymentMethod: { paymentMethod: pick(m, ["name", "type", "logoUrl", "code", "description"]) } } : {}
+}
+
+const MERCHANT_FIELDS = [
+  "id", "merchantId", "countryPaymentMethodId", "isDefault", "isActive",
+  "accountHolderName", "bankName", "branchName", "mobileNetwork", "paypalEmail", "stripeAccountId",
+  "verificationStatus", "failureReason", "verifiedAt", "createdAt", "updatedAt",
+] as const
+
+/** What a merchant is told about its own account. failureReason is the sentence
+ *  written for it. The code behind it stays here: DUPLICATE_ACCOUNT would confirm
+ *  that another merchant uses the number, and ADD_VELOCITY names a risk rule. */
+export function presentPayoutAccount(account: object): Row {
+  const row = account as Row
+  return { ...pick(row, MERCHANT_FIELDS), masked: maskedDetails(row), ...method(row) }
+}
+
+const ERP_FIELDS = [
+  "id", "isDefault", "isActive", "accountHolderName", "bankName", "branchName", "mobileNetwork", "paypalEmail", "stripeAccountId",
+  "verificationStatus", "verificationMethod", "failureReason", "verifiedAt", "createdAt",
+] as const
+
+/** An account on the ERP's merchant page (merchants:accounts:read). The risk
+ *  signals are for who decides on accounts (merchants:payout_accounts:manage). */
+export function presentPayoutAccountForAdmin(account: object, opts: { includeRiskSignals: boolean }): Row {
+  const row = account as Row
+  return {
+    ...pick(row, ERP_FIELDS),
+    ...(opts.includeRiskSignals ? pick(row, ["riskFlags", "nameMatchScore"]) : {}),
+    masked: maskedDetails(row),
+    ...method(row),
   }
-  return out
+}
+
+const DECISION_FIELDS = [
+  "id", "merchantId", "verificationStatus", "verificationFailureCode", "failureReason", "verifiedAt", "reviewedAt",
+  "isActive", "isDefault", "deactivatedAt", "deactivationReason",
+] as const
+
+/** Where an account stands after an admin's decision, for that admin. */
+export function presentPayoutDecision(account: object): Row {
+  return { ...pick(account as Row, DECISION_FIELDS), masked: maskedDetails(account) }
 }

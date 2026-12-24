@@ -7,7 +7,10 @@ import { auditService } from "@/services/audit"
 import { createAdminNotification } from "./admin.notification.service"
 import { assertPayoutReviewClaimedByActor } from "./admin.payoutReview.service"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
+import { presentPayoutDecision } from "@/modules/merchant"
 
+// An admin's reason is free text and may quote an account number. It is kept on
+// the row and in the audit log, never in this one.
 const serviceLog = logger.child({ module: "admin-merchant-payout-service" })
 
 /*
@@ -23,11 +26,9 @@ const serviceLog = logger.child({ module: "admin-merchant-payout-service" })
 
 /*
  * Load a payout account addressed by its own (opaque, unique) id, constrained
- * to the actor's admin scope. A country-scoped admin acting on an account
- * outside their scope gets a 404 identical to a genuinely missing one — the
- * id space can't be probed. `expectedMerchantId` is an optional extra assertion
- * for routes that carry a merchant id in the path (the merchant-detail-page
- * routes do; the Finance queue routes don't).
+ * to the actor's admin scope. Missing, removed, out of scope and, on the routes
+ * that carry a merchant id in the path, another merchant's: one identical 404,
+ * so the id space can't be probed.
  */
 async function loadPayoutAccountInScope(
   accountId: string,
@@ -38,17 +39,37 @@ async function loadPayoutAccountInScope(
     where  : { id: accountId },
     include: { merchant: { select: { id: true, countryId: true, legalBusinessName: true } } },
   })
-  if (!account || account.deletedAt) throw new ApiError(404, "Payout account not found", "NOT_FOUND")
-  if (expectedMerchantId && account.merchantId !== expectedMerchantId) {
-    throw new ApiError(400, "Payout account does not belong to this merchant", "MERCHANT_MISMATCH")
-  }
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(account.merchant.countryId)) {
-    // 404, not 403 — an opaque id must never confirm a record exists in a
-    // country the caller can't see.
+  if (
+    !account || account.deletedAt ||
+    (!actorScope.isGlobal && !actorScope.countryIds.includes(account.merchant.countryId)) ||
+    (expectedMerchantId && account.merchantId !== expectedMerchantId)
+  ) {
     throw new ApiError(404, "Payout account not found", "NOT_FOUND")
   }
   return account
 }
+
+/*
+ * What an admin's decision answers with: where the account stands now, and the
+ * masked identifier that says which account it is. An allowlist: the encrypted
+ * identifiers, their lookup hashes and the provider's verification detail are
+ * not in it, nor is any column added later. maskedDetails leaves as `masked`,
+ * through presentPayoutDecision.
+ */
+const DECISION_SELECT = {
+  id                     : true,
+  merchantId             : true,
+  verificationStatus     : true,
+  verificationFailureCode: true,
+  failureReason          : true,
+  verifiedAt             : true,
+  reviewedAt             : true,
+  isActive               : true,
+  isDefault              : true,
+  deactivatedAt          : true,
+  deactivationReason     : true,
+  maskedDetails          : true,
+} as const
 
 /*
  * §12 — an admin may resolve a REQUIRES_REVIEW account or verify a PENDING
@@ -119,6 +140,7 @@ export async function verifyPayoutAccount(
       ...(hasDefault === 0 ? { isDefault: true } : {}),
       failureReason          : null,
     },
+    select: DECISION_SELECT,
   })
 
   serviceLog.info({ merchantId: account.merchantId, accountId, actorId }, "Payout account manually verified")
@@ -131,7 +153,7 @@ export async function verifyPayoutAccount(
     metadata   : { merchantId: account.merchantId, method: "MANUAL" },
   })
 
-  return updated
+  return presentPayoutDecision(updated)
 }
 
 /*
@@ -192,9 +214,9 @@ async function loadMerchantInScope(merchantId: string, actorScope: AdminScopeCon
     where : { id: merchantId },
     select: { id: true, countryId: true, legalBusinessName: true, payoutHoldStatus: true, payoutHoldReason: true },
   })
-  if (!merchant) throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
-  if (!actorScope.isGlobal && !actorScope.countryIds.includes(merchant.countryId)) {
-    throw new ApiError(403, "This merchant is outside your scope", "SCOPE_FORBIDDEN")
+  // Out of scope answers as missing does.
+  if (!merchant || (!actorScope.isGlobal && !actorScope.countryIds.includes(merchant.countryId))) {
+    throw new ApiError(404, "Merchant account not found", "NOT_FOUND")
   }
   return merchant
 }
@@ -222,7 +244,7 @@ export async function placePayoutHold(
     select: { payoutHoldStatus: true, payoutHoldReason: true, payoutHoldPlacedAt: true, payoutHoldPlacedBy: true },
   })
 
-  serviceLog.info({ merchantId, actorId, reason }, "Payout hold placed")
+  serviceLog.info({ merchantId, actorId }, "Payout hold placed")
   auditService.log({
     adminUserId: actorId,
     action     : "merchant_payout.hold_placed",
@@ -296,9 +318,10 @@ export async function rejectPayoutAccount(
       // being revoked) stays as historical fact, not cleared — the audit
       // log entry (with before/after) is the authoritative timeline.
     },
+    select: DECISION_SELECT,
   })
 
-  serviceLog.info({ merchantId: account.merchantId, accountId, actorId, reason }, "Payout account rejected")
+  serviceLog.info({ merchantId: account.merchantId, accountId, actorId }, "Payout account rejected")
   auditService.log({
     adminUserId: actorId,
     action     : "merchant_payout_account.rejected",
@@ -308,7 +331,7 @@ export async function rejectPayoutAccount(
     metadata   : { merchantId: account.merchantId },
   })
 
-  return updated
+  return presentPayoutDecision(updated)
 }
 
 /*
@@ -354,9 +377,10 @@ export async function deactivatePayoutAccount(
       deactivatedById   : actorId,
       deactivationReason: reason.trim(),
     },
+    select: DECISION_SELECT,
   })
 
-  serviceLog.warn({ merchantId: account.merchantId, accountId, actorId, reason }, "Payout account deactivated")
+  serviceLog.warn({ merchantId: account.merchantId, accountId, actorId }, "Payout account deactivated")
   auditService.log({
     adminUserId: actorId,
     action     : "merchant_payout_account.deactivated",
@@ -366,7 +390,7 @@ export async function deactivatePayoutAccount(
     metadata   : { merchantId: account.merchantId, verificationStatus: account.verificationStatus },
   })
 
-  return updated
+  return presentPayoutDecision(updated)
 }
 
 /**

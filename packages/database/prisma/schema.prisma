@@ -2000,7 +2000,8 @@ model OutletAvailabilityOverride {
 //* What an outlet needs before it is activated, narrowed by city, business type
 //* and operating format. Go backend only (merchant PLAN 4.1). A null level says
 //* nothing at that scope; the CHECKs and the one-open-policy-per-scope index are
-//* the Go schema's.
+//* the Go schema's. financeLegalBasis is the law behind finance = REQUIRED, and
+//* null for every other level (a CHECK).
 model OutletReadinessPolicy {
   id                String    @id @default(dbgenerated("(gen_random_uuid())::text"))
   countryId         String
@@ -2012,6 +2013,7 @@ model OutletReadinessPolicy {
   catalogue         String?
   inspection        String?
   reason            String
+  financeLegalBasis String?
   createdByAdminId  String?
   updatedByAdminId  String?
   endedAt           DateTime?

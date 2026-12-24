@@ -5,7 +5,7 @@ import { sendEmail } from "@/lib/email/mailer"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { AdminPermissions, type AdminPermissionKey } from "@repo/types/enums"
 import { getDuplicatePayoutFlags } from "./admin.merchant.payout.service"
-import { presentPayoutAccount } from "@/modules/merchant"
+import { presentPayoutAccountForAdmin } from "@/modules/merchant"
 
 //* The account directory, applications, documents, compliance and the account
 //* lifecycle are the Go backend's (merchant PLAN Parts 1-3), routed to it by
@@ -55,10 +55,8 @@ export async function getMerchantAccountOperations(merchantId: string, actorScop
   const duplicateFlags = canManagePayouts
     ? await getDuplicatePayoutFlags(merchantId, account.countryId)
     : new Map<string, number>()
-  // Payout account identifiers are encrypted at rest; presentPayoutAccount()
-  // strips the ciphertext and attaches `masked`.
   const payoutAccounts = account.payoutAccounts.map((p) => ({
-    ...presentPayoutAccount(p, { includeRiskSignals: canManagePayouts }),
+    ...presentPayoutAccountForAdmin(p, { includeRiskSignals: canManagePayouts }),
     duplicateElsewhere: duplicateFlags.get(p.id) ?? 0,
   }))
 

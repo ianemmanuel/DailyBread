@@ -4,13 +4,14 @@ import type { MerchantSetupStatus } from "@repo/types/admin-app"
 /*
  * How far a merchant's setup is, and whether it sells: the server's answer (in
  * the account detail). There is no publish step: it sells as soon as one of its
- * outlets may trade, and why one may not is on that outlet's page.
+ * outlets may trade, and why one may not is on that outlet's page. The payout
+ * account is what it needs to be paid, not to sell.
  */
 export function MerchantReadinessCard({ status }: { status: MerchantSetupStatus }) {
   const requirements: { label: string; met: boolean }[] = [
-    { label: "Verified payout account", met: status.hasVerifiedPayoutAccount },
     { label: "Public profile, clear in review", met: status.hasProfile && status.isProfileReviewClear },
     { label: "Active outlet", met: status.hasActiveOutlet },
+    { label: "Verified payout account (to be paid)", met: status.hasVerifiedPayoutAccount },
   ]
 
   return (

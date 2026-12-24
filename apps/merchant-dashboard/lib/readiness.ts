@@ -22,8 +22,9 @@ export interface ReadinessRequirement {
   href : string
 }
 
-/* Only VERIFIED satisfies readiness — every other state gets a specific
- * call-to-action so the merchant knows exactly where they stand (§6). */
+/* Only VERIFIED is done; every other state gets a specific call to action so the
+ * merchant knows exactly where they stand. It decides whether we can pay them,
+ * not whether they may sell. */
 const PAYOUT_TODO: Record<MerchantSetupStatus["payoutAccountState"], string> = {
   NONE           : "Add a payout account",
   PENDING        : "Payout account verification pending",
@@ -32,19 +33,24 @@ const PAYOUT_TODO: Record<MerchantSetupStatus["payoutAccountState"], string> = {
   VERIFIED       : "Payout account verified",
 }
 
+/** What being paid needs. Not one of the selling requirements, so never counted with them. */
+export function payoutRequirement(status: MerchantSetupStatus): ReadinessRequirement {
+  return {
+    key      : "payout",
+    title    : "Payout account",
+    met      : status.hasVerifiedPayoutAccount,
+    href     : "/settings/payouts",
+    doneLabel: "Payout account verified",
+    todoLabel: PAYOUT_TODO[status.payoutAccountState],
+    description: "Add a bank, mobile money, or wallet account and get it verified so we can pay you. You can sell while we check it, unless one of your locations says it needs it first.",
+  }
+}
+
+/** What selling needs of every merchant. */
 export function readinessRequirements(status: MerchantSetupStatus): ReadinessRequirement[] {
   const profilePending = status.outstanding.includes("PROFILE_UNDER_REVIEW")
 
   return [
-    {
-      key      : "payout",
-      title    : "Payout account",
-      met      : status.hasVerifiedPayoutAccount,
-      href     : "/settings/payouts",
-      doneLabel: "Payout account verified",
-      todoLabel: PAYOUT_TODO[status.payoutAccountState],
-      description: "Add a bank, mobile money, or wallet account and get it verified so we can pay you out.",
-    },
     {
       key      : "profile",
       title    : "Public profile",
@@ -66,7 +72,7 @@ export function readinessRequirements(status: MerchantSetupStatus): ReadinessReq
   ]
 }
 
-/** Presentation-level "X of N complete" — never persisted. */
+/** Presentation-level "X of N complete" of what selling needs — never persisted. */
 export function readinessProgress(status: MerchantSetupStatus): { done: number; total: number } {
   const reqs = readinessRequirements(status)
   return { done: reqs.filter((r) => r.met).length, total: reqs.length }

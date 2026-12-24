@@ -34,6 +34,13 @@ describe("the setup banner", () => {
     expect(copy?.message).toContain("your business profile and at least one active location")
     expect(copy?.href).toBe("/setup")
   })
+  it("never gives a payout account as the reason customers can't order", () => {
+    const unpaid = { hasVerifiedPayoutAccount: false, payoutAccountState: "NONE", operational: false } as const
+    const copy = setupBannerCopy(setup({ ...unpaid, outstanding: ["VERIFIED_PAYOUT_ACCOUNT", "OUTLET"] }), true)
+    expect(copy?.message).toContain("You still need at least one active location.")
+    expect(copy?.message).not.toMatch(/payout/i)
+    expect(setupBannerCopy(setup({ ...unpaid, outstanding: ["VERIFIED_PAYOUT_ACCOUNT"] }), true)?.href).toBe("/outlets")
+  })
   it("points at the locations when setup is done and none may trade", () => {
     expect(setupBannerCopy(setup({ operational: false }), true)?.href).toBe("/outlets")
   })

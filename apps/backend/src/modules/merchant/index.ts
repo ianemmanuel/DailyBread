@@ -8,4 +8,4 @@
  */
 
 export { signProfileMediaUrls } from "./services/merchant.profile.service"
-export { presentPayoutAccount } from "./services/merchant.payoutPresentation"
+export { maskedDetails, presentPayoutAccountForAdmin, presentPayoutDecision } from "./services/merchant.payoutPresentation"

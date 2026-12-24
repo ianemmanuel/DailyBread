@@ -658,6 +658,8 @@ export interface PayoutMaskedDetails {
 // Advisory risk signals set at creation / review.
 export type PayoutRiskFlag = "NAME_MISMATCH" | "ADD_VELOCITY" | "DUPLICATE_IDENTIFIER"
 
+/** A merchant's own account, as Express's presentPayoutAccount returns it. Risk
+ *  signals, failure codes and who reviewed it are the ERP's. */
 export interface MerchantPayoutAccount {
   id                    : string
   merchantId              : string
@@ -672,13 +674,8 @@ export interface MerchantPayoutAccount {
   stripeAccountId       : string | null
   // masked "••••1234" forms of the encrypted identifiers — display only
   masked                : PayoutMaskedDetails | null
-  // admin-only review signals — omitted from merchant-facing responses
-  riskFlags?            : PayoutRiskFlag[]
-  nameMatchScore?       : number | null
   verificationStatus    : PayoutVerificationStatus
-  verificationMethod    : string | null
-  /** Safe code for why it's not VERIFIED — see PayoutVerificationFailureCode. */
-  verificationFailureCode: PayoutVerificationFailureCode | null
+  /** Why it isn't verified, written for the merchant. */
   failureReason         : string | null
   verifiedAt            : string | null
   createdAt             : string

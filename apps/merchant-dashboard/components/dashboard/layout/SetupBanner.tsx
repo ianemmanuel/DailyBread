@@ -15,11 +15,13 @@ import type { MerchantSetupItem, MerchantSetupStatus } from "@repo/types/merchan
  * It reads the server's answer and never works one out; a signpost, not a gate.
  */
 
-const ITEM: Record<MerchantSetupItem, string> = {
-  VERIFIED_PAYOUT_ACCOUNT: "a verified payout account",
-  PROFILE                : "your business profile",
-  PROFILE_UNDER_REVIEW   : "your profile to pass review",
-  OUTLET                 : "at least one active location",
+/* What selling waits for. A payout account is what a merchant needs to be paid,
+ * so it is never given as the reason customers can't order; /setup lists it, and
+ * where a location does need one first, that location's page says so. */
+const ITEM: Record<Exclude<MerchantSetupItem, "VERIFIED_PAYOUT_ACCOUNT">, string> = {
+  PROFILE             : "your business profile",
+  PROFILE_UNDER_REVIEW: "your profile to pass review",
+  OUTLET              : "at least one active location",
 }
 
 export interface SetupBannerCopy { title: string; message: string; href: string; action: string }
@@ -36,7 +38,7 @@ export function setupBannerCopy(status: MerchantSetupStatus, canManageFinance: b
       action: "Payouts",
     }
   }
-  const outstanding = status.outstanding.map((i) => ITEM[i] ?? i)
+  const outstanding = status.outstanding.flatMap((i) => (i === "VERIFIED_PAYOUT_ACCOUNT" ? [] : [ITEM[i] ?? i]))
   return outstanding.length > 0
     ? {
         title  : "Customers can't order from you yet",

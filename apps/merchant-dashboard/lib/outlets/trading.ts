@@ -38,6 +38,19 @@ const INSPECTION: Copy = {
   platform: true,
 }
 
+/* A country's policy decides how much this weighs: a REVIEW our team may pass,
+ * or a BLOCKER, which nobody can set aside. */
+const PAYOUT_REVIEW: Copy = {
+  title : "No verified payout account",
+  detail: "Our team looks at this outlet before it starts, because it has none yet. Adding one now can save the wait.",
+  action: { label: "Payouts", href: "/settings/payouts" },
+}
+const PAYOUT_REQUIRED: Copy = {
+  title : "A verified payout account is required",
+  detail: "The law where this outlet is asks for one before it starts. It can't be activated until your account is verified.",
+  action: { label: "Payouts", href: "/settings/payouts" },
+}
+
 const COPY: Record<OutletReadinessCode, Copy> = {
   MERCHANT_NOT_ACTIVE: {
     title : "Your business account isn't active",
@@ -94,11 +107,7 @@ const COPY: Record<OutletReadinessCode, Copy> = {
     title : "No opening hours",
     detail: "Without hours the outlet stays closed to customers. Set them on this page.",
   },
-  PAYOUT_ACCOUNT_UNVERIFIED: {
-    title : "No verified payout account",
-    detail: "We need one to pay you. Without it our team decides whether the outlet can start.",
-    action: { label: "Payouts", href: "/settings/payouts" },
-  },
+  PAYOUT_ACCOUNT_UNVERIFIED: PAYOUT_REVIEW,
   SUSPENSION_OPEN: {
     title : "A suspension is still open",
     detail: "Contact support if you don't know why.",
@@ -143,10 +152,13 @@ const UNKNOWN: Copy = { title: "Something is holding this outlet back", detail: 
  * told what activation needs; any other, why it is not trading.
  */
 export function tradingNotes(outlet: Pick<MerchantOutletDetail, "status" | "trading" | "readiness">): TradingNote[] {
-  const codes = outlet.status === "PENDING_ACTIVATION"
-    ? outlet.readiness.items.filter((i) => i.severity !== "INFO").map((i) => i.code)
-    : outlet.trading.reasons
-  return [...new Set(codes)].map((code) => ({ code, ...(COPY[code] ?? UNKNOWN) }))
+  const items = outlet.status === "PENDING_ACTIVATION" ? outlet.readiness.items.filter((i) => i.severity !== "INFO") : []
+  const required = items.some((i) => i.code === "PAYOUT_ACCOUNT_UNVERIFIED" && i.severity === "BLOCKER")
+  const codes = outlet.status === "PENDING_ACTIVATION" ? items.map((i) => i.code) : outlet.trading.reasons
+  return [...new Set(codes)].map((code) => ({
+    code,
+    ...(code === "PAYOUT_ACCOUNT_UNVERIFIED" && required ? PAYOUT_REQUIRED : COPY[code] ?? UNKNOWN),
+  }))
 }
 
 /** One word for a card or a header. */

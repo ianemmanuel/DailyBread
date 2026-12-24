@@ -25,6 +25,8 @@ const LEVELS: { key: keyof OutletReadinessLevels; label: string; options: Record
   { key: "catalogue",  label: "A dish on sale", options: LEVEL },
   { key: "inspection", label: "Premises inspection", options: { REQUIRED: "Required" } },
 ]
+/** The server's own limits; it decides. */
+const LEGAL_BASIS = { min: 10, max: 500 }
 /** Radix Select has no empty value. */
 const UNSET = "-"
 
@@ -64,6 +66,7 @@ export function ReadinessPolicies({ country, policies, fallback, choices, canMan
         <h2 className="font-semibold text-foreground">Without a policy</h2>
         <p className="text-muted-foreground">
           Every outlet needs an active merchant with a public profile, opening hours, approved documents and an area that takes orders. No policy can lift those.
+          A payout account decides whether we can pay a merchant, not whether it may sell.
         </p>
         <Levels levels={{ ...fallback, inspection: null }} />
       </div>
@@ -84,6 +87,7 @@ export function ReadinessPolicies({ country, policies, fallback, choices, canMan
                 </header>
                 <Levels levels={p} />
                 <p className="text-xs text-muted-foreground">{p.reason}</p>
+                {p.financeLegalBasis && <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Payout account required by:</span> {p.financeLegalBasis}</p>}
               </article>
             ))}
           </div>
@@ -131,6 +135,7 @@ function PolicySheet({ policy, country, choices, onClose }: {
   const [scope, setScope] = useState({ cityId: UNSET, merchantTypeId: UNSET, operatingFormatId: UNSET })
   const [levels, setLevels] = useState<Record<string, string>>(() => Object.fromEntries(LEVELS.map(({ key }) => [key, policy?.[key] ?? UNSET])))
   const [reason, setReason] = useState("")
+  const [basis, setBasis]   = useState(policy?.financeLegalBasis ?? "")
   const [error, setError]   = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -149,9 +154,10 @@ function PolicySheet({ policy, country, choices, onClose }: {
   const base = "/api/merchants/readiness-policies"
   function submit(e: React.FormEvent) {
     e.preventDefault()
+    const financeLegalBasis = levels.finance === "REQUIRED" ? basis : null
     void (policy
-      ? run(`${base}/${policy.id}`, "PUT", { ...orNull(levels), reason, updatedAt: policy.updatedAt }, "Policy updated")
-      : run(base, "POST", { countryId: country.id, ...orNull(scope), ...orNull(levels), reason }, "Policy added"))
+      ? run(`${base}/${policy.id}`, "PUT", { ...orNull(levels), financeLegalBasis, reason, updatedAt: policy.updatedAt }, "Policy updated")
+      : run(base, "POST", { countryId: country.id, ...orNull(scope), ...orNull(levels), financeLegalBasis, reason }, "Policy added"))
   }
 
   return (
@@ -170,6 +176,16 @@ function PolicySheet({ policy, country, choices, onClose }: {
             <Choice key={key} id={key} label={label} value={levels[key]!} unset="Not stated here" options={Object.entries(options)}
               onChange={(v) => setLevels((l) => ({ ...l, [key]: v }))} />
           ))}
+          {levels.finance === "REQUIRED" && (
+            <div className="space-y-1.5">
+              <Label className="text-xs" htmlFor="policy-legal-basis">Law or regulation that requires it *</Label>
+              <Textarea id="policy-legal-basis" required minLength={LEGAL_BASIS.min} maxLength={LEGAL_BASIS.max} value={basis} onChange={(e) => setBasis(e.target.value)}
+                aria-describedby="policy-legal-basis-note" className="min-h-16 text-sm" />
+              <p id="policy-legal-basis-note" className="text-xs text-muted-foreground">
+                Name the act and section. An outlet without a verified payout account will not start here at all. If no law asks for one, choose “{LEVEL.REVIEW}”.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label className="text-xs" htmlFor="policy-reason">Why *</Label>
             <Textarea id="policy-reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-20 text-sm" />
