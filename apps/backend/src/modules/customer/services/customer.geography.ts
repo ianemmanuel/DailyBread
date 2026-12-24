@@ -16,9 +16,10 @@ import { logger } from "@/lib/pino/logger"
  * selection, the outlet's radius, ranking, paging, address persistence). It
  * never re-derives a geographic rule: reasons are Geography's, copied.
  *
- *   pointPolicies     Geography's point policy, for an outlet's own point
- *                     (may it sell at all: `ordering`) or a customer's pin
- *                     (its market and destination eligibility).
+ *   pointPolicies     Geography's point policy for a customer's pin (its
+ *                     market and destination eligibility). An outlet's own
+ *                     point is in Merchant Management's answer
+ *                     (customer.eligibleOutlets).
  *   deliveryPolicies  one destination against outlets: which arrangements
  *                     Geography permits for each (decision 5).
  *   marketBySlug      one listed market, for city-wide browsing.
@@ -125,21 +126,6 @@ export function toServiceability(r: PointPolicyResult): Serviceability {
     zoneName         : p.operationalZoneId && p.zoneState === "ACTIVE" ? p.zonePublicName : null,
     countryId        : p.countryId,
   }
-}
-
-/** Where an outlet trades, from its own point: the market it sells in, its
- *  clock, and whether Geography lets it take orders there at all. */
-export interface OutletGeography {
-  sells    : boolean
-  market   : { id: string; name: string; slug: string; timezone: string; countryId: string } | null
-}
-
-export function toOutletGeography(r: PointPolicyResult): OutletGeography {
-  const p = r.placement
-  const market = p.marketplaceAreaId && p.areaPublicName && p.areaSlug && p.timezone && p.countryId
-    ? { id: p.marketplaceAreaId, name: p.areaPublicName, slug: p.areaSlug, timezone: p.timezone, countryId: p.countryId }
-    : null
-  return { sells: market !== null && r.capabilities.ordering.effective, market }
 }
 
 function toPoint(p: LatLng): LatLng {

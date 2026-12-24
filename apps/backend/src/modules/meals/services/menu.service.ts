@@ -93,7 +93,7 @@ export async function getMenuContext(merchantId: string) {
     prisma.outlet.findMany({
       where  : { merchantId, deletedAt: null },
       orderBy: [{ isMainOutlet: "desc" }, { name: "asc" }],
-      select : { id: true, name: true, addressLine1: true, isMainOutlet: true, adminStatus: true },
+      select : { id: true, name: true, addressLine1: true, isMainOutlet: true, status: true },
     }),
     prisma.menuSection.findMany({
       where  : { merchantId, deletedAt: null, status: TaxonomyStatus.ACTIVE },

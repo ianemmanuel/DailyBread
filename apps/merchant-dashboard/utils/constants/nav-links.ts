@@ -44,13 +44,13 @@ export interface NavGroup {
  *                  guide, Uber Eats' onboarding checklist). /setup still
  *                  exists for anyone who navigates there.
  *   OPERATIONS   — the live business (dashboard, orders, subscriptions), only
- *                  meaningful once the storefront is published.
- *   MENU / SELL  — authoring, available to any ACTIVE merchant before go-live,
+ *                  meaningful once a location can take orders.
+ *   MENU / SELL  — authoring, available to any ACTIVE merchant before it sells,
  *                  so a merchant builds their menu while verification runs.
  *   STORE / ACCOUNT — permanent configuration, in both tiers.
  *
  * LOCATIONS moved OUT of Settings into "Store": a location is where food is
- * cooked and sold, the thing meals, menus and go-live all hang off — an
+ * cooked and sold, the thing meals, menus and selling all hang off — an
  * operational resource, not a preference. Its routes (/outlets/**) are
  * unchanged.
  *
@@ -118,7 +118,7 @@ export function navGroupsFor(
   /** The member's permission codes; omitted shows every link (tests, unauthenticated shells). */
   permissions?: readonly string[] | null,
 ): NavGroup[] {
-  // Live: the business first. Not live yet: the checklist leads, and the
+  // Selling: the business first. Not yet: the checklist leads, and the
   // menu is buildable meanwhile — Operations stays hidden, as it always was.
   const groups = sellingReady
     ? [OPERATIONS_GROUP, MENU_GROUP, SELL_GROUP, STORE_GROUP, ACCOUNT_GROUP]

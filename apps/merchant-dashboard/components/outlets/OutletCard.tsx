@@ -5,6 +5,7 @@ import { MapPin, Star, Crown } from "lucide-react"
 import type { Outlet } from "@/types/outlet"
 import { formatPrice } from "@/lib/menu/money"
 import { useMerchantCurrency } from "@/lib/queries/menu"
+import { tradingLabel } from "@/lib/outlets/trading"
 import { OutletStatusBadges } from "./OutletStatusBadges"
 
 interface OutletCardProps {
@@ -15,10 +16,9 @@ export function OutletCard({ outlet }: OutletCardProps) {
   // The merchant's own currency, so a delivery fee is never labelled in a
   // currency this market does not use.
   const { currency } = useMerchantCurrency()
-  const isOperational =
-    !outlet.merchantDisabledAt &&
-    outlet.status === "ACTIVE" &&
-    !outlet.isTemporarilyClosed
+  // Not trading at all, closed for now, or open: the backend's answer.
+  const open  = outlet.trading.acceptingOrders
+  const state = tradingLabel(outlet.trading)
 
   return (
     <Link
@@ -56,19 +56,19 @@ export function OutletCard({ outlet }: OutletCardProps) {
           </div>
         </div>
 
-        {/* Live indicator */}
+        {/* Trading now */}
         <div className="flex shrink-0 items-center gap-1.5 text-xs">
           <span
             className="size-2 rounded-full"
             style={{
-              background: isOperational ? "var(--success)" : "var(--muted-foreground)",
-              boxShadow: isOperational
+              background: open ? "var(--success)" : "var(--muted-foreground)",
+              boxShadow: open
                 ? "0 0 0 3px color-mix(in oklch, var(--success) 20%, transparent)"
                 : "none",
             }}
           />
           <span className="text-[var(--muted-foreground)]">
-            {isOperational ? "Open" : "Closed"}
+            {state}
           </span>
         </div>
       </div>
@@ -80,13 +80,9 @@ export function OutletCard({ outlet }: OutletCardProps) {
 
       {/* Stats row — border-r on children replaces divideColor (not a valid CSS prop) */}
       <div
-        className="mb-4 grid grid-cols-3 overflow-hidden rounded-xl py-3 text-center text-xs"
+        className="mb-4 grid grid-cols-2 overflow-hidden rounded-xl py-3 text-center text-xs"
         style={{ background: "color-mix(in oklch, var(--muted) 40%, transparent)" }}
       >
-        <div className="px-3" style={{ borderRight: "1px solid var(--border)" }}>
-          <p className="font-semibold text-[var(--foreground)]">{outlet._count?.meals ?? 0}</p>
-          <p className="text-[var(--muted-foreground)]">Meals</p>
-        </div>
         <div className="px-3" style={{ borderRight: "1px solid var(--border)" }}>
           <p className="font-semibold text-[var(--foreground)]">
             {outlet.deliveryFeeMinor != null && currency

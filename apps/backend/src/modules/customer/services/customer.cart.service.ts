@@ -7,7 +7,6 @@ import { apportionOrderDiscount } from "@/lib/pricing/discount"
 import type {
   PriceCartRequest, PricedCart, PricedCartLine, CartProblem,
 } from "@repo/types/backend"
-import { isOpenAt, type TradingDay } from "./customer.discovery"
 import {
   SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE, effectiveListPriceMinor, MEAL_IMAGE_SELECT, presentMealImage,
   bestOrderOffer, bestPercentageOffer, offerAppliesNow, offerLabel, type OfferRow,
@@ -53,7 +52,7 @@ export async function priceCustomerCart(
   request: PriceCartRequest,
   now    : Date = new Date(),
 ): Promise<PricedCart> {
-  const { outlet, market } = await assertSellableOutlet(request.outletId, now)
+  const { outlet, market, isOpenNow } = await assertSellableOutlet(request.outletId, now)
 
   const [currency, taxProfile, merchant] = await Promise.all([
     getCurrencyForCountry(outlet.countryId),
@@ -75,11 +74,6 @@ export async function priceCustomerCart(
     throw new ApiError(HttpStatus.BAD_REQUEST, "That is too many different items for one order.", "CART_TOO_LARGE")
   }
 
-  const hours = await prisma.outletOperatingHours.findMany({
-    where : { outletId: outlet.id, isActive: true, validFrom: null },
-    select: { dayOfWeek: true, openTime: true, closeTime: true, isClosed: true },
-  })
-  const isOpenNow = isOpenAt(hours as TradingDay[], now, market.timezone)
   if (!isOpenNow) {
     problems.push({
       code   : "OUTLET_CLOSED",

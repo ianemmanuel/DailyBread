@@ -1,6 +1,7 @@
 "use client"
 
-import type { OutletLifecycleStatus, OutletReviewStatus, Outlet } from "@/types/outlet"
+import type { OutletLifecycleStatus, ProfileReviewStatus } from "@repo/types/merchant-app"
+import type { Outlet } from "@/types/outlet"
 
 /** The lifecycle; a suspension over documents is told apart because the merchant can end it. */
 function AdminStatusBadge({ status, compliance }: { status: OutletLifecycleStatus; compliance: boolean }) {
@@ -11,30 +12,23 @@ function AdminStatusBadge({ status, compliance }: { status: OutletLifecycleStatu
   return null
 }
 
-function ReviewStatusBadge({ status }: { status: OutletReviewStatus }) {
+function ReviewStatusBadge({ status }: { status: ProfileReviewStatus }) {
   if (status === "AUTO_APPROVED" || status === "MANUALLY_APPROVED") return null
   if (status === "FLAGGED") {
     return <span className="badge-warning">Under Review</span>
   }
   if (status === "MANUALLY_REJECTED") {
-    return <span className="badge-danger">Rejected</span>
+    return <span className="badge-danger">Sent back</span>
   }
   return null
 }
 
-export function OutletStatusBadges({ outlet }: { outlet: Pick<Outlet, "status" | "suspendedByCompliance" | "reviewStatus" | "clearanceStatus" | "isTemporarilyClosed" | "merchantDisabledAt"> }) {
+export function OutletStatusBadges({ outlet }: { outlet: Pick<Outlet, "status" | "suspendedByCompliance" | "reviewStatus" | "clearanceStatus"> }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {outlet.merchantDisabledAt ? (
-        <span className="badge-info">Deactivated</span>
-      ) : (
-        <AdminStatusBadge status={outlet.status} compliance={outlet.suspendedByCompliance} />
-      )}
+      <AdminStatusBadge status={outlet.status} compliance={outlet.suspendedByCompliance} />
       {outlet.clearanceStatus === "PENDING_DOCUMENTS" && (
         <span className="badge-warning">Pending document</span>
-      )}
-      {outlet.isTemporarilyClosed && (
-        <span className="badge-warning">Temporarily Closed</span>
       )}
       <ReviewStatusBadge status={outlet.reviewStatus} />
     </div>

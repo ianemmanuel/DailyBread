@@ -3,8 +3,6 @@
 
 export const OUTLET_PROXIMITY_DEGREES = 0.00045
 
-export const MAX_TEMP_CLOSURE_DAYS = 7
-
 // How often the stale-flag sweep runs (in hours).
 export const MERCHANT_OPS_CRON_INTERVAL_HOURS = 6
 

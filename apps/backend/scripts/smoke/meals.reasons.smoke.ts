@@ -20,7 +20,7 @@ import type { AdminScopeContext } from "@repo/types/backend"
 import adminV1Router from "@/modules/admin/routes/v1"
 import { errorHandler } from "@/middleware/error"
 import { createActionReason, updateActionReason } from "@/modules/admin/services/admin.actionReason.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { insertMarket, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-mealreasons"
 const TZ     = "Pacific/Kiritimati"
@@ -78,7 +78,7 @@ async function sweep() {
     where: { entityId: { in: [...meals.map((m) => m.id), ...meals.map((m) => m.menuItemId), ...adminIds] } },
   })
   await prisma.auditLog.deleteMany({ where: { entityType: "MealEscalation", adminUserId: { in: adminIds } } })
-  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchants.map((v) => v.id) } } })
+  await sweepMerchants({ id: { in: merchants.map((v) => v.id) } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: adminIds } } })

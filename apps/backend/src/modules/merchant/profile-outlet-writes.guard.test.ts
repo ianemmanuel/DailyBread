@@ -4,19 +4,15 @@ import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
 /*
- * Merchant PLAN 1.7 / 1.8 guard: the Go backend is the single writer of the
- * merchant PROFILE and of the OUTLET's identity, location, delivery terms,
- * review status, primary flag and — through Compliance alone — clearance.
+ * Merchant PLAN 1.7 / 1.8 / Part 4 guard: the Go backend is the single writer
+ * of the merchant PROFILE and of the OUTLET.
  *
  * What Express may still write, and nothing else (the documented column split,
  * backend docs/table-ownership.md):
  *
  *   MerchantProfile.staleNotifiedAt   the stale-flag sweep's "already notified" mark
- *   Outlet.merchantDisabledAt,
- *   Outlet.temporarilyClosedUntil     the merchant's availability
  *
- * Outlet.clearanceStatus / clearanceUpdatedAt / adminStatus are written by NO
- * Express source. Unit tests are exempt.
+ * Unit tests are exempt.
  */
 
 const WRITE_METHODS = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]
@@ -25,7 +21,7 @@ const rawWrite = (table: string) => new RegExp(`(INSERT\\s+INTO|UPDATE|DELETE\\s
 
 const ALLOWED = {
   merchantProfile: new Set(["staleNotifiedAt"]),
-  outlet         : new Set(["merchantDisabledAt", "temporarilyClosedUntil"]),
+  outlet         : new Set<string>(),
 }
 
 const repoRoot = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "..")

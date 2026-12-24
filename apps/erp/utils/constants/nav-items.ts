@@ -127,7 +127,7 @@ export const navSections: NavSection[] = [
     /*
      * Promoted out of Merchants (2026-09-10). An outlet is a full domain here,
      * not a merchant sub-list: its own detail page, documents, moderation,
-     * clearance, inspections, go-live status and location. Ops teams work
+     * clearance, inspections, trading status and location. Ops teams work
      * outlet-first, the same reason DoorDash and Uber Eats internal tooling is
      * store-centric — and the Merchants section had grown to seven items.
      *
@@ -140,6 +140,7 @@ export const navSections: NavSection[] = [
       { label: "All outlets",  href: "/outlets",             icon: MapPin,         requiredPermission: AdminPermissions.MERCHANTS_OUTLETS_READ },
       { label: "Applications", href: "/outlets/applications", icon: FileClock,     requiredPermission: AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_READ },
       { label: "Inspections",  href: "/outlets/inspections", icon: ClipboardCheck, requiredPermission: AdminPermissions.MERCHANTS_OUTLETS_READ },
+      { label: "Readiness",    href: "/outlets/readiness",   icon: Power,          requiredPermission: AdminPermissions.SETTINGS_OUTLET_READINESS_READ },
     ],
   },
   {

@@ -2,9 +2,8 @@ import { MerchantStatus, MerchantApplicationStatus, MerchantTypeStatus } from ".
 import { GeoStatus } from "../enums/geography"
 
 import { DocumentStatus } from "../enums/document"
-import type { OutletInspectionPolicy, OutletInspectionStatus } from "./compliance"
+import type { MerchantSetupStatus } from "./outlet"
 import type { Country } from "./country"
-import type { GeographyReasonCode } from "./geography-evaluation"
 
 
 export interface MerchantUser {
@@ -162,18 +161,16 @@ export interface MerchantAccount {
 export interface MerchantAccountWithDetails extends MerchantAccount {
   merchantType : MerchantType
   merchantProfile : MerchantProfile | null
-  outlets  : OutletSummary[]
-  //* Authoritative merchant-level selling readiness (getMerchantGoLiveStatus).
-  //* Surfaced on the admin merchant detail page — never recomputed client-side.
-  goLiveStatus? : MerchantGoLiveStatus | null
+  //* How far its setup is; null when it is not ACTIVE or could not be read.
+  setupStatus?  : MerchantSetupStatus | null
 }
 
 //* Merchant profile
 
 //* Mirrors OutletReviewStatus's AUTO_APPROVED/FLAGGED/MANUALLY_APPROVED/
 //* MANUALLY_REJECTED convention exactly — see ProfileReviewStatus in
-//* schema.prisma. A profile can only be published while AUTO_APPROVED or
-//* MANUALLY_APPROVED — see publishMerchantProfile.
+//* schema.prisma. Customers see a merchant only while its profile is
+//* AUTO_APPROVED or MANUALLY_APPROVED.
 export type ProfileReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
 
 export interface ProfileFlagDetail {
@@ -213,12 +210,10 @@ export interface MerchantProfile {
   isVerifiedBadge : boolean
   isTopRated : boolean
   isCommunityFavorite : boolean
-  isPublished : boolean
   isFeatured : boolean
   totalReviews : number
   averageRating : number
   videoUrls : string[]
-  publishedAt : string | null
   //* Profanity/impersonation moderation — see admin.merchantProfile.service.ts
   reviewStatus : ProfileReviewStatus
   flagReasons : string[]
@@ -236,7 +231,7 @@ export interface MerchantProfile {
 //* Merchant-facing create/edit payload — a full-form save (not a partial
 //* PATCH), same "whole profile at once" contract as most public-profile
 //* editors. Deliberately excludes every admin/system-owned field above
-//* (isVerifiedBadge, isPublished, reviewStatus, etc.).
+//* (isVerifiedBadge, reviewStatus, etc.).
 //* One entry in an admin-curated food-taxonomy catalog, as the merchant sees it.
 export interface MerchantFoodTag {
   id         : string
@@ -291,140 +286,11 @@ export interface UpsertMerchantProfileRequest {
   foundedYear?     : number | null
 }
 
-/*
- * Roadmap "Merchant go-live gating" (CLAUDE.md) — a merchant can't go live
- * (publish its profile) without a verified payout account, a profile, and
- * at least one active outlet, following how Uber Eats/Bolt Food gate a new
- * merchant's storefront going live. Computed live, never stored — same
- * "one derived field the frontend switches UI on" convention as
- * MerchantLifecycleState. See getMerchantGoLiveStatus/publishMerchantProfile in
- * merchant.profile.service.ts.
- */
-//* Why a merchant can't publish their storefront (go live) yet. Centralised
-//* here — the same codes the backend emits and the merchant-dashboard renders,
-//* so the two can't drift. Same convention as OutletGoLiveBlocker below:
-//* audience-specific wording stays in each consumer, only the codes are shared.
-export type MerchantGoLiveBlocker =
-  | "VERIFIED_PAYOUT_ACCOUNT"  // no VERIFIED payout account
-  | "PROFILE"                  // no public profile created yet
-  | "PROFILE_UNDER_REVIEW"     // profile exists but is FLAGGED / MANUALLY_REJECTED
-  | "OUTLET"                   // no qualifying active outlet (see getMerchantGoLiveStatus)
-
-export interface MerchantGoLiveStatus {
-  hasVerifiedPayoutAccount: boolean
-  /** The state of the merchant's current payout account (default one, else the
-   *  most recent active one) — lets the setup UI say "verification pending"
-   *  / "failed" / "requires review" rather than just "not done". "NONE" =
-   *  no active payout account at all. Only VERIFIED satisfies readiness. */
-  payoutAccountState      : "NONE" | PayoutVerificationStatus
-  hasActiveOutlet         : boolean
-  hasProfile               : boolean
-  isProfileReviewClear    : boolean
-  isPublished              : boolean
-  canGoLive                : boolean
-  blockers                 : MerchantGoLiveBlocker[]
-}
-
-/*
- * Outlet go-live gating — the outlet-level counterpart to MerchantGoLiveStatus.
- * `isClearedToServe` is the outlet's own readiness (clearance, admin status,
- * review, closure) plus what Geography permits at the outlet's own point;
- * `isAcceptingOrders` folds in whether the merchant's storefront is
- * published. Computed live, never stored. See getOutletGoLiveStatus in
- * merchant.outlet.service.ts.
- */
-export type OutletClearanceStatus = "PENDING_DOCUMENTS" | "CLEARED"
-
-/*
- * Geography's part of an outlet's readiness (geography slice 9): the Go
- * backend's reason codes for the capability at the outlet's own point, copied
- * as Go answered them (never re-derived), or GEOGRAPHY_UNAVAILABLE when Go
- * could not be asked — which blocks, it never passes (fails closed).
- */
-export type OutletGeographyBlocker = GeographyReasonCode | "GEOGRAPHY_UNAVAILABLE"
-
-/*
- * Where an outlet sits and what Geography permits there (Go point policy at
- * the outlet's point; slice 9). Public names only: no zone level, state or
- * configuration, and nothing about restrictions (decision 16). The outlet's
- * own capabilities at its location — not whether any customer can be served
- * (that needs a destination: delivery policy).
- */
-export interface OutletGeography {
-  /** False when the Go backend could not be asked: every capability reads false. */
-  available   : boolean
-  area        : { id: string; publicName: string } | null
-  zone        : { id: string; publicName: string } | null
-  capabilities: {
-    ordering        : boolean
-    platformDelivery: boolean
-    merchantDelivery: boolean
-    pickup          : boolean
-    mealPlans       : boolean
-  }
-}
-
-export type OutletGoLiveBlocker =
-  | "PENDING_DOCUMENTS"          // a required CRITICAL outlet document isn't approved yet
-  | "REVIEW_REJECTED"            // an admin rejected the outlet in content review
-  | "OUTLET_SUSPENDED"           // admin-suspended
-  | "OUTLET_SUSPENDED_COMPLIANCE"// suspended by Compliance: a requirement whose document lapsed or is missing
-  | "OUTLET_BANNED"              // decommissioned (terminal; the legacy name is kept)
-  | "OUTLET_PENDING_ACTIVATION"  // registered, not yet activated by DailyBread
-  | "TEMPORARILY_CLOSED"         // merchant closed it temporarily
-  | "MERCHANT_NOT_LIVE"            // the merchant hasn't published their storefront
-  | "OUTLET_DEACTIVATED"        // the merchant deactivated this outlet themselves (Outlet.merchantDisabledAt)
-  | OutletGeographyBlocker       // Geography does not permit ordering at the outlet's point (Go's reasons)
-
-export interface OutletGoLiveStatus {
-  outletId         : string
-  clearanceStatus  : OutletClearanceStatus
-  isClearedToServe : boolean
-  isAcceptingOrders: boolean
-  merchantPublished  : boolean
-  blockers         : OutletGoLiveBlocker[]
-  /** The documents that decide the outlet's clearance (its own, and any of the merchant's that stop it) and where each stands. */
-  criticalDocuments: Array<{
-    documentTypeId: string
-    name          : string
-    status        : "MISSING" | "PENDING_REVIEW" | "APPROVED" | "EXPIRED" | "REJECTED" | "INVALIDATED" | "EXPIRY_MISSING"
-  }>
-  geography: OutletGeography
-}
-
-/** The merchant and the ERP read the same go-live status: it carries nothing internal. */
-export type MerchantOutletGoLiveStatus = OutletGoLiveStatus
-
 //* Admin-facing profile row — the cross-merchant moderation queue at
 //* /merchants/profiles needs the owning merchant's name/country alongside the
 //* profile itself, same shape convention as MerchantAppeal's admin rows.
 export interface MerchantProfileWithMerchant extends MerchantProfile {
   merchant: { id: string; legalBusinessName: string; countryId: string }
-}
-
-//* Why an outlet can't offer meal plans yet. `getOutletMealPlanReadiness` is
-//* the single chokepoint a future meal-plan-creation flow calls — meal-plan
-//* ordering itself isn't built yet, so this is the resolver, not an enforced
-//* gate anywhere today beyond what it surfaces on the dashboards.
-export type OutletMealPlanBlocker =
-  | "NOT_CLEARED_TO_SERVE"     // the outlet isn't even cleared for on-demand yet
-  | OutletGeographyBlocker     // Geography does not permit meal plans at the outlet's point (Go's reasons)
-  | "INSPECTION_REQUIRED"      // no inspection on record and the country requires one
-  | "INSPECTION_SCHEDULED"     // a visit is booked but hasn't happened
-  | "INSPECTION_IN_PROGRESS"   // a visit is underway, no outcome yet
-  | "INSPECTION_FAILED"        // the most recent inspection failed
-  | "INSPECTION_EXPIRED"       // passed once, but past its re-inspection date
-
-export interface OutletMealPlanReadiness {
-  outletId            : string
-  eligible            : boolean
-  policy              : OutletInspectionPolicy
-  /** Go's mealPlans capability at the outlet's point is effective. */
-  geographyAllowsMealPlans: boolean
-  inspectionRequired  : boolean
-  inspectionStatus    : OutletInspectionStatus | null
-  inspectionValidUntil: string | null
-  blockers            : OutletMealPlanBlocker[]
 }
 
 
@@ -452,17 +318,6 @@ export interface MerchantDocument {
   version : number
   createdAt : string
   updatedAt : string
-}
-
-// Minimal outlet shape used as a relation on MerchantAccount
-// Full Outlet type lives in outlet.ts
-export interface OutletSummary {
-  id : string
-  name : string
-  cityId : string
-  adminStatus : string
-  isMainStore : boolean
-  createdAt   : string
 }
 
 
@@ -546,13 +401,10 @@ export interface MerchantSessionData {
   }
   application   : MerchantSessionApplication | null
   merchantAccount : MerchantSessionAccount | null
-  //* Merchant-level selling readiness — the authoritative getMerchantGoLiveStatus
-  //* result, attached by the session controller (one extra awaited call, same
-  //* "kept out of the pure session transform" pattern the admin module uses
-  //* for hasOpenComplianceIssues). Present only when state is ACTIVE — null
-  //* everywhere else (no account, or SUSPENDED/BANNED). Never recomputed
-  //* client-side; the frontend renders straight off this.
-  goLiveStatus  : MerchantGoLiveStatus | null
+  //* How far an ACTIVE merchant's setup is, and whether it sells (Go's
+  //* answer, rendered as-is). Null in every other state, and when it could not
+  //* be read: unknown, never "not set up".
+  setupStatus   : MerchantSetupStatus | null
   /** Optional: the Go backend serves it; an older answer has none. */
   membership?   : MerchantSessionMembership | null
 }

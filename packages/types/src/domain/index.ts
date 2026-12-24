@@ -1,6 +1,7 @@
 export * from "./admin"
 export * from "./geography"
 export * from "./merchant"
+export * from "./outlet"
 export * from "./city"
 export * from "./country"
 export * from "./finance"

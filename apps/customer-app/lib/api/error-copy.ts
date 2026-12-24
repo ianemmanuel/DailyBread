@@ -12,7 +12,7 @@ import { ClientApiError } from "@/lib/api/client"
  * the code decides the copy and the message is the fallback.
  *
  * This is the storefront's half of the same split the backend already makes
- * with `SERVICEABILITY_COPY` and `MerchantGoLiveBlocker`: one code, one meaning,
+ * with `SERVICEABILITY_COPY` and `MerchantSetupItem`: one code, one meaning,
  * and the wording can change without touching a service.
  *
  * Anything unmapped falls through to the server's own message, so a new code
@@ -43,6 +43,7 @@ const COPY: Record<string, string> = {
   // ── Infrastructure ───────────────────────────────────────────────────────
   BACKEND_URL_MISSING: "We can't reach DailyBread right now. Please try again shortly.",
   GEOGRAPHY_UNAVAILABLE: "We can't check locations right now. Please try again in a moment.",
+  OUTLETS_UNAVAILABLE: "We can't check which places are open right now. Please try again in a moment.",
   MARKETS_UNAVAILABLE: "We couldn't check that address just now. Please try again.",
   UNKNOWN_ERROR: "Something went wrong on our side. Please try again.",
 }

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { clientFetch } from "@/lib/api/client"
 import { useRefreshServerState } from "./server-refresh"
 import type {
-  MerchantProfile, UpsertMerchantProfileRequest, MerchantGoLiveStatus, MerchantFoodTagOptions,
+  MerchantProfile, UpsertMerchantProfileRequest, MerchantFoodTag, MerchantFoodTagOptions, OutletProfile, SaveOutletProfileRequest,
 } from "@repo/types/merchant-app"
 
 /*
@@ -14,9 +14,8 @@ import type {
  */
 
 export const profileKeys = {
-  profile     : ["profile"] as const,
-  goLiveStatus: ["profile", "goLiveStatus"] as const,
-  foodTags    : ["profile", "foodTags"] as const,
+  profile : ["profile"] as const,
+  foodTags: ["profile", "foodTags"] as const,
 }
 
 export function useMerchantProfile() {
@@ -39,21 +38,9 @@ export function useMerchantFoodTags() {
   })
 }
 
-export function useGoLiveStatus() {
-  return useQuery({
-    queryKey: profileKeys.goLiveStatus,
-    queryFn : () => clientFetch<MerchantGoLiveStatus>("/api/profile/go-live-status"),
-  })
-}
-
-function invalidateProfile(queryClient: ReturnType<typeof useQueryClient>) {
-  queryClient.invalidateQueries({ queryKey: profileKeys.profile })
-  queryClient.invalidateQueries({ queryKey: profileKeys.goLiveStatus })
-}
-
 export function useUpsertMerchantProfile() {
   const queryClient = useQueryClient()
-  // Profile state and publication are go-live readiness; see server-refresh.ts.
+  // The profile is part of the setup status; see server-refresh.ts.
   const refreshServer = useRefreshServerState()
   return useMutation({
     mutationFn: (input: UpsertMerchantProfileRequest) =>
@@ -61,26 +48,25 @@ export function useUpsertMerchantProfile() {
         method: "PUT",
         body  : JSON.stringify(input),
       }),
-    onSuccess: () => { invalidateProfile(queryClient); refreshServer() },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: profileKeys.profile }); refreshServer() },
   })
 }
 
-export function usePublishProfile() {
-  const queryClient = useQueryClient()
-  // Profile state and publication are go-live readiness; see server-refresh.ts.
-  const refreshServer = useRefreshServerState()
-  return useMutation({
-    mutationFn: () => clientFetch<MerchantProfile>("/api/profile/publish", { method: "POST" }),
-    onSuccess : () => { invalidateProfile(queryClient); refreshServer() },
+/** The business categories the merchant's country offers. Empty until an admin enables some. */
+export function useBusinessCategories() {
+  return useQuery({
+    queryKey : ["profile", "businessCategories"] as const,
+    queryFn  : () => clientFetch<{ businessCategories: MerchantFoodTag[]; max: number }>("/api/profile/business-categories"),
+    staleTime: 5 * 60 * 1000,
   })
 }
 
-export function useUnpublishProfile() {
-  const queryClient = useQueryClient()
-  // Profile state and publication are go-live readiness; see server-refresh.ts.
+/** What one outlet says in place of the business profile. */
+export function useSaveOutletProfile(outletId: string) {
   const refreshServer = useRefreshServerState()
   return useMutation({
-    mutationFn: () => clientFetch<MerchantProfile>("/api/profile/unpublish", { method: "POST" }),
-    onSuccess : () => { invalidateProfile(queryClient); refreshServer() },
+    mutationFn: (input: SaveOutletProfileRequest) =>
+      clientFetch<OutletProfile>(`/api/outlets/${encodeURIComponent(outletId)}/profile`, { method: "PUT", body: JSON.stringify(input) }),
+    onSuccess: refreshServer,
   })
 }

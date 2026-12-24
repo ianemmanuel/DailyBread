@@ -1,15 +1,14 @@
-import { MapPin, Phone, Mail, Star, Utensils, UtensilsCrossed } from "lucide-react"
-import type { Outlet } from "@/types/outlet"
+import { MapPin, Phone, Mail, Star, Utensils } from "lucide-react"
+import type { MerchantOutletDetail } from "@repo/types/merchant-app"
 
 /*
- * The outlet at a glance — address, contact, cuisines and the two numbers a
- * merchant actually checks. Everything editable lives further down the page; this
+ * The outlet at a glance — address, contact, cuisines and rating. Everything editable lives further down the page; this
  * is the header they read, not a form.
  *
  * Previously the two stats sat in a boxed three-column grid that took the full
  * height of the card to show two digits and a status dot. They are chips now,
  * and the dot is gone: the outlet's real status is already stated twice above
- * this card, in the page header badges and the go-live panel.
+ * this card, in the page header badges and the trading panel.
  */
 
 function ContactLine({
@@ -54,7 +53,7 @@ function StatChip({
   )
 }
 
-export function OutletDetailHero({ outlet }: { outlet: Outlet }) {
+export function OutletDetailHero({ outlet }: { outlet: MerchantOutletDetail }) {
   const fullAddress = [outlet.addressLine1, outlet.neighborhood, outlet.city?.name]
     .filter(Boolean)
     .join(", ")
@@ -78,11 +77,6 @@ export function OutletDetailHero({ outlet }: { outlet: Outlet }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <StatChip
-          icon={UtensilsCrossed}
-          label={outlet._count?.meals === 1 ? "meal" : "meals"}
-          value={outlet._count?.meals ?? 0}
-        />
         <StatChip
           icon={Star}
           // A bare rating with no volume behind it is misleading, so the chip

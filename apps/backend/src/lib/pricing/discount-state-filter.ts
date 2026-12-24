@@ -21,7 +21,7 @@ import type { DiscountLifecycleInput, DiscountState } from "./discount"
  */
 
 export interface StateMatchInput extends DiscountLifecycleInput {
-  /** Whether the owning merchant's storefront is published. */
+  /** Whether the owning merchant is selling: one of its outlets may trade. */
   merchantIsLive: boolean
 }
 

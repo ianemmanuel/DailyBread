@@ -16,7 +16,7 @@ const MIN_JUSTIFICATION = 10
 
 const CREATES: Record<ReviewKind, string> = {
   merchant: "This creates the merchant account. It does not clear the merchant's compliance or open any outlet.",
-  outlet  : "This creates the outlet, waiting for activation. It stays closed until its clearance, inspection and go-live checks are met.",
+  outlet  : "This creates the outlet, waiting for activation. It starts trading once its requirements are met and it is activated.",
 }
 
 interface Props {

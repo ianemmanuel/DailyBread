@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation"
 import { PageGrid, SectionGrid } from "@/components/dashboard/layout/DashboardShell"
 import { OutletDetailHeader } from "@/components/outlets/OutletDetailHeader"
-import { OutletGoLivePanel } from "@/components/outlets/OutletGoLivePanel"
+import { OutletTradingPanel } from "@/components/outlets/OutletTradingPanel"
 import { OutletFlagNotice } from "@/components/outlets/OutletFlagNotice"
 import { OutletDetailHero } from "@/components/outlets/OutletDetailHero"
 import { OutletHoursCard } from "@/components/outlets/OutletHoursCard"
 import { OutletInspectionCard } from "@/components/outlets/OutletInspectionCard"
+import { OutletProfileSection } from "@/components/outlets/OutletProfileSection"
 import { OutletEditSections } from "@/components/outlets/OutletEditSections"
-import { getOutlet } from "@/lib/merchant/outlets"
+import { getOutlet, getOutletProfile } from "@/lib/merchant/outlets"
 import { requireSetupAccess } from "@/lib/merchant/guards"
 import { canUse } from "@/lib/merchant/access"
 import { ReopenOutletButton } from "@/components/outlets/OutletApplicationActions"
@@ -27,15 +28,18 @@ export default async function OutletDetailsPage({
   const { id } = await params
   const outlet = await getOutlet(id)
   if (!outlet) notFound()
+  const may = (permission: string) => canUse(session.membership, permission)
+  const editsProfile = may("outlets.profile.manage") && outlet.status !== "DECOMMISSIONED"
+  const profile = editsProfile ? await getOutletProfile(id) : null
 
   return (
     <PageGrid>
       <OutletDetailHeader outlet={outlet} />
 
       {outlet.reviewStatus === "FLAGGED" && <OutletFlagNotice reasons={outlet.flagReasons} />}
-      {outlet.goLiveStatus && <OutletGoLivePanel status={outlet.goLiveStatus} />}
+      <OutletTradingPanel outlet={outlet} canControl={may("outlets.availability.manage")} />
 
-      {outlet.status === "DECOMMISSIONED" && canUse(session.membership, "outlets.manage") && (
+      {outlet.status === "DECOMMISSIONED" && may("outlets.manage") && (
         <div><ReopenOutletButton outletId={outlet.id} /></div>
       )}
 
@@ -43,12 +47,14 @@ export default async function OutletDetailsPage({
         <div className="lg:col-span-2">
           <OutletDetailHero outlet={outlet} />
         </div>
-        <OutletHoursCard outletId={outlet.id} existing={outlet.operatingHours} />
+        <OutletHoursCard outletId={outlet.id} schedule={outlet.operatingHours} canEdit={may("outlets.hours.manage")} />
       </SectionGrid>
 
-      <OutletInspectionCard outletId={outlet.id} readiness={outlet.mealPlanReadiness} />
+      <OutletInspectionCard outletId={outlet.id} readiness={outlet.mealPlans} />
 
-      <OutletEditSections outlet={outlet} />
+      {editsProfile && <OutletProfileSection profile={profile} />}
+
+      <OutletEditSections outlet={outlet} canEdit={may("outlets.manage")} canManageDocuments={may("documents.manage")} />
     </PageGrid>
   )
 }

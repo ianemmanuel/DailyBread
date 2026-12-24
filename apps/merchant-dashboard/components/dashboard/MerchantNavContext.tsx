@@ -5,7 +5,7 @@ import { createContext, useContext } from "react"
 /*
  * Carries what the client sidebar needs from the server-resolved session
  * ((dashboard)/layout.tsx, one getMerchantSession per request): the
- * selling-ready flag (from the authoritative getMerchantGoLiveStatus) and who
+ * selling-ready flag (the backend's setup status, see isSellingReady) and who
  * is signed in. No nav component fetches the session itself.
  */
 export interface MerchantIdentity {

@@ -10,7 +10,7 @@
  *                           no dashboard UI yet
  *   3. admin moderation   — the REAL admin merchant router (permission gate →
  *                           controller → service → audit)
- *   4. customer visibility — every rule in customer.visibility.ts, flipped one
+ *   4. customer visibility — every rule of what a customer may see, flipped one
  *                           at a time, through the real storefront, city browse
  *                           and cart services
  *   5. pricing            — base, outlet override, offer, tax, currency
@@ -52,7 +52,7 @@ import { drainAuditQueue } from "@/services/audit"
 import { getStorefront } from "@/modules/customer/services/customer.storefront.service"
 import { discoverCityOutlets } from "@/modules/customer/services/customer.discovery.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { founderContext, insertMarket, OPEN_ALL_DAY, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 import { clearCurrencyCache, getCurrencyForCountry } from "@/modules/finance"
 import { R2Service } from "@/lib/r2/r2.service"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
@@ -101,13 +101,8 @@ const app = express()
 app.use(express.json())
 /* Stands in for merchantAuthChain (verifyMerchantToken + loadMerchantContext), which
  * routes/index.ts runs before merchantRoutes — everything BELOW this is real. */
-app.use("/api/merchant", (req, _res, next) => {
-  if (merchantCtx) {
-    (req as unknown as Json).merchant = {
-      user: { id: merchantCtx.userId, email: "", isActive: true, isBanned: false, banReason: null, bannedAt: null },
-      application: null, account: null, state: merchantCtx.state,
-    }
-  }
+app.use("/api/merchant", async (req, _res, next) => {
+  if (merchantCtx) (req as unknown as Json).merchant = await founderContext(merchantCtx.userId, merchantCtx.state)
   next()
 }, merchantRoutes)
 /* Stands in for adminAuthChain, which admin/routes/index.ts runs before
@@ -168,8 +163,7 @@ async function sweep() {
     ...[...stagedKeys].map((k) => R2Service.deleteObject(k).catch(() => undefined)),
   ])
   await prisma.auditLog.deleteMany({ where: { entityType: "MenuItem", entityId: { in: items.map((i) => i.id) } } })
-  // Merchant cascades: profile, outlets → meals/meal plans, menu, discounts, notifications.
-  await prisma.merchantAccount.deleteMany({ where: { id: { in: merchantIds } } })
+  await sweepMerchants({ id: { in: merchantIds } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   await sweepGeography(MARKER)
@@ -190,7 +184,7 @@ async function makeMerchant(tag: string, countryId: string, merchantTypeId: stri
       businessPhone: `+999${tag === "a" ? "1" : "2"}000000`,
       ownerFirstName: "Smoke", ownerLastName: tag.toUpperCase(), businessAddress: "1 Test Road",
       status: "ACTIVE",
-      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, isPublished: true, reviewStatus: "AUTO_APPROVED" } },
+      merchantProfile: { create: { displayName: `${MARKER} ${tag}`, reviewStatus: "AUTO_APPROVED" } },
     },
   })
   return { userId: user.id, id: account.id }
@@ -201,7 +195,8 @@ async function makeOutlet(merchantId: string, cityId: string, name: string) {
     data: {
       merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
       latitude: WEST.latitude, longitude: WEST.longitude, deliveryRadius: 5,
-      adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        operatingHours: { create: OPEN_ALL_DAY },
     },
   })
 }
@@ -1080,21 +1075,20 @@ async function main() {
 
     await outletHiddenWhen("inactive merchant (SUSPENDED)", v({ status: "SUSPENDED" }), v({ status: "ACTIVE" }))
     await outletHiddenWhen("deleted merchant", v({ deletedAt: new Date() }), v({ deletedAt: null }))
-    await outletHiddenWhen("unpublished merchant", vp({ isPublished: false }), vp({ isPublished: true }))
     await outletHiddenWhen("merchant profile not approved", vp({ reviewStatus: "FLAGGED" }), vp({ reviewStatus: "AUTO_APPROVED" }))
-    await outletHiddenWhen("inactive outlet (SUSPENDED)", ol({ adminStatus: "SUSPENDED" }), ol({ adminStatus: "ACTIVE" }))
-    await outletHiddenWhen("outlet suspended for compliance", ol({ adminStatus: "SUSPENDED_COMPLIANCE" }), ol({ adminStatus: "ACTIVE" }))
-    await outletHiddenWhen("disabled outlet", ol({ merchantDisabledAt: new Date() }), ol({ merchantDisabledAt: null }))
+    await outletHiddenWhen("outlet not activated yet", ol({ status: "PENDING_ACTIVATION" }), ol({ status: "ACTIVE" }))
     await outletHiddenWhen("deleted outlet", ol({ deletedAt: new Date() }), ol({ deletedAt: null }))
     await outletHiddenWhen("uncleared outlet", ol({ clearanceStatus: "PENDING_DOCUMENTS" }), ol({ clearanceStatus: "CLEARED" }))
     await outletHiddenWhen("outlet review not approved", ol({ reviewStatus: "FLAGGED" }), ol({ reviewStatus: "AUTO_APPROVED" }))
-    await outletHiddenWhen("temporarily closed outlet", ol({ temporarilyClosedUntil: new Date(Date.now() + 3_600_000) }), ol({ temporarilyClosedUntil: null }))
-    // The closure ends by the clock alone: a reopen time in the past needs no job to lift it.
-    await ol({ temporarilyClosedUntil: new Date(Date.now() - 60_000) })()
+    // Closed is not hidden: customers see the place and its menu, and cannot order from it.
+    await prisma.outletOperatingHours.updateMany({ where: { outletId: o1.id }, data: { isClosed: true } })
     try {
       const sf = await storefrontOrNull(o1.id)
-      check("a temporary closure whose time has passed → sellable again, nothing had to run", sf !== null && (await cityIds()).includes(o1.id), { storefront: sf !== null })
-    } finally { await ol({ temporarilyClosedUntil: null })() }
+      const cart = await priceCustomerCart({ outletId: o1.id, lines: [{ menuItemId: probe.id, quantity: 1, selectedOptionIds: [] }] })
+      check("outside its hours → still listed, shown closed, cart says OUTLET_CLOSED",
+        sf !== null && sf.isAcceptingOrders === false && (await cityIds()).includes(o1.id) && cart.problems.some((p) => p.code === "OUTLET_CLOSED"),
+        { storefront: sf?.isAcceptingOrders, problems: cart.problems })
+    } finally { await prisma.outletOperatingHours.updateMany({ where: { outletId: o1.id }, data: { isClosed: false } }) }
     // Geography decides from the outlet's POINT: moved into the zone that takes no orders.
     await outletHiddenWhen("outlet in a zone that takes no orders", ol({ longitude: EAST.longitude }), ol({ longitude: WEST.longitude }))
     await outletHiddenWhen("country not open to customers",
@@ -1128,7 +1122,7 @@ async function main() {
 
     {
       // The outlet's LAST sellable dish going away removes the outlet too —
-      // sellableOutletWhere requires `meals: { some: … }`.
+      // An outlet with nothing to sell is not offered.
       await prisma.meal.updateMany({ where: { outletId: o1.id }, data: { adminStatus: "SUSPENDED" } })
       check("an outlet with nothing sellable is not listed at all", (await storefrontOrNull(o1.id)) === null && !(await cityIds()).includes(o1.id))
       await prisma.meal.updateMany({ where: { outletId: o1.id }, data: { adminStatus: "ACTIVE" } })

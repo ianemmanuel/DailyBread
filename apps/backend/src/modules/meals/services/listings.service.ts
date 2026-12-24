@@ -22,7 +22,7 @@ import {
 } from "../lib/listings.rules"
 import { resolveMarketReach, marketReachForOutlet } from "./marketReach"
 import { isCountryWide } from "@/lib/permissions/single-scope"
-import { isTemporarilyClosed } from "@/lib/outlet/temporaryClosure"
+import { offeredOutlets } from "@/lib/outlets"
 
 const serviceLog = logger.child({ module: "admin-meal-listing-service" })
 
@@ -281,7 +281,7 @@ export async function loadListingInScope(mealId: string, scope: AdminScopeContex
 export async function getListingForAdmin(mealId: string, scope: AdminScopeContext) {
   const row = await loadListingInScope(mealId, scope)
 
-  const [detail, outlet, sellable, names, currency, history, openEscalation] = await Promise.all([
+  const [detail, outlet, offered, sellable, names, currency, history, openEscalation] = await Promise.all([
     prisma.menuItem.findUniqueOrThrow({
       where : { id: row.menuItemId },
       select: {
@@ -327,9 +327,11 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       select: {
         addressLine1: true, neighborhood: true,
         status: true, reviewStatus: true, clearanceStatus: true,
-        temporarilyClosedUntil: true,
       },
     }),
+    // Whether customers can be offered the outlet, and whether it is open now:
+    // Merchant Management's answer. The why is on the outlet's own page.
+    offeredOutlets([row.outletId]),
     // THE answer to "is the dish half sellable", from the very predicate every
     // customer read embeds — never re-derived. `blockers` only explains it.
     prisma.meal.count({ where: { id: mealId, ...SELLABLE_MEAL_WHERE } }),
@@ -450,10 +452,12 @@ export async function getListingForAdmin(mealId: string, scope: AdminScopeContex
       ...base.outlet,
       addressLine1       : outlet.addressLine1,
       neighborhood       : outlet.neighborhood,
-      adminStatus        : outlet.status, // the lifecycle; the legacy marker is ACTIVE on every row
+      status             : outlet.status,
       reviewStatus       : outlet.reviewStatus,
       clearanceStatus    : outlet.clearanceStatus,
-      isTemporarilyClosed: isTemporarilyClosed(outlet.temporarilyClosedUntil, new Date()),
+      /** Customers can be offered this outlet at all, and order from it now. */
+      isTrading          : offered.length === 1,
+      isOpenNow          : offered[0]?.acceptingOrders ?? false,
     },
   }
 }

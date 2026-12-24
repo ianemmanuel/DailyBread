@@ -4,7 +4,7 @@ import type { DiscountState, DiscountDay } from "@/lib/queries/discounts"
  * The one place a discount state is put into words.
  *
  * The backend returns a code and never a sentence — same split as
- * MerchantGoLiveBlocker and lib/readiness.ts — so the list, the detail panel and
+ * MerchantSetupItem and lib/readiness.ts — so the list, the detail panel and
  * any future email describe the same state identically.
  */
 
@@ -27,8 +27,8 @@ export const DISCOUNT_STATE_META: Record<DiscountState, StateMeta> = {
     tone : "waiting",
   },
   AWAITING_GO_LIVE: {
-    label: "Waiting for you to go live",
-    hint : "The dates are right, but your storefront isn't published yet, so nobody can reach it. It starts the moment you publish.",
+    label: "Waiting for a location",
+    hint : "The dates are right, but none of your locations can take orders yet. It starts on its own once one can.",
     tone : "waiting",
   },
   PAUSED: {

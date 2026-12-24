@@ -3,7 +3,7 @@
 import { CalendarClock, CheckCircle2, CircleAlert, Clock, ShieldOff, Ban } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useOutletInspections } from "@/lib/queries/outlet-inspections"
-import type { OutletInspectionStatus, OutletMealPlanReadiness } from "@/types/outlet"
+import type { OutletInspectionStatus, OutletMealPlans } from "@repo/types/merchant-app"
 
 /*
  * Read-only view of this outlet's premises inspection. Required (in most
@@ -28,7 +28,7 @@ export function OutletInspectionCard({
   outletId, readiness,
 }: {
   outletId: string
-  readiness?: OutletMealPlanReadiness
+  readiness?: OutletMealPlans
 }) {
   const { data, isLoading } = useOutletInspections(outletId)
 

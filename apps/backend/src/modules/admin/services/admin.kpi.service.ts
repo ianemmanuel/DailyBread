@@ -186,7 +186,7 @@ export async function getMerchantKPIs( scope: AdminScopeContext ): Promise<Merch
   }
 }
 
-//* Outlet KPIs-Tracks: total non-deleted, active (adminStatus = ACTIVE) + trend.
+//* Outlet KPIs-Tracks: total non-deleted, active (the lifecycle) + trend.
 
 export async function getOutletKPIs( scope: AdminScopeContext ): Promise<OutletKPIs> {
   const where = outletWhere(scope)
@@ -194,7 +194,7 @@ export async function getOutletKPIs( scope: AdminScopeContext ): Promise<OutletK
 
   const [total, active, totalLastMonth] = await prisma.$transaction([
     prisma.outlet.count({ where: { ...where, deletedAt: null } }),
-    prisma.outlet.count({ where: { ...where, deletedAt: null, status: "ACTIVE", adminStatus: "ACTIVE" } }),
+    prisma.outlet.count({ where: { ...where, deletedAt: null, status: "ACTIVE" } }),
     prisma.outlet.count({ where: { ...where, deletedAt: null, createdAt: { lt: thisMonth } } }),
   ])
 

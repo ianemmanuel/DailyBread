@@ -113,9 +113,11 @@ export interface AdminListingDetail extends Omit<AdminListingRow, "dish" | "outl
   outlet: AdminListingRow["outlet"] & {
     addressLine1       : string
     neighborhood       : string | null
-    adminStatus        : string
-    reviewStatus       : string
-    clearanceStatus    : string
-    isTemporarilyClosed: boolean
+    status         : string
+    reviewStatus   : string
+    clearanceStatus: string
+    /** Customers can be offered this outlet at all, and order from it now. */
+    isTrading      : boolean
+    isOpenNow      : boolean
   }
 }

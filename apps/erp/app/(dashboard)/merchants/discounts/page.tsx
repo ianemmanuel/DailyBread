@@ -35,7 +35,7 @@ const PAGE_SIZE = 20
 const STATE_OPTIONS: FilterStatusOption[] = [
   { value: "RUNNING",          label: "Running",            dot: "bg-success" },
   { value: "SCHEDULED",        label: "Scheduled",          dot: "bg-info" },
-  { value: "AWAITING_GO_LIVE", label: "Waiting on go-live", dot: "bg-warning" },
+  { value: "AWAITING_GO_LIVE", label: "Waiting for an outlet", dot: "bg-warning" },
   { value: "PAUSED",           label: "Paused by merchant",   dot: "bg-muted-foreground" },
   { value: "SUSPENDED",        label: "Stopped by us",      dot: "bg-destructive" },
   { value: "EXPIRED",          label: "Finished",           dot: "bg-muted-foreground" },

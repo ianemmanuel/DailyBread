@@ -202,8 +202,8 @@ export function DiscountForm({ discount }: Props) {
       {!context.merchantIsLive && (
         <p className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/40 px-4 py-3 text-sm text-[var(--muted-foreground)]">
           <Info className="mt-0.5 size-4 shrink-0" />
-          You can set this up now. It won&apos;t reach anyone until your storefront is published, and
-          then it starts on its own.
+          You can set this up now. It won&apos;t reach anyone until one of your locations can take
+          orders, and then it starts on its own.
         </p>
       )}
 

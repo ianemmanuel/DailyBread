@@ -91,7 +91,7 @@ describe("documents and compliance are the Go backend's (merchant PLAN Part 3)",
   it("the merchant's document and inspection routes are gone", () => {
     const paths = (ls: Layer[]): string[] => ls.flatMap((l) => (l.route ? [l.route.path] : paths(l.handle?.stack ?? [])))
     const all = paths((merchantV1 as unknown as { stack: Layer[] }).stack)
-    expect(all).toContain("/:id/operating-hours")
+    expect(all).toContain("/banks")
     expect(all.filter((p) => /document|inspection|presign|upsert/i.test(p) && !/payout|proof|image|media/i.test(p))).toEqual([])
   })
 

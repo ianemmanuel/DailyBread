@@ -5,15 +5,14 @@ import type {
   CityDiscoveryResult, CustomerCurrency, DiscoveryFilters, DiscoveryOutlet, DiscoveryResult, Serviceability,
 } from "@repo/types/backend"
 
-/** One cuisine tag as every customer surface shows it. */
-type Cuisine = { id: string; name: string; slug: string }
+import { flattenCuisineLinks, resolveOutletCuisines, type CuisineTag } from "@/lib/menu/cuisines"
 import { sortOutlets, type DiscoverySort, type RankableOutlet } from "./customer.discovery"
 import { marketBySlug, pointPolicy, toServiceability, type LatLng } from "./customer.geography"
 import {
   SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE,
   OFFER_SELECT, offerAppliesNow, sortOffersStable, toDiscountOffer, type OfferRow,
 } from "@/modules/meals"
-import { eligibleMarketOutlets, eligibleOutletsNear, type MarketRef } from "./customer.eligibleOutlets"
+import { eligibleMarketOutlets, eligibleOutletsNear, type EligibleMarketOutlet, type MarketRef, type OutletFilter } from "./customer.eligibleOutlets"
 import { signKey } from "./customer.presentation"
 import { getCurrencyForCountry } from "@/modules/finance"
 
@@ -22,28 +21,26 @@ import { getCurrencyForCountry } from "@/modules/finance"
  *
  * ─── Shape, and why it is two phases ─────────────────────────────────────────
  *
- * Distance cannot be expressed in a Prisma filter (no PostGIS here), so it has
- * to be computed in application code. Naively that means loading every outlet
- * with all its relations and filtering afterwards, which is the "scan with a
- * page-shaped hole" this codebase already rejected once for the admin discount
- * list.
+ * Whether an outlet may be offered is Merchant Management's answer, not a
+ * column, and distance cannot be expressed in a Prisma filter. Naively that
+ * means loading every outlet with all its relations and filtering afterwards,
+ * which is the "scan with a page-shaped hole" this codebase already rejected
+ * once for the admin discount list.
  *
  * Instead:
  *
- *   PHASE 1 — a narrow query. The eligibility rules and every filter that CAN
- *     be expressed in SQL are applied, bounded by a latitude/longitude box that
- *     uses Outlet's @@index([latitude, longitude]). Only the columns ranking
- *     needs are selected, so the rows are cheap even when there are many.
- *     Distance and open-now are then applied in memory, Geography is asked
- *     about every surviving candidate in batches (customer.eligibleOutlets),
- *     and only then is the result sorted, paged and counted.
+ *   PHASE 1 — which outlets. Go names those that may be offered around the
+ *     point (or in the market); a narrow query applies every filter that CAN be
+ *     expressed in SQL and selects only the columns ranking needs. Distance is
+ *     applied in memory, Geography is asked about every surviving candidate
+ *     (customer.eligibleOutlets), and only then is the result sorted, paged and
+ *     counted.
  *
  *   PHASE 2 — the full read for ONE page of ids: profile, media, cuisines,
  *     offers. The expensive work is bounded by the page size, not by the city.
  *
- * MAX_CANDIDATE_SCAN bounds phase 1 honestly rather than pretending it is
- * unbounded. The upgrade when a market outgrows it is PostGIS and an ST_DWithin
- * index, at which point distance moves into SQL and phase 1 becomes a normal
+ * Go bounds phase 1 and says when it did. The upgrade when a market outgrows it
+ * is distance in SQL (PostGIS), at which point phase 1 becomes a normal
  * paginated query — noted here so the next person does not have to rediscover
  * it.
  */
@@ -145,15 +142,17 @@ export async function discoverOutlets(
     merchantId: string
     etaMinMinutes: number
     market: MarketRef
+    profile: Profile
     platformDelivers: boolean
   }
-  const ranked: FeedRow[] = eligible.map(({ outlet, distanceMeters, eta, isOpenNow, market, platformDelivers }) => {
+  const ranked: FeedRow[] = eligible.map(({ outlet, distanceMeters, eta, isOpenNow, market, profile, platformDelivers }) => {
     const offers = offersByMerchant.get(outlet.merchantId) ?? []
     const liveOffer = offers.find((o) => offerAppliesNow(o, outlet.id, true, now, market.timezone))
     return {
       id            : outlet.id,
       merchantId      : outlet.merchantId,
       market,
+      profile,
       platformDelivers,
       distanceMeters,
       rating        : outlet.ratings,
@@ -191,6 +190,7 @@ export async function discoverOutlets(
       distanceMeters: row.distanceMeters,
       eta           : { minMinutes: row.etaMinMinutes, maxMinutes: row.etaMaxMinutes },
       market        : row.market,
+      profile       : row.profile,
       platformDelivers: row.platformDelivers,
     })),
     offersByMerchant, now,
@@ -202,64 +202,69 @@ export async function discoverOutlets(
     total   : sorted.length,
     page,
     pageSize,
-    availableCuisines: await countCuisines(sorted.map((r) => r.id)),
+    availableCuisines: await countCuisines(sorted),
   }
 }
 
 // ─── Phase 1 helpers ─────────────────────────────────────────────────────────
 
-/** Everything a customer filter can say in SQL. Anything needing distance or a
- *  polygon is applied after the query instead. */
-function buildFilterWhere(filters: DiscoveryFilters): Prisma.OutletWhereInput {
-  const clauses: Prisma.OutletWhereInput[] = []
+/** Everything a customer filter can say in SQL; what an outlet PRESENTS (its
+ *  name to customers, its own cuisines) is read from Go's answer. Anything
+ *  needing distance is applied after the query instead. */
+function buildFilterWhere(filters: DiscoveryFilters): OutletFilter {
+  return (offered) => {
+    const presenting = (matches: (profile: Profile) => boolean): Prisma.OutletWhereInput =>
+      ({ id: { in: offered.filter((o) => matches(o.profile)).map((o) => o.id) } })
+    const clauses: Prisma.OutletWhereInput[] = []
 
-  if (filters.search?.trim()) {
-    const search = filters.search.trim()
-    /*
-     * Searching dish names as well as store names is a real Uber Eats
-     * behaviour and the one customers actually expect: typing "pizza" should
-     * find the place that sells pizza, not only the place called Pizza.
-     */
-    clauses.push({
-      OR: [
-        { name: { contains: search, mode: "insensitive" } },
-        { merchant: { merchantProfile: { displayName: { contains: search, mode: "insensitive" } } } },
-        { meals: { some: { ...SELLABLE_MEAL_WHERE,
-          menuItem: { ...SELLABLE_MENU_ITEM_WHERE, name: { contains: search, mode: "insensitive" } } } } },
-      ],
-    })
+    if (filters.search?.trim()) {
+      const search = filters.search.trim()
+      /*
+       * Searching dish names as well as store names is a real Uber Eats
+       * behaviour and the one customers actually expect: typing "pizza" should
+       * find the place that sells pizza, not only the place called Pizza.
+       */
+      clauses.push({
+        OR: [
+          { name: { contains: search, mode: "insensitive" } },
+          presenting((p) => !!p.displayName?.toLowerCase().includes(search.toLowerCase())),
+          { meals: { some: { ...SELLABLE_MEAL_WHERE,
+            menuItem: { ...SELLABLE_MENU_ITEM_WHERE, name: { contains: search, mode: "insensitive" } } } } },
+        ],
+      })
+    }
+
+    if (filters.cuisineIds?.length) {
+      // A store tagged with the cuisine, OR a store that sells a dish tagged with
+      // it. Both are legitimate answers to "show me Ethiopian".
+      clauses.push({
+        OR: [
+          presenting((p) => p.cuisineIds.some((id) => filters.cuisineIds!.includes(id))),
+          { meals: { some: { ...SELLABLE_MEAL_WHERE,
+            menuItem: { ...SELLABLE_MENU_ITEM_WHERE, cuisines: { some: { cuisineId: { in: filters.cuisineIds } } } } } } },
+        ],
+      })
+    }
+
+    if (filters.dietaryTagIds?.length) {
+      // Dietary filtering is deliberately DISH-level only. A store tagged
+      // "vegetarian-friendly" is a marketing claim; a customer filtering on it
+      // wants something they can actually order, and a dietary tag is a safety
+      // claim rather than a description (see the food-taxonomy notes).
+      clauses.push({
+        meals: { some: { ...SELLABLE_MEAL_WHERE,
+          menuItem: { ...SELLABLE_MENU_ITEM_WHERE, dietaryTags: { some: { dietaryTagId: { in: filters.dietaryTagIds } } } } } },
+      })
+    }
+
+    if (filters.freeDelivery) {
+      // Explicitly zero, not null. Null means the outlet has not set a fee, which
+      // is not a promise that delivery is free.
+      clauses.push({ deliveryFeeMinor: 0 })
+    }
+
+    return clauses.length > 0 ? { AND: clauses } : {}
   }
-
-  if (filters.cuisineIds?.length) {
-    // A store tagged with the cuisine, OR a store that sells a dish tagged with
-    // it. Both are legitimate answers to "show me Ethiopian".
-    clauses.push({
-      OR: [
-        { merchant: { merchantProfile: { cuisines: { some: { cuisineId: { in: filters.cuisineIds } } } } } },
-        { meals: { some: { ...SELLABLE_MEAL_WHERE,
-          menuItem: { ...SELLABLE_MENU_ITEM_WHERE, cuisines: { some: { cuisineId: { in: filters.cuisineIds } } } } } } },
-      ],
-    })
-  }
-
-  if (filters.dietaryTagIds?.length) {
-    // Dietary filtering is deliberately DISH-level only. A store tagged
-    // "vegetarian-friendly" is a marketing claim; a customer filtering on it
-    // wants something they can actually order, and a dietary tag is a safety
-    // claim rather than a description (see the food-taxonomy notes).
-    clauses.push({
-      meals: { some: { ...SELLABLE_MEAL_WHERE,
-        menuItem: { ...SELLABLE_MENU_ITEM_WHERE, dietaryTags: { some: { dietaryTagId: { in: filters.dietaryTagIds } } } } } },
-    })
-  }
-
-  if (filters.freeDelivery) {
-    // Explicitly zero, not null. Null means the outlet has not set a fee, which
-    // is not a promise that delivery is free.
-    clauses.push({ deliveryFeeMinor: 0 })
-  }
-
-  return clauses.length > 0 ? { AND: clauses } : {}
 }
 
 /**
@@ -298,7 +303,9 @@ export async function loadRunningOffers(merchantIds: readonly string[]): Promise
 
 // ─── Phase 2 ─────────────────────────────────────────────────────────────────
 
-/** The full read, for ONE page of outlets. */
+/** What the outlet presents to customers, from Go. */
+type Profile = EligibleMarketOutlet["profile"]
+
 /** What hydration needs from phase 1. Distance and ETA are NULLABLE because
  *  city-wide browsing has no point to measure from — see CityDiscoveryResult. */
 interface HydratableRow {
@@ -312,12 +319,14 @@ interface HydratableRow {
   eta           : { minMinutes: number; maxMinutes: number } | null
   /** Where the outlet trades: its clock and its currency's country. */
   market        : MarketRef
+  profile       : Profile
   /** This outlet's delivery answer for the point (Geography's delivery
    *  policy: the outlet's own zone decides the arrangement, decision 5).
    *  Null while browsing a market with no point. */
   platformDelivers: boolean | null
 }
 
+/** The full read, for ONE page of outlets. */
 async function hydratePage(
   rows          : ReadonlyArray<HydratableRow>,
   offersByMerchant: Map<string, OfferRow[]>,
@@ -325,23 +334,12 @@ async function hydratePage(
 ): Promise<DiscoveryOutlet[]> {
   if (rows.length === 0) return []
 
-  const [details, currencies] = await Promise.all([
+  const [details, currencies, cuisines] = await Promise.all([
     prisma.outlet.findMany({
       where : { id: { in: rows.map((r) => r.id) } },
       select: {
         id: true, merchantId: true, name: true,
         deliveryFeeMinor: true, minimumOrderMinor: true,
-        merchant: {
-          select: {
-            merchantProfile: {
-              select: {
-                displayName: true, tagline: true,
-                logoStorageKey: true, coverStorageKey: true,
-                cuisines: { select: { cuisine: { select: { id: true, name: true, slug: true } } } },
-              },
-            },
-          },
-        },
         /*
          * The cuisines of the dishes THIS outlet actually sells.
          *
@@ -354,17 +352,11 @@ async function hydratePage(
          * Uber Eats shows category tags on a store card; this produces the same
          * thing from data that is already true.
          */
-        meals: {
-          where : SELLABLE_MEAL_WHERE,
-          select: {
-            menuItem: {
-              select: { cuisines: { select: { cuisine: { select: { id: true, name: true, slug: true } } } } },
-            },
-          },
-        },
+        meals: DISH_CUISINES,
       },
     }),
     currenciesFor(rows.map((r) => r.market.countryId)),
+    cuisineTags(rows.map((r) => r.profile)),
   ])
 
   const byId = new Map(details.map((d) => [d.id, d]))
@@ -372,14 +364,14 @@ async function hydratePage(
   // Signing is per image, so it is done for the page only — hence phase 2.
   return Promise.all(rows.map(async (row) => {
     const detail = byId.get(row.id)!
-    const profile = detail.merchant.merchantProfile
+    const { profile } = row
     const offers = offersByMerchant.get(row.merchantId) ?? []
     const liveOffer = offers.find((o) => offerAppliesNow(o, row.id, true, now, row.market.timezone))
     const currency = currencies.get(row.market.countryId)!
 
     const [logoUrl, coverUrl] = await Promise.all([
-      signKey(profile?.logoStorageKey),
-      signKey(profile?.coverStorageKey),
+      signKey(profile.logoStorageKey),
+      signKey(profile.coverStorageKey),
     ])
 
     return {
@@ -388,11 +380,11 @@ async function hydratePage(
       name       : detail.name,
       // The storefront name is what a customer recognises; the outlet's own
       // name is the branch ("Westlands"). Falls back when unset.
-      displayName: profile?.displayName ?? detail.name,
-      tagline    : profile?.tagline ?? null,
+      displayName: profile.displayName ?? detail.name,
+      tagline    : profile.tagline,
       logoUrl,
       coverUrl,
-      cuisines   : mergeCuisines(detail),
+      cuisines   : cooks(profile, detail.meals, cuisines),
       rating     : row.rating,
       reviewCount: row.reviewCount,
       isFeatured : row.isFeatured,
@@ -415,25 +407,39 @@ export async function currenciesFor(countryIds: readonly string[]): Promise<Map<
   return new Map(unique.map((id, i) => [id, found[i]!]))
 }
 
+const CUISINE_SELECT = { id: true, name: true, slug: true } as const
+
+/** The cuisines of the dishes an outlet genuinely sells. */
+const DISH_CUISINES = {
+  where : SELLABLE_MEAL_WHERE,
+  select: { menuItem: { select: { cuisines: { select: { cuisine: { select: CUISINE_SELECT } } } } } },
+} as const
+
+/** The catalogue entries of the cuisines these profiles name. */
+export async function cuisineTags(profiles: ReadonlyArray<{ cuisineIds: string[] }>): Promise<Map<string, CuisineTag>> {
+  const ids = [...new Set(profiles.flatMap((p) => p.cuisineIds))]
+  if (ids.length === 0) return new Map()
+  const rows = await prisma.cuisine.findMany({ where: { id: { in: ids } }, select: CUISINE_SELECT })
+  return new Map(rows.map((c) => [c.id, c]))
+}
+
 /**
- * What this outlet cooks: the merchant's own declared cuisines, plus the cuisines
- * of the dishes it genuinely sells.
+ * What this outlet cooks: the cuisines it presents, plus those of the dishes it
+ * genuinely sells (lib/menu/cuisines).
  *
- * The union, not one or the other. The profile says what the business is about
- * (and is what a merchant with an empty menu still has); the dishes say what is
- * actually on offer here. Deduplicated by id and ordered by name so two outlets
- * of the same merchant never list the same tags in a different order.
+ * The union, not one or the other. The profile says what the place is about
+ * (and is what one with an empty menu still has); the dishes say what is
+ * actually on offer here.
  */
-function mergeCuisines(detail: {
-  merchant: { merchantProfile: { cuisines: Array<{ cuisine: Cuisine }> } | null }
-  meals : Array<{ menuItem: { cuisines: Array<{ cuisine: Cuisine }> } }>
-}): Cuisine[] {
-  const byId = new Map<string, Cuisine>()
-  for (const link of detail.merchant.merchantProfile?.cuisines ?? []) byId.set(link.cuisine.id, link.cuisine)
-  for (const meal of detail.meals) {
-    for (const link of meal.menuItem.cuisines) byId.set(link.cuisine.id, link.cuisine)
-  }
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+function cooks(
+  profile: Profile,
+  meals  : Array<{ menuItem: { cuisines: Array<{ cuisine: CuisineTag }> } }>,
+  tags   : Map<string, CuisineTag>,
+): CuisineTag[] {
+  return resolveOutletCuisines({
+    profileCuisines: profile.cuisineIds.flatMap((id) => tags.get(id) ?? []),
+    dishCuisines   : meals.flatMap((meal) => flattenCuisineLinks(meal.menuItem.cuisines)),
+  })
 }
 
 /**
@@ -445,15 +451,10 @@ function mergeCuisines(detail: {
  *
  * ── It counts the same two sources the card and the FILTER already use ─────
  *
- * A cuisine reaches an outlet two ways: the merchant declared it on their
- * profile, or the outlet sells a dish tagged with it. `mergeCuisines` shows
- * both on the card and `buildFilterWhere` matches on both — but this facet
- * used to count merchant-profile links ALONE. A merchant who tagged their dishes
- * and not their profile therefore got cuisines printed on every card, a
- * working `?cuisineId=` filter, and no chip to click: the dev database
- * produced an empty facet on every feed in the app while each card read
- * "African · Chicken". A facet narrower than the filter it drives is the same
- * class of silent gap as a filter that never reaches its mapper.
+ * A cuisine reaches an outlet two ways: its profile names it, or it sells a dish
+ * tagged with it. `cooks` shows both on the card and `buildFilterWhere` matches
+ * on both, so this facet counts both: narrower than the filter it drives, it
+ * would print a cuisine on a card and offer no chip to click.
  *
  * ── Per OUTLET, counted once ───────────────────────────────────────────────
  *
@@ -461,36 +462,26 @@ function mergeCuisines(detail: {
  * join rows made a merchant with three branches worth one and a merchant with six
  * dishes in one cuisine worth six.
  *
- * Bounded by the same scan cap as the feed itself: this runs over the whole
- * narrowed set, which `MAX_CANDIDATE_SCAN` already limits.
+ * Bounded like the feed itself: this runs over the whole narrowed set, which
+ * Go's own bound already limits.
  */
-async function countCuisines(outletIds: readonly string[]) {
-  if (outletIds.length === 0) return []
+async function countCuisines(outlets: ReadonlyArray<{ id: string; profile: Profile }>) {
+  if (outlets.length === 0) return []
 
-  const rows = await prisma.outlet.findMany({
-    where : { id: { in: [...new Set(outletIds)] } },
-    select: {
-      merchant: {
-        select: {
-          merchantProfile: {
-            select: { cuisines: { select: { cuisine: { select: CUISINE_SELECT } } } },
-          },
-        },
-      },
-      meals: {
-        where : SELLABLE_MEAL_WHERE,
-        select: {
-          menuItem: { select: { cuisines: { select: { cuisine: { select: CUISINE_SELECT } } } } },
-        },
-      },
-    },
-  })
+  const [rows, tags] = await Promise.all([
+    prisma.outlet.findMany({
+      where : { id: { in: outlets.map((o) => o.id) } },
+      select: { id: true, meals: DISH_CUISINES },
+    }),
+    cuisineTags(outlets.map((o) => o.profile)),
+  ])
+  const dishes = new Map(rows.map((r) => [r.id, r.meals]))
 
   const counts = new Map<string, { id: string; name: string; slug: string; count: number }>()
-  for (const row of rows) {
+  for (const outlet of outlets) {
     /* One outlet contributes at most one to each cuisine, however many of its
-     * dishes carry it. `mergeCuisines` is the same dedupe on the card. */
-    for (const cuisine of mergeCuisines(row)) {
+     * dishes carry it. `cooks` is the same dedupe on the card. */
+    for (const cuisine of cooks(outlet.profile, dishes.get(outlet.id) ?? [], tags)) {
       const existing = counts.get(cuisine.id)
       if (existing) existing.count += 1
       else counts.set(cuisine.id, { ...cuisine, count: 1 })
@@ -499,8 +490,6 @@ async function countCuisines(outletIds: readonly string[]) {
 
   return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
-
-const CUISINE_SELECT = { id: true, name: true, slug: true } as const
 
 // ─── Internal ────────────────────────────────────────────────────────────────
 
@@ -532,10 +521,9 @@ function normalizeSort(sort: string | undefined): DiscoverySort {
  *
  * ── What it still enforces ─────────────────────────────────────────────────
  *
- * The same visibility rules as the located feed: the outlet must be sellable
- * (`sellableOutletWhere`), trade in this market and may take orders at its own
- * point (Geography's point policy). A kitchen whose zone does not take orders
- * is not market inventory — nobody may buy from it, so listing it would
+ * The same visibility rules as the located feed: Merchant Management must offer
+ * the outlet, and place it in this market. A kitchen whose zone does not take
+ * orders is not market inventory — nobody may buy from it, so listing it would
  * advertise something that cannot be bought from any address at all.
  *
  * The market itself is Geography's (one listed market by slug); null when it
@@ -554,7 +542,7 @@ export async function discoverCityOutlets(
   const eligible = await eligibleMarketOutlets(market, buildFilterWhere(filters), now)
   const offersByMerchant = await loadRunningOffers(eligible.map((e) => e.outlet.merchantId))
 
-  const rows = eligible.map(({ outlet, isOpenNow }) => {
+  const rows = eligible.map(({ outlet, isOpenNow, profile, market: trades }) => {
     const offers = offersByMerchant.get(outlet.merchantId) ?? []
     return {
       id         : outlet.id,
@@ -568,7 +556,8 @@ export async function discoverCityOutlets(
       /* No point, so no honest value for either. */
       distanceMeters: null,
       eta           : null,
-      market,
+      market: trades,
+      profile,
       platformDelivers: null,
     }
   })
@@ -608,7 +597,7 @@ export async function discoverCityOutlets(
     total  : sorted.length,
     page,
     pageSize,
-    availableCuisines: await countCuisines(sorted.map((r) => r.id)),
+    availableCuisines: await countCuisines(sorted),
   }
 }
 

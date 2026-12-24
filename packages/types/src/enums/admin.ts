@@ -289,6 +289,10 @@ export const AdminPermissions = {
   // a country admin switches a format on or off for its country.
   SETTINGS_OPERATING_FORMATS_READ  : "settings:operating_formats:read",
   SETTINGS_OPERATING_FORMATS_MANAGE: "settings:operating_formats:manage",
+  // What an outlet needs before it is activated, per country, city, business
+  // type and operating format (merchant Part 4; the Go backend's routes).
+  SETTINGS_OUTLET_READINESS_READ  : "settings:outlet_readiness:read",
+  SETTINGS_OUTLET_READINESS_MANAGE: "settings:outlet_readiness:manage",
 
   // ── Settings — operational zones ─────────────────────────────────────────
   // Operational zones (the Go backend's geography module, Go ADR-0003 §2.5,

@@ -1,29 +1,12 @@
 import { CheckCircle2, CircleSlash } from "lucide-react"
-import type { OutletMealPlanReadiness, OutletMealPlanBlocker } from "@/types"
-import type { OutletGeographyBlocker } from "@repo/types/admin-app"
-import { OUTLET_GEOGRAPHY_LABELS } from "@/components/geography/check/check"
+import type { OutletMealPlans } from "@repo/types/admin-app"
+import { outletCodeLabel } from "@/lib/merchants/outletCodes"
 
 /*
- * Admin-facing render of getOutletMealPlanReadiness — whether this outlet can
- * offer meal plans yet. Meal-plan ordering itself isn't built; this surfaces
- * the resolver so an admin can see where an outlet stands before that flow
- * exists. The inspection half is actionable from the panel just below.
+ * Whether this outlet can offer meal plans yet: the server's answer. Meal-plan
+ * ordering itself isn't built; this shows where an outlet stands before that
+ * flow exists. The inspection half is actionable from the panel just below.
  */
-
-const BLOCKER_LABEL: Record<Exclude<OutletMealPlanBlocker, OutletGeographyBlocker>, string> = {
-  NOT_CLEARED_TO_SERVE  : "Not cleared for on-demand serving yet",
-  INSPECTION_REQUIRED   : "No premises inspection on record",
-  INSPECTION_SCHEDULED  : "Premises inspection is scheduled but not yet done",
-  INSPECTION_IN_PROGRESS: "Premises inspection is underway",
-  INSPECTION_FAILED     : "Most recent premises inspection failed",
-  INSPECTION_EXPIRED    : "Premises inspection passed but is past its re-inspection date",
-}
-
-/** Geography's reasons (Go point policy, meal plans at the outlet's point). */
-function blockerLabel(b: OutletMealPlanBlocker): string {
-  if (b in OUTLET_GEOGRAPHY_LABELS) return `Meal plans: ${OUTLET_GEOGRAPHY_LABELS[b as OutletGeographyBlocker]}`
-  return BLOCKER_LABEL[b as Exclude<OutletMealPlanBlocker, OutletGeographyBlocker>]
-}
 
 const POLICY_LABEL: Record<string, string> = {
   NONE          : "Not required in this country",
@@ -31,7 +14,7 @@ const POLICY_LABEL: Record<string, string> = {
   ALL           : "Required for all operations",
 }
 
-export function OutletMealPlanReadiness({ readiness }: { readiness: OutletMealPlanReadiness }) {
+export function OutletMealPlanReadiness({ readiness, allowedHere }: { readiness: OutletMealPlans; allowedHere: boolean }) {
   return (
     <div className="admin-card space-y-3">
       <div className="flex items-center justify-between">
@@ -42,8 +25,8 @@ export function OutletMealPlanReadiness({ readiness }: { readiness: OutletMealPl
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
-        <Row label="Inspection policy" value={POLICY_LABEL[readiness.policy] ?? readiness.policy} />
-        <Row label="Geography allows meal plans" value={readiness.geographyAllowsMealPlans ? "Yes" : "No"} />
+        <Row label="Inspection policy" value={POLICY_LABEL[readiness.inspectionPolicy] ?? readiness.inspectionPolicy} />
+        <Row label="Geography allows meal plans" value={allowedHere ? "Yes" : "No"} />
         <Row
           label="Inspection"
           value={readiness.inspectionRequired
@@ -57,7 +40,7 @@ export function OutletMealPlanReadiness({ readiness }: { readiness: OutletMealPl
           {readiness.blockers.map((b) => (
             <li key={b} className="flex items-start gap-2 text-xs">
               <CircleSlash className="mt-0.5 h-3 w-3 shrink-0 text-warning" />
-              <span className="text-foreground">{blockerLabel(b)}</span>
+              <span className="text-foreground">{outletCodeLabel(b)}</span>
             </li>
           ))}
         </ul>

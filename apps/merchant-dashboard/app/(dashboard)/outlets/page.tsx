@@ -5,9 +5,10 @@ import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { ListPagination } from "@/components/dashboard/layout/ListPagination"
 import { OutletCard } from "@/components/outlets/OutletCard"
+import { DefaultHoursButton } from "@/components/outlets/OutletHoursCard"
 import { OutletFilterBar } from "@/components/outlets/OutletFilterBar"
 import { OutletsEmptyState } from "@/components/outlets/OutletsEmptyState"
-import { getOutlets, getOutletCities } from "@/lib/merchant/outlets"
+import { getDefaultHours, getOutlets, getOutletCities } from "@/lib/merchant/outlets"
 import { requireSetupAccess } from "@/lib/merchant/guards"
 import { canUse } from "@/lib/merchant/access"
 import { getOutletApplications } from "@/lib/merchant/outlet-applications"
@@ -34,11 +35,15 @@ export default async function OutletsPage({
   const cityId = one(sp.cityId)
   const page   = Math.max(1, Number(one(sp.page) ?? 1) || 1)
 
-  const [list, cities, applications] = await Promise.all([
+  const canSetHours = canUse(session.membership, "merchant.profile.manage")
+
+  const [list, cities, applications, defaultHours] = await Promise.all([
     getOutlets({ search, status, cityId, page, pageSize: PAGE_SIZE }),
     getOutletCities(),
     // Its failure must not hide the outlets, nor read as "no applications".
     canManage ? getOutletApplications().catch(() => null) : [],
+    // null: could not be read, so not offered for editing over.
+    canSetHours ? getDefaultHours().catch(() => null) : null,
   ])
 
   const open = applications?.filter((a) => isOpen(a.status)) ?? []
@@ -58,10 +63,11 @@ export default async function OutletsPage({
         title="Your Outlets"
         description="Manage your kitchen locations and operating settings."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" className="gap-2 rounded-xl">
               <Link href="/outlets/revenue"><TrendingUp className="size-4" />Revenue</Link>
             </Button>
+            {defaultHours && <DefaultHoursButton existing={defaultHours.hours} />}
             {canManage && (
               <Button asChild className="gap-2 rounded-xl">
                 <Link href="/outlets/create"><Plus className="size-4" />Add outlet</Link>

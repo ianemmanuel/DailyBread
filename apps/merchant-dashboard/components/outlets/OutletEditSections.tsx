@@ -39,24 +39,27 @@ function Panel({
   )
 }
 
-export function OutletEditSections({ outlet }: { outlet: Outlet }) {
+/** Each half only for a member who may use it; the backend refuses the rest anyway. */
+export function OutletEditSections({ outlet, canEdit, canManageDocuments }: {
+  outlet: Outlet; canEdit: boolean; canManageDocuments: boolean
+}) {
   return (
     <>
-      <Panel
+      {canEdit && <Panel
         icon={Settings2}
         title="Outlet details"
         description="Address, contact, delivery settings and where your pin sits"
       >
         <UpdateOutletForm outlet={outlet} />
-      </Panel>
+      </Panel>}
 
-      <Panel
+      {canManageDocuments && <Panel
         icon={FileText}
         title="Documents"
         description="Permits and licences required for this location"
       >
         <DocumentsSection api={outletDocuments(outlet.id)} />
-      </Panel>
+      </Panel>}
     </>
   )
 }

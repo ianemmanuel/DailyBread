@@ -50,7 +50,7 @@ import {
 } from "@/modules/customer/controllers/customer.discovery.controller"
 import { discoverCityOutlets, discoverOutlets } from "@/modules/customer/services/customer.discovery.service"
 import { priceCustomerCart } from "@/modules/customer/services/customer.cart.service"
-import { insertMarket, rect, sweepGeography } from "./geographyFixtures"
+import { insertMarket, OPEN_ALL_DAY, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 import { clearCurrencyCache } from "@/modules/finance"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
 
@@ -122,8 +122,7 @@ const keys = (o: unknown) => Object.keys((o ?? {}) as object).sort().join(",")
 async function sweep() {
   await prisma.consumerAddress.deleteMany({ where: { consumer: { email: { startsWith: MARKER } } } })
   await prisma.consumerAccount.deleteMany({ where: { email: { startsWith: MARKER } } })
-  // Merchant cascades: profile, outlets → meals, menu → images and links, groups, discounts.
-  await prisma.merchantAccount.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
+  await sweepMerchants({ businessEmail: { startsWith: MARKER } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
   /* After the menu, which holds Restrict links to both. */
@@ -204,7 +203,7 @@ async function main() {
       ownerFirstName: "Smoke", ownerLastName: "Meals", businessAddress: "1 Test Road", status: "ACTIVE",
       merchantProfile: {
         create: {
-          displayName: `${MARKER} Kitchen`, isPublished: true, reviewStatus: "AUTO_APPROVED",
+          displayName: `${MARKER} Kitchen`, reviewStatus: "AUTO_APPROVED",
           cuisines: { create: { cuisineId: c3.id } },
         },
       },
@@ -216,7 +215,8 @@ async function main() {
       data: {
         merchantId: merchant.id, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Test Road",
         latitude: at.latitude, longitude: at.longitude, deliveryRadius: radiusKm, deliveryFeeMinor: fee,
-        adminStatus: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        status: "ACTIVE", clearanceStatus: "CLEARED", reviewStatus: "AUTO_APPROVED",
+        operatingHours: { create: OPEN_ALL_DAY },
       },
     })
   const oNear    = await outlet("Near Kitchen", P, city.id, 5, 1500)
@@ -224,10 +224,7 @@ async function main() {
   const oClosed  = await outlet("Closed Kitchen", P, city.id, 5)
   const oDormant = await outlet("Dormant Kitchen", EAST, city.id, 30)
   const oOther   = await outlet("Other City Kitchen", OTHER, otherCity.id, 5)
-  await prisma.outletOperatingHours.createMany({
-    data: (["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const)
-      .map((dayOfWeek) => ({ outletId: oClosed.id, dayOfWeek, openTime: "00:00", closeTime: "00:00", isClosed: true })),
-  })
+  await prisma.outletOperatingHours.updateMany({ where: { outletId: oClosed.id }, data: { isClosed: true } })
 
   const dish = (name: string, basePriceMinor: number, extra: Json = {}) =>
     prisma.menuItem.create({

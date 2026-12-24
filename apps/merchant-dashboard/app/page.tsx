@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import { backendFetch, BackendApiError } from "@/lib/api/server"
 import { canUse } from "@/lib/merchant/access"
-import { documentsOpen } from "@/lib/merchant/guards"
+import { documentsOpen, isSellingReady } from "@/lib/merchant/guards"
 import { onboardingRouteForState } from "@/lib/onboarding/lifecycle"
 import { AccountStatusNotice } from "@/components/onboarding/AccountStatusNotice"
 import { SyncingAccountNotice } from "@/components/auth/SyncingAccountNotice"
@@ -62,11 +62,9 @@ export default async function RootPage() {
   }
 
   if (session.state === "ACTIVE") {
-    // ACTIVE splits on selling readiness: not-ready merchants go to the setup
-    // command center, ready merchants to the operational dashboard. goLiveStatus
-    // is the authoritative getMerchantGoLiveStatus result (Merchant 1B) — never
-    // re-derived here.
-    redirect(session.goLiveStatus?.canGoLive ? "/dashboard" : "/setup")
+    // ACTIVE splits on whether the merchant can sell, the backend's answer:
+    // not yet goes to the setup command center, otherwise the dashboard.
+    redirect(isSellingReady(session) ? "/dashboard" : "/setup")
   }
 
   redirect(onboardingRouteForState(session.state))

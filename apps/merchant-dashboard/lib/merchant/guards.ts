@@ -17,8 +17,7 @@ import { canUse } from "./access"
  * Both bounce anything else back to "/", which re-routes it correctly (to
  * onboarding, the application-status screen, the suspended/banned notice,
  * or /setup). They are a UX boundary — the real authorization lives in the
- * backend (requireMerchantState / getMerchantGoLiveStatus / publishMerchantProfile
- * all enforce server-side regardless of which page called them).
+ * backend, whichever page called it.
  *
  * getMerchantSession is React-cached so a layout and the page's own guard in
  * the same render share a single /auth/session round-trip.
@@ -37,9 +36,13 @@ export const getMerchantSession = cache(async (): Promise<MerchantSessionData | 
   }
 })
 
-/** True once the authoritative getMerchantGoLiveStatus says the merchant can go live. */
+/**
+ * An ACTIVE merchant with a location that may trade, as the backend says. When
+ * its answer could not be read the merchant is let through: unknown is never
+ * "not set up", and each page still shows only what the backend returns.
+ */
 export function isSellingReady(session: MerchantSessionData | null): boolean {
-  return session?.state === "ACTIVE" && !!session.goLiveStatus?.canGoLive
+  return session?.state === "ACTIVE" && (session.setupStatus?.operational ?? true)
 }
 
 export async function requireSetupAccess(): Promise<MerchantSessionData> {

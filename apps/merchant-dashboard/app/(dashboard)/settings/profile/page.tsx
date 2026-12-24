@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
-import { GoLiveCard } from "@/components/profile/GoLiveCard"
+import { ProfileReviewNotice } from "@/components/profile/ProfileReviewNotice"
 import { ProfileForm } from "@/components/profile/ProfileForm"
 import { requireSetupAccess } from "@/lib/merchant/guards"
 
@@ -11,9 +11,9 @@ export default async function ProfilePage() {
     <PageGrid>
       <PageHeader
         title="Public profile"
-        description="How customers see your business once you're live."
+        description="How customers see your business."
       />
-      <GoLiveCard />
+      <ProfileReviewNotice />
       <ProfileForm />
     </PageGrid>
   )

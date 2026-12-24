@@ -30,4 +30,4 @@ export interface GeoPoint {
 //* The merchant's coverage and placement, and the ERP's view of where an
 //* outlet sits, are the Go backend's since geography slice 9: see
 //* MerchantCoverage, MerchantPlacement (geography-evaluation.ts) and
-//* OutletGeography (merchant.ts).
+//* OutletPlace (outlet.ts).
