@@ -23,7 +23,7 @@ export default async function ArrangeMenuPage() {
     <div className="space-y-6">
       <Link
         href="/meals"
-        className="inline-flex items-center gap-1.5 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
         Back to meals
@@ -31,7 +31,7 @@ export default async function ArrangeMenuPage() {
 
       <PageHeader
         title="Arrange menu"
-        description="Sections run top to bottom, and dishes run in order inside each one — exactly as a customer sees them."
+        description="Sections run top to bottom, and items run in order inside each one — exactly as a customer sees them."
       />
 
       <MenuArranger currency={context.currency} />

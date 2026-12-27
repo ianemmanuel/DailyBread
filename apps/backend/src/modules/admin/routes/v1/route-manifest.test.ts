@@ -87,7 +87,7 @@ describe("admin route manifest", () => {
   })
 
   it("reads a non-trivial route table off the real routers", () => {
-    expect(manifest.length).toBeGreaterThan(150)
+    expect(manifest.length).toBeGreaterThan(100)
     expect(new Set(manifest.map((e) => e.route)).size).toBe(manifest.length)
   })
 
@@ -125,32 +125,15 @@ describe("admin route manifest", () => {
     const M = AdminPermissions.MERCHANTS_MEALS_MODERATE
     const E = AdminPermissions.MERCHANTS_MEALS_ENFORCE
     const meals = Object.fromEntries(manifest.filter((e) => e.route.includes(" /merchants/meals")).map((e) => [e.route, e.gates]))
+    // Items, listings, groups, add-ons and escalations are the Go backend's
+    // (/catalogue); their gates are its route table.
     expect(meals).toEqual({
-      "GET /merchants/meals"                                        : [R],
-      "GET /merchants/meals/export"                                 : [R],
-      "GET /merchants/meals/menus"                                  : [R],
-      "GET /merchants/meals/menus/:menuId"                          : [R],
-      "GET /merchants/meals/overview"                               : [R],
-      "GET /merchants/meals/reasons/library"                        : [R],
-      "GET /merchants/meals/reasons/library/:id"                    : [R],
+      "GET /merchants/meals/menus"               : [R],
+      "GET /merchants/meals/menus/:menuId"       : [R],
+      "GET /merchants/meals/reasons/library"     : [R],
+      "GET /merchants/meals/reasons/library/:id" : [R],
       // either key; the service then requires the key governing the requested action
-      "GET /merchants/meals/reasons"                                : [[E, M].sort().join("|")],
-      "GET /merchants/meals/escalations"                            : [R],
-      "POST /merchants/meals/escalations/:id/resolve"               : [M],
-      "GET /merchants/meals/listings"                               : [R],
-      "GET /merchants/meals/listings/:mealId"                       : [R],
-      "GET /merchants/meals/listings/:mealId/escalation-recipients" : [M],
-      "POST /merchants/meals/listings/:mealId/escalate"             : [M],
-      "POST /merchants/meals/listings/:mealId/hide"                 : [M],
-      "POST /merchants/meals/listings/:mealId/unhide"               : [M],
-      "POST /merchants/meals/listings/:mealId/suspend"              : [E],
-      "POST /merchants/meals/listings/:mealId/reinstate"            : [E],
-      "GET /merchants/meals/:itemId"                                : [R],
-      "POST /merchants/meals/:itemId/approve"                       : [M],
-      "POST /merchants/meals/:itemId/send-back"                     : [M],
-      "POST /merchants/meals/:itemId/status"                        : [E],
-      "POST /merchants/meals/modifier-groups/:groupId/approve"      : [M],
-      "POST /merchants/meals/modifier-groups/:groupId/send-back"    : [M],
+      "GET /merchants/meals/reasons"             : [[E, M].sort().join("|")],
     })
     // Reason AUTHORING is the shared action-reason endpoint: write, then the
     // per-action domain check in the service (lib/reasons/reason-actions.ts).

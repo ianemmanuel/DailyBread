@@ -13,10 +13,10 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
-import { ClientApiError } from "@/lib/api/client"
+import { errorText } from "@/lib/menu/errors"
 import { formatPrice, type MenuCurrency } from "@/lib/menu/money"
 import {
-  useMenuSections, useMenuItems, useCreateMenuSection, useRenameMenuSection,
+  useMenuSections, useAllMenuItems, useCreateMenuSection, useRenameMenuSection,
   useDeleteMenuSection, useReorderMenuSections, useReorderMenuItems,
   type MenuSectionRow, type MenuItem,
 } from "@/lib/queries/menu"
@@ -38,13 +38,9 @@ import {
  * land, and this view has the full list to hand anyway.
  */
 
-/** One screenful of menu. Beyond this a merchant wants search, not arrangement,
- *  and this view fetches everything in one go on purpose. */
-const MAX_ITEMS = 500
-
 export function MenuArranger({ currency }: { currency: MenuCurrency }) {
   const sectionsQuery = useMenuSections()
-  const itemsQuery = useMenuItems({ page: 1, pageSize: MAX_ITEMS })
+  const itemsQuery = useAllMenuItems()
 
   const reorderSections = useReorderMenuSections()
   const reorderItems = useReorderMenuItems()
@@ -68,9 +64,9 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
    * otherwise, which is how a working page reads as broken. */
   if (sectionsQuery.error || itemsQuery.error) {
     return (
-      <div className="dash-card border-[var(--destructive)]/40 p-6">
-        <p className="text-sm font-medium text-[var(--destructive)]">Couldn&apos;t load your menu.</p>
-        <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+      <div className="dash-card border-destructive/40 p-6">
+        <p className="text-sm font-medium text-destructive">Couldn&apos;t load your menu.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
           The request failed rather than coming back empty. Try refreshing.
         </p>
       </div>
@@ -78,7 +74,7 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
   }
 
   const sections = [...(sectionsQuery.data ?? [])].sort((a, b) => a.position - b.position)
-  const items = itemsQuery.data?.items ?? []
+  const items = itemsQuery.data ?? []
 
   const inSection = (sectionId: string | null) =>
     items
@@ -96,7 +92,7 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
     try {
       await reorderSections.mutateAsync(next.map((s) => s.id))
     } catch (err) {
-      toast.error(err instanceof ClientApiError ? err.message : "Couldn't rearrange")
+      toast.error(errorText(err, "Couldn't rearrange"))
     } finally {
       setBusy(null)
     }
@@ -111,7 +107,7 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
     try {
       await reorderItems.mutateAsync({ sectionId, itemIds: next.map((i) => i.id) })
     } catch (err) {
-      toast.error(err instanceof ClientApiError ? err.message : "Couldn't rearrange")
+      toast.error(errorText(err, "Couldn't rearrange"))
     } finally {
       setBusy(null)
     }
@@ -126,7 +122,7 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
       setNewSection("")
       toast.success(`"${name}" added`)
     } catch (err) {
-      toast.error(err instanceof ClientApiError ? err.message : "Couldn't add that section")
+      toast.error(errorText(err, "Couldn't add that section"))
     } finally {
       setAdding(false)
     }
@@ -136,7 +132,7 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
     <div className="space-y-5">
       <div className="dash-card flex flex-wrap items-end gap-3 p-4">
         <div className="min-w-0 flex-1 space-y-1.5">
-          <label htmlFor="new-section" className="text-sm font-medium text-[var(--foreground)]">
+          <label htmlFor="new-section" className="text-sm font-medium text-foreground">
             Add a section
           </label>
           <Input
@@ -156,12 +152,12 @@ export function MenuArranger({ currency }: { currency: MenuCurrency }) {
 
       {sections.length === 0 && loose.length === 0 ? (
         <div className="dash-card flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-[var(--primary)]/10">
-            <LayoutList className="size-5 text-[var(--primary)]" />
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10">
+            <LayoutList className="size-5 text-primary" />
           </div>
           <div>
-            <p className="text-sm font-medium text-[var(--foreground)]">Nothing to arrange yet</p>
-            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-[var(--muted-foreground)]">
+            <p className="text-sm font-medium text-foreground">Nothing to arrange yet</p>
+            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
               Add a section above, then put your dishes in it from each dish&apos;s own page.
             </p>
           </div>
@@ -222,16 +218,16 @@ function SectionCard({
   async function saveName() {
     if (!section || !draft.trim()) return
     try {
-      await rename.mutateAsync({ sectionId: section.id, name: draft.trim() })
+      await rename.mutateAsync({ sectionId: section.id, name: draft.trim(), expectedUpdatedAt: section.updatedAt })
       setEditing(false)
     } catch (err) {
-      toast.error(err instanceof ClientApiError ? err.message : "Couldn't rename that section")
+      toast.error(errorText(err, "Couldn't rename that section"))
     }
   }
 
   return (
     <div className={cn("dash-card overflow-hidden", busy && "opacity-60")}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] p-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border p-4">
         {section && onMoveSection && (
           <div className="flex shrink-0 flex-col">
             <ArrowButton dir="up" disabled={!canMoveUp || busy} onClick={() => onMoveSection(-1)} />
@@ -263,10 +259,10 @@ function SectionCard({
           </div>
         ) : (
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold text-[var(--foreground)]">
+            <h2 className="truncate text-sm font-semibold text-foreground">
               {section ? section.name : "Not in a section"}
             </h2>
-            <p className="text-xs text-[var(--muted-foreground)]">
+            <p className="text-xs text-muted-foreground">
               {items.length === 0
                 ? "No dishes yet"
                 : `${items.length} dish${items.length === 1 ? "" : "es"}`}
@@ -290,11 +286,11 @@ function SectionCard({
       </div>
 
       {items.length === 0 ? (
-        <p className="px-4 py-5 text-xs text-[var(--muted-foreground)]">
+        <p className="px-4 py-5 text-xs text-muted-foreground">
           Put a dish here from its own page, under Section.
         </p>
       ) : (
-        <ul className="divide-y divide-[var(--border)]">
+        <ul className="divide-y divide-border">
           {items.map((item, index) => (
             <li key={item.id} className="flex items-center gap-3 px-4 py-2.5">
               <div className="flex shrink-0 flex-col">
@@ -303,8 +299,8 @@ function SectionCard({
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-[var(--foreground)]">{item.name}</p>
-                <p className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted-foreground)]">
+                <p className="truncate text-sm text-foreground">{item.name}</p>
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   <span className="tabular-nums">{formatPrice(item.basePriceMinor, currency)}</span>
                   {item.prepTimeMinutes != null && (
                     <span className="inline-flex items-center gap-1">
@@ -333,7 +329,7 @@ function ArrowButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="cursor-pointer rounded p-0.5 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent"
+      className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent"
       aria-label={dir === "up" ? "Move up" : "Move down"}
     >
       <Icon className="size-4" />
@@ -361,7 +357,7 @@ function DeleteSectionDialog({
       )
       onClose()
     } catch (err) {
-      toast.error(err instanceof ClientApiError ? err.message : "Something went wrong")
+      toast.error(errorText(err, "Something went wrong"))
     } finally {
       setPending(false)
     }
@@ -373,9 +369,9 @@ function DeleteSectionDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Remove “{section?.name}”?</AlertDialogTitle>
           <AlertDialogDescription>
-            {section && section._count.items > 0
-              ? `Only the heading goes. Its ${section._count.items} dish${
-                  section._count.items === 1 ? "" : "es"
+            {section && section.itemCount > 0
+              ? `Only the heading goes. Its ${section.itemCount} dish${
+                  section.itemCount === 1 ? "" : "es"
                 } stay on your menu and move to “Not in a section”, where you can file them again.`
               : "It has no dishes, so nothing else changes."}
           </AlertDialogDescription>

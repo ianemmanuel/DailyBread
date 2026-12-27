@@ -1,102 +1,80 @@
-import { describe, it, expect } from "vitest"
-import {
-  draftFromAttached, draftCopyOf, toDishGroupPayload, ruleLabel, describeDelta, splitDelta, joinDelta,
-  draftGroupProblem, type DraftGroup,
-} from "./option-groups"
-import type { AttachedModifierGroup } from "@/lib/queries/menu"
+import { describe, expect, it } from "vitest"
+import { KES, size, toppings } from "@/test/menu-fixtures"
+import { choiceState, describeDelta, draftOf, emptyGroup, groupPayload, joinDelta, ruleLabel, ruleSentence, splitDelta, type DraftGroup } from "./option-groups"
 
-const KES = { code: "KES", symbol: "KSh", minorUnitDigits: 2 }
-const UGX = { code: "UGX", symbol: "USh", minorUnitDigits: 0 }
+const own = (name: string, more = {}) => ({ key: name, name, kind: "none" as const, amount: "", isAvailable: true, ...more })
+const draft = (more: Partial<DraftGroup>): DraftGroup => ({ ...emptyGroup("MODIFIER"), name: "Side", own: [own("Rice"), own("Chips")], ...more })
+const payload = (d: DraftGroup) => { const r = groupPayload(d, KES); if ("problem" in r) throw new Error(r.problem); return r.payload }
+const problem = (d: DraftGroup) => { const r = groupPayload(d, KES); return "problem" in r ? r.problem : null }
 
-const attached: AttachedModifierGroup = {
-  id: "g-1", name: "Size", description: "Pick one", minSelect: 1, maxSelect: 1, required: true,
-  flagged: false, reviewStatus: "MANUALLY_REJECTED", rejectionReason: "Rename it", position: 0,
-  options: [
-    { id: "o-1", name: "Small", priceDeltaMinor: 0, isAvailable: true },
-    { id: "o-2", name: "Large", priceDeltaMinor: 5000, isAvailable: false },
-  ],
-}
-
-describe("the meal form's modifierGroups payload", () => {
-  it("edits one of this dish's groups in place: ids kept, display-only fields never sent", () => {
-    const [payload] = toDishGroupPayload([draftFromAttached(attached)])
-    expect(payload).toEqual({
-      id: "g-1", name: "Size", description: "Pick one", minSelect: 1, maxSelect: 1,
-      options: [
-        { id: "o-1", name: "Small", priceDeltaMinor: 0, isAvailable: true },
-        { id: "o-2", name: "Large", priceDeltaMinor: 5000, isAvailable: false },
-      ],
+describe("a group's save", () => {
+  it("sends back what was read: choices keep their ids and signed prices", () => {
+    expect(payload(draftOf(size, KES))).toEqual({
+      name: "Size", description: null, kind: "VARIANT", minSelect: 1, maxSelect: 1,
+      choices: [{ id: "c1", name: "Regular", priceMinor: 0 }, { id: "c2", name: "Large", priceMinor: 5000 }],
     })
   })
 
-  // The independence guarantee, on the client side: a copy is content only.
-  it("a COPY carries the content and none of the source's ids", () => {
-    const copy = draftCopyOf({ ...attached, required: true, flagReasons: [], dish: null, createdAt: "", updatedAt: "",
-      options: attached.options.map((o, i) => ({ ...o, position: i })) } as never, "Chicken Wrap")
-    const [payload] = toDishGroupPayload([copy])
-    expect(payload).not.toHaveProperty("id")
-    expect(payload!.options.every((o) => !("id" in o))).toBe(true)
-    expect(payload!.options.map((o) => [o.name, o.priceDeltaMinor])).toEqual([["Small", 0], ["Large", 5000]])
-    expect(copy.copiedFrom).toBe("Chicken Wrap")
+  it("add-ons go by add-on, each with the group's own price or none", () => {
+    expect(payload(draftOf(toppings, KES)).choices).toEqual([
+      { addOnId: "a1", groupPriceMinor: 8000 }, { addOnId: "a2", groupPriceMinor: null },
+    ])
   })
 
-  it("trims text and sends a blank description as null", () => {
-    const draft: DraftGroup = { key: "k", name: "  Sauces ", description: "  ", minSelect: 0, maxSelect: 2,
-      options: [{ key: "a", name: " Hot ", priceDeltaMinor: 0, isAvailable: true }] }
-    expect(toDishGroupPayload([draft])[0]).toMatchObject({ name: "Sauces", description: null, options: [{ name: "Hot" }] })
+  it("an add-on can be free in one group: zero is a price, empty is none", () => {
+    const d = draftOf(toppings, KES)
+    expect(payload({ ...d, addOns: d.addOns.map((a) => ({ ...a, amount: "0" })) }).choices[0]).toEqual({ addOnId: "a1", groupPriceMinor: 0 })
   })
+
+  it("the kind decides the rule, whatever was typed before it was chosen", () => {
+    expect(payload(draft({ kind: "VARIANT", minSelect: 0, maxSelect: 2 }))).toMatchObject({ minSelect: 1, maxSelect: 1 })
+    expect(payload({ ...draftOf(toppings, KES), minSelect: 1 })).toMatchObject({ minSelect: 0, maxSelect: 2 })
+  })
+
+  it("empty rows are left out", () => {
+    expect(payload(draft({ own: [own("Rice"), own("  ")] })).choices).toEqual([{ name: "Rice", priceMinor: 0 }])
+  })
+
+  it.each([
+    ["no name", draft({ name: " " }), /name/],
+    ["no choice", draft({ own: [own("")] }), /at least one choice/],
+    ["no add-on", emptyGroupNamed("ADD_ON"), /at least one add-on/],
+    ["the same choice twice", draft({ own: [own("Rice"), own("rice ")] }), /appears twice/],
+    ["an extra without an amount", draft({ own: [own("Rice", { kind: "extra" })] }), /how much/],
+    ["more picks than choices", draft({ maxSelect: 3 }), /can't pick 3 from 2/],
+    ["fewest above most", draft({ minSelect: 2, maxSelect: 1 }), /fewest/],
+    ["too few left to pick", draft({ minSelect: 2, maxSelect: 2, own: [own("Rice"), own("Chips", { isAvailable: false })] }), /sold out/],
+  ])("says so before the save: %s", (_, d, words) => expect(problem(d)).toMatch(words))
 })
 
-describe("price adjustments in words", () => {
-  it("names an extra charge, a discount and no adjustment, in the merchant's currency", () => {
-    expect(describeDelta(5000, KES)).toMatch(/^\+.*50\.00 extra$/)
-    expect(describeDelta(-2500, KES)).toMatch(/25\.00 less$/)
+function emptyGroupNamed(kind: "ADD_ON"): DraftGroup { return { ...emptyGroup(kind), name: "Extras" } }
+
+describe("price differences", () => {
+  it("round-trip through a kind and a positive amount", () => {
+    for (const minor of [0, 5000, -5000]) {
+      const { kind, amount } = splitDelta(minor, KES)
+      expect(joinDelta(kind, amount, KES)).toBe(minor)
+    }
+  })
+  it("respect a currency without decimals", () => {
+    expect(joinDelta("extra", "500", { code: "UGX", symbol: "USh", minorUnitDigits: 0 })).toBe(500)
+  })
+  it("are said in words", () => {
     expect(describeDelta(0, KES)).toBe("No extra charge")
-    // Zero-decimal currency: never assume two digits.
-    expect(describeDelta(500, UGX)).toMatch(/500 extra$/)
-    expect(describeDelta(500, UGX)).not.toMatch(/500\.00/)
-  })
-
-  it("splits and re-joins a signed delta without a minus sign ever being typed", () => {
-    expect(splitDelta(-2500, KES)).toEqual({ kind: "less", amount: "25.00" })
-    expect(joinDelta("less", "25", KES)).toBe(-2500)
-    expect(joinDelta("extra", "25.5", KES)).toBe(2550)
-    expect(joinDelta("none", "99", KES)).toBe(0)
-  })
-
-  it("refuses an extra/less with no usable amount rather than saving zero", () => {
-    expect(joinDelta("extra", "", KES)).toBeNull()
-    expect(joinDelta("less", "0", KES)).toBeNull()
-    expect(joinDelta("extra", "-5", KES)).toBeNull()
+    expect(describeDelta(5000, KES)).toMatch(/^\+.*50\.00 extra$/)
+    expect(describeDelta(-5000, KES)).toMatch(/50\.00 less$/)
   })
 })
 
-describe("rule labels", () => {
-  it("reads like a menu", () => {
-    expect(ruleLabel(1, 1)).toBe("Required · pick 1")
-    expect(ruleLabel(1, 3)).toBe("Required · pick 1–3")
-    expect(ruleLabel(0, 1)).toBe("Optional · up to 1")
-    expect(ruleLabel(0, 3)).toBe("Optional · up to 3")
-  })
+it("words the rule", () => {
+  expect(ruleLabel(1, 1)).toBe("Required · pick 1")
+  expect(ruleLabel(0, 3)).toBe("Optional · up to 3")
+  expect(ruleSentence(2, 2)).toBe("A customer must pick exactly 2.")
+  expect(ruleSentence(1, 3)).toBe("A customer must pick at least 1, up to 3.")
 })
 
-describe("draftGroupProblem (preview of the server's rules)", () => {
-  const base = draftFromAttached({ ...attached, options: attached.options.map((o) => ({ ...o, isAvailable: true })) })
-
-  it("passes a valid group", () => {
-    expect(draftGroupProblem(base, [])).toBeNull()
-  })
-  it("catches a second group with the same name on this meal", () => {
-    expect(draftGroupProblem(base, ["size"])).toMatch(/already has a group/)
-  })
-  it("catches a limit larger than the choices", () => {
-    expect(draftGroupProblem({ ...base, maxSelect: 3 }, [])).toMatch(/can't pick 3 from 2/)
-  })
-  it("catches a required group whose choices are all sold out", () => {
-    expect(draftGroupProblem({ ...base, options: base.options.map((o) => ({ ...o, isAvailable: false })) }, [])).toMatch(/sold out/)
-  })
-  it("catches duplicate choices", () => {
-    expect(draftGroupProblem({ ...base, options: [...base.options, { key: "x", name: "small", priceDeltaMinor: 0, isAvailable: true }] }, []))
-      .toMatch(/appears twice/)
-  })
+it("says why a choice is not offered: an add-on's review before sold out", () => {
+  expect(size.choices.map(choiceState)).toEqual([null, null])
+  expect(toppings.choices.map(choiceState)).toEqual([null, "under review"])
+  expect(choiceState({ ...size.choices[0]!, isAvailable: false })).toBe("sold out")
 })

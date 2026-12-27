@@ -144,7 +144,7 @@ async function main() {
   const menuItem = await prisma.menuItem.create({
     data: {
       merchantId: merchant.id, name: `${MARKER} Dish`, basePriceMinor: 50000,
-      isArchived: false, adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
       cuisines: { create: { cuisineId: cuisine.id } },
     },
   })
@@ -181,7 +181,7 @@ async function main() {
   const secondDish = await prisma.menuItem.create({
     data: {
       merchantId: merchant.id, name: `${MARKER} Second Dish`, basePriceMinor: 60000,
-      isArchived: false, adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
       cuisines: { create: { cuisineId: cuisine.id } },
     },
   })

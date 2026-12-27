@@ -1,34 +1,6 @@
 import type { MealReasonAction } from "@repo/types/enums"
 
-/* Meals operations: overview, escalations and the reason library — all as the
- * backend returns them; nothing is re-derived in the ERP. */
-
-export interface MealEscalationRow {
-  id             : string
-  status         : "PENDING" | "RESOLVED"
-  note           : string
-  requestedAction: MealReasonAction | null
-  resolutionNote : string | null
-  createdAt      : string
-  resolvedAt     : string | null
-  mealId         : string
-  menuItemId     : string
-  dishName       : string
-  outletId       : string
-  outletName     : string
-  createdBy      : { id: string; firstName: string; lastName: string }
-  assignedTo     : { id: string; firstName: string; lastName: string }
-  resolvedBy     : { id: string; firstName: string; lastName: string } | null
-  /** Server-computed: may this admin resolve it? */
-  canResolve     : boolean
-}
-
-export interface MealsOverview {
-  listings      : { current: number; unavailable: number; hidden: number; suspended: number }
-  dishes        : { flagged: number; rejected: number; suspended: number; banned: number }
-  escalations   : { pending: number; latest: MealEscalationRow[] }
-  canActDishWide: boolean
-}
+/* The action-reason library, as the Express backend returns it. */
 
 export interface MealReasonLibraryRow {
   id           : string

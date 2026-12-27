@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Loader2, EyeOff, Eye, ShieldAlert, RotateCcw, ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -16,10 +15,12 @@ import {
 } from "@/components/ui/alert-dialog"
 import { MealReasonActions, MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
 import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/meals/ReasonPicker"
-import type { MealAdminStatus } from "@/types"
+import { useDecision } from "@/components/meals/useDecision"
+import { send } from "@/lib/api/send"
+import type { CatalogueAdminStatus } from "@/types"
 
 /*
- * Marketplace controls on ONE listing (one dish at one outlet). Two
+ * Marketplace controls on ONE listing (one item at one outlet). Two
  * independent controls, never collapsed into one:
  *
  *   Visibility — hide / restore. Quiet; the merchant is not notified.
@@ -28,17 +29,17 @@ import type { MealAdminStatus } from "@/types"
  * Taking a listing down needs a CONTROLLED reason (ReasonPicker); lifting a
  * control takes only an optional internal note. A market admin with no fitting
  * reason ESCALATES to a country admin instead (they may not use "Other").
- * Neither control touches the merchant's content or their Available/Off switch,
+ * Neither control touches the merchant's content or their sold-out switch,
  * and every call sends the state this page was rendered with, so an action on
  * a stale view is refused by the server.
  */
 
 interface Props {
-  mealId     : string
+  offeringId : string
   countryId  : string
-  dishName   : string
+  itemName   : string
   outletName : string
-  adminStatus: MealAdminStatus
+  adminStatus: CatalogueAdminStatus
   hidden     : boolean
   /** Removed by the merchant: nothing to take down, but controls can be lifted. */
   removed    : boolean
@@ -64,15 +65,14 @@ const REASON_ACTION = {
   suspend: MealReasonActions.LISTING_SUSPEND,
 } as const
 
-interface Recipient { id: string; firstName: string; lastName: string }
+interface Recipient { id: string; name: string }
 
 export function ListingControls(props: Props) {
-  const { mealId, countryId, dishName, outletName, adminStatus, hidden, removed, canEscalate, pendingEscalation, canModerate, canEnforce } = props
-  const router = useRouter()
+  const { offeringId, countryId, itemName, outletName, adminStatus, hidden, removed, canEscalate, pendingEscalation, canModerate, canEnforce } = props
   const [dialog, setDialog]   = useState<Action | null>(null)
   const [reason, setReason]   = useState<ReasonValue>(EMPTY_REASON)
   const [note, setNote]       = useState("")
-  const [pending, setPending] = useState(false)
+  const { pending, decide } = useDecision()
 
   // Escalation
   const [escOpen, setEscOpen]         = useState(false)
@@ -84,50 +84,30 @@ export function ListingControls(props: Props) {
   const suspended  = adminStatus === "SUSPENDED"
   const needsReason = dialog === "hide" || dialog === "suspend"
 
-  async function post(url: string, body: unknown) {
-    const res = await fetch(url, {
-      method : "POST",
-      headers: { "Content-Type": "application/json" },
-      body   : JSON.stringify(body),
-    })
-    return { ok: res.ok, data: await res.json().catch(() => ({})) }
-  }
+  const base = `/api/catalogue/offerings/${offeringId}`
 
-  async function run(action: Action) {
-    setPending(true)
-    const { ok, data } = await post(`/api/merchants/meals/listings/${mealId}/${action}`, {
-      ...(action === "hide" || action === "suspend"
-        ? reasonBody(reason)
-        : note.trim() ? { internalNote: note.trim() } : {}),
-      expectedStatus: adminStatus,
-      expectedHidden: hidden,
-    })
-    if (ok) { toast.success(SUCCESS[action]); setDialog(null); router.refresh() }
-    else toast.error(data.message ?? "Something went wrong")
-    setPending(false)
-  }
+  const run = (action: Action) => decide(`${base}/${action}`, {
+    ...(action === "hide" || action === "suspend"
+      ? reasonBody(reason)
+      : note.trim() ? { internalNote: note.trim() } : {}),
+    expectedStatus: adminStatus,
+    expectedHidden: hidden,
+  }, SUCCESS[action], () => setDialog(null))
 
   const open = (action: Action) => { setReason(EMPTY_REASON); setNote(""); setDialog(action) }
 
   async function openEscalate() {
     setEscOpen(true); setRecipientId(""); setRequested(""); setEscNote(""); setRecipients(null)
-    const res = await fetch(`/api/meals/listings/${mealId}/escalation-recipients`)
-    const d = await res.json().catch(() => ({}))
-    if (res.ok) setRecipients(d.data ?? [])
-    else { toast.error(d.message ?? "Couldn't load recipients"); setEscOpen(false) }
+    const r = await send<{ recipients: Recipient[] }>(`${base}/escalation-recipients`)
+    if (r.ok) setRecipients(r.data.recipients)
+    else { toast.error(r.message); setEscOpen(false) }
   }
 
-  async function escalate() {
-    setPending(true)
-    const { ok, data } = await post(`/api/meals/listings/${mealId}/escalate`, {
-      assignedToId: recipientId,
-      note        : escNote.trim(),
-      ...(requested ? { requestedAction: requested } : {}),
-    })
-    if (ok) { toast.success("Escalated to a country admin"); setEscOpen(false); router.refresh() }
-    else toast.error(data.message ?? "Something went wrong")
-    setPending(false)
-  }
+  const escalate = () => decide(`${base}/escalate`, {
+    assignedToId: recipientId,
+    note        : escNote.trim(),
+    ...(requested ? { requestedAction: requested } : {}),
+  }, "Escalated to a country admin", () => setEscOpen(false))
 
   return (
     <div className="space-y-4">
@@ -188,8 +168,8 @@ export function ListingControls(props: Props) {
 
       <p className="text-xs text-muted-foreground">
         {removed
-          ? "The merchant no longer offers this meal here, so there is nothing to take down. Existing controls can still be lifted, and they stay in place if the merchant adds it back."
-          : "Affects this outlet only. The merchant's content and their own Available / Off switch are never changed, and they cannot lift either control themselves. Hiding is quiet; suspending notifies the merchant."}
+          ? "The merchant no longer offers this item here, so there is nothing to take down. Existing controls can still be lifted, and they stay in place if the merchant adds it back."
+          : "Affects this outlet only. The merchant's content and their own sold-out switch are never changed, and they cannot lift either control themselves. Hiding is quiet; suspending notifies the merchant."}
       </p>
 
       {/* ── Action dialog ─────────────────────────────────────────── */}
@@ -197,10 +177,10 @@ export function ListingControls(props: Props) {
         <AlertDialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {dialog === "hide"      && `Hide ${dishName} at ${outletName}?`}
-              {dialog === "unhide"    && `Show ${dishName} at ${outletName} again?`}
-              {dialog === "suspend"   && `Suspend ${dishName} at ${outletName}?`}
-              {dialog === "reinstate" && `Lift the suspension on ${dishName} at ${outletName}?`}
+              {dialog === "hide"      && `Hide ${itemName} at ${outletName}?`}
+              {dialog === "unhide"    && `Show ${itemName} at ${outletName} again?`}
+              {dialog === "suspend"   && `Suspend ${itemName} at ${outletName}?`}
+              {dialog === "reinstate" && `Lift the suspension on ${itemName} at ${outletName}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {dialog === "hide" && "Customers stop seeing this listing. The merchant is not notified, and you can restore it at any time."}
@@ -246,7 +226,7 @@ export function ListingControls(props: Props) {
       <AlertDialog open={escOpen} onOpenChange={(o) => !pending && !o && setEscOpen(false)}>
         <AlertDialogContent className="rounded-2xl">
           <AlertDialogHeader>
-            <AlertDialogTitle>Escalate {dishName} at {outletName}</AlertDialogTitle>
+            <AlertDialogTitle>Escalate {itemName} at {outletName}</AlertDialogTitle>
             <AlertDialogDescription>
               For when no predefined reason fits. A country admin for this country can act with an exception
               reason. Nothing changes on the listing until they do.
@@ -266,7 +246,7 @@ export function ListingControls(props: Props) {
                 <Select value={recipientId} onValueChange={setRecipientId}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="Choose who to escalate to" /></SelectTrigger>
                   <SelectContent>
-                    {recipients.map((r) => <SelectItem key={r.id} value={r.id}>{r.firstName} {r.lastName}</SelectItem>)}
+                    {recipients.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>

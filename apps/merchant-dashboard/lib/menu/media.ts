@@ -7,48 +7,41 @@ import {
 } from "@/lib/profile/media"
 
 /*
- * Meal photography, on the app's one existing upload pipeline: presign → XHR
- * PUT straight to R2 → hold the storage key → submit it with the form. The
- * validation is imported rather than restated — a merchant meets exactly one set
- * of rules about what an image may be, whoever is asking for it.
+ * Photos, on the app's one upload pipeline: ask where to put it → PUT straight
+ * to R2 → hold what the upload is called → submit that with the form. The
+ * server checks and processes it on save, and an unsaved one expires.
+ *
+ * Two owners: an ITEM's photo is the Go backend's (/catalogue/images/uploads,
+ * an upload id); a MENU's logo is still the Express backend's (a staging key).
  */
 
 export { validateImage, releasePreview, ALLOWED_IMAGE_LABEL, ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE_BYTES }
 
-export interface UploadedMealImage {
-  /** A STAGING key. The server checks and processes the upload when the meal
-   *  is saved, and an unsaved one expires on its own. */
-  storageKey: string
-  /** Object URL for instant preview; the processed image arrives on the next read. */
-  previewUrl: string
+type Progress = (percent: number) => void
+const describe = (file: File) => JSON.stringify({ contentType: file.type, fileSize: file.size })
+
+export async function uploadItemPhoto(file: File, onProgress: Progress): Promise<{ uploadId: string; previewUrl: string }> {
+  const { uploadUrl, uploadId } = await clientFetch<{ uploadUrl: string; uploadId: string }>(
+    "/api/catalogue/images/uploads", { method: "POST", body: describe(file) },
+  )
+  await uploadToPresignedUrl(uploadUrl, file, onProgress)
+  return { uploadId, previewUrl: URL.createObjectURL(file) }
 }
 
-export async function uploadMealImage(
-  file      : File,
-  onProgress: (percent: number) => void,
-): Promise<UploadedMealImage> {
+/** Forgets an upload removed before saving. Best effort: it expires anyway. */
+export async function discardItemPhoto(uploadId: string): Promise<void> {
+  await clientFetch(`/api/catalogue/images/uploads/${uploadId}`, { method: "DELETE" }).catch(() => {})
+}
+
+export async function uploadMenuLogo(file: File, onProgress: Progress): Promise<{ storageKey: string; previewUrl: string }> {
   const { uploadUrl, storageKey } = await clientFetch<{ uploadUrl: string; storageKey: string }>(
-    "/api/menu/images/presign",
-    { method: "POST", body: JSON.stringify({ contentType: file.type, fileSize: file.size }) },
+    "/api/menu/images/presign", { method: "POST", body: describe(file) },
   )
-
   await uploadToPresignedUrl(uploadUrl, file, onProgress)
-
   return { storageKey, previewUrl: URL.createObjectURL(file) }
 }
 
-/**
- * Deletes a photo the merchant removed before saving, so an abandoned upload
- * never becomes a file nothing can reach.
- *
- * Best-effort: the merchant's intent is served the moment it leaves the form, and
- * the backend refuses to delete anything a saved meal still points at — which
- * is what stops a stale tab wiping a live photo.
- */
-export async function discardMealImage(storageKey: string): Promise<void> {
-  try {
-    await clientFetch("/api/menu/images", { method: "DELETE", body: JSON.stringify({ storageKey }) })
-  } catch {
-    // Intentionally silent — see above.
-  }
+/** Best effort: the backend refuses to delete a logo a saved menu points at. */
+export async function discardMenuLogo(storageKey: string): Promise<void> {
+  await clientFetch("/api/menu/images", { method: "DELETE", body: JSON.stringify({ storageKey }) }).catch(() => {})
 }

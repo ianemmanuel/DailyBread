@@ -189,19 +189,40 @@ async function main() {
 
   const server = app.listen(0)
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const I = "/api/merchant/v1/menu/items"
   const MN = "/api/merchant/v1/menu/menus"
 
   try {
     asMerchant(merchantA.userId)
-    const dish = async (name: string, outletIds: string[]) =>
-      (await call("POST", I, { name: `${MARKER} ${name}`, basePriceMinor: 50000, outletIds })).json.data as Json
+    // Items are the Go backend's to write; these rows are fixtures.
+    const makeDish = async (merchantId: string, name: string, basePriceMinor: number, outletIds: string[], status: "ACTIVE" | "DRAFT" = "ACTIVE") => {
+      const item = await prisma.menuItem.create({
+        data   : { merchantId, name: `${MARKER} ${name}`, basePriceMinor, status, outletMeals: { create: outletIds.map((outletId) => ({ outletId })) } },
+        include: { outletMeals: { select: { id: true, outletId: true } } },
+      })
+      return { id: item.id, outlets: item.outletMeals.map((m) => ({ outletId: m.outletId, mealId: m.id })) } as Json
+    }
+    const dish = (name: string, outletIds: string[], status?: "DRAFT") => makeDish(merchantA.id, name, 50000, outletIds, status)
     const plate = await dish("Plate", [o1.id, o2.id])
     const soup  = await dish("Soup", [o1.id])
+    const draft = await dish("Draft", [o1.id], "DRAFT")
     const mealAt = (d: Json, outletId: string) => (d.outlets as Json[]).find((o) => o.outletId === outletId)!.mealId as string
     asMerchant(merchantB.userId)
-    const bDish = (await call("POST", I, { name: `${MARKER} B Dish`, basePriceMinor: 900, outletIds: [oB.id] })).json.data as Json
+    const bDish = await makeDish(merchantB.id, "B Dish", 900, [oB.id])
     const bMeal = mealAt(bDish, oB.id)
+
+    // ── 0. what items cost ──
+    console.log("  ── 0. pricing\n")
+    asMerchant(merchantA.userId)
+    const P = "/api/merchant/v1/menu-pricing"
+    const settings = await call("GET", P)
+    check("tax settings without asking about an item",
+      settings.status === 200 && settings.json.data.items.length === 0 && typeof settings.json.data.tax.pricesIncludeTax === "boolean", settings.json)
+    await prisma.meal.update({ where: { id: mealAt(plate, o2.id) }, data: { priceMinorOverride: 40000 } })
+    const priced = (await call("GET", `${P}?menuItemIds=${plate.id},${bDish.id}`)).json.data as Json
+    check("each outlet's own price, and never another merchant's item",
+      priced.items.length === 1 && priced.items[0].id === plate.id
+        && (priced.items[0].outlets as Json[]).map((o) => `${o.offeringId}:${o.pricing.basePriceMinor ?? o.pricing.listPriceMinor}`).sort().join()
+          === [`${mealAt(plate, o1.id)}:50000`, `${mealAt(plate, o2.id)}:40000`].sort().join(), priced.items)
 
     // ── 1. create / read ──
     console.log("  ── 1. create and read\n")
@@ -248,6 +269,7 @@ async function main() {
     const ok = { outletId: o1.id, name: `${MARKER} Valid`, imageKey: await stage(merchantA.userId, await logo()) }
     await bad("a menu without a logo is refused", { ...ok, imageKey: undefined }, 400, "MISSING_IMAGE")
     await bad("a nameless menu is refused", { ...ok, name: " " }, 400, "MISSING_FIELDS")
+    await bad("a draft item can't be put on a menu", { ...ok, mealIds: [mealAt(draft, o1.id)] }, 404, "MEAL_NOT_FOUND")
     await bad("a meal from ANOTHER outlet of the same merchant is refused", { ...ok, mealIds: [mealAt(plate, o2.id)] }, 404, "MEAL_NOT_FOUND")
     await bad("a second menu with the same name at the outlet is refused", { ...ok, name: `${MARKER} breakfast` }, 409, "DUPLICATE_MENU_NAME")
     await bad("a logo too small to render well is refused", { ...ok, imageKey: await stage(merchantA.userId, await logo(120, 80)) }, 400, "IMAGE_TOO_SMALL")
@@ -290,7 +312,7 @@ async function main() {
     check("…and the old public master", oldGone.status === 404 || oldGone.status === 403, oldGone.status)
 
     // Removing a meal from the outlet drops it from the menu with no menu write.
-    await call("PUT", `${I}/${soup.id}`, { name: `${MARKER} Soup`, basePriceMinor: 50000, outletIds: [o2.id] })
+    await prisma.meal.update({ where: { id: mealAt(soup, o1.id) }, data: { deletedAt: new Date() } })
     check("a meal removed from the outlet drops out of the menu on read",
       (await call("GET", `${MN}/${menu.id}`)).json.data?.mealCount === 1)
 

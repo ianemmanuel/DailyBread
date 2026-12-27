@@ -1,8 +1,8 @@
 import Link from "next/link"
-import { ImageOff, AlertTriangle, Store, Archive } from "lucide-react"
+import { ImageOff, AlertTriangle, Store, Archive, FilePen } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatPrice, type MenuCurrency } from "@/lib/menu/money"
-import type { MenuItem, MenuOutletPricing } from "@/lib/queries/menu"
+import type { MenuItem, MenuItemPricing, MenuOutletPricing } from "@/lib/queries/menu"
 import { FoodTagChips } from "./FoodTagChips"
 
 /*
@@ -17,18 +17,23 @@ import { FoodTagChips } from "./FoodTagChips"
 interface Props {
   item    : MenuItem
   currency: MenuCurrency
+  /** What customers pay now. Absent when it could not be read: the card then
+   *  shows the menu prices, without offers. */
+  pricing?: MenuItemPricing
 }
 
-export function MealCard({ item, currency }: Props) {
+export function MealCard({ item, currency, pricing }: Props) {
   /*
-   * The price a customer actually sees right now, as the BACKEND computed it
+   * The price a customer actually sees right now, as the EXPRESS BACKEND computed it
    * per outlet — the storefront's own evaluator, on each outlet's price, clock
    * and targeting. Nothing is chosen or recalculated here.
    *
    * One figure when every outlet agrees; otherwise the lowest, marked "from",
    * because no single struck-through price is true for all of them.
    */
-  const prices  = item.outlets.map((o) => o.pricing)
+  const prices  = item.offerings.map((o): MenuOutletPricing =>
+    pricing?.outlets.find((p) => p.offeringId === o.id)?.pricing
+      ?? { listPriceMinor: o.listPriceMinor, priceMinor: o.listPriceMinor, wasPriceMinor: null, offer: null })
   const first   = prices[0] ?? null
   const uniform = prices.every((p) =>
     p.priceMinor === first?.priceMinor
@@ -37,8 +42,8 @@ export function MealCard({ item, currency }: Props) {
   const lowest  = prices.reduce<MenuOutletPricing | null>((a, p) => (a === null || p.priceMinor < a.priceMinor ? p : a), null)
 
   const needsAttention = item.reviewStatus === "FLAGGED" || item.reviewStatus === "MANUALLY_REJECTED"
-  const overridden     = item.outlets.filter((o) => o.priceMinorOverride != null).length
-  const unavailable    = item.outlets.filter((o) => !o.isAvailable).length
+  const overridden     = item.offerings.filter((o) => o.priceMinorOverride != null).length
+  const unavailable    = item.offerings.filter((o) => !o.isAvailable).length
 
   return (
     <Link
@@ -52,7 +57,7 @@ export function MealCard({ item, currency }: Props) {
         * removes that automatic minimum and the absolutely placed image takes
         * no part in sizing at all.
         */}
-      <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-[var(--muted)]">
+      <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-muted">
         {item.mainImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- public WebP master
           <img
@@ -62,25 +67,30 @@ export function MealCard({ item, currency }: Props) {
             decoding="async"
             className={cn(
               "absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]",
-              item.isArchived && "opacity-60 grayscale",
+              item.status === "ARCHIVED" && "opacity-60 grayscale",
             )}
           />
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--muted-foreground)]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
             <ImageOff className="size-5" />
             <span className="text-xs">No photo yet</span>
           </div>
         )}
 
-        {/* Archived wins over a review badge: it is the reason it isn't
+        {/* Draft or archived wins over a review badge: it is the reason it isn't
             selling, and it is the merchant's own choice to undo. */}
-        {item.isArchived ? (
+        {item.status === "DRAFT" ? (
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+            <FilePen className="size-3" />
+            Draft
+          </span>
+        ) : item.status === "ARCHIVED" ? (
           <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">
             <Archive className="size-3" />
             Archived
           </span>
         ) : needsAttention && (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[var(--warning)] px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-warning px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm">
             <AlertTriangle className="size-3" />
             {item.reviewStatus === "MANUALLY_REJECTED" ? "Needs changes" : "In review"}
           </span>
@@ -95,10 +105,10 @@ export function MealCard({ item, currency }: Props) {
 
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--foreground)]">
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
             {item.name}
           </h3>
-          <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--foreground)]">
+          <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
             {!first
               ? formatPrice(item.basePriceMinor, currency)
               : uniform
@@ -106,7 +116,7 @@ export function MealCard({ item, currency }: Props) {
                 : <>from {formatPrice(lowest!.priceMinor, currency)}</>}
             {uniform && first?.wasPriceMinor != null && (
               <>
-                <span className="ml-1.5 text-xs font-normal tabular-nums text-[var(--muted-foreground)] line-through">
+                <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground line-through">
                   {formatPrice(first.wasPriceMinor, currency)}
                 </span>
                 {first.offer && (
@@ -120,23 +130,25 @@ export function MealCard({ item, currency }: Props) {
         </div>
 
         {item.description && (
-          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
+          <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
             {item.description}
           </p>
         )}
 
         <FoodTagChips cuisines={item.cuisines} dietaryTags={item.dietaryTags} />
 
-        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-[var(--muted-foreground)]">
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Store className="size-3" />
-            {item.outlets.length === 1
-              ? item.outlets[0]?.outletName
-              : `${item.outlets.length} locations`}
+            {item.offerings.length === 0
+              ? "Not sold anywhere yet"
+              : item.offerings.length === 1
+              ? item.offerings[0]?.outletName
+              : `${item.offerings.length} locations`}
           </span>
           {overridden > 0 && <span>{overridden} with a different price</span>}
           {unavailable > 0 && (
-            <span className={cn("font-medium text-[var(--warning)]")}>
+            <span className={cn("font-medium text-warning")}>
               Off at {unavailable} {unavailable === 1 ? "location" : "locations"}
             </span>
           )}

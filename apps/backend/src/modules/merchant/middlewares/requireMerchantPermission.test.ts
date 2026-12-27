@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { requireMerchantPermission, requireReadOrManage, memberOutletFilter } from "./requireMerchantPermission"
+import { requireMerchantPermission, requireReadOrManage } from "./requireMerchantPermission"
 import { permissionsOf, type MerchantRole } from "../access/permissions"
 
 function req(role: MerchantRole | null, scope: "ALL" | "RESTRICTED" = "ALL", outletIds: string[] = [], extra: Record<string, unknown> = {}) {
@@ -31,10 +31,5 @@ describe("merchant role gates (Express mirror of the Go gate)", () => {
     const mw = requireReadOrManage("merchant.profile.read", "merchant.profile.manage")
     expect(run(mw, req("STAFF"))).toBe("next")
     expect(run(mw, req("STAFF", "ALL", [], { method: "PUT" }))).toBe("403 MERCHANT_PERMISSION_DENIED")
-  })
-
-  it("lists filter to a RESTRICTED member's outlets", () => {
-    expect(memberOutletFilter(req("STAFF", "RESTRICTED", ["o1"]))).toEqual(["o1"])
-    expect(memberOutletFilter(req("MERCHANT_ADMIN"))).toBeNull()
   })
 })

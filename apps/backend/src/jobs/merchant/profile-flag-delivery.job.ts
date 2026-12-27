@@ -4,7 +4,7 @@ import { prisma } from "@repo/db"
 import { runSingleFlight } from "@/jobs/singleFlight"
 import { logger } from "@/lib/pino/logger"
 import { notifyAdminsProfileFlagged } from "@/lib/moderation/profile-flag-notify"
-import type { ModerationFlag } from "@/lib/moderation"
+import type { ModerationFlag } from "@/lib/moderation/types"
 
 const cronLog = logger.child({ module: "profile-flag-delivery" })
 

@@ -10,7 +10,7 @@ import { cuisineTags, resolveDiscoveryLocation, type DiscoveryLocationInput } fr
 import { offeredOutlet, reaching, type MarketRef } from "./customer.eligibleOutlets"
 import type { OfferedOutlet } from "@/lib/outlets"
 import {
-  SELLABLE_MEAL_WHERE, MEAL_IMAGE_SELECT, presentMealImage,
+  SELLABLE_MEAL_WHERE, CUSTOMER_GROUPS_SELECT, customerGroups, MEAL_IMAGE_SELECT, presentMealImage,
   offerAppliesNow, priceAtOutlet, sortOffersStable, toDiscountOffer,
   type OfferRow, type OutletClock,
 } from "@/modules/meals"
@@ -42,23 +42,7 @@ const MENU_ITEM_SELECT = {
   section: { select: { id: true, name: true, position: true } },
   cuisines   : { select: { cuisine   : { select: { id: true, name: true, slug: true } } } },
   dietaryTags: { select: { dietaryTag: { select: { id: true, name: true, slug: true } } } },
-  modifierGroups: {
-    orderBy: { position: "asc" },
-    select : {
-      position: true,
-      group   : {
-        select: {
-          id: true, name: true, description: true,
-          minSelect: true, maxSelect: true, deletedAt: true, reviewStatus: true,
-          options: {
-            where  : { deletedAt: null },
-            orderBy: { position: "asc" },
-            select : { id: true, name: true, priceDeltaMinor: true, isAvailable: true },
-          },
-        },
-      },
-    },
-  },
+  modifierGroups: CUSTOMER_GROUPS_SELECT,
 } as const
 
 /**
@@ -393,38 +377,14 @@ function presentItem(
 }
 
 /**
- * What a customer chooses on this dish.
- *
- * A FLAGGED or rejected group is dropped entirely rather than shown, the same
- * visibility rule dishes follow — and a dish whose group is flagged is already
- * flagged itself (recomputeModifierFlagsForItems does that), so in practice the
- * dish will not be here either. This is the belt to that braces.
+ * What a customer chooses on this dish (meals' customerGroups: the cart prices
+ * the same list).
  *
  * `isRequired` is DERIVED from minSelect and never read from a column, because
  * there isn't one — a stored flag could disagree with the rule it describes.
  */
 function presentGroups(links: MenuItemRow["modifierGroups"]): StorefrontModifierGroup[] {
-  return links
-    .filter((link) => link.group.deletedAt === null)
-    .filter((link) =>
-      link.group.reviewStatus === "AUTO_APPROVED" || link.group.reviewStatus === "MANUALLY_APPROVED")
-    .map((link) => ({
-      id         : link.group.id,
-      name       : link.group.name,
-      description: link.group.description,
-      minSelect  : link.group.minSelect,
-      maxSelect  : link.group.maxSelect,
-      isRequired : isGroupRequired(link.group),
-      // An unavailable option is SHOWN and marked, not hidden — a customer
-      // looking for the large size should see it is sold out rather than
-      // wonder whether it ever existed.
-      options    : link.group.options.map((option) => ({
-        id             : option.id,
-        name           : option.name,
-        priceDeltaMinor: option.priceDeltaMinor,
-        isAvailable    : option.isAvailable,
-      })),
-    }))
+  return customerGroups(links).map(({ options, ...group }) => ({ ...group, isRequired: isGroupRequired(group), options }))
 }
 
 function slowestPrep(items: ReadonlyArray<{ prepTimeMinutes: number | null }>): number | null {

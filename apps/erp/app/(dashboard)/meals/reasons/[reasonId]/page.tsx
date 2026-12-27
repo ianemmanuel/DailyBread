@@ -92,7 +92,7 @@ export default async function ActionReasonDetailPage({ params }: { params: Promi
               <div className="grid gap-4 sm:grid-cols-2">
                 {[
                   { title: "One listing", items: listing },
-                  { title: "The whole dish", items: dish },
+                  { title: "The whole item", items: dish },
                 ].map((g) => (
                   <div key={g.title} className="space-y-2">
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{g.title}</p>

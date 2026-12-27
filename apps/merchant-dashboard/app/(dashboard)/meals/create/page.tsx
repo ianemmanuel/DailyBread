@@ -3,28 +3,30 @@ import { ArrowLeft } from "lucide-react"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { MealForm } from "@/components/meals/MealForm"
+import { getMenuContext, getMenuPricing } from "@/lib/merchant/menu"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
-export const metadata = { title: "Add a meal" }
+export const metadata = { title: "Add an item" }
 
 export default async function CreateMealPage() {
   await requireSetupAccess()
   await requirePermission("menu.manage")
+  const [context, pricing] = await Promise.all([getMenuContext(), getMenuPricing()])
 
   return (
     <PageGrid>
       <Link
         href="/meals"
-        className="group inline-flex w-fit items-center gap-2 text-sm text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+        className="group inline-flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />
         Back to menu
       </Link>
       <PageHeader
-        title="Add a meal"
-        description="Write it once. It appears at every location you choose, and you can price it differently anywhere it differs."
+        title="Add an item"
+        description="Write it once and sell it at any of your locations, at its own price where it differs. Save it as a draft to finish later."
       />
-      <MealForm />
+      <MealForm context={context} tax={pricing?.tax ?? null} />
     </PageGrid>
   )
 }

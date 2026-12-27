@@ -58,3 +58,13 @@ Audit history is rewritten deliberately. The verbs, entity names and JSON field 
 | `OutletInspection.notes` (1 row) | free text written by an admin |
 | `docs/architecture/assessment.md` | records the pre-rename system |
 | `out/` | stale, gitignored `turbo prune` output from July. Safe to delete |
+
+# Menu words (2026-12-27)
+
+| Use | For | Older word | Physical name (permanent) |
+|---|---|---|---|
+| **Menu Item** | A Merchant's reusable definition of something it sells | Dish | `MenuItem` |
+| **Outlet Offering** | One Menu Item sold at one Outlet | Listing | `Meal` |
+
+- Decision D-11 in `backend/docs/menu/` (architecture v0.2 §2).
+- New documents, code and APIs use the first column. Screens say *Item*, and *Listing* for one item at one location. Older words stay in permission keys (`merchants:meals:*`), audit actions (`meal.hidden`), ERP URLs (`/meals/dishes`) and the Express code that is left.

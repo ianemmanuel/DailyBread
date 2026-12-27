@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import { ImagePlus, Loader2, X, Star, AlertCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
-  uploadMealImage, discardMealImage, releasePreview, validateImage,
+  uploadItemPhoto, discardItemPhoto, releasePreview, validateImage,
   ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_LABEL,
 } from "@/lib/menu/media"
 
@@ -12,7 +12,7 @@ import {
  * The meal's photos.
  *
  * Upload happens on pick, not on submit: the merchant watches the photo land and
- * the form only ever carries storage keys. Removing one they just uploaded
+ * the form only ever carries what the upload is called. Removing one they just uploaded
  * deletes it from the bucket straight away, so an abandoned form leaks nothing.
  * Same contract as the profile images, the payout proof and the application
  * documents — a merchant should never meet a second upload UX.
@@ -25,11 +25,11 @@ import {
  */
 
 export interface MealImageValue {
-  storageKey: string
-  /** A signed URL from the server, or a local object URL for a fresh upload. */
-  url       : string | null
-  /** True while this is a local preview, so removal knows to revoke the URL. */
-  isLocal   : boolean
+  /** The saved photo's id, or the upload's while it is not saved. */
+  id     : string
+  url    : string | null
+  /** A fresh upload, shown from a local object URL. */
+  isLocal: boolean
 }
 
 interface Props {
@@ -61,12 +61,12 @@ export function MealImageGallery({ value, onChange, max, disabled, error }: Prop
         const invalid = validateImage(file)
         if (invalid) { setLocalError(invalid); continue }
         setProgress(0)
-        const uploaded = await uploadMealImage(file, setProgress)
-        added.push({ storageKey: uploaded.storageKey, url: uploaded.previewUrl, isLocal: true })
+        const uploaded = await uploadItemPhoto(file, setProgress)
+        added.push({ id: uploaded.uploadId, url: uploaded.previewUrl, isLocal: true })
       }
       if (added.length > 0) onChange([...value, ...added])
       if (files.length > room) {
-        setLocalError(`Only ${max} photos per meal — the extra ones weren't added.`)
+        setLocalError(`Only ${max} photos per item — the extra ones weren't added.`)
       }
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : "Upload failed. Please try again.")
@@ -80,15 +80,11 @@ export function MealImageGallery({ value, onChange, max, disabled, error }: Prop
   function remove(index: number) {
     const image = value[index]
     if (!image) return
-    /*
-     * Only a not-yet-saved upload is deleted from storage here. One that is
-     * already on the saved meal stays put until the merchant saves the removal —
-     * the backend refuses to delete it anyway, which is what stops a stale tab
-     * wiping a live photo.
-     */
+    // Only an upload that was never saved is deleted here. A saved photo goes
+    // when the merchant saves the item without it.
     if (image.isLocal) {
       releasePreview(image.url)
-      void discardMealImage(image.storageKey)
+      void discardItemPhoto(image.id)
     }
     onChange(value.filter((_, i) => i !== index))
   }
@@ -109,14 +105,14 @@ export function MealImageGallery({ value, onChange, max, disabled, error }: Prop
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {value.map((image, index) => (
           <div
-            key={image.storageKey}
+            key={image.id}
             className={cn(
               "group relative aspect-[4/3] overflow-hidden rounded-xl border bg-muted",
               index === 0 ? "border-primary ring-2 ring-primary/20" : "border-border/70",
             )}
           >
             {image.url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- blob preview or signed R2 URL
+              // eslint-disable-next-line @next/next/no-img-element -- blob preview or public WebP master
               <img src={image.url} alt="" className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-muted-foreground">

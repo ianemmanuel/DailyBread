@@ -4,10 +4,10 @@
  *   1. the database refuses a second scope row and a malformed row
  *   (2 and 2b, assignment and delegation, moved with admin identity to the
  *   Go backend in 8F-2; its dual run and live check cover them)
- *   3. the scope the real middleware derives from real rows, applied to the
- *      Meals listing and dish services: MARKET at the outlets Geography
- *      places in its area only, never dish-wide; COUNTRY across its country
- *      only (geography slice 13)
+ *   3. the scope the real middleware derives from real rows, applied to
+ *      outlets' menus: MARKET at the outlets Geography places in its area
+ *      only; COUNTRY across its country only (geography slice 13). Items and
+ *      listings under a scope are the Go backend's tests.
  *
  * Builds its own throwaway countries, cities (localities), marketplace areas
  * (Go-owned fixture rows, geographyFixtures.ts) and admin users; cleans up
@@ -19,31 +19,15 @@
  */
 import type { Request, Response } from "express"
 import { prisma, Prisma } from "@repo/db"
-import { MEAL_REASON_ACTIONS } from "@repo/types/enums"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { buildScopeContext } from "@/modules/admin/middleware/buildScopeContext"
 import { loadPermissions } from "@/modules/admin/middleware/loadPermissions"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
-import { listListingsForAdmin, applyListingControl } from "@/modules/meals/services/listings.service"
-import { setMenuItemStatus } from "@/modules/meals/services/moderation.service"
 import { listMenusForAdmin, getMenuForAdmin } from "@/modules/meals/services/menus.service"
 import { insertMarket, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-adminscope"
-const SMOKE_REASON = `${MARKER}-reason`
-/** A predefined reason valid for every meal action (Phase 2.1). */
-const R = { code: SMOKE_REASON, merchantMessage: undefined, internalNote: undefined }
 const TZ     = "Pacific/Kiritimati"
-
-/* Moderation actions purge the storefront's cache over HTTP
- * (revalidateStorefront, never throws). Answered here so the smoke needs no
- * storefront running — same interception as meals.listings. */
-const realFetch = globalThis.fetch
-globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-  if (url.endsWith("/api/revalidate")) return new Response("{}", { status: 200 })
-  return realFetch(input, init)
-}) as typeof fetch
 
 let passed = 0
 let failed = 0
@@ -59,14 +43,11 @@ async function refusal(p: Promise<unknown>): Promise<string> {
 }
 
 async function sweep() {
-  await prisma.adminActionReason.deleteMany({ where: { code: { startsWith: MARKER } } })
   const admins = await prisma.adminUser.findMany({ where: { email: { startsWith: MARKER } }, select: { id: true } })
   await prisma.auditLog.deleteMany({ where: { entityId: { in: admins.map((a) => a.id) } } })
   await prisma.adminUser.deleteMany({ where: { id: { in: admins.map((a) => a.id) } } })
   await sweepGeography(MARKER)
   const merchants = await prisma.merchantAccount.findMany({ where: { businessEmail: { startsWith: MARKER } }, select: { id: true } })
-  const meals = await prisma.meal.findMany({ where: { outlet: { merchantId: { in: merchants.map((v) => v.id) } } }, select: { id: true } })
-  await prisma.auditLog.deleteMany({ where: { entityId: { in: meals.map((m) => m.id) } } })
   await sweepMerchants({ id: { in: merchants.map((v) => v.id) } })
   await prisma.merchantApplication.deleteMany({ where: { businessEmail: { startsWith: MARKER } } })
   await prisma.merchantUser.deleteMany({ where: { email: { startsWith: MARKER } } })
@@ -89,12 +70,6 @@ async function scopeOf(adminUserId: string): Promise<AdminScopeContext> {
 async function main() {
   console.log("\n── admin single-scope smoke ────────────────────────────────\n")
   await sweep()
-  await prisma.adminActionReason.create({ data: {
-    code: SMOKE_REASON, label: "Smoke reason",
-    description: "Smoke-test reason explaining this action to the merchant.",
-    appliesTo: [...MEAL_REASON_ACTIONS],
-  } })
-
   const [merchantOps, merchantType, superAdmin] = await Promise.all([
     prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
     prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
@@ -194,49 +169,7 @@ async function main() {
     const oA2 = await mkOutlet(vA.id, cityA1.id, "A2", pointIn(-148))
     const oB1 = await mkOutlet(vB.id, cityB1.id, "B1", pointIn(-146))
     void cityA2
-    const dishA = await prisma.menuItem.create({ data: { merchantId: vA.id, name: `${MARKER} Dish A`, basePriceMinor: 1000 } })
-    const dishB = await prisma.menuItem.create({ data: { merchantId: vB.id, name: `${MARKER} Dish B`, basePriceMinor: 1000 } })
-    const mA1 = await prisma.meal.create({ data: { outletId: oA1.id, menuItemId: dishA.id } })
-    const mA2 = await prisma.meal.create({ data: { outletId: oA2.id, menuItemId: dishA.id } })
-    const mB1 = await prisma.meal.create({ data: { outletId: oB1.id, menuItemId: dishB.id } })
-
-    const listed = async (scope: AdminScopeContext) =>
-      (await listListingsForAdmin(scope, { search: MARKER, pageSize: 100 })).items.map((i) => i.id)
-    const marketIds = await listed(MARKET)
-    check("MARKET lists the listing at the outlet placed in its market only", marketIds.length === 1 && marketIds[0] === mA1.id, marketIds)
-    const countryIds = await listed(COUNTRY)
-    check("COUNTRY lists its country's listings only",
-      countryIds.includes(mA1.id) && countryIds.includes(mA2.id) && !countryIds.includes(mB1.id), countryIds)
-
-    // Manipulated filters cannot widen the scope.
-    const viaMerchant = await listListingsForAdmin(MARKET, { search: MARKER, merchantId: vA.id, outletId: oA2.id })
-    check("MARKET + an outlet filter naming another market's outlet returns nothing", viaMerchant.items.length === 0)
-    check("MARKET + a country filter, even its own area's country, is a 404 (never country-wide)",
-      await refusal(listListingsForAdmin(MARKET, { countrySlug: countryA.slug })) === "COUNTRY_NOT_FOUND")
-    check("MARKET + a country filter naming another country is a 404",
-      await refusal(listListingsForAdmin(MARKET, { countrySlug: countryB.slug })) === "COUNTRY_NOT_FOUND")
-
-    // Acting.
-    check("MARKET can hide a listing in its own market",
-      await refusal(applyListingControl(mA1.id, "hide", R, superAdmin.id, MARKET)) === "NO_ERROR")
-    check("MARKET cannot act on a listing in another market of its country (404)",
-      await refusal(applyListingControl(mA2.id, "hide", R, superAdmin.id, MARKET)) === "NOT_FOUND")
-    check("MARKET cannot act in another country (404)",
-      await refusal(applyListingControl(mB1.id, "hide", R, superAdmin.id, MARKET)) === "NOT_FOUND")
-    check("MARKET cannot suspend the DISH (dish-wide, 403)",
-      await refusal(setMenuItemStatus(dishA.id, "SUSPENDED", R, superAdmin.id, MARKET, "ACTIVE")) === "DISH_WIDE_ACTION_NEEDS_COUNTRY_SCOPE")
-
-    check("COUNTRY can act on a single listing anywhere in its country",
-      await refusal(applyListingControl(mA2.id, "suspend", R, superAdmin.id, COUNTRY)) === "NO_ERROR")
-    check("…and only that listing changed", (await prisma.meal.findUniqueOrThrow({ where: { id: mA1.id } })).adminStatus === "ACTIVE")
-    check("COUNTRY can act dish-wide in its country",
-      await refusal(setMenuItemStatus(dishA.id, "SUSPENDED", R, superAdmin.id, COUNTRY, "ACTIVE")) === "NO_ERROR")
-    check("COUNTRY cannot act on a listing outside its country (404)",
-      await refusal(applyListingControl(mB1.id, "hide", R, superAdmin.id, COUNTRY)) === "NOT_FOUND")
-    check("COUNTRY cannot act dish-wide outside its country (404)",
-      await refusal(setMenuItemStatus(dishB.id, "SUSPENDED", R, superAdmin.id, COUNTRY, "ACTIVE")) === "NOT_FOUND")
-
-    // Menus belong to one outlet: scoped like a listing, not by the merchant's
+    // Menus belong to one outlet: scoped by where it is, not by the merchant's
     // country (a MARKET admin reads only its market's outlets' menus).
     const mkMenu = (outletId: string, tag: string) => prisma.menu.create({
       data: {
@@ -255,10 +188,14 @@ async function main() {
     const countryMenus = (await listMenusForAdmin(COUNTRY, { merchantId: vA.id })).map((m) => m.id)
     check("COUNTRY reads every menu in its country", countryMenus.includes(menuA1.id) && countryMenus.includes(menuA2.id))
 
+    check("COUNTRY opening another country's menu is a 404",
+      await refusal(getMenuForAdmin((await mkMenu(oB1.id, "b1")).id, COUNTRY)) === "NOT_FOUND")
+    check("MARKET + an outlet filter naming another market's outlet returns nothing",
+      (await listMenusForAdmin(MARKET, { merchantId: vA.id, outletId: oA2.id })).length === 0)
+
     const GLOBAL = await scopeOf(superAdmin.id)
     check("the real super admin derives GLOBAL", GLOBAL.isGlobal && GLOBAL.tier === "GLOBAL")
-    check("GLOBAL can act anywhere",
-      await refusal(applyListingControl(mB1.id, "hide", R, superAdmin.id, GLOBAL)) === "NO_ERROR")
+    check("GLOBAL reads anywhere", (await listMenusForAdmin(GLOBAL, { merchantId: vB.id })).length === 1)
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 4. effective permissions against real rows (RBAC Phase 2)\n")

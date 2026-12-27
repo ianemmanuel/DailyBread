@@ -7,6 +7,7 @@ import {
   Rocket,
   SlidersHorizontal,
   LayoutList,
+  CirclePlus,
   BadgePercent,
   BookOpen,
   MapPin,
@@ -76,12 +77,13 @@ const OPERATIONS_GROUP: NavGroup = {
 const MENU_GROUP: NavGroup = {
   id: 'menu', title: 'Menu',
   links: [
-    // An OUTLET_MANAGER reaches the meals to 86 one at its outlet, not to edit the menu.
+    // Outlet managers and staff reach the items to mark one sold out where they work, not to edit the menu.
     { icon: Salad, label: 'Meals', href: '/meals', anyOf: ['menu.manage', 'listings.availability.manage'] },
     // An outlet's named selection of the meals it sells — new.
     { icon: BookOpen, label: 'Menus', href: '/menus', anyOf: ['menu.manage'] },
-    // Every meal's options in one place, for 86-ing a choice mid-shift.
+    // Shared by items, so they have pages of their own.
     { icon: SlidersHorizontal, label: 'Options', href: '/meals/options', anyOf: ['menu.manage', 'listings.availability.manage'] },
+    { icon: CirclePlus, label: 'Add-ons', href: '/meals/add-ons', anyOf: ['menu.manage', 'listings.availability.manage'] },
     // Arranging needs the whole menu at once, which the paginated list can't give.
     { icon: LayoutList, label: 'Arrange', href: '/meals/arrange', anyOf: ['menu.manage'] },
   ],

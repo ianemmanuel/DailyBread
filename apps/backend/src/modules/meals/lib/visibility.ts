@@ -1,4 +1,4 @@
-import { Prisma, MealStatus } from "@repo/db"
+import { Prisma, MealStatus, MenuItemStatus } from "@repo/db"
 import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisibility"
 
 /*
@@ -22,17 +22,16 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
  */
 export const SELLABLE_MENU_ITEM_WHERE = {
   deletedAt   : null,
-  isArchived  : false,
+  // Drafts are not on the menu yet, and archived items are off it.
+  status      : MenuItemStatus.ACTIVE,
   adminStatus : MealStatus.ACTIVE,
   reviewStatus: { in: CUSTOMER_VISIBLE_REVIEW_STATUSES },
   /*
-   * No live option group the storefront would HIDE (groupBlocksDish). The
-   * moderation rules already keep such a dish out of a visible review status
-   * on every write; this re-checks it on read (principle 10), so a row written
-   * before those rules — or by a future path that skips them — still cannot
-   * sell with a choice silently missing. The cart does not filter groups by
-   * status, so without this it would price a dish against a group the
-   * customer was never shown.
+   * No live option group whose review hides it: an item cannot sell with a
+   * choice silently missing. Mirrored by the Go backend's own rule
+   * (catalogue/internal/store, checked by TestBlockersAgree there). An
+   * add-on's review is not here: an add-on is always optional, so it is
+   * dropped from the choices instead (choices.ts).
    */
   modifierGroups: {
     none: { group: { deletedAt: null, reviewStatus: { notIn: CUSTOMER_VISIBLE_REVIEW_STATUSES } } },

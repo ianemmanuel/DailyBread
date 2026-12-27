@@ -1,19 +1,17 @@
-import type { Prisma } from "@repo/db"
 import { ApiError } from "@/errors/ApiError"
 import { logger } from "@/lib/pino/logger"
 import { R2Service } from "@/lib/r2/r2.service"
 import { publicMediaStorage } from "@/lib/storage/publicMedia.storage"
-import { processPublicBoundedImage } from "@/lib/images/publicImage"
-import { DISH_PHOTO_SPEC, MENU_LOGO_SPEC, type BoundedImageSpec } from "@/lib/images/transform"
-import { MAX_IMAGE_SIZE_BYTES } from "@/lib/images/uploadType"
-import {
-  MEAL_PUBLIC_PREFIX, mealUploadPrefix, originalKeyForStaged,
-} from "../lib/images.rules"
+import { buildOriginalKey, processPublicBoundedImage } from "@/lib/images/publicImage"
+import { MENU_LOGO_SPEC, type BoundedImageSpec } from "@/lib/images/transform"
+import { MAX_IMAGE_SIZE_BYTES, resolveImageExtension } from "@/lib/images/uploadType"
+import { assertOwnedStagedKey, mealUploadPrefix } from "../lib/images.rules"
 import { MENU_PUBLIC_PREFIX, menuOriginalKeyForStaged } from "../lib/menus.rules"
 
 /*
- * Dish photographs: turning a staged upload into a saved image, and back into
- * nothing when it is removed.
+ * Menu logos: turning a staged upload into a saved image, and back into
+ * nothing when it is replaced. Also how any reader is given a dish's
+ * photograph; the photographs themselves are the Go backend's to write.
  *
  * The ORDER is the design, because processing is external I/O and must never
  * sit inside a database transaction:
@@ -23,10 +21,10 @@ import { MENU_PUBLIC_PREFIX, menuOriginalKeyForStaged } from "../lib/menus.rules
  *                              and its original copied to the permanent prefix.
  *                              Any failure unwinds what THIS call published and
  *                              the save is refused with nothing changed.
- *   2. writeImageRows        — inside the transaction, rows only.
- *   3. after commit           — removed images' objects and the consumed staging
- *                              uploads are deleted, best-effort. A failure there
- *                              leaves an orphan, never a broken dish.
+ *   2. the row               — inside the caller's transaction.
+ *   3. after commit           — a replaced image's objects and the consumed
+ *                              staging upload are deleted, best-effort. A
+ *                              failure there leaves an orphan, never a broken menu.
  *   If the transaction itself fails, discardPublished undoes step 1.
  *
  * No distributed rollback: an occasional orphan object is the accepted cost,
@@ -55,23 +53,12 @@ const REJECTED_UPLOAD_CODES = new Set([
   "FILE_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "IMAGE_TOO_SMALL", "IMAGE_TOO_LARGE", "EMPTY_FILE",
 ])
 
-/**
- * What differs between the images this pipeline publishes: where the public
- * master goes, how big it is, and where the private original is kept. The
- * STAGING prefix is the same for all of them (one presign endpoint, one R2
- * lifecycle rule) and so is everything else — validation, decoding, the
- * prefix guards, cleanup — so a menu logo is not a second pipeline.
- */
+/** Where an image this pipeline publishes goes, how big its public master is,
+ *  and where the private original is kept. */
 export interface ImageProfile {
   publicPrefix  : string
   spec          : BoundedImageSpec
   originalKeyFor: (stagedKey: string, merchantId: string) => string
-}
-
-export const MEAL_PHOTO_PROFILE: ImageProfile = {
-  publicPrefix  : MEAL_PUBLIC_PREFIX,
-  spec          : DISH_PHOTO_SPEC,
-  originalKeyFor: originalKeyForStaged,
 }
 
 export const MENU_LOGO_PROFILE: ImageProfile = {
@@ -121,7 +108,7 @@ async function publishOne(
 export async function publishStagedImages(
   merchantId: string,
   staged  : ReadonlyArray<{ stagedKey: string; position: number }>,
-  profile : ImageProfile = MEAL_PHOTO_PROFILE,
+  profile : ImageProfile,
 ): Promise<PublishedImage[]> {
   const published: PublishedImage[] = []
   for (let i = 0; i < staged.length; i += PROCESS_CONCURRENCY) {
@@ -164,45 +151,33 @@ export async function clearStaged(published: readonly PublishedImage[]): Promise
       imageLog.warn({ err, key: p.stagedKey }, "Failed to clear a consumed meal upload"))))
 }
 
+// ─── The upload itself ───────────────────────────────────────────────────────
+
 /**
- * Step 2 — the rows, inside the caller's transaction.
+ * A signed URL the browser PUTs a menu logo to.
  *
- * Positions are unique per dish, so a reorder cannot move rows straight to
- * their new positions (swapping 0 and 1 would collide half way). Kept rows are
- * parked on negative positions first, then placed; new rows are created last,
- * at positions nothing else holds by then.
+ * The declared type and size are an early guard only: the object the browser
+ * actually stores is size-checked and decoded when the menu is saved. Uploads
+ * land in STAGING, which an R2 lifecycle rule expires if they are never used.
  */
-export async function writeImageRows(
-  tx        : Prisma.TransactionClient,
-  menuItemId: string,
-  change    : {
-    removedIds: readonly string[]
-    keep      : ReadonlyArray<{ id: string; position: number }>
-    published : readonly PublishedImage[]
-  },
-): Promise<void> {
-  if (change.removedIds.length > 0) {
-    await tx.menuItemImage.deleteMany({ where: { id: { in: [...change.removedIds] }, menuItemId } })
+export async function presignMenuImage(merchantId: string, input: { contentType?: unknown; fileSize?: unknown }) {
+  if (typeof input.contentType !== "string") {
+    throw new ApiError(400, "contentType is required", "MISSING_FIELDS")
   }
-  for (const [i, k] of change.keep.entries()) {
-    await tx.menuItemImage.update({ where: { id: k.id }, data: { position: -1 - i } })
-  }
-  for (const k of change.keep) {
-    await tx.menuItemImage.update({ where: { id: k.id }, data: { position: k.position } })
-  }
-  if (change.published.length > 0) {
-    await tx.menuItemImage.createMany({
-      data: change.published.map((p) => ({
-        menuItemId,
-        position   : p.position,
-        originalKey: p.originalKey,
-        imageKey   : p.imageKey,
-        width      : p.width,
-        height     : p.height,
-        blurDataUrl: p.blurDataUrl,
-      })),
-    })
-  }
+  const extension  = resolveImageExtension(input.contentType, Number(input.fileSize))
+  const storageKey = buildOriginalKey(mealUploadPrefix(merchantId), extension)
+  const uploadUrl  = await R2Service.generateUploadUrl(storageKey, input.contentType)
+  return { storageKey, uploadUrl }
+}
+
+/** Removes a STAGED upload the merchant discarded before saving. A saved logo
+ *  is managed through its menu, never as a loose key. */
+export async function discardMenuImage(merchantId: string, storageKey: unknown) {
+  const key = assertOwnedStagedKey(storageKey, merchantId)
+  await R2Service.deleteObject(key).catch((err) => {
+    imageLog.warn({ err, key }, "Failed to delete a discarded menu upload")
+  })
+  return { discarded: true }
 }
 
 // ─── Reading ─────────────────────────────────────────────────────────────────

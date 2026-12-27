@@ -28,9 +28,9 @@ export const MEAL_REASON_ACTIONS: readonly MealReasonAction[] = Object.values(Me
 
 /** What an admin reads for each action, in reason pickers and the library. */
 export const MEAL_REASON_ACTION_LABEL: Record<MealReasonAction, string> = {
-  "menu_item.sent_back"     : "Send back dish",
-  "menu_item.suspended"     : "Suspend dish",
-  "menu_item.banned"        : "Ban dish",
+  "menu_item.sent_back"     : "Send back item",
+  "menu_item.suspended"     : "Suspend item",
+  "menu_item.banned"        : "Ban item",
   "modifier_group.sent_back": "Send back options",
   "meal.hidden"             : "Hide listing",
   "meal.suspended"          : "Suspend listing",

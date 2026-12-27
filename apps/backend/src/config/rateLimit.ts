@@ -100,8 +100,8 @@ export function isExpensiveRoute({ method, path }: { method: string; path: strin
   // Every CSV export.
   if (method === "GET" && p.endsWith("/export")) return true
   // Writes that publish (decode + re-encode) images synchronously.
-  if (/^\/api\/merchant\/v1\/menu\/(items|menus)$/.test(p) && method === "POST") return true
-  if (/^\/api\/merchant\/v1\/menu\/(items|menus)\/(?!order$)[^/]+$/.test(p) && method === "PUT") return true
+  if (/^\/api\/merchant\/v1\/menu\/menus$/.test(p) && method === "POST") return true
+  if (/^\/api\/merchant\/v1\/menu\/menus\/[^/]+$/.test(p) && method === "PUT") return true
   if (/^\/api\/admin\/v1\/food-tags\/cuisines\/[^/]+\/image$/.test(p) && method === "PUT") return true
   if (/^\/api\/admin\/v1\/marketing\/hero-promotions(\/[^/]+)?$/.test(p) && (method === "POST" || method === "PATCH")) return true
   return false

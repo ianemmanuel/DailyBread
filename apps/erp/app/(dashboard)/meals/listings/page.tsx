@@ -15,7 +15,7 @@ import {
   merchantStateOf, platformStatesOf, MERCHANT_STATE_OPTIONS, CONTROL_FILTER_OPTIONS,
 } from "@/components/merchants/listings/listing-labels"
 import { AdminPermissions } from "@repo/types/admin-app"
-import { formatMealPrice, type AdminListingListResult } from "@/types"
+import { formatMenuPrice, type AdminOfferingList } from "@/types"
 
 export const metadata: Metadata = { title: "Listings" }
 
@@ -29,7 +29,7 @@ interface PageProps {
 }
 
 /**
- * Every dish at every outlet in the admin's scope — "what is on sale where".
+ * Every item at every outlet in the admin's scope — "what is on sale where".
  *
  * Read-only browsing: the row says what the listing is and who sells it, and
  * opens the details page, which is where anything is decided.
@@ -63,14 +63,14 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
 
   // Uncached: this is where an operator checks the current state of a listing
   // they may have just acted on.
-  const result = await adminFetch<AdminListingListResult>(`/admin/v1/merchants/meals/listings?${qs}`, {
+  const result = await adminFetch<AdminOfferingList>(`/admin/v1/catalogue/offerings?${qs}`, {
     cache: "no-store",
   }).catch(() => null)
 
   const counts = result?.counts ?? { current: 0, unavailable: 0, hidden: 0, suspended: 0 }
   const statCards = [
     { label: "Current listings", value: counts.current,     icon: Layers,      badgeClass: "icon-badge-primary" },
-    { label: "Off today",        value: counts.unavailable, icon: CircleSlash, badgeClass: "icon-badge-warning" },
+    { label: "Sold out",        value: counts.unavailable, icon: CircleSlash, badgeClass: "icon-badge-warning" },
     { label: "Hidden",           value: counts.hidden,      icon: EyeOff,      badgeClass: "icon-badge-warning" },
     { label: "Suspended",        value: counts.suspended,   icon: ShieldAlert, badgeClass: "icon-badge-danger" },
   ]
@@ -92,7 +92,7 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
             <div>
               <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Listings</h1>
               <p className="text-sm text-muted-foreground">
-                Each dish at each outlet that sells it. Content belongs to the merchant; the platform can hide or
+                Each item at each outlet that sells it. Content belongs to the merchant; the platform can hide or
                 suspend a listing without changing it.
               </p>
             </div>
@@ -128,7 +128,7 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
       </div>
 
       <TableFilterBar
-        searchPlaceholder="Search dish, outlet or merchant…"
+        searchPlaceholder="Search item, outlet or merchant…"
         defaultSearch={search}
         {...(showFilter ? { countryOptions: countries.map((c) => ({ value: c.slug, label: c.name })), defaultCountry: country } : {})}
         extraFilters={[
@@ -148,13 +148,13 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
           Couldn&apos;t load listings. Reload the page, or check that your admin account still has access to this
           section.
         </div>
-      ) : result.items.length === 0 ? (
+      ) : result.offerings.length === 0 ? (
         <EmptyState
           icon={Store}
           title={counts.current === 0 && !filtered ? "No listings in your scope yet" : "No listings match these filters"}
           description={
             counts.current === 0 && !filtered
-              ? "Listings appear here once a merchant in your area adds a meal to one of their outlets."
+              ? "Listings appear here once a merchant in your area adds an item to one of their outlets."
               : `Your scope has ${counts.current} current ${counts.current === 1 ? "listing" : "listings"}. Clear the search or filters to see them.`
           }
           {...(filtered ? { actionLabel: "Clear filters", actionHref: "/meals/listings" } : {})}
@@ -165,7 +165,7 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/30 hover:bg-muted/30">
-                  <TableHead className="text-xs uppercase tracking-wide">Dish</TableHead>
+                  <TableHead className="text-xs uppercase tracking-wide">Item</TableHead>
                   <TableHead className="text-xs uppercase tracking-wide">Outlet</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide lg:table-cell">Location</TableHead>
                   <TableHead className="hidden text-xs uppercase tracking-wide md:table-cell">Price</TableHead>
@@ -175,7 +175,7 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {result.items.map((l) => {
+                {result.offerings.map((l) => {
                   const merchantState   = merchantStateOf(l)
                   const platformStates = platformStatesOf(l)
                   return (
@@ -183,9 +183,9 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
                       <TableCell className="font-medium text-foreground">
                         <div className="flex items-center gap-3">
                           <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-muted">
-                            {l.dish.mainImageUrl ? (
+                            {l.item.mainImageUrl ? (
                               // eslint-disable-next-line @next/next/no-img-element -- public derivative, already sized
-                              <img src={l.dish.mainImageUrl} alt="" className="h-full w-full object-cover" />
+                              <img src={l.item.mainImageUrl} alt="" className="h-full w-full object-cover" />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center text-muted-foreground">
                                 <ImageOff className="h-3.5 w-3.5" />
@@ -193,7 +193,7 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
                             )}
                           </div>
                           <Link href={`/meals/listings/${l.id}`} className="min-w-0 truncate hover:text-primary hover:underline">
-                            {l.dish.name}
+                            {l.item.name}
                           </Link>
                         </div>
                       </TableCell>
@@ -207,7 +207,7 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
                         {l.outlet.cityName ?? "—"}, {l.country.name}
                       </TableCell>
                       <TableCell className="hidden text-sm tabular-nums text-foreground md:table-cell">
-                        {formatMealPrice(l.listPriceMinor, l.currency)}
+                        {formatMenuPrice(l.listPriceMinor, l.currency)}
                         {l.priceSource === "outlet" && (
                           <span className="ml-1 text-xs text-muted-foreground">(outlet price)</span>
                         )}

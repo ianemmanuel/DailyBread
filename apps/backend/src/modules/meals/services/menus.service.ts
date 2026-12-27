@@ -1,7 +1,7 @@
-import { prisma } from "@repo/db"
+import { prisma, MenuItemStatus } from "@repo/db"
 import type { Prisma } from "@repo/db"
 import type { AdminScopeContext } from "@repo/types/backend"
-import { outletScopeWhere, type MarketReach } from "../lib/listings.rules"
+import { outletScopeWhere, type MarketReach } from "../lib/outletScope"
 import { resolveMarketReach } from "./marketReach"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
@@ -58,10 +58,14 @@ async function loadOwnedOutlet(merchantId: string, outletId: unknown) {
   return outlet
 }
 
-/** The ids of an outlet's live meals — the only meals one of its menus may list. */
+/** What a menu at an outlet may list: its live meals. A draft item is not on the
+ *  menu yet, so it can't be picked. */
+const pickable = (outletId: string) =>
+  ({ outletId, deletedAt: null, menuItem: { deletedAt: null, status: { not: MenuItemStatus.DRAFT } } }) as const
+
 async function outletMealIds(outletId: string): Promise<Set<string>> {
   const meals = await prisma.meal.findMany({
-    where : { outletId, deletedAt: null, menuItem: { deletedAt: null } },
+    where : pickable(outletId),
     select: { id: true },
   })
   return new Set(meals.map((m) => m.id))
@@ -86,7 +90,7 @@ const MEAL_SELECT = {
   menuItem: {
     select: {
       id: true, name: true, basePriceMinor: true, portionSize: true, position: true,
-      isArchived: true, reviewStatus: true, deletedAt: true,
+      status: true, reviewStatus: true, deletedAt: true,
       section: { select: { id: true, name: true, position: true } },
       images : { ...IMAGE_SELECT, take: 1 },
     },
@@ -112,7 +116,7 @@ function presentMeal(meal: MealRow) {
      *  A list price, before any offer; the meal page owns live pricing. */
     priceMinor : meal.priceMinorOverride ?? item.basePriceMinor,
     isAvailable: meal.isAvailable,
-    isArchived : item.isArchived,
+    isArchived : item.status === MenuItemStatus.ARCHIVED,
     reviewStatus: item.reviewStatus,
     adminStatus: meal.adminStatus,
     image      : presentImage(item.images[0]),
@@ -242,7 +246,7 @@ export async function listOutletMealsForMenu(merchantId: string, outletId: unkno
   const outlet = await loadOwnedOutlet(merchantId, outletId)
   const [meals, currency] = await Promise.all([
     prisma.meal.findMany({
-      where : { outletId: outlet.id, deletedAt: null, menuItem: { deletedAt: null } },
+      where : pickable(outlet.id),
       select: MEAL_SELECT,
     }),
     getCurrencyForCountry(merchant.countryId),

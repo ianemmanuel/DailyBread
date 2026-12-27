@@ -1,4 +1,4 @@
-import { prisma } from "@repo/db"
+import { prisma, MenuItemStatus } from "@repo/db"
 import type { Prisma, DiscountType } from "@repo/db"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
@@ -120,7 +120,7 @@ export async function getDiscountContext(merchantId: string) {
       select : { id: true, name: true },
     }),
     prisma.menuItem.findMany({
-      where  : { merchantId, deletedAt: null, isArchived: false },
+      where  : { merchantId, deletedAt: null, status: MenuItemStatus.ACTIVE },
       orderBy: [{ section: { position: "asc" } }, { position: "asc" }, { name: "asc" }],
       select : { id: true, name: true, basePriceMinor: true, taxCategoryId: true },
     }),

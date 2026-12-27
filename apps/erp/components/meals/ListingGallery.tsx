@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
 /*
- * A dish's photographs for an admin inspecting it: one large frame, a row of
+ * An item's photographs for an admin inspecting it: one large frame, a row of
  * thumbnails, arrows and arrow keys — the customer app's MealGallery pattern —
  * plus "inspect" to open the selected photo at full size, because judging a
  * photo is half of what moderation is. Order is the server's (main photo

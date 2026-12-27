@@ -2,424 +2,343 @@
 
 import * as React from "react"
 import { toast } from "sonner"
-import { Plus, Trash2, ChevronUp, ChevronDown, AlertTriangle, Copy } from "lucide-react"
+import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { MoneyInput } from "./MoneyInput"
-import {
-  Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
-} from "@/components/ui/sheet"
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select"
-import { cn } from "@/lib/utils"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { errorText, isConflict } from "@/lib/menu/errors"
 import { formatPrice, type MenuCurrency } from "@/lib/menu/money"
-import type { ModifierGroup } from "@/lib/queries/menu"
 import {
-  draftCopyOf, draftKey, draftGroupProblem, joinDelta, splitDelta, ruleSentence, describeDelta,
-  type DeltaKind, type DraftGroup,
+  addOnChoice, describeDelta, draftOf, emptyChoice, emptyGroup, groupPayload, joinDelta, KINDS, ruleSentence, selectionOf,
+  type DeltaKind, type DraftGroup, type OwnChoice,
 } from "@/lib/menu/option-groups"
+import {
+  groupImpact, useAddOns, useCreateGroup, useUpdateGroup, type GroupKind, type LibraryGroup, type MenuContext,
+} from "@/lib/queries/menu"
+import { cn } from "@/lib/utils"
+import { AddOnSheet } from "./AddOnSheet"
+import { ConflictNotice } from "./ConflictNotice"
+import { useImpact } from "./ImpactDialog"
+import { MoneyInput } from "./MoneyInput"
+import { ReviewNote } from "./ReviewNote"
+import { Segments } from "./Segments"
 
 /*
- * Build or edit ONE of this meal's option groups — as a DRAFT.
+ * Create or edit one option group. It saves by itself: a group is shared, so
+ * a change to it is a change to every item that uses it, and the merchant
+ * confirms those when there is more than one.
  *
- * Nothing here talks to the server. "Add to meal" / "Update group" hands the
- * draft back to the meal form, and the meal's own Save writes it. So a merchant
- * can build several groups, read the whole dish back, change their mind, and
- * only then commit — and closing the sheet, or the page, loses nothing that
- * was ever live.
- *
- * The selection rule is asked as two plain questions — must they choose, and
- * how many — and min/max derived from the answers, with the rule stated in a
- * sentence underneath:
- *
- *   must choose + one   -> 1..1   the size picker
- *   optional    + one   -> 0..1   pick a drink, or don't
- *   must choose + many  -> 1..N   at least one topping
- *   optional    + many  -> 0..N   sauces
- *
- * Each choice's PRICE CHANGE is a kind (no change / extra / discount) plus a
- * positive amount, never a signed number: "-50" in a box is a typo waiting to
- * happen, and "+KSh -50" is what the old single field displayed.
+ * What a group is for decides its form: versions are always "pick exactly
+ * one", add-ons are always optional and come from the add-on library.
  */
-
-type Choose = "required" | "optional"
-type HowMany = "one" | "many"
-
-interface Row {
-  key        : string
-  id        ?: string
-  name       : string
-  kind       : DeltaKind
-  /** Major units as typed, always positive; the kind carries the sign. */
-  amount     : string
-  isAvailable: boolean
-}
-
 interface Props {
-  open          : boolean
-  onClose       : () => void
-  currency      : MenuCurrency
-  /** The meal's typed price, for the "customers pay" preview. Null until valid. */
-  basePriceMinor: number | null
-  /** The group being edited; null to add a new one. */
-  group         : DraftGroup | null
-  /** The meal's OTHER groups' names — one meal can't have two "Size"s. */
-  otherNames    : string[]
-  /** Groups on the merchant's other meals, offered as a starting point. */
-  copySources   : ModifierGroup[]
-  onDone        : (group: DraftGroup) => void
+  context: MenuContext
+  /** "new", the group being edited, or null for closed. */
+  group  : LibraryGroup | "new" | null
+  onClose: () => void
+  onSaved?: (group: LibraryGroup) => void
+  /** Reopens it on the latest version, after someone else changed it. */
+  onReload?: () => void
 }
 
-const emptyRow = (): Row => ({ key: draftKey(), name: "", kind: "none", amount: "", isAvailable: true })
-
-function rowsFrom(group: DraftGroup, currency: MenuCurrency): Row[] {
-  return group.options.map((o) => ({
-    key: o.key, id: o.id, name: o.name, isAvailable: o.isAvailable, ...splitDelta(o.priceDeltaMinor, currency),
-  }))
-}
-
-export function ModifierGroupSheet({
-  open, onClose, currency, basePriceMinor, group, otherNames, copySources, onDone,
-}: Props) {
-  const isEdit = !!group
-  const formId = React.useId()
-
-  const [name, setName] = React.useState("")
-  const [description, setDescription] = React.useState("")
-  const [choose, setChoose] = React.useState<Choose>("optional")
-  const [howMany, setHowMany] = React.useState<HowMany>("one")
-  const [maxMany, setMaxMany] = React.useState(2)
-  const [rows, setRows] = React.useState<Row[]>([emptyRow(), emptyRow()])
-  const [copiedFrom, setCopiedFrom] = React.useState<string | undefined>()
-
-  function load(source: DraftGroup | null) {
-    setName(source?.name ?? "")
-    setDescription(source?.description ?? "")
-    setChoose(source && source.minSelect >= 1 ? "required" : "optional")
-    setHowMany(source && source.maxSelect > 1 ? "many" : "one")
-    setMaxMany(Math.max(2, source?.maxSelect ?? 2))
-    setRows(source ? rowsFrom(source, currency) : [emptyRow(), emptyRow()])
-    setCopiedFrom(source?.copiedFrom)
-  }
-
-  /* Resync on open so a cancelled edit never shows its abandoned values next
-   * time — the sheet stays mounted so it can animate closed. */
-  React.useEffect(() => {
-    if (open) load(group)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when (re)opened
-  }, [open, group])
-
-  const filled = rows.filter((r) => r.name.trim())
-  const minSelect = choose === "required" ? 1 : 0
-  const maxSelect = howMany === "one" ? 1 : Math.min(maxMany, Math.max(filled.length, 1))
-
-  function patch(key: string, changes: Partial<Row>) {
-    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...changes } : r)))
-  }
-
-  function move(index: number, delta: number) {
-    setRows((prev) => {
-      const next = [...prev]
-      const target = index + delta
-      if (target < 0 || target >= next.length) return prev
-      ;[next[index], next[target]] = [next[target]!, next[index]!]
-      return next
-    })
-  }
-
-  function startFrom(sourceId: string) {
-    const source = copySources.find((g) => g.id === sourceId)
-    if (!source) return
-    load(draftCopyOf(source, source.dish?.name ?? "an earlier group"))
-  }
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    // The sheet is portalled in the DOM, but React bubbles synthetic events up
-    // the REACT tree. The meal form renders this sheet outside its <form>, so
-    // nothing should be listening — this is the belt to that brace: finishing
-    // a group must never save the meal.
-    event.stopPropagation()
-
-    const options: DraftGroup["options"] = []
-    for (const row of filled) {
-      const delta = joinDelta(row.kind, row.amount, currency)
-      if (delta === null) {
-        toast.error(`Enter how much “${row.name.trim()}” ${row.kind === "extra" ? "adds" : "takes off"}, or choose No change.`)
-        return
-      }
-      options.push({ key: row.key, ...(row.id ? { id: row.id } : {}), name: row.name.trim(), priceDeltaMinor: delta, isAvailable: row.isAvailable })
-    }
-
-    const draft: DraftGroup = {
-      ...(group ?? {}),
-      key        : group?.key ?? draftKey(),
-      name       : name.trim(),
-      description: description.trim() || null,
-      minSelect,
-      maxSelect,
-      options,
-      copiedFrom,
-    }
-    const problem = draftGroupProblem(draft, otherNames)
-    if (problem) { toast.error(problem); return }
-
-    onDone(draft)
-    onClose()
-  }
-
-  const sources = copySources.filter((g) => g.options.length > 0)
-
+export function ModifierGroupSheet({ context, group, onClose, onSaved, onReload }: Props) {
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+    <Sheet open={group !== null} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="flex w-full flex-col sm:max-w-xl">
-        <SheetHeader>
-          <SheetTitle>{isEdit ? `Edit “${group!.name}”` : "Add an option group"}</SheetTitle>
-          <SheetDescription>
-            Sizes, flavours, drinks, extras. This group belongs to this meal only — changing it never changes
-            another meal.
-          </SheetDescription>
-        </SheetHeader>
-
-        <form id={formId} onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-4">
-            {isEdit && group!.reviewStatus === "MANUALLY_REJECTED" && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-foreground">
-                <p className="flex items-center gap-2 font-medium">
-                  <AlertTriangle className="size-3.5 shrink-0 text-destructive" />
-                  Changes needed
-                </p>
-                <p className="mt-1 whitespace-pre-line">
-                  {group!.rejectionReason ?? "An admin asked for changes to these options."}
-                </p>
-                <p className="mt-1 text-muted-foreground">
-                  The meal stays off the menu until you change the wording and save the meal — that sends it for a
-                  fresh check.
-                </p>
-              </div>
-            )}
-            {isEdit && group!.reviewStatus === "FLAGGED" && (
-              <p className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-foreground">
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-                Some wording here is under review, so the meal is too. Editing the wording sends it straight back
-                for a fresh check when you save the meal.
-              </p>
-            )}
-
-            {!isEdit && sources.length > 0 && (
-              <div className="space-y-1.5 rounded-lg border border-dashed border-border p-3">
-                <Label htmlFor={`${formId}-copy`} className="flex items-center gap-1.5 text-sm">
-                  <Copy className="size-3.5 text-muted-foreground" /> Start from one you already have
-                </Label>
-                <Select onValueChange={startFrom}>
-                  <SelectTrigger id={`${formId}-copy`} className="w-full">
-                    <SelectValue placeholder="Copy a group from another meal…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sources.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
-                        {g.name} — {g.dish ? g.dish.name : "not on a meal"} ({g.options.length} choice{g.options.length === 1 ? "" : "s"})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {copiedFrom
-                    ? `Copied from ${copiedFrom}. It's this meal's own copy now — edit anything.`
-                    : "Copies the choices and prices into this meal. The original isn't linked or changed."}
-                </p>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <Label htmlFor={`${formId}-name`} className="text-sm">
-                Group name <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id={`${formId}-name`}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Size, Choose a side, Extra toppings"
-                maxLength={60}
-                autoFocus
-              />
-              {/* The storefront heads every group "Options" and shows this as
-                  the group's own label, exactly as written. */}
-              <p className="text-xs text-muted-foreground">
-                Shown to customers, as you write it, as the label for these choices under
-                &ldquo;Options&rdquo;. It&apos;s your description — DailyBread displays it but
-                doesn&apos;t check that it&apos;s accurate.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={`${formId}-note`} className="text-sm">Short note</Label>
-              <Input
-                id={`${formId}-note`}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Optional, e.g. The first side is included"
-                maxLength={200}
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium" id={`${formId}-choose`}>Does the customer have to choose?</p>
-                <Segments
-                  labelledBy={`${formId}-choose`}
-                  value={choose}
-                  onChange={(v) => setChoose(v as Choose)}
-                  options={[{ value: "required", label: "Required" }, { value: "optional", label: "Optional" }]}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium" id={`${formId}-many`}>How many can they pick?</p>
-                <Segments
-                  labelledBy={`${formId}-many`}
-                  value={howMany}
-                  onChange={(v) => setHowMany(v as HowMany)}
-                  options={[{ value: "one", label: "Just one" }, { value: "many", label: "Several" }]}
-                />
-              </div>
-            </div>
-
-            {howMany === "many" && (
-              <div className="flex items-center gap-2">
-                <Label htmlFor={`${formId}-max`} className="text-sm">Up to</Label>
-                <Input
-                  id={`${formId}-max`}
-                  type="number"
-                  min={2}
-                  max={Math.max(2, filled.length)}
-                  value={maxMany}
-                  onChange={(e) => setMaxMany(Math.max(2, Number(e.target.value) || 2))}
-                  className="w-20"
-                />
-                <span className="text-sm text-muted-foreground">choices</span>
-              </div>
-            )}
-
-            {/* Nothing is hidden — the rule is just stated rather than typed. */}
-            <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              {ruleSentence(minSelect, maxSelect)}
-            </p>
-
-            <fieldset className="space-y-2">
-              <div className="flex items-baseline justify-between">
-                <legend className="text-sm font-medium">
-                  Choices <span className="text-destructive">*</span>
-                </legend>
-                <span className="text-xs tabular-nums text-muted-foreground">{filled.length} added</span>
-              </div>
-
-              <ol className="space-y-2">
-                {rows.map((row, index) => (
-                  <ChoiceRow
-                    key={row.key}
-                    row={row}
-                    index={index}
-                    count={rows.length}
-                    currency={currency}
-                    basePriceMinor={basePriceMinor}
-                    onPatch={(changes) => patch(row.key, changes)}
-                    onMove={(delta) => move(index, delta)}
-                    onRemove={() => setRows((prev) => prev.filter((r) => r.key !== row.key))}
-                  />
-                ))}
-              </ol>
-
-              <Button type="button" variant="outline" size="sm" onClick={() => setRows((prev) => [...prev, emptyRow()])}>
-                <Plus className="size-4" />
-                Add a choice
-              </Button>
-            </fieldset>
-
-            {/*
-              * The actions end the FORM and scroll with it, rather than being
-              * pinned to the bottom of the sheet: a pinned bar reads as page
-              * chrome, and on a phone it permanently eats height from the
-              * thing being filled in.
-              */}
-            <div className="space-y-2 border-t border-border pt-4">
-              <p className="text-xs text-muted-foreground">
-                Nothing is saved yet — this goes onto the meal, and you save the meal when it looks right.
-              </p>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-                <Button type="submit">{isEdit ? "Update group" : "Add to meal"}</Button>
-              </div>
-            </div>
-          </div>
-        </form>
+        {group && (
+          <GroupEditor
+            key={group === "new" ? "new" : `${group.id} ${group.updatedAt}`}
+            context={context}
+            group={group === "new" ? null : group}
+            onClose={onClose}
+            onSaved={onSaved}
+            onReload={onReload}
+          />
+        )}
       </SheetContent>
     </Sheet>
   )
 }
 
-function ChoiceRow({
-  row, index, count, currency, basePriceMinor, onPatch, onMove, onRemove,
-}: {
-  row           : Row
-  index         : number
-  count         : number
-  currency      : MenuCurrency
-  basePriceMinor: number | null
-  onPatch       : (changes: Partial<Row>) => void
-  onMove        : (delta: number) => void
-  onRemove      : () => void
+function moved<T>(list: T[], index: number, delta: number): T[] {
+  const next = [...list]
+  const target = index + delta
+  if (target < 0 || target >= next.length) return list
+  ;[next[index], next[target]] = [next[target]!, next[index]!]
+  return next
+}
+
+function GroupEditor({ context, group, onClose, onSaved, onReload }: Omit<Props, "group"> & { group: LibraryGroup | null }) {
+  const { currency, limits } = context
+  const id = React.useId()
+  const create = useCreateGroup()
+  const update = useUpdateGroup()
+  const impact = useImpact(currency, context.outlets)
+  const [draft, setDraft] = React.useState<DraftGroup>(() => (group ? draftOf(group, currency) : emptyGroup()))
+  const [conflict, setConflict] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+  const set = (changes: Partial<DraftGroup>) => setDraft((prev) => ({ ...prev, ...changes }))
+
+  const rule = selectionOf(draft)
+  const count = draft.kind === "ADD_ON" ? draft.addOns.length : draft.own.filter((c) => c.name.trim()).length
+  // A group of add-ons holds add-ons, any other holds its own choices, so one
+  // can't become the other.
+  const kinds = (Object.keys(KINDS) as GroupKind[]).filter((k) => !group || (k === "ADD_ON") === (group.kind === "ADD_ON"))
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    // React bubbles a portalled form's submit up the React tree: finishing a
+    // group must never submit the item form this sheet was opened from.
+    event.stopPropagation()
+
+    const checked = groupPayload(draft, currency)
+    if ("problem" in checked) { toast.error(checked.problem); return }
+    const body = checked.payload
+
+    setSaving(true)
+    try {
+      const saved = group
+        ? await impact.save(
+          () => groupImpact(group.id, { ...body, expectedUpdatedAt: group.updatedAt }),
+          (impactKey) => update.mutateAsync({ groupId: group.id, ...body, expectedUpdatedAt: group.updatedAt, impactKey }))
+        : await create.mutateAsync(body)
+      if (!saved) return
+      toast.success(group ? "Group updated" : "Group created")
+      onSaved?.(saved)
+      onClose()
+    } catch (err) {
+      if (isConflict(err)) setConflict(true)
+      else toast.error(errorText(err, "Couldn't save this group"))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle>{group ? `Edit “${group.name}”` : "New option group"}</SheetTitle>
+        <SheetDescription>Choices a customer makes on an item. Write a group once and use it on any of your items.</SheetDescription>
+      </SheetHeader>
+
+      <form onSubmit={submit} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-4">
+        {conflict && <ConflictNotice onReload={onReload ?? onClose} />}
+        {group && <ReviewNote review={group} effect="Items using it stay off the menu" />}
+        {group && group.usedBy.length > 0 && (
+          <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            Used by {group.usedBy.map((i) => i.name).join(", ")}. What you change here changes on {group.usedBy.length === 1 ? "it" : "all of them"}.
+          </p>
+        )}
+
+        <div className="space-y-1.5">
+          <p id={`${id}-kind`} className="text-sm font-medium">What is this group for?</p>
+          <Segments
+            labelledBy={`${id}-kind`}
+            value={draft.kind}
+            onChange={(kind) => set({ kind, ...(kind === "VARIANT" ? {} : { minSelect: 0 }) })}
+            options={kinds.map((k) => ({ value: k, label: KINDS[k].label }))}
+          />
+          <p className="text-xs text-muted-foreground">{KINDS[draft.kind].hint}</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-name`} className="text-sm">Group name <span className="text-destructive">*</span></Label>
+          <Input
+            id={`${id}-name`}
+            value={draft.name}
+            onChange={(e) => set({ name: e.target.value })}
+            placeholder={draft.kind === "VARIANT" ? "Size" : draft.kind === "ADD_ON" ? "Extra toppings" : "Choose a side"}
+            maxLength={limits.groupName}
+            autoFocus
+          />
+          <p className="text-xs text-muted-foreground">Customers see this, as you write it, above the choices.</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`${id}-note`} className="text-sm">Short note</Label>
+          <Input
+            id={`${id}-note`}
+            value={draft.description}
+            onChange={(e) => set({ description: e.target.value })}
+            placeholder="Optional, e.g. The first side is included"
+            maxLength={limits.groupDescription}
+          />
+        </div>
+
+        {draft.kind !== "VARIANT" && (
+          <div className="flex flex-wrap gap-4">
+            {draft.kind === "MODIFIER" && (
+              <CountField label="At least" value={draft.minSelect} min={0} onChange={(minSelect) => set({ minSelect, maxSelect: Math.max(draft.maxSelect, minSelect) })} />
+            )}
+            <CountField label="At most" value={draft.maxSelect} min={1} onChange={(maxSelect) => set({ maxSelect, minSelect: Math.min(draft.minSelect, maxSelect) })} />
+          </div>
+        )}
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{ruleSentence(rule.minSelect, rule.maxSelect)}</p>
+
+        <fieldset className="space-y-2">
+          <div className="flex items-baseline justify-between">
+            <legend className="text-sm font-medium">{draft.kind === "ADD_ON" ? "Add-ons" : "Choices"} <span className="text-destructive">*</span></legend>
+            <span className="text-xs tabular-nums text-muted-foreground">{count}/{limits.choicesPerGroup}</span>
+          </div>
+          {draft.kind === "ADD_ON"
+            ? <AddOnChoices context={context} draft={draft} set={set} />
+            : (
+              <>
+                <ol className="space-y-2">
+                  {draft.own.map((choice, index) => (
+                    <ChoiceRow
+                      key={choice.key}
+                      choice={choice}
+                      index={index}
+                      count={draft.own.length}
+                      currency={currency}
+                      maxLength={limits.choiceName}
+                      onPatch={(changes) => set({ own: draft.own.map((c) => (c.key === choice.key ? { ...c, ...changes } : c)) })}
+                      onMove={(delta) => set({ own: moved(draft.own, index, delta) })}
+                      onRemove={() => set({ own: draft.own.filter((c) => c.key !== choice.key) })}
+                    />
+                  ))}
+                </ol>
+                <Button type="button" variant="outline" size="sm" disabled={draft.own.length >= limits.choicesPerGroup} onClick={() => set({ own: [...draft.own, emptyChoice()] })}>
+                  <Plus className="size-4" />Add a choice
+                </Button>
+              </>
+            )}
+        </fieldset>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" disabled={saving}>
+            {saving && <Loader2 className="size-4 animate-spin" />}
+            {group ? "Save group" : "Create group"}
+          </Button>
+        </div>
+      </form>
+      {impact.dialog}
+    </>
+  )
+}
+
+function CountField({ label, value, min, onChange }: { label: string; value: number; min: number; onChange: (value: number) => void }) {
+  const id = React.useId()
+  return (
+    <div className="flex items-center gap-2">
+      <Label htmlFor={id} className="text-sm">{label}</Label>
+      <Input id={id} type="number" min={min} value={value} onChange={(e) => onChange(Math.max(min, Math.trunc(Number(e.target.value)) || 0))} className="w-20" />
+    </div>
+  )
+}
+
+function Mover({ label, index, count, onMove }: { label: string; index: number; count: number; onMove: (delta: number) => void }) {
+  const cls = "cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+  return (
+    <div className="flex flex-col">
+      <button type="button" className={cls} disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}><ChevronUp className="size-3.5" /></button>
+      <button type="button" className={cls} disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${label} down`}><ChevronDown className="size-3.5" /></button>
+    </div>
+  )
+}
+
+function AddOnChoices({ context, draft, set }: { context: MenuContext; draft: DraftGroup; set: (changes: Partial<DraftGroup>) => void }) {
+  const { data: addOns, error } = useAddOns()
+  const [creating, setCreating] = React.useState(false)
+  const free = (addOns ?? []).filter((a) => !draft.addOns.some((c) => c.addOnId === a.id))
+  const { currency } = context
+
+  return (
+    <>
+      {draft.addOns.length > 0 && (
+        <ol className="space-y-2">
+          {draft.addOns.map((choice, index) => (
+            <li key={choice.addOnId} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
+              <Mover label={choice.name} index={index} count={draft.addOns.length} onMove={(delta) => set({ addOns: moved(draft.addOns, index, delta) })} />
+              <div className="min-w-0 flex-1 basis-32">
+                <p className="truncate text-sm font-medium text-foreground">{choice.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {choice.archived ? "Archived: customers don't see it" : `Its own price is ${formatPrice(choice.priceMinor, currency)}`}
+                </p>
+              </div>
+              <MoneyInput
+                size="sm"
+                sign="+"
+                currency={currency}
+                label={`Price of ${choice.name} in this group`}
+                value={choice.amount}
+                placeholder="own price"
+                onChange={(e) => set({ addOns: draft.addOns.map((c) => (c.addOnId === choice.addOnId ? { ...c, amount: e.target.value } : c)) })}
+                className="w-36"
+              />
+              <button
+                type="button"
+                onClick={() => set({ addOns: draft.addOns.filter((c) => c.addOnId !== choice.addOnId) })}
+                className="cursor-pointer rounded p-1.5 text-muted-foreground hover:text-destructive"
+                aria-label={`Remove ${choice.name}`}
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="text-xs text-muted-foreground">Leave a price empty to follow the add-on&apos;s own price.</p>
+      {error && <p className="text-xs text-destructive">Couldn&apos;t load your add-ons. Close this and try again.</p>}
+      <div className="flex flex-wrap gap-2">
+        {free.length > 0 && (
+          // Always back to its placeholder: picking adds to the list above.
+          <Select value="" onValueChange={(addOnId) => {
+            const picked = free.find((a) => a.id === addOnId)
+            if (picked) set({ addOns: [...draft.addOns, addOnChoice(picked)] })
+          }}>
+            <SelectTrigger className="min-w-48 flex-1" aria-label="Add one of your add-ons"><SelectValue placeholder="Add one of your add-ons…" /></SelectTrigger>
+            <SelectContent>
+              {free.map((a) => <SelectItem key={a.id} value={a.id}>{a.name} · {formatPrice(a.priceMinor, currency)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
+        <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setCreating(true)}><Plus className="size-4" />New add-on</Button>
+      </div>
+      <AddOnSheet
+        context={context}
+        addOn={creating ? "new" : null}
+        onClose={() => setCreating(false)}
+        onSaved={(addOn) => set({ addOns: [...draft.addOns, addOnChoice(addOn)] })}
+      />
+    </>
+  )
+}
+
+function ChoiceRow({ choice, index, count, currency, maxLength, onPatch, onMove, onRemove }: {
+  choice   : OwnChoice
+  index    : number
+  count    : number
+  currency : MenuCurrency
+  maxLength: number
+  onPatch  : (changes: Partial<OwnChoice>) => void
+  onMove   : (delta: number) => void
+  onRemove : () => void
 }) {
   const id = React.useId()
-  const delta = joinDelta(row.kind, row.amount, currency)
-  const label = row.name.trim() || `Choice ${index + 1}`
-
-  /* What it does to the price, said in words — and, while the meal has a
-   * valid price, what a customer pays with it. A preview: the server prices
-   * every order from what it stored. */
-  const effect =
-    delta === null
-      ? `Enter the amount it ${row.kind === "extra" ? "adds" : "takes off"}.`
-      : basePriceMinor !== null && basePriceMinor > 0 && delta !== 0
-        ? `${describeDelta(delta, currency)} · customers pay ${formatPrice(Math.max(0, basePriceMinor + delta), currency)} at the main price`
-        : describeDelta(delta, currency)
+  const delta = joinDelta(choice.kind, choice.amount, currency)
+  const label = choice.name.trim() || `Choice ${index + 1}`
 
   return (
     <li className="space-y-2 rounded-lg border border-border p-3">
       <div className="flex items-end gap-2">
-        <div className="flex flex-col pb-1">
-          <button
-            type="button"
-            onClick={() => onMove(-1)}
-            disabled={index === 0}
-            className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
-            aria-label={`Move ${label} up`}
-          >
-            <ChevronUp className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onMove(1)}
-            disabled={index === count - 1}
-            className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
-            aria-label={`Move ${label} down`}
-          >
-            <ChevronDown className="size-3.5" />
-          </button>
-        </div>
-
+        <Mover label={label} index={index} count={count} onMove={onMove} />
         <div className="min-w-0 flex-1 space-y-1">
-          <Label htmlFor={`${id}-name`} className="text-xs text-muted-foreground">Choice {index + 1}</Label>
+          <Label htmlFor={`${id}-name`} className="text-xs text-muted-foreground">
+            Choice {index + 1}{!choice.isAvailable && " · sold out"}
+          </Label>
           <Input
             id={`${id}-name`}
-            value={row.name}
+            value={choice.name}
             onChange={(e) => onPatch({ name: e.target.value })}
             placeholder={index === 0 ? "e.g. Regular" : "e.g. Large"}
-            maxLength={60}
+            maxLength={maxLength}
           />
         </div>
-
         <button
           type="button"
           onClick={onRemove}
@@ -433,81 +352,33 @@ function ChoiceRow({
 
       <div className="flex flex-wrap items-center gap-2 pl-6">
         <span className="text-xs text-muted-foreground" id={`${id}-kind`}>Price change</span>
-        <Segments
+        <Segments<DeltaKind>
           compact
           labelledBy={`${id}-kind`}
-          value={row.kind}
-          onChange={(v) => onPatch({ kind: v as DeltaKind })}
+          value={choice.kind}
+          onChange={(kind) => onPatch({ kind })}
           options={[
             { value: "none",  label: "No change" },
             { value: "extra", label: "Extra charge" },
             { value: "less",  label: "Discount" },
           ]}
         />
-        {row.kind !== "none" && (
+        {choice.kind !== "none" && (
           <MoneyInput
             size="sm"
             currency={currency}
-            sign={row.kind === "extra" ? "+" : "−"}
-            label={`${row.kind === "extra" ? "Extra charge" : "Discount"} for ${label}`}
-            value={row.amount}
+            sign={choice.kind === "extra" ? "+" : "−"}
+            label={`${choice.kind === "extra" ? "Extra charge" : "Discount"} for ${label}`}
+            value={choice.amount}
             onChange={(e) => onPatch({ amount: e.target.value })}
-            placeholder={currency.minorUnitDigits === 0 ? "50" : `50.${"0".repeat(currency.minorUnitDigits)}`}
             aria-invalid={delta === null}
             className="w-36"
           />
         )}
       </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 pl-6">
-        <p className={cn("text-xs", delta === null ? "text-destructive" : "text-muted-foreground")}>{effect}</p>
-        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={!row.isAvailable}
-            onChange={(e) => onPatch({ isAvailable: !e.target.checked })}
-            className="size-3.5 cursor-pointer accent-[var(--primary)]"
-          />
-          Sold out
-        </label>
-      </div>
+      <p className={cn("pl-6 text-xs", delta === null ? "text-destructive" : "text-muted-foreground")}>
+        {delta === null ? `Enter the amount it ${choice.kind === "extra" ? "adds" : "takes off"}.` : describeDelta(delta, currency)}
+      </p>
     </li>
-  )
-}
-
-function Segments({
-  value, onChange, options, labelledBy, compact,
-}: {
-  value     : string
-  onChange  : (value: string) => void
-  options   : { value: string; label: string }[]
-  labelledBy: string
-  compact?  : boolean
-}) {
-  return (
-    <div className={cn("inline-flex rounded-lg border border-border p-0.5", !compact && "w-full")} role="group" aria-labelledby={labelledBy}>
-      {options.map((option) => {
-        const active = option.value === value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "flex-1 rounded-md font-medium transition-colors",
-              compact ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm",
-              // The active option gets the default cursor: a pointer there
-              // would promise an action that does nothing.
-              active
-                ? "cursor-default bg-primary text-primary-foreground"
-                : "cursor-pointer text-muted-foreground hover:bg-muted",
-            )}
-          >
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
   )
 }

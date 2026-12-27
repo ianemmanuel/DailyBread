@@ -230,7 +230,7 @@ async function main() {
     prisma.menuItem.create({
       data: {
         merchantId: merchant.id, name: `${MARKER} ${name}`, basePriceMinor, taxCategoryId: hotFood.id,
-        adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED", ...extra,
+        status: "ACTIVE", adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED", ...extra,
       },
     })
   const plate    = await dish("Plate", 10000, {
@@ -241,7 +241,8 @@ async function main() {
   const late     = await dish("Late Snack", 3000)
   const sold     = await dish("Sold Out Stew", 4000)
   const removed  = await dish("Removed Rice", 4000)
-  const archived = await dish("Archived Bread", 4000, { isArchived: true })
+  const archived = await dish("Archived Bread", 4000, { status: "ARCHIVED" })
+  const draft    = await dish("Draft Dumplings", 4000, { status: "DRAFT" })
   const deleted  = await dish("Deleted Pie", 4000, { deletedAt: new Date() })
   const flagged  = await dish("Flagged Fish", 4000, { reviewStatus: "FLAGGED" })
   /* Its OWN status would show it; a flagged option group attached directly,
@@ -260,6 +261,7 @@ async function main() {
   const mSold       = await meal(oNear.id, sold.id, { isAvailable: false })
   const mRemoved    = await meal(oNear.id, removed.id, { deletedAt: new Date() })
   const mArchived   = await meal(oNear.id, archived.id)
+  const mDraft      = await meal(oNear.id, draft.id)
   const mDeleted    = await meal(oNear.id, deleted.id)
   const mFlagged    = await meal(oNear.id, flagged.id)
   const mHeldBack   = await meal(oNear.id, heldBack.id)
@@ -280,7 +282,7 @@ async function main() {
   //    group, on a dish of its own — a visible dish may not carry one ──
   const size = await prisma.modifierGroup.create({
     data: {
-      merchantId: merchant.id, name: `${MARKER} Size`, minSelect: 1, maxSelect: 1, reviewStatus: "AUTO_APPROVED",
+      merchantId: merchant.id, name: `${MARKER} Size`, kind: "VARIANT", minSelect: 1, maxSelect: 1, reviewStatus: "AUTO_APPROVED",
       options: {
         create: [
           { name: "Regular", priceDeltaMinor: 0,    position: 0 },
@@ -294,10 +296,31 @@ async function main() {
    * zero-delta option keeps the price comparable with the menu. */
   const regular = await prisma.modifierOption.findFirstOrThrow({ where: { groupId: size.id, name: "Regular" } })
   const hidden = await prisma.modifierGroup.create({
-    data: { merchantId: merchant.id, name: `${MARKER} Hidden`, reviewStatus: "FLAGGED", options: { create: [{ name: "X" }] } },
+    data: { merchantId: merchant.id, name: `${MARKER} Hidden`, reviewStatus: "FLAGGED", options: { create: [{ name: "X", priceDeltaMinor: 0 }] } },
   })
+  /* Add-ons on the soup: one at its own price, one at the group's, one sold
+   * out; an archived one and one in review are nobody's to choose. */
+  const addOn = (name: string, extra: Json = {}) =>
+    prisma.addOn.create({ data: { merchantId: merchant.id, name: `${MARKER} ${name}`, priceMinor: 700, ...extra } })
+  const [bacon, egg, cheese, gone, unread] = [
+    await addOn("Bacon"), await addOn("Egg"), await addOn("Cheese", { isAvailable: false }),
+    await addOn("Gone", { archivedAt: new Date() }), await addOn("Unread", { reviewStatus: "FLAGGED" }),
+  ]
+  const extras = await prisma.modifierGroup.create({
+    data: {
+      merchantId: merchant.id, name: `${MARKER} Extras`, kind: "ADD_ON", minSelect: 0, maxSelect: 5, reviewStatus: "AUTO_APPROVED",
+      options: { create: [bacon, egg, cheese, gone, unread].map((a, position) => ({ addOnId: a.id, position, priceDeltaMinor: a === egg ? 300 : null })) },
+    },
+  })
+  const emptied = await prisma.modifierGroup.create({
+    data: { merchantId: merchant.id, name: `${MARKER} Emptied`, kind: "ADD_ON", minSelect: 0, maxSelect: 1, options: { create: [{ addOnId: gone.id }] } },
+  })
+  const extraOptions = await prisma.modifierOption.findMany({ where: { groupId: extras.id }, orderBy: { position: "asc" }, select: { id: true } })
   await prisma.menuItemModifierGroup.createMany({
-    data: [{ menuItemId: plate.id, groupId: size.id, position: 0 }, { menuItemId: heldBack.id, groupId: hidden.id, position: 0 }],
+    data: [
+      { menuItemId: plate.id, groupId: size.id, position: 0 }, { menuItemId: heldBack.id, groupId: hidden.id, position: 0 },
+      { menuItemId: soup.id, groupId: extras.id, position: 0 }, { menuItemId: soup.id, groupId: emptied.id, position: 1 },
+    ].map((l) => ({ ...l, merchantId: merchant.id })),
   })
 
   // ── Customers ──
@@ -353,6 +376,7 @@ async function main() {
     check("a SOLD-OUT meal is left out of the feed", !listed.has(mSold.id))
     check("a meal REMOVED from its outlet is left out", !listed.has(mRemoved.id))
     check("an ARCHIVED dish is left out", !listed.has(mArchived.id))
+    check("a DRAFT is left out", !listed.has(mDraft.id))
     check("a DELETED dish is left out", !listed.has(mDeleted.id))
     check("a moderation-FLAGGED dish is left out", !listed.has(mFlagged.id))
     check("a dish carrying a FLAGGED option group is left out (read-side guard)", !listed.has(mHeldBack.id))
@@ -363,14 +387,14 @@ async function main() {
     check("the STOREFRONT still shows the sold-out meal, greyed",
       storeSold?.isAvailable === false && storeSold?.unavailableReason === "OUT_OF_STOCK", storeSold)
     check("…and none of the removed, archived, deleted or flagged ones",
-      ![mRemoved, mArchived, mDeleted, mFlagged, mHeldBack].some((m) => storeItems.some((i) => i.mealId === m.id)),
+      ![mRemoved, mArchived, mDraft, mDeleted, mFlagged, mHeldBack].some((m) => storeItems.some((i) => i.mealId === m.id)),
       storeItems.map((i) => i.name))
 
     const soldDetail = await get(`/meals/${mSold.id}`)
     check("detail of a sold-out meal is found and marked unavailable",
       soldDetail.status === 200 && soldDetail.json.data?.isAvailable === false
         && soldDetail.json.data?.unavailableReason === "OUT_OF_STOCK", soldDetail.json)
-    for (const [label, m] of [["removed", mRemoved], ["archived", mArchived], ["deleted", mDeleted], ["flagged", mFlagged], ["option-group-flagged", mHeldBack], ["dormant-zone", mRemote]] as const) {
+    for (const [label, m] of [["removed", mRemoved], ["archived", mArchived], ["draft", mDraft], ["deleted", mDeleted], ["flagged", mFlagged], ["option-group-flagged", mHeldBack], ["dormant-zone", mRemote]] as const) {
       const r = await get(`/meals/${m.id}`)
       check(`detail of a ${label} meal is a 404`, r.status === 404 && r.json.code === "MEAL_NOT_FOUND", r.json)
     }
@@ -531,6 +555,19 @@ async function main() {
       groups?.[0]?.isRequired === true
         && groups[0].options.map((o: Json) => `${o.name}:${o.priceDeltaMinor}:${o.isAvailable}`).join() === "Regular:0:true,Large:2000:true,Huge:4000:false",
       groups?.[0]?.options)
+    const soupGroups = ((await get(`/meals/${mSoup.id}`)).json.data as Json)?.modifierGroups as Json[]
+    check("add-ons: the add-on's name, the group's price or its own, sold out marked; archived and unreviewed ones, and an emptied group, gone",
+      soupGroups?.length === 1 && soupGroups[0]!.maxSelect === 3
+        && soupGroups[0]!.options.map((o: Json) => `${o.name.slice(MARKER.length + 1)}:${o.priceDeltaMinor}:${o.isAvailable}`).join() === "Bacon:700:true,Egg:300:true,Cheese:700:false",
+      soupGroups)
+    const pick = (...n: number[]) => priceCustomerCart({
+      outletId: oNear.id, lines: [{ menuItemId: soup.id, quantity: 1, selectedOptionIds: n.map((i) => extraOptions[i]!.id) }],
+    })
+    const withAddOns = await pick(0, 1)
+    check("…and the cart prices what is shown (5000 + 700 + 300, 50% off)", withAddOns.lines[0]?.subtotalMinor === 6000 && withAddOns.lines[0]?.totalMinor === 3000, withAddOns)
+    check("…refusing a sold-out one, and one that is not shown",
+      (await pick(2)).problems[0]?.code === "OPTION_UNAVAILABLE" && (await pick(3)).problems[0]?.code === "OPTION_NOT_ON_ITEM"
+        && (await pick(4)).problems[0]?.code === "OPTION_NOT_ON_ITEM")
     check("detail carries the rest of the dish",
       detail?.description === "A plate" && detail?.portionSize === "Large" && detail?.prepTimeMinutes === 20
         && detail?.cuisines?.[0]?.id === c1.id && detail?.dietaryTags?.[0]?.id === t1.id
