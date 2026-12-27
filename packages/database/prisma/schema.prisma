@@ -2513,6 +2513,9 @@ model Meal {
   id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId   String
   menuItemId String
+  //* The item's merchant and the outlet's: the two composite FKs below refuse a
+  //* meal whose item and outlet belong to different merchants.
+  merchantId String
 
   //* Null means "use the catalog price". An explicit value is a deliberate
   //* local price, which is exactly the distinction duplicated rows lose.
@@ -2538,8 +2541,8 @@ model Meal {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @default(now()) @updatedAt
 
-  outlet      Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  menuItem    MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  outlet      Outlet           @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menuItem    MenuItem         @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
   mealPlans   MealPlanMeal[]
   menus       MenuMeal[]
   escalations MealEscalation[]

@@ -253,7 +253,7 @@ async function main() {
   const faraway  = await dish("Other City Dish", 4000)
 
   const meal = (outletId: string, menuItemId: string, extra: Json = {}) =>
-    prisma.meal.create({ data: { outletId, menuItemId, isAvailable: true, ...extra } })
+    prisma.meal.create({ data: { outletId, menuItemId, merchantId: merchant.id, isAvailable: true, ...extra } })
   const mPlateNear  = await meal(oNear.id, plate.id)
   const mPlateFar   = await meal(oFar.id, plate.id, { priceMinorOverride: 12000 })
   const mSoup       = await meal(oNear.id, soup.id)

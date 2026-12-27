@@ -29,7 +29,7 @@ export const SELLABLE_MENU_ITEM_WHERE = {
   /*
    * No live option group whose review hides it: an item cannot sell with a
    * choice silently missing. Mirrored by the Go backend's own rule
-   * (catalogue/internal/store, checked by TestBlockersAgree there). An
+   * (catalogue/internal/store, checked by TestCatalogueBlockersAgree there). An
    * add-on's review is not here: an add-on is always optional, so it is
    * dropped from the choices instead (choices.ts).
    */

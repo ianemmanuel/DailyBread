@@ -165,7 +165,7 @@ async function main() {
       },
     })
     await prisma.meal.create({
-      data: { outletId: outlet.id, menuItemId: menuItem.id, isAvailable: true },
+      data: { outletId: outlet.id, menuItemId: menuItem.id, merchantId: menuItem.merchantId, isAvailable: true },
     })
     return outlet
   }
@@ -188,7 +188,7 @@ async function main() {
 
   const near = await makeOutlet(`${MARKER} Near`, WEST, 1, 0)
   await prisma.meal.create({
-    data: { outletId: near.id, menuItemId: secondDish.id, isAvailable: true },
+    data: { outletId: near.id, menuItemId: secondDish.id, merchantId: secondDish.merchantId, isAvailable: true },
   })
   const paid = await makeOutlet(`${MARKER} Paid`, WEST, 1, 30000)
   const dormant = await makeOutlet(`${MARKER} Dormant`, EAST, 30)
