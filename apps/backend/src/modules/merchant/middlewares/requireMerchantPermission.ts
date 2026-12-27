@@ -38,17 +38,3 @@ export function requireReadOrManage(read: MerchantPermission, manage: MerchantPe
   return (req: Request, res: Response, next: NextFunction) =>
     (req.method === "GET" || req.method === "HEAD" ? r : m)(req, res, next)
 }
-
-/** The outlets a RESTRICTED member reaches, or null for every outlet. */
-export function memberOutletFilter(req: Request): string[] | null {
-  const member = (req as MerchantRequest).merchant?.member
-  if (!member) return []
-  return member.outletScope === "ALL" ? null : member.outletIds
-}
-
-/** A member who reaches every outlet; otherwise the permission refusal (the action is merchant-wide). */
-export function requireAllOutlets(req: Request, _res: Response, next: NextFunction) {
-  const member = (req as MerchantRequest).merchant?.member
-  if (member?.outletScope === "ALL") return next()
-  next(new ApiError(HttpStatus.FORBIDDEN, "Your role does not allow this action.", "MERCHANT_PERMISSION_DENIED"))
-}

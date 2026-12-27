@@ -15,11 +15,11 @@ describe("merchant role table", () => {
     }
   })
 
-  it("gives OUTLET_MANAGER availability and hours, and STAFF only reads and orders", () => {
+  it("gives OUTLET_MANAGER availability and hours, and STAFF reads, orders and sold-out", () => {
     expect(hasPermission("OUTLET_MANAGER", "outlets.availability.manage")).toBe(true)
     expect(hasPermission("OUTLET_MANAGER", "outlets.hours.manage")).toBe(true)
     expect(hasPermission("OUTLET_MANAGER", "outlets.manage")).toBe(false)
-    expect(permissionsOf("STAFF")).toEqual(["merchant.profile.read", "orders.manage", "outlets.read"])
+    expect(permissionsOf("STAFF")).toEqual(["listings.availability.manage", "merchant.profile.read", "orders.manage", "outlets.read"])
   })
 
   it("knows no OWNER or ADMIN role", () => {

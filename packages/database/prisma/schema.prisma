@@ -51,6 +51,8 @@ model AdminUser {
   mealEscalationsCreated   MealEscalation[]       @relation("MealEscalationCreatedBy")
   mealEscalationsAssigned  MealEscalation[]       @relation("MealEscalationAssignedTo")
   mealEscalationsResolved  MealEscalation[]       @relation("MealEscalationResolvedBy")
+  allergenCountriesAdded   AllergenCountry[]
+  allergenReviews          CountryAllergenReview[]
   permissions              AdminUserPermission[]  @relation("UserPermissions")
   granted                  AdminUserPermission[]  @relation("PermissionGrantedBy")
   auditLogs                AuditLog[]
@@ -426,6 +428,8 @@ model Country {
   businessCategoryCountries BusinessCategoryCountry[]
   documentRequirements DocumentRequirement[]
   outletReadinessPolicies OutletReadinessPolicy[]
+  allergens               AllergenCountry[]
+  allergenReviews         CountryAllergenReview[]
 
   @@index([status])
   @@index([slug])
@@ -1317,6 +1321,7 @@ model MerchantAccount {
   menuSections          MenuSection[]
   menuItems             MenuItem[]
   modifierGroups        ModifierGroup[]
+  addOns                AddOn[]
   discounts             Discount[]
   operatingHours MerchantOperatingHours[]
 
@@ -2382,9 +2387,19 @@ model MenuItem {
   //* (there is no order), so an invented default would be a lie with a number
   //* attached.
   prepTimeMinutes Int?
-  //* The merchant's own switch: a dish they have stopped selling everywhere
-  //* without deleting it (deleting is impossible once it is in a meal plan).
+  //* The merchant's own switch: a DRAFT is unfinished and never sold, an ACTIVE
+  //* item is on the menu where it is offered, an ARCHIVED one nowhere.
+  status          MenuItemStatus @default(DRAFT)
+  //* Superseded by `status` and frozen as it was at the cutover: nothing reads or
+  //* writes it. The Go backend's catalogue_foundation_contract migration drops it.
   isArchived      Boolean @default(false)
+  //* What kind of thing it is, from the platform's list. Needed to go on the menu.
+  typeId          String?
+  ingredients     String?
+  //* NULL = the merchant has not said anything about allergens. Set with no
+  //* MenuItemAllergen row = they declared that there are none. Never show the
+  //* first as the second.
+  allergensDeclaredAt DateTime?
 
   //* Content moderation, mirroring Outlet/MerchantProfile exactly.
   reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
@@ -2410,6 +2425,8 @@ model MenuItem {
   //* Restrict, like cuisines: a category merchants have applied must be
   //* suspended rather than vanish and silently reprice their menu.
   taxCategory    TaxCategory?            @relation(fields: [taxCategoryId], references: [id], onDelete: Restrict)
+  type           MenuItemType?           @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  allergens      MenuItemAllergen[]
   cuisines       MenuItemCuisine[]
   dietaryTags    MenuItemDietaryTag[]
   outletMeals    Meal[]
@@ -2420,8 +2437,10 @@ model MenuItem {
   //* (merchantId, name) is unique among LIVE rows only — a partial unique index
   //* (WHERE "deletedAt" IS NULL) in the migration, since Prisma cannot express
   //* one. A deleted dish no longer occupies its name.
+  @@unique([id, merchantId]) // the target of MenuItemModifierGroup's composite FK
   @@index([merchantId])
   @@index([sectionId])
+  @@index([typeId])
   @@index([sectionId, position])
   @@index([taxCategoryId])
   @@index([reviewStatus])
@@ -2494,11 +2513,14 @@ model Meal {
   id         String @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId   String
   menuItemId String
+  //* The item's merchant and the outlet's: the two composite FKs below refuse a
+  //* meal whose item and outlet belong to different merchants.
+  merchantId String
 
   //* Null means "use the catalog price". An explicit value is a deliberate
   //* local price, which is exactly the distinction duplicated rows lose.
   priceMinorOverride Int?
-  //* 86-ing: off today, back tomorrow. Distinct from MenuItem.isArchived
+  //* 86-ing: off today, back tomorrow. Distinct from MenuItem.status
   //* (withdrawn everywhere) and from adminStatus (a platform action).
   isAvailable        Boolean @default(true)
 
@@ -2519,8 +2541,8 @@ model Meal {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @default(now()) @updatedAt
 
-  outlet      Outlet           @relation(fields: [outletId], references: [id], onDelete: Cascade)
-  menuItem    MenuItem         @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  outlet      Outlet           @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menuItem    MenuItem         @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
   mealPlans   MealPlanMeal[]
   menus       MenuMeal[]
   escalations MealEscalation[]
@@ -2552,7 +2574,8 @@ model MealEscalation {
   mealId          String
   menuItemId      String
   outletId        String
-  cityId          String
+  //* Written by nothing since the Go backend owns the table; older rows keep it.
+  cityId          String?
   countryId       String
   //* The action the city admin wanted to take, if they knew (a
   //* MealReasonAction key). Null = "please look at this".
@@ -2655,15 +2678,11 @@ model MenuMeal {
 //* tables would mean two pricing paths, two forms and two order-line shapes,
 //* and every future rule (a discount, a tax category) written twice.
 //*
-//* Groups belong to ONE dish (MenuItemModifierGroup.groupId is unique). They
-//* used to be a merchant-wide library shared across dishes, and that made two
-//* things impossible: a "Size" whose prices differ between two dishes, and
-//* editing one dish's options without silently changing every other dish that
-//* shared them (including pushing a cheaper dish's price below zero, which no
-//* group-level save could see). Reuse is now COPYING: the dish form starts a
-//* new group from an existing one, and the copy is independent from then on.
-//* `merchantId` stays — it is the ownership and moderation-scope key — but group
-//* names are unique only within a dish, which the service enforces.
+//* A group is the merchant's, and SHARED: any number of their items may use it,
+//* so a change reaches every one of them (the Go backend shows the merchant what
+//* it does and asks them to confirm). An item with its own prices has its own
+//* group. `kind` says what the choices are: VARIANT (exactly one, a size),
+//* MODIFIER (the group's own choices) or ADD_ON (each choice is an AddOn).
 //*
 //* Deliberately NOT here, and each is a real decision rather than an oversight:
 //*   - NESTED modifiers (an option opening its own group, DoorDash's
@@ -2679,8 +2698,9 @@ model ModifierGroup {
   //* ("Pick a side — the first one is included").
   description String?
 
-  //* The selection rule, and the ONLY thing separating a variant from an
-  //* addon. `required` is deliberately NOT a column: it is exactly
+  kind ModifierGroupKind @default(MODIFIER)
+
+  //* The selection rule. `required` is deliberately NOT a column: it is exactly
   //* minSelect >= 1, and storing it as well would give one question two
   //* answers that can disagree.
   minSelect Int @default(0)
@@ -2707,23 +2727,30 @@ model ModifierGroup {
   options   ModifierOption[]
   menuItems MenuItemModifierGroup[]
 
+  @@unique([id, merchantId]) // the target of the composite FKs: no link crosses merchants
   @@index([merchantId])
   @@index([reviewStatus])
   @@index([deletedAt])
 }
 
-//* One choice inside a group.
+//* One choice inside a group: the group's own (name and priceDeltaMinor), or an
+//* add-on (addOnId, no name). A CHECK in the database holds the two apart.
 model ModifierOption {
   id      String @id @default(dbgenerated("(gen_random_uuid())::text"))
   groupId String
-  name    String
+  merchantId String
+  //* The add-on this choice is; its name, availability and review are the add-on's.
+  addOnId String?
+  //* NULL on an add-on's choice.
+  name    String?
 
+  //* On an add-on's choice: this group's own price for it, NULL = the add-on's.
   //* A DELTA on the dish price, in minor units, never an absolute price.
   //* Small is +0 and Large is +200, so one dish has one price and the options
   //* move it. May be negative (a smaller portion that costs less) and is
   //* routinely zero, which is why there is no "above zero" rule here unlike
   //* MenuItem.basePriceMinor.
-  priceDeltaMinor Int @default(0)
+  priceDeltaMinor Int?
 
   //* 86-ing at option granularity: out of tomatoes takes "extra tomato" off
   //* without taking the burger down. Merchant-level for now — per-outlet option
@@ -2737,29 +2764,171 @@ model ModifierOption {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @default(now()) @updatedAt
 
-  group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  group ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  addOn AddOn?        @relation(fields: [addOnId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
-  @@unique([groupId, name])
+  //* (groupId, name) and (groupId, addOnId) are unique among LIVE rows only:
+  //* partial unique indexes in the migration.
   @@index([groupId])
+  @@index([addOnId])
   @@index([deletedAt])
 }
 
-//* Which dish a group belongs to, and where on it. `groupId` is UNIQUE: a
-//* group is owned by exactly one dish, so editing it can never reach another.
-//* Kept as a join (rather than a menuItemId column on the group) so every
-//* read path — storefront, cart, moderation — is unchanged. A group with no
-//* row here is an orphan left from the shared-library era: never shown to a
-//* customer, still offered to the merchant as something to copy.
+//* Which items use a group, and where on each. `merchantId` is in both foreign
+//* keys, so an item can only use its own merchant's groups.
 model MenuItemModifierGroup {
   menuItemId String
   groupId    String
+  merchantId String
   position   Int    @default(0)
 
-  menuItem MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
-  group    ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  menuItem MenuItem      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  group    ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Cascade)
 
   @@id([menuItemId, groupId])
-  @@unique([groupId])
+  @@index([groupId])
+}
+
+enum MenuItemStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum ModifierGroupKind {
+  VARIANT
+  MODIFIER
+  ADD_ON
+}
+
+//* Something small a merchant sells with an item ("Extra cheese"), defined once
+//* and offered through ADD_ON groups. Never deleted: archived. One an admin holds
+//* back hides that choice only; the items stay on sale.
+model AddOn {
+  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId  String
+  name        String
+  description String?
+  priceMinor  Int
+  isAvailable Boolean @default(true)
+  //* As MenuItem.allergensDeclaredAt.
+  allergensDeclaredAt DateTime?
+  archivedAt          DateTime?
+
+  reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
+  flagReasons       String[]
+  flaggedAt         DateTime?
+  reviewedAt        DateTime?
+  reviewedByAdminId String?
+  rejectionReason   String?
+
+  merchantUpdatedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  merchant  MerchantAccount  @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  options   ModifierOption[]
+  allergens AddOnAllergen[]
+
+  //* (merchantId, name) is unique among those not archived: a partial index.
+  @@unique([id, merchantId])
+  @@index([merchantId])
+  @@index([reviewStatus])
+}
+
+//* ─── ITEM TYPES AND ALLERGENS ──────────────────────────────────────────────
+//*
+//* The platform's lists, managed in the ERP through the Go backend. Entries are
+//* withdrawn by status and never deleted.
+
+model MenuItemType {
+  id        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  code      String         @unique
+  name      String
+  position  Int            @default(0)
+  status    TaxonomyStatus @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @default(now()) @updatedAt
+
+  menuItems MenuItem[]
+}
+
+model Allergen {
+  id          String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  code        String         @unique
+  name        String
+  description String?
+  position    Int            @default(0)
+  status      TaxonomyStatus @default(ACTIVE)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @default(now()) @updatedAt
+
+  countries AllergenCountry[]
+  menuItems MenuItemAllergen[]
+  addOns    AddOnAllergen[]
+}
+
+enum AllergenPresence {
+  CONTAINS
+  MAY_CONTAIN
+}
+
+model MenuItemAllergen {
+  menuItemId String
+  allergenId String
+  presence   AllergenPresence
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  allergen Allergen @relation(fields: [allergenId], references: [id], onDelete: Restrict)
+
+  @@id([menuItemId, allergenId])
+  @@index([allergenId])
+}
+
+model AddOnAllergen {
+  addOnId    String
+  allergenId String
+  presence   AllergenPresence
+
+  addOn    AddOn    @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+  allergen Allergen @relation(fields: [allergenId], references: [id], onDelete: Restrict)
+
+  @@id([addOnId, allergenId])
+  @@index([allergenId])
+}
+
+//* The allergens a country's law asks merchants to declare. None: they are
+//* offered the whole platform list.
+model AllergenCountry {
+  countryId        String
+  allergenId       String
+  createdByAdminId String?
+  createdAt        DateTime @default(now())
+
+  country   Country    @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  allergen  Allergen   @relation(fields: [allergenId], references: [id], onDelete: Restrict)
+  createdBy AdminUser? @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+
+  @@id([countryId, allergenId])
+  @@index([allergenId])
+}
+
+//* Who approved a country's list, and the source they relied on. A change of the
+//* list ends the approval; at most one is open (a partial unique index).
+model CountryAllergenReview {
+  id                String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  countryId         String
+  source            String
+  approvedByAdminId String
+  approvedAt        DateTime  @default(now())
+  endedAt           DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  country    Country   @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  approvedBy AdminUser @relation(fields: [approvedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([countryId])
 }
 
 //* ─── DISCOUNTS ─────────────────────────────────────────────────────────────

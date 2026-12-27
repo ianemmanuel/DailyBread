@@ -8,13 +8,15 @@ import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
 import {
-  BLOCKER_LABEL, CONTROL_ACTION_LABEL, merchantStateOf, platformStatesOf,
+  ACTIVITY_LABEL, BLOCKER_LABEL, CONTROL_ACTION_LABEL, merchantStateOf, platformStatesOf,
 } from "@/components/merchants/listings/listing-labels"
 import { ListingControls } from "@/components/merchants/listings/ListingControls"
 import { RelationCard } from "@/components/meals/RelationCard"
 import { ListingGallery } from "@/components/meals/ListingGallery"
 import { EscalationResolveButton } from "@/components/meals/EscalationResolveButton"
-import { formatMealPrice, type AdminListingDetail } from "@/types"
+import { GroupCard } from "@/components/meals/GroupCard"
+import { allergenText } from "@/components/meals/catalogue-words"
+import { formatMenuPrice, type AdminOfferingDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Listing" }
 
@@ -44,10 +46,10 @@ function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: Re
 }
 
 /**
- * One listing — one dish sold at one outlet — as an ERP workspace:
+ * One listing — one item sold at one outlet — as an ERP workspace:
  *
  *   what it is and what the customer sees  (left: photos, words, price, options)
- *   where it exists                        (the Dish / Outlet / Merchant strip)
+ *   where it exists                        (the Item / Outlet / Merchant strip)
  *   its marketplace state and what to do   (right: visibility, controls, escalation)
  *   what happened                          (right: timeline and control history)
  *
@@ -62,16 +64,16 @@ export default async function MealListingDetailPage({ params }: Props) {
   const canModerate = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_MODERATE)
   const canEnforce  = session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_ENFORCE)
 
-  let listing: AdminListingDetail
+  let listing: AdminOfferingDetail
   try {
-    listing = await adminFetch<AdminListingDetail>(`/admin/v1/merchants/meals/listings/${mealId}`, { cache: "no-store" })
+    listing = await adminFetch<AdminOfferingDetail>(`/admin/v1/catalogue/offerings/${encodeURIComponent(mealId)}`, { cache: "no-store" })
   } catch (err) {
     if (err instanceof ApiCallError && err.status === 404) notFound()
     throw err
   }
 
-  const { dish, outlet } = listing
-  const price          = (minor: number) => formatMealPrice(minor, listing.currency)
+  const { item, outlet, definition } = listing
+  const price          = (minor: number) => formatMenuPrice(minor, listing.currency)
   const merchantState    = merchantStateOf(listing)
   const platformStates = platformStatesOf(listing)
   const merchantName     = listing.merchant.displayName ?? listing.merchant.legalBusinessName
@@ -93,7 +95,7 @@ export default async function MealListingDetailPage({ params }: Props) {
           <div className="min-w-0">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Listing</p>
             <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
-              {dish.name} <span className="text-muted-foreground">— {outlet.name}</span>
+              {item.name} <span className="text-muted-foreground">— {outlet.name}</span>
             </h1>
             <p className="text-sm text-muted-foreground">
               {outlet.cityName ?? "Unknown city"}, {listing.country.name} · by {merchantName}
@@ -110,12 +112,12 @@ export default async function MealListingDetailPage({ params }: Props) {
       {/* ── Where does it exist? ──────────────────────────────────── */}
       <div className="grid gap-3 md:grid-cols-3">
         <RelationCard
-          kind="dish"
-          title={dish.name}
-          subtitle={`Sold at ${dish.outletCount} ${dish.outletCount === 1 ? "outlet" : "outlets"}`}
-          imageUrl={dish.mainImageUrl}
-          href={`/meals/dishes/${dish.id}`}
-          linkLabel="View dish"
+          kind="item"
+          title={item.name}
+          subtitle={`Sold at ${listing.itemOutletCount} ${listing.itemOutletCount === 1 ? "outlet" : "outlets"}`}
+          imageUrl={item.mainImageUrl}
+          href={`/meals/dishes/${item.id}`}
+          linkLabel="View item"
         />
         <RelationCard
           kind="outlet"
@@ -141,88 +143,65 @@ export default async function MealListingDetailPage({ params }: Props) {
             What the customer sees
           </SectionTitle>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            <ListingGallery images={dish.images} name={dish.name} />
-            <div className="min-w-0 space-y-3">
-              <div>
-                <p className="font-display text-lg font-semibold text-foreground">{dish.name}</p>
-                <p className="text-lg font-semibold tabular-nums text-foreground">
-                  {price(listing.listPriceMinor)}
-                  <span className="ml-2 text-xs font-normal text-muted-foreground">
-                    {listing.priceSource === "outlet"
-                      ? `this outlet's price · catalogue ${price(dish.basePriceMinor)}`
-                      : "catalogue price"}
-                  </span>
-                </p>
-              </div>
-              {dish.description ? (
-                <p className="whitespace-pre-line break-words text-sm leading-relaxed text-foreground">{dish.description}</p>
-              ) : (
-                <p className="text-sm text-muted-foreground">No description.</p>
-              )}
-              {(dish.cuisines.length > 0 || dish.dietaryTags.length > 0 || dish.portionSize) && (
-                <div className="flex flex-wrap gap-1.5">
-                  {dish.portionSize && <span className="badge-neutral">{dish.portionSize}</span>}
-                  {dish.cuisines.map((c) => <span key={c.id} className="badge-neutral">{c.name}</span>)}
-                  {dish.dietaryTags.map((d) => (
-                    <span key={d.id} className="rounded-full border border-success/30 bg-success-bg px-2.5 py-0.5 text-xs font-medium text-success">
-                      {d.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <dl className="divide-y divide-border/60 border-t border-border/60">
-                <Row label="Prep time">{dish.prepTimeMinutes != null ? `${dish.prepTimeMinutes} min` : "Not stated"}</Row>
-                <Row label="Menu section">{dish.section?.name ?? "Unsectioned"}</Row>
-                <Row label="Tax category">{dish.taxCategory?.name ?? "Country standard rate"}</Row>
-              </dl>
-              <p className="text-xs text-muted-foreground">List price before any offer or tax.</p>
-            </div>
-          </div>
-
-          <div className="space-y-3 border-t border-border/70 pt-4">
-            <SectionTitle hint={dish.modifierGroups.length > 0 ? "Priced as a change to the dish" : undefined}>Options</SectionTitle>
-            {dish.modifierGroups.length === 0 ? (
-              <p className="text-sm text-muted-foreground">This dish has no options.</p>
-            ) : (
-              <ul className="space-y-2">
-                {dish.modifierGroups.map((g) => (
-                  <li
-                    key={g.id}
-                    className={`rounded-xl border px-4 py-3 ${g.blocksDish ? "border-destructive/40 bg-destructive/5" : "border-border/70"}`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-foreground">{g.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {g.required ? `choose ${g.minSelect === g.maxSelect ? g.minSelect : `${g.minSelect}–${g.maxSelect}`}` : `optional · up to ${g.maxSelect}`}
+          {definition ? (
+            <>
+              <div className="grid gap-5 md:grid-cols-2">
+                <ListingGallery images={definition.images} name={item.name} />
+                <div className="min-w-0 space-y-3">
+                  <div>
+                    <p className="font-display text-lg font-semibold text-foreground">{item.name}</p>
+                    <p className="text-lg font-semibold tabular-nums text-foreground">
+                      {price(listing.listPriceMinor)}
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        {listing.priceSource === "outlet" ? `this outlet's price · item ${price(definition.basePriceMinor)}` : "the item's price"}
                       </span>
-                      {g.blocksDish && <span className="badge-danger">unresolved review</span>}
-                    </div>
-                    {g.description && <p className="mt-1 text-xs text-muted-foreground">{g.description}</p>}
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {g.options.map((o) => (
-                        <span
-                          key={o.id}
-                          className={`rounded-md border px-2 py-0.5 text-xs ${o.isAvailable ? "border-border/70 text-foreground" : "border-border/40 text-muted-foreground line-through"}`}
-                        >
-                          {o.name}
-                          {o.priceDeltaMinor !== 0 && (
-                            <span className="ml-1 tabular-nums text-muted-foreground">
-                              {o.priceDeltaMinor > 0 ? "+" : "−"}{price(Math.abs(o.priceDeltaMinor))}
-                            </span>
-                          )}
+                    </p>
+                  </div>
+                  {definition.description ? (
+                    <p className="whitespace-pre-line break-words text-sm leading-relaxed text-foreground">{definition.description}</p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No description.</p>
+                  )}
+                  {(definition.cuisines.length > 0 || definition.dietaryTags.length > 0 || definition.portionSize) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {definition.portionSize && <span className="badge-neutral">{definition.portionSize}</span>}
+                      {definition.cuisines.map((c) => <span key={c.id} className="badge-neutral">{c.name}</span>)}
+                      {definition.dietaryTags.map((d) => (
+                        <span key={d.id} className="rounded-full border border-success/30 bg-success-bg px-2.5 py-0.5 text-xs font-medium text-success">
+                          {d.name}
                         </span>
                       ))}
                     </div>
-                  </li>
+                  )}
+                  <dl className="divide-y divide-border/60 border-t border-border/60">
+                    <Row label="Type">{definition.type?.name ?? "Not set"}</Row>
+                    <Row label="Menu section">{definition.section?.name ?? "Unsectioned"}</Row>
+                    <Row label="Prep time">{definition.prepTimeMinutes != null ? `${definition.prepTimeMinutes} min` : "Not stated"}</Row>
+                    <Row label="Ingredients">{definition.ingredients ?? "Not given"}</Row>
+                    <Row label="Allergens">{allergenText(definition.allergens)}</Row>
+                  </dl>
+                  <p className="text-xs text-muted-foreground">List price before any offer or tax.</p>
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-border/70 pt-4">
+                <SectionTitle hint={definition.groups.length > 0 ? "Prices are added to the item's" : undefined}>Options</SectionTitle>
+                {definition.groups.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">This item has no options.</p>
+                ) : definition.groups.map((g) => (
+                  <GroupCard key={g.id} group={g} currency={listing.currency} held={g.reviewStatus === "FLAGGED" || g.reviewStatus === "MANUALLY_REJECTED"} />
                 ))}
-              </ul>
-            )}
-          </div>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              The merchant deleted this item, so it is sold nowhere. What was decided about it is kept on the right.
+            </p>
+          )}
 
           <p className="border-t border-border/70 pt-3 text-xs text-muted-foreground">
-            Content review and dish-wide actions (country and global admins) are on the{" "}
-            <Link href={`/meals/dishes/${dish.id}`} className="text-primary hover:underline">dish page</Link>.
+            Content review and item-wide actions (country and global admins) are on the{" "}
+            <Link href={`/meals/dishes/${item.id}`} className="text-primary hover:underline">item page</Link>.
           </p>
         </section>
 
@@ -231,12 +210,12 @@ export default async function MealListingDetailPage({ params }: Props) {
           <section className="admin-card space-y-4">
             <SectionTitle>Marketplace</SectionTitle>
 
-            {listing.dishSellable && outletIssues.length === 0 ? (
+            {listing.listable && outletIssues.length === 0 ? (
               <div className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success-bg px-3 py-2.5 text-sm text-foreground">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                 <span>
-                  Nothing on the listing, its dish or its outlet keeps it off the marketplace.
-                  {!listing.isAvailable && " The merchant has it off today, so customers see it greyed out and cannot order it."}
+                  Nothing on the listing, its item or its outlet keeps it off the marketplace.
+                  {!listing.isAvailable && " It is sold out today, so customers see it greyed out and cannot order it."}
                 </span>
               </div>
             ) : (
@@ -262,8 +241,8 @@ export default async function MealListingDetailPage({ params }: Props) {
                   ? <>Suspended <span className="text-xs text-muted-foreground">since {when(listing.adminSuspendedAt)}</span></>
                   : "None"}
               </Row>
-              <Row label="Dish review">{dish.reviewStatus.toLowerCase().replaceAll("_", " ")}</Row>
-              <Row label="Dish status">{dish.adminStatus.toLowerCase()}</Row>
+              <Row label="Item review">{item.reviewStatus.toLowerCase().replaceAll("_", " ")}</Row>
+              <Row label="Item status">{item.adminStatus.toLowerCase()}</Row>
             </dl>
 
             <div className="border-t border-border/70 pt-4">
@@ -271,11 +250,11 @@ export default async function MealListingDetailPage({ params }: Props) {
                 <ListingControls
                   canModerate={canModerate}
                   canEnforce={canEnforce}
-                  mealId={listing.id}
+                  offeringId={listing.id}
                   countryId={listing.country.id}
                   canEscalate={listing.escalation.canEscalate}
-                  pendingEscalation={listing.escalation.pending}
-                  dishName={dish.name}
+                  pendingEscalation={esc?.status === "PENDING" ? { assignedTo: esc.assignedTo.name, createdAt: esc.createdAt } : null}
+                  itemName={item.name}
                   outletName={outlet.name}
                   adminStatus={listing.adminStatus}
                   hidden={!!listing.adminHiddenAt}
@@ -296,14 +275,13 @@ export default async function MealListingDetailPage({ params }: Props) {
               <p className="whitespace-pre-line text-sm text-foreground">{esc.note}</p>
               <dl className="divide-y divide-border/60">
                 <Row label="Raised by">
-                  {esc.raisedBy}
-                  {esc.cityName && <span className="text-xs text-muted-foreground"> · {esc.cityName}{esc.countryName ? `, ${esc.countryName}` : ""}</span>}
+                  {esc.createdBy.name}<span className="text-xs text-muted-foreground"> · {esc.countryName}</span>
                 </Row>
-                <Row label="Sent to">{esc.assignedTo}</Row>
+                <Row label="Sent to">{esc.assignedTo.name}</Row>
                 {esc.requestedAction && <Row label="Suggested action">{MEAL_REASON_ACTION_LABEL[esc.requestedAction]}</Row>}
                 <Row label="Raised">{when(esc.createdAt)}</Row>
                 {esc.status === "RESOLVED" && (
-                  <Row label="Resolved">{esc.resolvedBy ?? "—"} <span className="text-xs text-muted-foreground">· {when(esc.resolvedAt)}</span></Row>
+                  <Row label="Resolved">{esc.resolvedBy?.name ?? "—"} <span className="text-xs text-muted-foreground">· {when(esc.resolvedAt)}</span></Row>
                 )}
               </dl>
               {esc.resolutionNote && (
@@ -312,7 +290,7 @@ export default async function MealListingDetailPage({ params }: Props) {
               {esc.status === "PENDING" && canModerate && esc.canResolve && (
                 <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
                   <span className="text-xs text-muted-foreground">Act on the listing first; resolving changes nothing on it.</span>
-                  <EscalationResolveButton id={esc.id} dishName={dish.name} />
+                  <EscalationResolveButton id={esc.id} itemName={item.name} />
                 </div>
               )}
             </section>
@@ -326,24 +304,23 @@ export default async function MealListingDetailPage({ params }: Props) {
             <dl className="divide-y divide-border/60">
               <Row label="Listed at this outlet">{when(listing.createdAt)}</Row>
               <Row label="Listing last changed by merchant">{when(listing.merchantUpdatedAt)}</Row>
-              <Row label="Dish created">{when(dish.createdAt)}</Row>
-              <Row label="Dish last changed by merchant">{when(dish.merchantUpdatedAt)}</Row>
+              {definition && <Row label="Item created">{when(definition.createdAt)}</Row>}
               {listing.removedAt && <Row label="Removed from this outlet">{when(listing.removedAt)}</Row>}
             </dl>
 
             <div className="space-y-2 border-t border-border/70 pt-4">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Platform actions</p>
-              {listing.controlHistory.length === 0 ? (
+              {listing.decisions.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No platform action has been taken on this listing.</p>
               ) : (
                 <ol className="space-y-3">
-                  {listing.controlHistory.map((h) => (
+                  {listing.decisions.map((h) => (
                     <li key={h.id} className="relative border-l-2 border-border/70 pl-3 text-sm">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="font-medium text-foreground">{CONTROL_ACTION_LABEL[h.action] ?? h.action}</span>
                         <span className="text-xs text-muted-foreground">{when(h.createdAt)}</span>
                       </div>
-                      {h.adminName && <p className="text-xs text-muted-foreground">by {h.adminName}</p>}
+                      {h.by && <p className="text-xs text-muted-foreground">by {h.by}</p>}
                       {h.reason.label && (
                         <p className="mt-0.5 text-foreground">
                           {h.reason.label}
@@ -358,6 +335,23 @@ export default async function MealListingDetailPage({ params }: Props) {
                 </ol>
               )}
             </div>
+
+            {listing.activity.length > 0 && (
+              <div className="space-y-2 border-t border-border/70 pt-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Merchant&apos;s changes</p>
+                <ul className="space-y-1.5">
+                  {listing.activity.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                      <span className="text-foreground">
+                        {ACTIVITY_LABEL[a.action] ?? a.action}
+                        {a.by && <span className="text-xs text-muted-foreground"> by {a.by}</span>}
+                      </span>
+                      <span className="text-xs text-muted-foreground">{when(a.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </div>
       </div>

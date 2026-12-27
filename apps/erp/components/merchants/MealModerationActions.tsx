@@ -1,8 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { toast } from "sonner"
 import { Loader2, ThumbsUp, Undo2, ShieldAlert, Ban, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -11,9 +9,10 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
-import type { AdminMealDetail } from "@/types"
+import type { AdminItemDetail } from "@/types"
 import { MealReasonActions } from "@repo/types/enums"
 import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/meals/ReasonPicker"
+import { useDecision } from "@/components/meals/useDecision"
 
 /*
  * Two independent axes, never collapsed into one control.
@@ -21,27 +20,28 @@ import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue }
  *   Review — a verdict about the words: approve, or send back for revision.
  *   Status — the platform's operational call: suspend, reinstate, ban, unban.
  *
- * Sending a meal back does NOT suspend it, and suspending one does NOT mark it
+ * Sending an item back does NOT suspend it, and suspending one does NOT mark it
  * rejected. Same rule outlet moderation follows, and it matters here because
  * the two answer different questions: "is this description acceptable" and "may
- * this dish be sold at all" have different answers and different remedies.
+ * this item be sold at all" have different answers and different remedies.
  *
  * "Send back for revision" rather than "reject", because that is genuinely what
  * happens next: the merchant edits, screening re-runs, and it returns to this
  * queue with no admin action.
  *
  * The status buttons offered are exactly the backend's transitions
- * (mealStatusTransition): a banned meal offers "Lift ban" and nothing else,
+ * (mealStatusTransition): a banned item offers "Lift ban" and nothing else,
  * because a ban is never undone by an ordinary reactivation. Every status call
- * sends the status this page was rendered with, so a decision made on a stale
- * view is refused rather than silently becoming a different act.
+ * sends the status this page was rendered with, and every verdict the version it
+ * was read at, so a decision made on a stale view is refused rather than
+ * silently becoming a different act (useDecision).
  */
 
 interface Props {
-  meal       : AdminMealDetail
-  /** Review (approve / send back): merchants:meals:moderate AND the server's canActDishWide. */
+  item       : AdminItemDetail
+  /** Review (approve / send back): merchants:meals:moderate AND the server's canActItemWide. */
   canModerate: boolean
-  /** Sanctions (suspend / reinstate / ban / unban): merchants:meals:enforce AND canActDishWide.
+  /** Sanctions (suspend / reinstate / ban / unban): merchants:meals:enforce AND canActItemWide.
    *  Display only — the backend's route gate is the authority. */
   canEnforce : boolean
 }
@@ -55,52 +55,40 @@ const REASON_ACTION = {
 
 type Dialog = null | "send-back" | "suspend" | "ban" | "unban"
 
-async function post(url: string, body?: unknown) {
-  const res = await fetch(url, {
-    method : "POST",
-    headers: { "Content-Type": "application/json" },
-    body   : body ? JSON.stringify(body) : "{}",
-  })
-  return { ok: res.ok, data: await res.json().catch(() => ({})) }
-}
-
-export function MealModerationActions({ meal, canModerate, canEnforce }: Props) {
-  const router = useRouter()
+export function MealModerationActions({ item, canModerate, canEnforce }: Props) {
   const [dialog, setDialog]   = useState<Dialog>(null)
   const [reason, setReason]   = useState<ReasonValue>(EMPTY_REASON)
   const [note, setNote]       = useState("")
-  const [pending, setPending] = useState(false)
+  const { pending, decide } = useDecision()
 
   if (!canModerate && !canEnforce) {
-    return <p className="text-sm text-muted-foreground">You can view this dish but not moderate it.</p>
+    return <p className="text-sm text-muted-foreground">You can view this item but not moderate it.</p>
   }
 
-  const base = `/api/merchants/meals/${meal.id}`
+  const base = `/api/catalogue/items/${item.id}`
+  const run  = (path: string, body: Record<string, unknown>, success: string) => decide(`${base}/${path}`, body, success, () => setDialog(null))
+  // A verdict is on the words this page shows.
+  const seen = { expectedUpdatedAt: item.updatedAt }
 
-  async function run(url: string, body: unknown, success: string) {
-    setPending(true)
-    const { ok, data } = await post(url, body)
-    if (ok) { toast.success(success); setDialog(null); router.refresh() }
-    else toast.error(data.message ?? "Something went wrong")
-    setPending(false)
-  }
-
-  const approved  = meal.reviewStatus === "MANUALLY_APPROVED"
-  const sentBack  = meal.reviewStatus === "MANUALLY_REJECTED"
-  const suspended = meal.adminStatus === "SUSPENDED"
-  const banned    = meal.adminStatus === "BANNED"
+  const approved  = item.reviewStatus === "MANUALLY_APPROVED"
+  const sentBack  = item.reviewStatus === "MANUALLY_REJECTED"
+  const suspended = item.adminStatus === "SUSPENDED"
+  const banned    = item.adminStatus === "BANNED"
   // Server-computed per group. The backend refuses the approve anyway
   // (MODIFIER_GROUP_UNRESOLVED); this only says so before the click.
-  const blockingGroups = meal.modifierGroups.filter((g) => g.blocksDish)
+  const blockingGroups = item.groups.filter((g) => g.blocksItem)
   const status = (to: string, extra: Record<string, unknown> = {}) => ({
-    status: to, expectedStatus: meal.adminStatus, ...extra,
+    status: to, expectedStatus: item.adminStatus, ...extra,
   })
   const openDialog = (d: Exclude<Dialog, null>) => { setReason(EMPTY_REASON); setNote(""); setDialog(d) }
   const needsReason = dialog === "send-back" || dialog === "suspend" || dialog === "ban"
 
   return (
     <div className="space-y-4">
-      {canModerate && (
+      {canModerate && item.status === "DRAFT" && (
+        <p className="text-sm text-muted-foreground">A draft is reviewed once the merchant puts it on the menu.</p>
+      )}
+      {canModerate && item.status !== "DRAFT" && (
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Content review</p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -108,7 +96,7 @@ export function MealModerationActions({ meal, canModerate, canEnforce }: Props) 
             type="button"
             className="gap-1.5 rounded-full"
             disabled={pending || approved || blockingGroups.length > 0}
-            onClick={() => run(`${base}/approve`, undefined, "Dish approved")}
+            onClick={() => run("approve", seen, "Item approved")}
           >
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsUp className="h-4 w-4" />}
             {approved ? "Approved" : "Approve"}
@@ -132,7 +120,7 @@ export function MealModerationActions({ meal, canModerate, canEnforce }: Props) 
         {!approved && blockingGroups.length > 0 && (
           <p className="mt-1.5 text-xs text-muted-foreground">
             Resolve {blockingGroups.map((g) => `“${g.name}”`).join(", ")} under the options first — a group&apos;s
-            verdict is its own, because other meals can share it.
+            verdict is its own, because other items can share it.
           </p>
         )}
       </div>
@@ -148,7 +136,7 @@ export function MealModerationActions({ meal, canModerate, canEnforce }: Props) 
               variant="success"
               className="gap-1.5 rounded-full"
               disabled={pending}
-              onClick={() => run(`${base}/status`, status("ACTIVE"), "Dish reinstated")}
+              onClick={() => run("status", status("ACTIVE"), "Item reinstated")}
             >
               <RotateCcw className="h-4 w-4" />
               Reinstate
@@ -203,26 +191,26 @@ export function MealModerationActions({ meal, canModerate, canEnforce }: Props) 
           <AlertDialogHeader>
             <AlertDialogTitle>
               {dialog === "send-back" && "Send back for revision"}
-              {dialog === "suspend"   && `Suspend ${meal.name}?`}
-              {dialog === "ban"       && `Ban ${meal.name}?`}
-              {dialog === "unban"     && `Lift the ban on ${meal.name}?`}
+              {dialog === "suspend"   && `Suspend ${item.name}?`}
+              {dialog === "ban"       && `Ban ${item.name}?`}
+              {dialog === "unban"     && `Lift the ban on ${item.name}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {dialog === "send-back" && (
                 <>
-                  {meal.name} stays off the menu at every outlet until it is fixed. The merchant is told the
+                  {item.name} stays off the menu at every outlet until it is fixed. The merchant is told the
                   reason&apos;s standard explanation shown below.
                 </>
               )}
               {dialog === "suspend" && (
                 <>
-                  Takes the dish off the marketplace at every location. The merchant can still edit it, and you
+                  Takes the item off the marketplace at every location. The merchant can still edit it, and you
                   can reinstate it at any time.
                 </>
               )}
               {dialog === "ban" && (
                 <>
-                  Takes the dish off the marketplace and blocks the merchant from editing it until the ban is
+                  Takes the item off the marketplace and blocks the merchant from editing it until the ban is
                   lifted. Use suspend if this is likely to be temporary.
                 </>
               )}
@@ -238,7 +226,7 @@ export function MealModerationActions({ meal, canModerate, canEnforce }: Props) 
           {needsReason && dialog ? (
             <ReasonPicker
               action={REASON_ACTION[dialog as keyof typeof REASON_ACTION]}
-              countryId={meal.merchant.countryId}
+              countryId={item.merchant.countryId}
               value={reason}
               onChange={setReason}
             />
@@ -275,10 +263,10 @@ export function MealModerationActions({ meal, canModerate, canEnforce }: Props) 
               }
               disabled={pending || (needsReason && !reasonReady(reason))}
               onClick={() => {
-                if (dialog === "send-back") return run(`${base}/send-back`, reasonBody(reason), "Sent back to the merchant")
-                if (dialog === "suspend")   return run(`${base}/status`, status("SUSPENDED", reasonBody(reason)), "Dish suspended")
-                if (dialog === "ban")       return run(`${base}/status`, status("BANNED", reasonBody(reason)), "Dish banned")
-                if (dialog === "unban")     return run(`${base}/status`, status("ACTIVE", note.trim() ? { internalNote: note.trim() } : {}), "Ban lifted")
+                if (dialog === "send-back") return run("send-back", { ...seen, ...reasonBody(reason) }, "Sent back to the merchant")
+                if (dialog === "suspend")   return run("status", status("SUSPENDED", reasonBody(reason)), "Item suspended")
+                if (dialog === "ban")       return run("status", status("BANNED", reasonBody(reason)), "Item banned")
+                if (dialog === "unban")     return run("status", status("ACTIVE", note.trim() ? { internalNote: note.trim() } : {}), "Ban lifted")
               }}
             >
               {pending && <Loader2 className="h-4 w-4 animate-spin" />}

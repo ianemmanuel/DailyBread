@@ -1,8 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { toast } from "sonner"
 import { CheckCircle2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -11,30 +9,21 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
+import { useDecision } from "./useDecision"
 
 /*
  * Closes ONE escalation. Resolving records that a country admin has dealt with
  * it — any action itself is taken on the listing, with its own reason. Shown
  * only where the server said canResolve.
  */
-export function EscalationResolveButton({ id, dishName }: { id: string; dishName: string }) {
-  const router = useRouter()
+export function EscalationResolveButton({ id, itemName }: { id: string; itemName: string }) {
   const [open, setOpen]       = useState(false)
   const [note, setNote]       = useState("")
-  const [pending, setPending] = useState(false)
+  const { pending, decide } = useDecision()
 
-  async function resolve() {
-    setPending(true)
-    const res = await fetch(`/api/meals/escalations/${id}/resolve`, {
-      method : "POST",
-      headers: { "Content-Type": "application/json" },
-      body   : JSON.stringify(note.trim() ? { note: note.trim() } : {}),
-    })
-    const data = await res.json().catch(() => ({}))
-    if (res.ok) { toast.success("Escalation resolved"); setOpen(false); router.refresh() }
-    else toast.error(data.message ?? "Something went wrong")
-    setPending(false)
-  }
+  const resolve = () => decide(
+    `/api/catalogue/escalations/${id}/resolve`, note.trim() ? { note: note.trim() } : {}, "Escalation resolved", () => setOpen(false),
+  )
 
   return (
     <>
@@ -45,7 +34,7 @@ export function EscalationResolveButton({ id, dishName }: { id: string; dishName
       <AlertDialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <AlertDialogContent className="rounded-2xl">
           <AlertDialogHeader>
-            <AlertDialogTitle>Resolve the escalation on {dishName}?</AlertDialogTitle>
+            <AlertDialogTitle>Resolve the escalation on {itemName}?</AlertDialogTitle>
             <AlertDialogDescription>
               Marks it dealt with. Take any action on the listing itself first — resolving changes nothing on it.
             </AlertDialogDescription>

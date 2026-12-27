@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { UtensilsCrossed, Layers, EyeOff, ShieldAlert, Flag, ArrowUpRight, ArrowRight } from "lucide-react"
+import { UtensilsCrossed, Layers, EyeOff, ShieldAlert, Flag, ArrowUpRight, ArrowRight, ListChecks, CirclePlus } from "lucide-react"
 import { adminFetch } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
 import { EscalationResolveButton } from "@/components/meals/EscalationResolveButton"
-import type { MealsOverview } from "@/types"
+import type { CatalogueOverview } from "@/types"
 
 export const metadata: Metadata = { title: "Meals" }
 
@@ -20,13 +20,15 @@ export default async function MealsOverviewPage() {
   const session = await getAdminSession()
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
 
-  const data = await adminFetch<MealsOverview>("/admin/v1/merchants/meals/overview", { cache: "no-store" }).catch(() => null)
+  const data = await adminFetch<CatalogueOverview>("/admin/v1/catalogue/overview", { cache: "no-store" }).catch(() => null)
 
   const tiles = data ? [
-    { label: "Current listings", value: data.listings.current,   icon: Layers,      badge: "icon-badge-primary", href: "/meals/listings" },
-    { label: "Hidden listings",  value: data.listings.hidden,    icon: EyeOff,      badge: "icon-badge-warning", href: "/meals/listings?control=hidden" },
-    { label: "Suspended listings", value: data.listings.suspended, icon: ShieldAlert, badge: "icon-badge-danger", href: "/meals/listings?control=suspended" },
-    { label: "Flagged dishes",   value: data.dishes.flagged,     icon: Flag,        badge: "icon-badge-warning", href: "/meals/dishes?status=FLAGGED" },
+    { label: "Current listings", value: data.offerings.current,   icon: Layers,      badge: "icon-badge-primary", href: "/meals/listings" },
+    { label: "Hidden listings",  value: data.offerings.hidden,    icon: EyeOff,      badge: "icon-badge-warning", href: "/meals/listings?control=hidden" },
+    { label: "Suspended listings", value: data.offerings.suspended, icon: ShieldAlert, badge: "icon-badge-danger", href: "/meals/listings?control=suspended" },
+    { label: "Flagged items",    value: data.items.flagged,      icon: Flag,        badge: "icon-badge-warning", href: "/meals/dishes?status=FLAGGED" },
+    { label: "Flagged option groups", value: data.modifierGroups.flagged, icon: ListChecks, badge: "icon-badge-warning", href: "/meals/options" },
+    { label: "Flagged add-ons",  value: data.addOns.flagged,     icon: CirclePlus,  badge: "icon-badge-warning", href: "/meals/add-ons" },
     { label: "Open escalations", value: data.escalations.pending, icon: ArrowUpRight, badge: "icon-badge-primary", href: "#escalations" },
   ] : []
 
@@ -39,8 +41,8 @@ export default async function MealsOverviewPage() {
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Meals</h1>
           <p className="text-sm text-muted-foreground">
-            A <span className="font-medium text-foreground">dish</span> is a merchant&apos;s reusable definition; a{" "}
-            <span className="font-medium text-foreground">listing</span> is one dish sold at one outlet. Everyday
+            An <span className="font-medium text-foreground">item</span> is a merchant&apos;s reusable definition; a{" "}
+            <span className="font-medium text-foreground">listing</span> is one item sold at one outlet. Everyday
             governance happens on listings.
           </p>
         </div>
@@ -52,7 +54,7 @@ export default async function MealsOverviewPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {tiles.map(({ label, value, icon: Icon, badge, href }) => (
               <Link key={label} href={href} className="stat-card transition-colors hover:border-primary/40">
                 <div className={`icon-badge h-12 w-12 ${badge}`}><Icon className="h-5 w-5" /></div>
@@ -80,23 +82,22 @@ export default async function MealsOverviewPage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 space-y-0.5">
                         <p className="text-sm font-medium text-foreground">
-                          {e.dishName} <span className="text-muted-foreground">— {e.outletName}</span>
+                          {e.itemName} <span className="text-muted-foreground">— {e.outletName}</span>
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          From {e.createdBy.firstName} {e.createdBy.lastName} to {e.assignedTo.firstName}{" "}
-                          {e.assignedTo.lastName} · {new Date(e.createdAt).toLocaleString()}
+                          From {e.createdBy.name} to {e.assignedTo.name} · {new Date(e.createdAt).toLocaleString()}
                           {e.requestedAction && ` · suggests: ${MEAL_REASON_ACTION_LABEL[e.requestedAction]}`}
                         </p>
                         <p className="whitespace-pre-line pt-1 text-sm text-foreground">{e.note}</p>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                         <Link
-                          href={`/meals/listings/${e.mealId}`}
+                          href={`/meals/listings/${e.offeringId}`}
                           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                         >
                           View listing <ArrowRight className="h-3 w-3" />
                         </Link>
-                        {e.canResolve && <EscalationResolveButton id={e.id} dishName={e.dishName} />}
+                        {e.canResolve && <EscalationResolveButton id={e.id} itemName={e.itemName} />}
                       </div>
                     </div>
                   </li>
@@ -112,10 +113,12 @@ export default async function MealsOverviewPage() {
 
           <div className="grid gap-3 md:grid-cols-3">
             {[
-              { href: "/meals/listings", title: "Listings", body: "Every dish at every outlet in your area. Hide or suspend one outlet's listing." },
-              { href: "/meals/dishes", title: "Dishes", body: data.canActDishWide
-                ? "Merchants' reusable dishes. Content review and dish-wide actions, at every outlet."
-                : "Merchants' reusable dishes sold in your city. Dish-wide actions are for country admins." },
+              { href: "/meals/listings", title: "Listings", body: "Every item at every outlet in your area. Hide or suspend one outlet's listing." },
+              { href: "/meals/dishes", title: "Items", body: data.canActItemWide
+                ? "Merchants' reusable items. Content review and item-wide decisions, at every outlet."
+                : "Merchants' reusable items sold in your city. Item-wide decisions are for country admins." },
+              { href: "/meals/options", title: "Option groups", body: "Sizes, sides and extras, reviewed once for every item that uses them." },
+              { href: "/meals/add-ons", title: "Add-ons", body: "Priced extras, reviewed once wherever they are used." },
               { href: "/meals/reasons", title: "Action Reasons", body: "The predefined reasons every consequential action is backed by." },
             ].map((c) => (
               <Link key={c.href} href={c.href} className="admin-card space-y-1 transition-colors hover:border-primary/40">

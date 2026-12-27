@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import { ImagePlus, Loader2, RefreshCw, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
-  uploadMealImage, discardMealImage, validateImage, releasePreview, ALLOWED_IMAGE_LABEL, ALLOWED_IMAGE_TYPES,
+  uploadMenuLogo, discardMenuLogo, validateImage, releasePreview, ALLOWED_IMAGE_LABEL, ALLOWED_IMAGE_TYPES,
 } from "@/lib/menu/media"
 
 /*
@@ -45,9 +45,9 @@ export function MenuLogoField({
     setUploading(true)
     try {
       setProgress(0)
-      const uploaded = await uploadMealImage(file, setProgress)
+      const uploaded = await uploadMenuLogo(file, setProgress)
       // The upload it replaces, if never saved, has nowhere else to go.
-      if (value?.isLocal) { releasePreview(value.url ?? ""); void discardMealImage(value.storageKey) }
+      if (value?.isLocal) { releasePreview(value.url ?? ""); void discardMenuLogo(value.storageKey) }
       onChange({ storageKey: uploaded.storageKey, url: uploaded.previewUrl, isLocal: true })
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : "Upload failed. Please try again.")

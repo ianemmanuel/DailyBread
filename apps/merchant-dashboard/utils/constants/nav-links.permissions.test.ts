@@ -20,14 +20,17 @@ describe("navGroupsFor with permissions", () => {
 
   it("OUTLET_MANAGER keeps orders, locations and the 86-ing pages, not the rest", () => {
     const h = hrefs("OUTLET_MANAGER")
-    expect(h).toEqual(expect.arrayContaining(["/orders", "/outlets", "/meals", "/meals/options"]))
+    expect(h).toEqual(expect.arrayContaining(["/orders", "/outlets", "/meals", "/meals/options", "/meals/add-ons"]))
     for (const gone of ["/settings/team", "/settings/payouts", "/settings/documents", "/offers", "/menus", "/meals/arrange", "/meal-plans"]) {
       expect(h).not.toContain(gone)
     }
   })
 
-  it("STAFF sees orders and locations only (and the public profile read)", () => {
-    expect(hrefs("STAFF").sort()).toEqual(["/dashboard", "/orders", "/outlets", "/settings/profile", "/subscriptions"].sort())
+  it("STAFF sees orders, locations and the menu to mark an item sold out, and edits none of it", () => {
+    expect(hrefs("STAFF").sort()).toEqual([
+      "/dashboard", "/orders", "/outlets", "/settings/profile", "/subscriptions", "/meals", "/meals/options", "/meals/add-ons",
+    ].sort())
+    expect(perms.STAFF).not.toContain("menu.manage")
   })
 
   it("no membership means no gated link, and a group left empty disappears", () => {

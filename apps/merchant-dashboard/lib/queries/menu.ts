@@ -1,250 +1,162 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { clientFetch } from "@/lib/api/client"
 import type { MenuCurrency } from "@/lib/menu/money"
 
 /*
- * The merchant's menu. Same lib/queries hook shape as profile.ts and payout.ts.
+ * The merchant's catalogue, as the Go backend serves it
+ * (/api/merchant/v1/catalogue, docs: backend/docs/menu).
  *
- * A dish is authored once (the menu item) and sold at one or more of the
- * merchant's outlets, so everything here addresses the ITEM; per-outlet
- * availability is its own small mutation because it is a service action a
- * kitchen does mid-shift, not a menu edit.
+ * An ITEM is authored once and OFFERED at one or more outlets. Option GROUPS
+ * and ADD-ONS are shared: an item uses groups, a group of add-ons uses
+ * add-ons, and changing one changes every item it reaches. So a save of either
+ * asks for its impact first (lib/menu/impact.ts).
+ *
+ * Every save sends the version the merchant was looking at. A 409 means it
+ * changed meanwhile: what they typed is kept, and they are offered the latest.
+ *
+ * Prices after offers and tax come from the Express backend's /menu-pricing
+ * (MenuPricing below) until those capabilities move too.
  */
 
-export interface MenuOutletOption {
-  id          : string
-  name        : string
-  addressLine1: string
-  isMainOutlet: boolean
+export type ReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
+export type ItemStatus   = "DRAFT" | "ACTIVE" | "ARCHIVED"
+export type GroupKind    = "VARIANT" | "MODIFIER" | "ADD_ON"
+export type Presence     = "CONTAINS" | "MAY_CONTAIN"
+
+export interface Ref { id: string; name: string }
+export interface MenuTagOption extends Ref { description?: string | null }
+
+export interface MenuOutletOption extends Ref {
+  address: string
   /** Its lifecycle status. */
-  status      : string
+  status : string
 }
 
-export interface MenuSectionOption {
-  id      : string
-  name    : string
-  position: number
-}
-
-export interface MenuTagOption {
-  id         : string
-  slug       : string
-  name       : string
-  description: string | null
-}
-
-/** One tax choice this market offers. Present only for categories the
- *  country has actually rated, so the form never offers a dead option. */
-export interface MenuTaxCategoryOption {
-  id         : string
-  name       : string
-  description: string | null
-  rateBps    : number
-  /** "16%" — formatted by the backend so the form never re-derives it. */
-  rateLabel  : string
-  /** The one a dish takes when it names nothing. */
-  isStandard : boolean
-}
-
-export interface MenuTaxContext {
-  /** Whether a typed price already contains tax. Never assumed. */
-  pricesIncludeTax: boolean
-  /** "VAT" / "GST" / "Tax" — this market's own word. */
-  label           : string
-  /** Null when the market has set no rate. The form then shows no tax line
-   *  rather than implying zero. */
-  standardRateBps : number | null
-  categories      : MenuTaxCategoryOption[]
-}
-
-/** What a price breaks down to. Computed server-side so this screen and any
- *  future checkout can never disagree about the same dish. */
-export interface MenuItemTax {
-  grossMinor: number
-  netMinor  : number
-  taxMinor  : number
-  rateBps   : number
-  rateLabel : string
-  label     : string
-  inclusive : boolean
+/** The backend's limits, so a counter and the refusal never disagree. */
+export interface MenuLimits {
+  images: number; cuisines: number; dietaryTags: number; groupsPerItem: number; choicesPerGroup: number
+  name: number; description: number; portionSize: number; ingredients: number; prepTimeMinutes: number
+  groupName: number; groupDescription: number; choiceName: number
+  addOnName: number; addOnDescription: number; sectionName: number; priceMinor: number
 }
 
 export interface MenuContext {
-  currency      : MenuCurrency
-  tax           : MenuTaxContext
-  outlets       : MenuOutletOption[]
-  sections      : MenuSectionOption[]
-  cuisines      : MenuTagOption[]
-  dietaryTags   : MenuTagOption[]
-  maxImages     : number
-  maxCuisines   : number
-  maxDietaryTags: number
+  currency    : MenuCurrency
+  /** The outlets this member covers. */
+  outlets     : MenuOutletOption[]
+  sections    : Ref[]
+  types       : Ref[]
+  cuisines    : MenuTagOption[]
+  dietaryTags : MenuTagOption[]
+  allergens   : MenuTagOption[]
+  /** What this member may do: display only, every route checks again. */
+  capabilities: { author: boolean; soldOut: boolean; soldOutEverywhere: boolean }
+  limits      : MenuLimits
 }
 
-/** One saved photo. `storageKey` identifies it to the form (sent back on save
- *  to mean "keep this one"); `url` is the processed public master — stable,
- *  never a signed link. */
+interface Review {
+  reviewStatus   : ReviewStatus
+  flagReasons    : string[]
+  rejectionReason: string | null
+}
+
 export interface MenuItemImage {
-  storageKey : string
+  id         : string
+  /** The processed public master: stable, never a signed link. */
   url        : string | null
   width      : number
   height     : number
   blurDataUrl: string
 }
 
-/** What a customer at ONE outlet pays for the dish right now — computed by
- *  the backend with the storefront's own evaluator. Rendered, never re-derived. */
-export interface MenuOutletPricing {
-  /** The outlet's price when it set one, otherwise the dish's base price. */
-  listPriceMinor: number
-  /** What a customer there pays now. */
-  priceMinor    : number
-  /** The struck-through figure — present only while an offer is applying. */
-  wasPriceMinor : number | null
-  /** The offer applying there now, with its CUSTOMER-facing label. */
-  offer         : { id: string; label: string; percentBps: number | null } | null
+/** One declared allergen. A null LIST is "not declared"; an empty one is "none". */
+export interface DeclaredAllergen extends Ref { presence: Presence }
+
+export interface GroupChoice {
+  id             : string
+  name           : string
+  /** What it adds to the item's price here; may be negative for a group's own choice. */
+  priceMinor     : number
+  /** For an add-on: this group's own price, or null to follow the add-on's. */
+  groupPriceMinor: number | null
+  isAvailable    : boolean
+  addOn          : {
+    id: string; priceMinor: number; archived: boolean; reviewStatus: ReviewStatus
+    /** Customers are not shown it, whatever its group says. */
+    withheld: boolean
+  } | null
 }
 
-export interface MenuItemOutlet {
-  mealId            : string
+export interface OptionGroup extends Review {
+  id         : string
+  name       : string
+  description: string | null
+  kind       : GroupKind
+  minSelect  : number
+  maxSelect  : number
+  required   : boolean
+  choices    : GroupChoice[]
+  createdAt  : string
+  updatedAt  : string
+}
+
+/** A group in the library, with the items that use it. */
+export interface LibraryGroup extends OptionGroup {
+  usedBy: (Ref & { status: ItemStatus })[]
+}
+
+export interface AddOn extends Review {
+  id         : string
+  name       : string
+  description: string | null
+  priceMinor : number
+  isAvailable: boolean
+  archived   : boolean
+  allergens  : DeclaredAllergen[] | null
+  groups     : Ref[]
+  createdAt  : string
+  updatedAt  : string
+}
+
+/** The item at one outlet. */
+export interface MenuOffering {
+  id                : string
   outletId          : string
   outletName        : string
-  isAvailable       : boolean
   priceMinorOverride: number | null
+  /** The outlet's price when it set one, otherwise the item's. */
+  listPriceMinor    : number
+  isAvailable       : boolean
   adminStatus       : string
-  pricing           : MenuOutletPricing
 }
 
-/** An offer covering this dish. No price here on purpose: what a customer
- *  pays differs by outlet, so it lives on each outlet's `pricing`. */
-export interface MenuItemDiscount {
-  id        : string
-  /** The merchant's own label. */
-  name      : string
-  /** What a customer is told it is. */
-  label     : string
-  /** After the platform ceiling — what it can actually take. */
-  percentBps: number
-  state     : "SUSPENDED" | "PAUSED" | "EXPIRED" | "EXHAUSTED" | "SCHEDULED" | "AWAITING_GO_LIVE" | "RUNNING"
-  /** Whether it is changing the price this minute at ANY of the dish's
-   *  outlets. Separate from state: a happy-hour offer is RUNNING all week. */
-  appliesNow: boolean
-}
-
-export interface MenuItem {
+export interface MenuItem extends Review {
   id             : string
   name           : string
   description    : string | null
+  portionSize    : string | null
+  ingredients    : string | null
+  /** Null: the merchant hasn't said, which is not zero. */
+  prepTimeMinutes: number | null
   basePriceMinor : number
   /** Where it sits inside its section. Authored, never alphabetical. */
   position       : number
-  /** Minutes from accepted to ready. Null means the merchant hasn't said, which
-   *  is deliberately different from zero. */
-  prepTimeMinutes: number | null
-  taxCategoryId  : string | null
-  taxCategory    : { id: string; name: string } | null
-  /** Null when the market has no rate configured. */
-  tax            : MenuItemTax | null
-  portionSize    : string | null
-  isArchived     : boolean
-  reviewStatus   : "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
-  flagReasons    : string[]
-  rejectionReason: string | null
+  status         : ItemStatus
   adminStatus    : string
-  section        : { id: string; name: string } | null
+  type           : (Ref & { withdrawn: boolean }) | null
+  section        : Ref | null
+  allergens      : DeclaredAllergen[] | null
+  cuisines       : Ref[]
+  dietaryTags    : Ref[]
   images         : MenuItemImage[]
   mainImageUrl   : string | null
-  cuisines       : { id: string; name: string }[]
-  dietaryTags    : { id: string; name: string }[]
-  outlets        : MenuItemOutlet[]
-  modifierGroups : AttachedModifierGroup[]
-  /** Percentage offers covering this dish. An amount-off-the-order never
-   *  appears here — it is a basket rule with no per-dish price to show. */
-  discounts      : MenuItemDiscount[]
+  groups         : OptionGroup[]
+  /** Only the outlets this member covers. */
+  offerings      : MenuOffering[]
   createdAt      : string
   updatedAt      : string
-}
-
-/** One choice inside a group. The price is a DELTA on the dish, never an
- *  absolute price — it may be zero, and it may be negative. */
-export interface ModifierOption {
-  id             : string
-  name           : string
-  priceDeltaMinor: number
-  isAvailable    : boolean
-  position       : number
-}
-
-/**
- * A group of choices a customer makes on a dish.
- *
- * "Variants" and "addons" are the same thing here, exactly as they are in the
- * schema: a size group is minSelect 1 / maxSelect 1, a sauces group is 0 / 3.
- * `required` is derived from minSelect on the backend and sent down so the
- * form never re-derives it.
- */
-export interface ModifierGroup {
-  id             : string
-  name           : string
-  description    : string | null
-  minSelect      : number
-  maxSelect      : number
-  required       : boolean
-  reviewStatus   : "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
-  flagReasons    : string[]
-  rejectionReason: string | null
-  options        : ModifierOption[]
-  /** The ONE dish this group belongs to. Null for a group left from the old
-   *  shared library with no dish: it can still be copied, never shown. */
-  dish           : { id: string; name: string } | null
-  createdAt      : string
-  updatedAt      : string
-}
-
-/** One of a dish's own groups, as the dish returns it. */
-export interface AttachedModifierGroup {
-  id             : string
-  name           : string
-  description    : string | null
-  minSelect      : number
-  maxSelect      : number
-  required       : boolean
-  flagged        : boolean
-  reviewStatus   : ModifierGroup["reviewStatus"]
-  rejectionReason: string | null
-  position       : number
-  options        : Omit<ModifierOption, "position">[]
-}
-
-/**
- * One of the dish's groups as the meal form SAVES it. Groups are written only
- * with their dish: an `id` edits one of THIS dish's groups in place, no id
- * creates one (which is what a copy is — content, never another dish's ids).
- */
-export interface DishGroupPayload {
-  id         ?: string
-  name        : string
-  description : string | null
-  minSelect   : number
-  maxSelect   : number
-  options     : {
-    /** Present when editing an existing choice, so its id survives the save
-     *  rather than the row being recreated. */
-    id             ?: string
-    name            : string
-    priceDeltaMinor : number
-    isAvailable     : boolean
-  }[]
-}
-
-export interface MenuSectionRow {
-  id      : string
-  name    : string
-  position: number
-  status  : string
-  _count  : { items: number }
 }
 
 export interface MenuItemListResult {
@@ -255,271 +167,282 @@ export interface MenuItemListResult {
   totalPages: number
 }
 
-export interface UpsertMenuItemRequest {
-  name          : string
-  description   : string | null
-  portionSize   : string | null
-  prepTimeMinutes: number | null
-  basePriceMinor: number
-  sectionId     : string | null
-  /* Omitted by the merchant form on purpose — a merchant does not classify their
-   * own dish for tax. Absent means "leave whatever is set", which is what
-   * stops a merchant's edit clearing a classification made elsewhere. */
-  taxCategoryId?: string | null
-  imageKeys     : string[]
-  cuisineIds    : string[]
-  dietaryTagIds : string[]
-  outletIds     : string[]
-  priceOverrides: Record<string, number | null>
-  /** The dish's OWN option groups, in the order a customer meets them. */
-  modifierGroups: DishGroupPayload[]
+export interface MenuSectionRow extends Ref {
+  position : number
+  itemCount: number
+  updatedAt: string
 }
+
+// ─── Pricing (the Express backend's) ─────────────────────────────────────────
+
+export interface MenuTaxContext {
+  /** Whether a typed price already contains tax. Never assumed. */
+  pricesIncludeTax: boolean
+  /** "VAT" / "GST" / "Tax": this market's own word. */
+  label           : string
+  /** Null when the market has set no rate: no tax line, rather than a zero. */
+  standardRateBps : number | null
+  categories      : {
+    id: string; name: string; description: string | null; rateBps: number; rateLabel: string; isStandard: boolean
+  }[]
+}
+
+/** What a customer at ONE outlet pays right now, from the storefront's own
+ *  evaluator. Rendered, never re-derived. */
+export interface MenuOutletPricing {
+  listPriceMinor: number
+  priceMinor    : number
+  /** The struck-through figure: only while an offer is applying. */
+  wasPriceMinor : number | null
+  offer         : { id: string; label: string; percentBps: number | null } | null
+}
+
+/** An offer covering an item. No price: what a customer pays differs by outlet. */
+export interface MenuItemDiscount {
+  id        : string
+  /** The merchant's own label. */
+  name      : string
+  /** What a customer is told it is. */
+  label     : string
+  percentBps: number
+  state     : "SUSPENDED" | "PAUSED" | "EXPIRED" | "EXHAUSTED" | "SCHEDULED" | "AWAITING_GO_LIVE" | "RUNNING"
+  /** Whether it changes the price this minute at ANY outlet. Not the same as
+   *  RUNNING: a happy-hour offer is RUNNING all week. */
+  appliesNow: boolean
+}
+
+export interface MenuItemPricing {
+  id       : string
+  discounts: MenuItemDiscount[]
+  outlets  : { offeringId: string; outletId: string; pricing: MenuOutletPricing }[]
+}
+
+export interface MenuPricing { tax: MenuTaxContext; items: MenuItemPricing[] }
+
+// ─── What a save sends ───────────────────────────────────────────────────────
+
+export type AllergenPayload = { allergenId: string; presence: Presence }[] | null
+
+/** Every field, always: the backend refuses a save that leaves one out, so a
+ *  forgotten field can never erase what was stored. */
+export interface ItemPayload {
+  name           : string
+  description    : string | null
+  portionSize    : string | null
+  ingredients    : string | null
+  prepTimeMinutes: number | null
+  basePriceMinor : number
+  typeId         : string | null
+  sectionId      : string | null
+  allergens      : AllergenPayload
+  cuisineIds     : string[]
+  dietaryTagIds  : string[]
+  groupIds       : string[]
+  images         : ({ id: string } | { uploadId: string })[]
+}
+
+export interface OfferingState { offered: boolean; priceMinorOverride: number | null }
+export type OfferingChange = OfferingState & { outletId: string }
+
+export interface GroupPayload {
+  name       : string
+  description: string | null
+  kind       : GroupKind
+  minSelect  : number
+  maxSelect  : number
+  choices    : ({ id?: string; name: string; priceMinor: number } | { addOnId: string; groupPriceMinor: number | null })[]
+}
+
+export interface AddOnPayload {
+  name       : string
+  description: string | null
+  priceMinor : number
+  allergens  : AllergenPayload
+}
+
+/** What a change to something shared does to the items using it. */
+export interface Impact {
+  impactKey           : string
+  confirmationRequired: boolean
+  items: {
+    id: string; name: string; status: ItemStatus
+    outlets: { outletId: string; priceMinor: number }[]
+    lowestBeforeMinor: number
+    lowestAfterMinor : number
+    problem: { code: string; message: string } | null
+  }[]
+  prices : { group: string; choice: string; beforeMinor: number | null; afterMinor: number | null }[]
+  /** An item on the menu would become invalid: it cannot be saved. */
+  blocked: boolean
+}
+
+interface Versioned { expectedUpdatedAt: string }
+interface Confirmed extends Versioned { impactKey: string }
+
+// ─── Reads ───────────────────────────────────────────────────────────────────
+
+const API = "/api/catalogue"
 
 export const menuKeys = {
+  all     : ["menu"] as const,
   context : ["menu", "context"] as const,
   items   : ["menu", "items"] as const,
-  item    : (id: string) => ["menu", "items", id] as const,
   sections: ["menu", "sections"] as const,
-  groups  : ["menu", "modifier-groups"] as const,
+  groups  : ["menu", "groups"] as const,
+  addOns  : ["menu", "add-ons"] as const,
 }
 
-/*
- * Currency, outlets, sections and tag options in one read. Reference-ish data
- * that changes rarely, so it is cached for the session rather than refetched
- * every time the form mounts.
- */
+/** Currency, outlets, lists, limits and what this member may do. */
 export function useMenuContext() {
   return useQuery({
     queryKey : menuKeys.context,
-    queryFn  : () => clientFetch<MenuContext>("/api/menu/context"),
+    queryFn  : () => clientFetch<MenuContext>(`${API}/context`),
     staleTime: 5 * 60 * 1000,
   })
 }
 
-export function useMenuItems(
-  params: { search?: string; sectionId?: string; page?: number; pageSize?: number } = {},
-) {
-  const qs = new URLSearchParams()
-  if (params.search)    qs.set("search", params.search)
-  if (params.sectionId) qs.set("sectionId", params.sectionId)
-  if (params.page)      qs.set("page", String(params.page))
-  // The arrange view needs the whole menu in one read — it cannot decide what
-  // comes third while looking at page two.
-  if (params.pageSize)  qs.set("pageSize", String(params.pageSize))
-
+/** Every item, in pages of at most 200 (the backend's limit). The arrange view
+ *  needs the whole menu: it cannot decide what comes third on page two. */
+export function useAllMenuItems() {
   return useQuery({
-    queryKey: [...menuKeys.items, params],
-    queryFn : () => clientFetch<MenuItemListResult>(`/api/menu/items?${qs}`),
+    queryKey: [...menuKeys.items, "all"],
+    queryFn : async () => {
+      const items: MenuItem[] = []
+      for (let page = 1; ; page++) {
+        const got = await clientFetch<MenuItemListResult>(`${API}/items?page=${page}&pageSize=200`)
+        items.push(...got.items)
+        if (page >= got.totalPages) return items
+      }
+    },
   })
 }
 
-export function useMenuItem(itemId: string | null) {
+export function fetchMenuItem(itemId: string) {
+  return clientFetch<MenuItem>(`${API}/items/${itemId}`)
+}
+
+export function useOptionGroups() {
   return useQuery({
-    queryKey: menuKeys.item(itemId ?? ""),
-    queryFn : () => clientFetch<MenuItem>(`/api/menu/items/${itemId}`),
-    enabled : !!itemId,
+    queryKey: menuKeys.groups,
+    queryFn : async () => (await clientFetch<{ groups: LibraryGroup[] }>(`${API}/modifier-groups`)).groups,
   })
 }
 
-export function useCreateMenuItem() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: UpsertMenuItemRequest) =>
-      clientFetch<MenuItem>("/api/menu/items", { method: "POST", body: JSON.stringify(body) }),
-    // The save wrote this dish's option groups too.
-    onSuccess : () => invalidateGroups(queryClient),
-  })
-}
-
-export function useUpdateMenuItem(itemId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: UpsertMenuItemRequest) =>
-      clientFetch<MenuItem>(`/api/menu/items/${itemId}`, { method: "PUT", body: JSON.stringify(body) }),
-    onSuccess : () => {
-      invalidateGroups(queryClient)
-      queryClient.invalidateQueries({ queryKey: menuKeys.item(itemId) })
-    },
-  })
-}
-
-/** Archive or restore a dish everywhere. Nothing about it is lost either way —
- *  outlets, prices, availability and options all come back as they were. */
-export function useSetMenuItemArchived(itemId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (isArchived: boolean) =>
-      clientFetch<{ id: string; isArchived: boolean }>(`/api/menu/items/${itemId}/archive`, {
-        method: "PATCH", body: JSON.stringify({ isArchived }),
-      }),
-    onSuccess : () => {
-      queryClient.invalidateQueries({ queryKey: menuKeys.items })
-      queryClient.invalidateQueries({ queryKey: menuKeys.item(itemId) })
-    },
-  })
-}
-
-/** Soft delete: the dish leaves the menu; the backend keeps the row. */
-export function useDeleteMenuItem(itemId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      clientFetch<{ id: string; deleted: true }>(`/api/menu/items/${itemId}`, { method: "DELETE" }),
-    onSuccess : () => {
-      queryClient.invalidateQueries({ queryKey: menuKeys.items })
-      queryClient.removeQueries({ queryKey: menuKeys.item(itemId) })
-    },
-  })
-}
-
-/** 86-ing one dish at ONE outlet, addressed by that outlet's Meal id. */
-export function useSetMealAvailability(itemId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ mealId, isAvailable }: { mealId: string; isAvailable: boolean }) =>
-      clientFetch<{ id: string; isAvailable: boolean }>(`/api/menu/meals/${mealId}/availability`, {
-        method: "PATCH", body: JSON.stringify({ isAvailable }),
-      }),
-    onSuccess : () => {
-      queryClient.invalidateQueries({ queryKey: menuKeys.items })
-      queryClient.invalidateQueries({ queryKey: menuKeys.item(itemId) })
-    },
-  })
-}
-
-export function useCreateMenuSection() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (name: string) =>
-      clientFetch<MenuSectionOption>("/api/menu/sections", {
-        method: "POST",
-        body  : JSON.stringify({ name }),
-      }),
-    onSuccess : () => {
-      // The new section has to appear in the form's own picker immediately.
-      queryClient.invalidateQueries({ queryKey: menuKeys.context })
-      queryClient.invalidateQueries({ queryKey: menuKeys.sections })
-    },
-  })
-}
-
-// ─── Modifier groups ─────────────────────────────────────────────────────────
-
-/*
- * Every option group the merchant has, each with the dish it belongs to. Read
- * only: a group is WRITTEN with its dish's save. This list is what "copy an
- * existing group" starts from and what the Options page shows.
- */
-export function useModifierGroups() {
+export function useAddOns(archived = false) {
   return useQuery({
-    queryKey : menuKeys.groups,
-    queryFn  : () => clientFetch<ModifierGroup[]>("/api/menu/modifier-groups"),
-    staleTime: 60 * 1000,
+    queryKey: [...menuKeys.addOns, archived],
+    queryFn : async () => (await clientFetch<{ addOns: AddOn[] }>(`${API}/add-ons${archived ? "?archived=true" : ""}`)).addOns,
   })
 }
-
-/** A group's options show on its dish and on the Options page alike. */
-function invalidateGroups(queryClient: ReturnType<typeof useQueryClient>) {
-  queryClient.invalidateQueries({ queryKey: menuKeys.groups })
-  queryClient.invalidateQueries({ queryKey: menuKeys.items })
-}
-
-/** 86-ing one choice. Its own mutation rather than a group save, because a
- *  kitchen does this mid-shift and should not have to open a form. */
-export function useSetOptionAvailability() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ optionId, isAvailable }: { optionId: string; isAvailable: boolean }) =>
-      clientFetch<{ id: string; isAvailable: boolean }>(
-        `/api/menu/modifier-options/${optionId}/availability`,
-        { method: "PATCH", body: JSON.stringify({ isAvailable }) },
-      ),
-    onSuccess: () => invalidateGroups(queryClient),
-  })
-}
-
-// ─── Menu structure ──────────────────────────────────────────────────────────
-
-/*
- * Sections and ordering.
- *
- * Every reorder sends the WHOLE list in its new order, never just the rows
- * that moved — the backend refuses a partial list, because there is no correct
- * answer for where the omitted rows should land. The arrange view renders the
- * whole bucket anyway, so it has the full list to hand.
- */
 
 export function useMenuSections() {
   return useQuery({
-    queryKey : menuKeys.sections,
-    queryFn  : () => clientFetch<MenuSectionRow[]>("/api/menu/sections"),
-    staleTime: 60 * 1000,
+    queryKey: menuKeys.sections,
+    queryFn : async () => (await clientFetch<{ sections: MenuSectionRow[] }>(`${API}/sections`)).sections,
   })
 }
 
-function invalidateStructure(queryClient: ReturnType<typeof useQueryClient>) {
-  queryClient.invalidateQueries({ queryKey: menuKeys.sections })
-  queryClient.invalidateQueries({ queryKey: menuKeys.items })
-  // The meal form reads its section options from context.
-  queryClient.invalidateQueries({ queryKey: menuKeys.context })
-}
+// ─── Writes ──────────────────────────────────────────────────────────────────
 
-export function useRenameMenuSection() {
-  const queryClient = useQueryClient()
+const send = <T,>(method: string, path: string, body?: unknown) =>
+  clientFetch<T>(`${API}${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+
+/*
+ * A catalogue write moves more than what it names: a group's save can change
+ * an item's review, an add-on's price every group it is in. So each one marks
+ * the whole menu stale, and only what is on screen is read again.
+ */
+function useMenuWrite<Args, Out>(write: (args: Args) => Promise<Out>, also?: (client: QueryClient, args: Args) => void) {
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ sectionId, name }: { sectionId: string; name: string }) =>
-      clientFetch(`/api/menu/sections/${sectionId}`, {
-        method: "PATCH", body: JSON.stringify({ name }),
-      }),
-    onSuccess: () => invalidateStructure(queryClient),
+    mutationFn: write,
+    onSuccess : (_out, args) => {
+      void client.invalidateQueries({ queryKey: menuKeys.all })
+      also?.(client, args)
+    },
   })
 }
 
-/** The heading goes; its dishes stay and fall back to unsectioned. */
-export function useDeleteMenuSection() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (sectionId: string) =>
-      clientFetch<{ freedItems: number }>(`/api/menu/sections/${sectionId}`, { method: "DELETE" }),
-    onSuccess: () => invalidateStructure(queryClient),
-  })
-}
+export const useCreateMenuItem = () =>
+  useMenuWrite((body: ItemPayload & { offerings: OfferingChange[] }) => send<MenuItem>("POST", "/items", body))
 
-export function useReorderMenuSections() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (sectionIds: string[]) =>
-      clientFetch("/api/menu/sections/order", {
-        method: "PUT", body: JSON.stringify({ sectionIds }),
-      }),
-    onSuccess: () => invalidateStructure(queryClient),
-  })
-}
+export const useUpdateMenuItem = (itemId: string) =>
+  useMenuWrite((body: ItemPayload & Versioned) => send<MenuItem>("PUT", `/items/${itemId}`, body))
 
-/** `sectionId: null` arranges the unsectioned dishes. */
-export function useReorderMenuItems() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ sectionId, itemIds }: { sectionId: string | null; itemIds: string[] }) =>
-      clientFetch("/api/menu/items/order", {
-        method: "PUT", body: JSON.stringify({ sectionId, itemIds }),
-      }),
-    onSuccess: () => invalidateStructure(queryClient),
-  })
-}
+/** Put it on the menu, archive it, or bring it back. Nothing is lost either way. */
+export const useSetMenuItemStatus = () =>
+  useMenuWrite(({ itemId, ...body }: { itemId: string; status: "ACTIVE" | "ARCHIVED" } & Versioned) =>
+    send<MenuItem>("POST", `/items/${itemId}/status`, body))
+
+/** Soft delete: it leaves the menu; the backend keeps the row. */
+export const useDeleteMenuItem = (itemId: string) =>
+  useMenuWrite<void, { id: string }>(() => send("DELETE", `/items/${itemId}`))
+
+/** Where it is sold and at what price. `expected` is what the merchant saw. */
+export const useSaveOfferings = (itemId: string) =>
+  useMenuWrite((offerings: (OfferingChange & { expected: OfferingState })[]) =>
+    send<MenuItem>("PUT", `/items/${itemId}/offerings`, { offerings }))
+
+/** Sold out at ONE outlet, or back. */
+export const useSetOfferingAvailability = () =>
+  useMenuWrite(({ outletId, offeringId, isAvailable }: { outletId: string; offeringId: string; isAvailable: boolean }) =>
+    send<{ isAvailable: boolean }>("PATCH", `/outlets/${outletId}/offerings/${offeringId}/availability`, { isAvailable }))
+
+/** One of a group's own choices, at every outlet. */
+export const useSetChoiceAvailability = () =>
+  useMenuWrite(({ choiceId, isAvailable }: { choiceId: string; isAvailable: boolean }) =>
+    send<{ isAvailable: boolean }>("PATCH", `/modifier-options/${choiceId}/availability`, { isAvailable }))
+
+/** An add-on, in every group and at every outlet. */
+export const useSetAddOnAvailability = () =>
+  useMenuWrite(({ addOnId, isAvailable }: { addOnId: string; isAvailable: boolean }) =>
+    send<{ isAvailable: boolean }>("PATCH", `/add-ons/${addOnId}/availability`, { isAvailable }))
+
+export const useCreateGroup = () => useMenuWrite((body: GroupPayload) => send<LibraryGroup>("POST", "/modifier-groups", body))
+
+export const groupImpact = (groupId: string, body: GroupPayload & Versioned) =>
+  send<Impact>("POST", `/modifier-groups/${groupId}/impact`, body)
+
+export const useUpdateGroup = () =>
+  useMenuWrite(({ groupId, ...body }: { groupId: string } & GroupPayload & Confirmed) =>
+    send<LibraryGroup>("PUT", `/modifier-groups/${groupId}`, body))
+
+/** Refused while an item uses it. */
+export const useDeleteGroup = () => useMenuWrite((groupId: string) => send<{ id: string }>("DELETE", `/modifier-groups/${groupId}`))
+
+export const useCreateAddOn = () => useMenuWrite((body: AddOnPayload) => send<AddOn>("POST", "/add-ons", body))
+
+export const addOnImpact = (addOnId: string, body: ({ change: "SAVE" } & AddOnPayload & Versioned) | ({ change: "ARCHIVE" | "RESTORE" } & Versioned)) =>
+  send<Impact>("POST", `/add-ons/${addOnId}/impact`, body)
+
+export const useUpdateAddOn = () =>
+  useMenuWrite(({ addOnId, ...body }: { addOnId: string } & AddOnPayload & Confirmed) => send<AddOn>("PUT", `/add-ons/${addOnId}`, body))
+
+export const useArchiveAddOn = () =>
+  useMenuWrite(({ addOnId, archive, ...body }: { addOnId: string; archive: boolean } & Confirmed) =>
+    send<AddOn>("POST", `/add-ons/${addOnId}/${archive ? "archive" : "restore"}`, body))
+
+export const useCreateMenuSection = () => useMenuWrite((name: string) => send<Ref>("POST", "/sections", { name }))
+
+export const useRenameMenuSection = () =>
+  useMenuWrite(({ sectionId, ...body }: { sectionId: string; name: string } & Versioned) => send<Ref>("PATCH", `/sections/${sectionId}`, body))
+
+/** The heading goes; its items stay, without a section. */
+export const useDeleteMenuSection = () =>
+  useMenuWrite((sectionId: string) => send<{ freedItems: number }>("DELETE", `/sections/${sectionId}`))
+
+/* Every reorder sends the WHOLE list: there is no right place for a row that
+ * was left out, so the backend refuses a partial one. */
+export const useReorderMenuSections = () => useMenuWrite((sectionIds: string[]) => send("PUT", "/sections/order", { sectionIds }))
+
+/** `sectionId: null` arranges the items without a section. */
+export const useReorderMenuItems = () =>
+  useMenuWrite((body: { sectionId: string | null; itemIds: string[] }) => send("PUT", "/items/order", body))
 
 /**
- * The merchant's own currency, including how many minor-unit digits it has.
- *
- * Its own hook rather than call sites reaching into the menu context: currency
- * is a fact about the merchant's country, not about their menu, and the outlet
- * form needs it for exactly the same reason the meal form does — a money field
- * is typed in major units and stored in minor ones, and the scale is 0 for UGX
- * and 3 for KWD.
- *
- * It reads the menu-context endpoint because that is where the value already
- * lives and it is already cached. If a third surface needs more than currency,
- * this belongs on the merchant session instead.
+ * The merchant's own currency, with its number of minor-unit digits: a money
+ * field is typed in major units and stored in minor ones, and the scale is 0
+ * for UGX and 3 for KWD. The catalogue context is where it is already cached.
  */
 export function useMerchantCurrency() {
   const { data, isLoading } = useMenuContext()

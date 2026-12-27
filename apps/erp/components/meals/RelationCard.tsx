@@ -3,17 +3,17 @@ import { ArrowRight, ImageOff, Store, UtensilsCrossed, Briefcase } from "lucide-
 
 /*
  * One related record, as a compact card: what it is (the KIND, in the ERP's
- * words — Dish, Listing, Outlet, Merchant), its name, one line of context and
- * ONE way there. Used to show how a Dish, its Listings, their Outlets and the
+ * words — Item, Listing, Outlet, Merchant), its name, one line of context and
+ * ONE way there. Used to show how an Item, its Listings, their Outlets and the
  * Merchant connect, without repeating the other page inside this one.
  *
  * Server Component; icons are chosen here by kind, never passed in (RSC rule).
  */
 
-type Kind = "dish" | "listing" | "outlet" | "merchant"
+type Kind = "item" | "listing" | "outlet" | "merchant"
 
 const KIND: Record<Kind, { label: string; Icon: typeof Store }> = {
-  dish   : { label: "Dish",    Icon: UtensilsCrossed },
+  item   : { label: "Item",    Icon: UtensilsCrossed },
   listing: { label: "Listing", Icon: Store },
   outlet : { label: "Outlet",  Icon: Store },
   merchant : { label: "Merchant",  Icon: Briefcase },

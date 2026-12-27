@@ -8,58 +8,68 @@ import { MealReviewNotice } from "@/components/meals/MealReviewNotice"
 import { MealDiscountNotice } from "@/components/meals/MealDiscountNotice"
 import { MealOutletAvailability } from "@/components/meals/MealOutletAvailability"
 import { MealLifecycleActions } from "@/components/meals/MealLifecycleActions"
-import { getMenuItem, getMenuContext } from "@/lib/merchant/menu"
+import { MealOfferings } from "@/components/meals/MealOfferings"
+import { definitionKey } from "@/lib/menu/item-form"
+import { formatPrice, fromMinorUnits } from "@/lib/menu/money"
+import { getMenuItem, getMenuContext, getMenuPricing } from "@/lib/merchant/menu"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 import { canUse } from "@/lib/merchant/access"
 
-export const metadata = { title: "Edit meal" }
+export const metadata = { title: "Edit item" }
 
 export default async function EditMealPage({ params }: { params: Promise<{ itemId: string }> }) {
   await requireSetupAccess()
   const session = await requirePermission("menu.manage", "listings.availability.manage")
-  // An OUTLET_MANAGER may 86 this dish at its outlets but not edit the menu:
-  // the form and the lifecycle actions are left out (the backend refuses the
-  // writes regardless), and a restricted member sees only its own outlets.
+  // Outlet managers and staff may mark this item sold out where they work but
+  // not edit the menu: the form and the lifecycle actions are left out (the
+  // backend refuses the writes regardless). The item already carries only the
+  // outlets this member covers.
   const canEditMenu = canUse(session.membership, "menu.manage")
-  const reach = session.membership?.outletScope === "RESTRICTED" ? session.membership.outletIds : null
 
   const { itemId } = await params
-  // Currency comes from the same context the form already needs, so the
-  // discount notice adds no extra round trip.
-  const [item, context] = await Promise.all([getMenuItem(itemId), getMenuContext()])
+  const [item, context, pricing] = await Promise.all([getMenuItem(itemId), getMenuContext(), getMenuPricing([itemId])])
   if (!item) notFound()
 
   return (
     <PageGrid>
       <Link
         href="/meals"
-        className="group inline-flex w-fit items-center gap-2 text-sm text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+        className="group inline-flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />
         Back to menu
       </Link>
       <PageHeader
         title={item.name}
-        description="Editing here updates this dish at every location that serves it."
+        description={canEditMenu ? "Editing here updates this item at every location that sells it." : `${formatPrice(item.basePriceMinor, context.currency)}${item.description ? ` · ${item.description}` : ""}`}
       />
       <MealReviewNotice item={item} />
       <MealDiscountNotice
-        discounts={item.discounts}
-        outlets={item.outlets}
+        pricing={pricing && (pricing.items.find((p) => p.id === item.id) ?? { id: item.id, discounts: [], outlets: [] })}
+        offerings={item.offerings}
         currency={context.currency}
       />
-      <MealOutletAvailability item={reach ? { ...item, outlets: item.outlets.filter((o) => reach.includes(o.outletId)) } : item} />
-      {/* Keyed on the saved version: after a save the page refreshes in place,
-          and the form must re-seed from what the server now holds — a photo
-          the last save published is no longer the staged upload the form's
-          state still names. */}
+      <MealOutletAvailability item={item} />
+      {/* Keyed on what each form edits: after a save the page refreshes in place
+          and the form starts again from what the server now holds (a published
+          photo is no longer the upload its state still names), while marking
+          an item sold out never throws away what is being typed. */}
       {canEditMenu ? (
-        <>
-          <MealForm key={item.updatedAt} item={item} />
-          <MealLifecycleActions item={item} />
-        </>
+        item.adminStatus !== "BANNED" && (
+          <>
+            <MealLifecycleActions item={item} />
+            <MealOfferings
+              key={JSON.stringify(item.offerings.map((o) => [o.outletId, o.priceMinorOverride]))}
+              item={item}
+              outlets={context.outlets}
+              currency={context.currency}
+              basePrice={fromMinorUnits(item.basePriceMinor, context.currency)}
+            />
+            <MealForm key={definitionKey(item)} item={item} context={context} tax={pricing?.tax ?? null} />
+          </>
+        )
       ) : (
-        <p className="text-sm text-muted-foreground">Only a merchant admin can edit this dish. You can mark it sold out at your locations above.</p>
+        <p className="text-sm text-muted-foreground">Only a merchant admin can edit this item. You can mark it sold out at your locations above.</p>
       )}
     </PageGrid>
   )

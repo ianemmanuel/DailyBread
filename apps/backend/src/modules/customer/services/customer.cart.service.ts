@@ -8,7 +8,7 @@ import type {
   PriceCartRequest, PricedCart, PricedCartLine, CartProblem,
 } from "@repo/types/backend"
 import {
-  SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE, effectiveListPriceMinor, MEAL_IMAGE_SELECT, presentMealImage,
+  SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE, CUSTOMER_GROUPS_SELECT, customerGroups, effectiveListPriceMinor, MEAL_IMAGE_SELECT, presentMealImage,
   bestOrderOffer, bestPercentageOffer, offerAppliesNow, offerLabel, type OfferRow,
 } from "@/modules/meals"
 import { assertSellableOutlet } from "./customer.storefront.service"
@@ -125,9 +125,7 @@ export async function priceCustomerCart(
      * belongs to a group it does not, which is exactly how a "pick one" rule
      * gets bypassed.
      */
-    const groups = item.modifierGroups
-      .filter((link) => link.group.deletedAt === null)
-      .map((link) => link.group)
+    const groups = customerGroups(item.modifierGroups)
 
     const optionIndex = new Map<string, { option: typeof groups[number]["options"][number]; groupId: string }>()
     for (const group of groups) {
@@ -383,20 +381,7 @@ async function loadCartItems(merchantId: string, outletId: string, menuItemIds: 
         where : { outletId, deletedAt: null },
         select: { isAvailable: true, priceMinorOverride: true },
       },
-      modifierGroups: {
-        orderBy: { position: "asc" },
-        select : {
-          group: {
-            select: {
-              id: true, name: true, minSelect: true, maxSelect: true, deletedAt: true,
-              options: {
-                where : { deletedAt: null },
-                select: { id: true, name: true, priceDeltaMinor: true, isAvailable: true },
-              },
-            },
-          },
-        },
-      },
+      modifierGroups: CUSTOMER_GROUPS_SELECT,
     },
   })
 }

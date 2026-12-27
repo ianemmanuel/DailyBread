@@ -1,8 +1,8 @@
 import { Request, Response, Router } from "express"
 import payoutRouter from "./merchant.payout.routes"
 import discountRouter from './merchant.discount.routes'
-import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage, memberOutletFilter, requireAllOutlets } from "../../middlewares"
-import { createMealsMerchantRouter, createMealsAvailabilityRouter } from "@/modules/meals"
+import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage } from "../../middlewares"
+import { createMealsMerchantRouter, createMenuPricingRouter } from "@/modules/meals"
 import { getMerchantOfferSource } from "../../services/merchant.discount.service"
 
 const v1Router: Router = Router()
@@ -21,19 +21,16 @@ v1Router.use('/payouts', requireMerchantPermission("finance.manage"), payoutRout
 //* /profile (the merchant's public profile: read, save, media, publish, food tags) is the
 //* Go backend's (merchant PLAN 1.7), routed there by the gateway.
 /*
- * The menu API is owned by the meals module; the merchant module keeps what is
- * genuinely its own at this mount: the ACTIVE authoring gate (a merchant builds
- * their menu while banking is still being verified — authoring, not go-live),
- * and its offer preview, composed onto every dish response. Offers stay a
- * merchant concern until pricing (Phase 6) settles their home.
+ * An outlet's menus, owned by the meals module; the ACTIVE gate is authoring,
+ * not go-live (a merchant builds a menu while banking is still being verified).
+ * Items, sections, groups, add-ons and availability are the Go backend's
+ * (/catalogue, routed there by the gateway). /menu-pricing joins to them by id:
+ * offers and tax are still here, and offers are a merchant concern, so the
+ * preview is handed over at this mount.
  */
-//* 86-ing is not a menu edit: its own, narrower permission (OUTLET_MANAGER has it), mounted first.
-v1Router.use('/menu', requireMerchantState("ACTIVE"), createMealsAvailabilityRouter({
-  gate      : requireMerchantPermission("listings.availability.manage"),
-  outletIds : memberOutletFilter,
-  allOutlets: requireAllOutlets,
-}))
-v1Router.use('/menu', requireMerchantState("ACTIVE"), requireReadOrManage("outlets.read", "menu.manage"), createMealsMerchantRouter({ offerPreview: getMerchantOfferSource }))
+const menuGate = [requireMerchantState("ACTIVE"), requireReadOrManage("outlets.read", "menu.manage")]
+v1Router.use('/menu', ...menuGate, createMealsMerchantRouter())
+v1Router.use('/menu-pricing', ...menuGate, createMenuPricingRouter({ offerPreview: getMerchantOfferSource }))
 //* Merchant-funded offers. Authoring tier, like the menu.
 v1Router.use('/discounts', requireMerchantPermission("discounts.manage"), discountRouter)
 

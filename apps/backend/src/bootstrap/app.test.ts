@@ -38,7 +38,7 @@ describe("bootstrap/app — the shipped middleware order", () => {
   })
 
   it("protected routes still refuse without a verified token — anonymous, junk or forged", async () => {
-    expect((await call("/api/merchant/v1/menu/items")).status).toBe(401)
+    expect((await call("/api/merchant/v1/menu/menus")).status).toBe(401)
     expect((await call("/api/admin/v1/kpis", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
     expect((await call("/api/customer/v1/account", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
   })

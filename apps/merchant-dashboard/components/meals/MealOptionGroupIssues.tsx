@@ -1,14 +1,12 @@
-import type { AttachedModifierGroup } from "@/lib/queries/menu"
+import type { OptionGroup } from "@/lib/queries/menu"
+import { needsAttention } from "./ReviewNote"
 
 /*
- * Which of THIS meal's option groups is holding it back, and why.
- *
- * A group belongs to one meal, so its verdict — under review, or sent back
- * with a reason — arrives on the meal itself, and the fix is made right here
- * in the meal's Options section: saving changed wording re-runs the checks.
+ * Which of this item's option groups is holding it back, and why. The group
+ * is edited from here, and every item that uses it is held back with it.
  */
-export function MealOptionGroupIssues({ groups }: { groups: AttachedModifierGroup[] }) {
-  const issues = groups.filter((g) => g.reviewStatus === "FLAGGED" || g.reviewStatus === "MANUALLY_REJECTED")
+export function MealOptionGroupIssues({ groups }: { groups: OptionGroup[] }) {
+  const issues = groups.filter((g) => needsAttention(g.reviewStatus))
   if (issues.length === 0) return null
 
   return (
@@ -31,7 +29,7 @@ export function MealOptionGroupIssues({ groups }: { groups: AttachedModifierGrou
             </p>
           )}
           <a href="#options" className="mt-1 inline-block text-xs font-medium text-primary hover:underline">
-            Edit it in this meal&apos;s options ↓
+            Edit it in Options ↓
           </a>
         </li>
       ))}

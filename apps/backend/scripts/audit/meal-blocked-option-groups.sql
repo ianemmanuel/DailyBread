@@ -20,7 +20,8 @@
 -- ── What each part transcribes (keep in step if those change) ──────────────
 --   visible_items      SELLABLE_MENU_ITEM_WHERE WITHOUT its modifierGroups
 --                      clause — the dish's own verdict   meals/lib/visibility.ts
---   blocking_links     groupBlocksDish                meals/lib/moderation.rules.ts
+--   blocking_links     the modifierGroups clause of the same rule (Go backend:
+--                      catalogue/internal/store/queries/sellable.sql)
 --                      (= NOT in CUSTOMER_VISIBLE_REVIEW_STATUSES)
 --   listing_outlets    SELLABLE_MEAL_WHERE + the stored part of what the Go
 --                      backend asks of an outlet that may trade (merchant/internal/trading)
@@ -63,9 +64,9 @@
 --                             Phase 9 refused approving a dish over a blocked
 --                             group.
 --
--- ── Remediation — see CLAUDE.md "Meal moderation"; never hand-write UPDATEs ─
---   Resolve each GROUP through the ERP (/merchants/meals/<menu_item_id>):
---   "Approve options" or "Send back". Both are audited, notify the merchant and
+-- ── Remediation — the Go backend's docs/catalogue.md; never hand-write UPDATEs
+--   Resolve each GROUP through the ERP (/meals/options): approve it or send it
+--   back. Both are audited, notify the merchant and
 --   re-evaluate every dish sharing the group in one transaction. Re-run until
 --   0 rows.
 -- ════════════════════════════════════════════════════════════════════════════
@@ -90,7 +91,7 @@ visible_items AS (
   SELECT mi.*
     FROM "MenuItem" mi
    WHERE mi."deletedAt" IS NULL
-     AND mi."isArchived" = false
+     AND mi."status" = 'ACTIVE'
      AND mi."adminStatus" = 'ACTIVE'
      AND mi."reviewStatus" IN ('AUTO_APPROVED', 'MANUALLY_APPROVED')
 ),

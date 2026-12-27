@@ -96,7 +96,7 @@ export function SidebarNav({ collapsed = false, isMobile = false }: SidebarNavPr
               // "/finance" is both the Finance "Home" link and a prefix of
               // every other Finance nav entry — same pattern as above.
               // "/meals" is the Meals Overview AND a prefix of Listings,
-              // Dishes and Reasons — exact match only.
+              // Items, Option groups, Add-ons and Reasons — exact match only.
               : href === "/meals"
                 ? pathname === "/meals"
               : href === "/finance"

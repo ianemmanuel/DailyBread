@@ -284,6 +284,9 @@ export const AdminPermissions = {
   //* vocabulary — exactly the split MerchantType already implements.
   SETTINGS_FOOD_TAGS_READ    : "settings:food_tags:read",
   SETTINGS_FOOD_TAGS_WRITE   : "settings:food_tags:write",
+  /** Approving a country's allergen list, naming the law or guidance behind it.
+   *  Editing the lists is SETTINGS_FOOD_TAGS_WRITE. */
+  SETTINGS_ALLERGENS_APPROVE : "settings:allergens:approve",
   SETTINGS_ACTION_REASONS_WRITE: "settings:action_reasons:write",
   // Operating formats (restaurant, cloud kitchen, …): the catalog is GLOBAL,
   // a country admin switches a format on or off for its country.

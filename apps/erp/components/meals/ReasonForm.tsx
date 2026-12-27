@@ -45,14 +45,14 @@ type Props = (
 const ACTION_GROUPS: { title: string; hint: string; actions: { key: MealReasonAction; hint: string }[] }[] = [
   {
     title  : "One listing",
-    hint   : "One dish at one outlet",
+    hint   : "One item at one outlet",
     actions: [
       { key: MealReasonActions.LISTING_HIDE,    hint: "Quietly take it off the marketplace" },
       { key: MealReasonActions.LISTING_SUSPEND, hint: "Pause it at that outlet; the merchant is told" },
     ],
   },
   {
-    title  : "The whole dish",
+    title  : "The whole item",
     hint   : "Every outlet that sells it — country and global admins",
     actions: [
       { key: MealReasonActions.DISH_SEND_BACK,  hint: "Ask the merchant to revise the dish" },

@@ -6,7 +6,7 @@ Turborepo + pnpm monorepo for a multi-country, multi-merchant meal-delivery mark
 >
 > **This file is a rulebook, not a changelog.** Status, what shipped and what is next: `docs/architecture/PROGRESS.md`. Deliberately deferred work: `docs/architecture/deferred.md`. Decisions: `docs/architecture/adr/`. When you finish work, update the rules here and the status there — never append a diary entry.
 >
-> **Module references** live in `docs/<module>.md`: `docs/iam.md` (admin identity contract, ERP `/identity`), `docs/geography.md` (Express and app consumers, customer location and markets), `docs/meals.md` (meal moderation), `docs/marketing.md` (hero promotions). Read the module's file before working in it; module-specific detail goes there, not here.
+> **Module references** live in `docs/<module>.md`: `docs/iam.md` (admin identity contract, ERP `/identity`), `docs/geography.md` (Express and app consumers, customer location and markets), `docs/meals.md` (what is left of the menu in Express, and its screens), `docs/marketing.md` (hero promotions). Read the module's file before working in it; module-specific detail goes there, not here.
 
 ## Layout
 
@@ -139,15 +139,14 @@ R2 grants public access per BUCKET, so a public path in the private bucket would
 - **Merchant** — country-scoped (`MerchantAccount.countryId` fixed at approval). People belong to it through `MerchantMember` (role, all outlets or some). Access (not banned) → authoring (account ACTIVE: profile, outlets, payout, documents, menu, offers) → selling, as soon as one of its outlets may trade. The Go backend decides that (`../backend/docs/merchant/PLAN.md`, Part 4); there is no publish or go-live step. **A verified payout account is needed to be paid, not to sell.** Finance owns its verification, payout eligibility and payouts; a country's readiness policy may ask an admin to look at it, or require it where a named law does.
 - **Geography** is the Go backend's (Go ADR-0003): `Country` → `MarketplaceArea` (the market: slug, timezone, boundary) → `OperationalZone` (capabilities), plus `GeographicRestriction`s. A `City` is only a locality (name, map centre, status) and grants nothing. `publicName` is the only area or zone name customers or merchants see; `name` is operations vocabulary.
 - **Outlet** — the Go backend's: lifecycle, clearance, review, hours and whether it trades. Express asks (`lib/outlets`) and never derives it; `Outlet.adminStatus` is inert. `deliveryRadius` is the merchant's reach (`lib/delivery/radius.ts`); Geography's delivery policy is the platform's permission; both required.
-- **Menu** — `MenuItem` (the **dish**, merchant-level) → `Meal` (a **listing**: one dish at one outlet; `priceMinorOverride`, `isAvailable`). `MenuSection` merchant-owned, ordered by `position`. `ModifierGroup`/`ModifierOption` are one primitive for variants and add-ons; **a group belongs to one dish**, written only inside the dish's save (`modifierGroups: [...]`; absent = untouched, `[]` = clear); reuse is a copy; `prepareDishGroups` 404s foreign ids. Option selection rules are enforced server-side in `validateSelection` (`lib/pricing/line.ts`); nothing is pre-selected. `portionSize` is descriptive, screened text.
-- **Menus** (`Menu`, `MenuMeal`) — an outlet's named selection of Meals it already sells; FKs include `outletId` so the DB refuses cross-outlet rows. ERP read-only; no customer read yet.
+- **Menu and catalogue** — the Go backend's (`../backend/docs/catalogue.md`), the sole writer of its tables. `MenuItem` is the merchant's reusable item, `Meal` that item at one outlet. Express reads them for the storefront and carts, and still owns the meal-plan menus (`Menu`, `MenuMeal`): `docs/meals.md`.
 - **Pricing order:** `base + option deltas` → `− discount` → `± tax` → **commission on the discounted amount**.
 - **Tax** — own module. `TaxCategory` × `CountryTaxRate` (`rateBps`, one `isStandard`) + `CountryTaxConfig`. An unrated category falls back to the standard rate, **never zero**.
 - **Finance** — provider-agnostic: `PaymentProvider` → `CountryProviderAccount` → routed per capability by `resolveProviderGateway`. **No fallback, ever**; cross-country routing structurally impossible. `bankVerificationMode` `PROVIDER` | `MANUAL` (Kenya MANUAL).
 - **Discounts** — merchant-funded; `PERCENTAGE_OFF_ITEMS` | `AMOUNT_OFF_ORDER`; state derived; explicit targeting flags; **offers never stack**; caps recorded, not enforced (no orders yet). Customer copy says **"Offers"**.
 - **Customer** — cart is stateless (client holds ids, server prices every call via `POST /cart/price`). `customer.visibility.ts` defines what a customer may see. Two chains: `customerAuthChain` (required) and `attachCustomerContext` (optional, never rejects). Verified token with no row → **503 `CUSTOMER_ACCOUNT_PENDING`**.
 
-- **Meal moderation** (`modules/meals`, ERP `/meals`) and **Marketing** (`modules/marketing`, `HeroPromotion`): `docs/meals.md`, `docs/marketing.md`.
+- **Marketing** (`modules/marketing`, `HeroPromotion`): `docs/marketing.md`.
 
 ---
 

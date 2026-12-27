@@ -43,6 +43,9 @@ import {
   ClipboardCheck,
   Receipt,
   Layers,
+  CirclePlus,
+  Shapes,
+  WheatOff,
   BadgePercent,
 } from "lucide-react"
 import { AdminPermissions, type AdminPermissionKey } from "@repo/types/admin-app"
@@ -110,8 +113,8 @@ export const navSections: NavSection[] = [
   {
     /*
      * Promoted out of Merchants (Phase 2.1). Meals are a marketplace domain of
-     * their own: a DISH is the merchant's reusable definition, a LISTING is one
-     * dish sold at one outlet, and both are governed here — not a merchant
+     * their own: an ITEM is the merchant's reusable definition, a LISTING is one
+     * item sold at one outlet, and both are governed here — not a merchant
      * sub-list. Deliberately small; "Action Reasons" is the operations corner (the
      * controlled reason library every consequential action draws on).
      */
@@ -119,7 +122,9 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Overview", href: "/meals",          icon: LayoutDashboard, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Listings", href: "/meals/listings", icon: Store,           requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
-      { label: "Dishes",   href: "/meals/dishes",   icon: UtensilsCrossed, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Items",    href: "/meals/dishes",   icon: UtensilsCrossed, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Option groups", href: "/meals/options", icon: Layers,       requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Add-ons",  href: "/meals/add-ons",  icon: CirclePlus,      requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Action Reasons", href: "/meals/reasons",  icon: ListChecks,      requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
     ],
   },
@@ -165,6 +170,8 @@ export const navSections: NavSection[] = [
       { label: "Operating formats", href: "/outlets/formats",               icon: Store,    requiredPermission: AdminPermissions.SETTINGS_OPERATING_FORMATS_READ },
       { label: "Cuisines",          href: "/food-tags/cuisines",         icon: Utensils, requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Dietary tags",      href: "/food-tags/dietary-tags",     icon: Leaf,     requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
+      { label: "Item types",        href: "/food-tags/item-types",       icon: Shapes,   requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
+      { label: "Allergens",         href: "/food-tags/allergens",        icon: WheatOff, requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Adoption",          href: "/merchant-categories/adoption", icon: PieChart, requiredPermission: AdminPermissions.SETTINGS_MERCHANT_TYPES_READ },
       // Revenue moved under Finance (CLAUDE.md, 2026-08-27) — catalog health
       // (Adoption) stays here, financial reporting moved to where the rest of

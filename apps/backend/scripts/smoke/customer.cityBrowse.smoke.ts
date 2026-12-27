@@ -144,7 +144,7 @@ async function main() {
   const menuItem = await prisma.menuItem.create({
     data: {
       merchantId: merchant.id, name: `${MARKER} Dish`, basePriceMinor: 50000,
-      isArchived: false, adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
       cuisines: { create: { cuisineId: cuisine.id } },
     },
   })
@@ -165,7 +165,7 @@ async function main() {
       },
     })
     await prisma.meal.create({
-      data: { outletId: outlet.id, menuItemId: menuItem.id, isAvailable: true },
+      data: { outletId: outlet.id, menuItemId: menuItem.id, merchantId: menuItem.merchantId, isAvailable: true },
     })
     return outlet
   }
@@ -181,14 +181,14 @@ async function main() {
   const secondDish = await prisma.menuItem.create({
     data: {
       merchantId: merchant.id, name: `${MARKER} Second Dish`, basePriceMinor: 60000,
-      isArchived: false, adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
+      status: "ACTIVE", adminStatus: "ACTIVE", reviewStatus: "AUTO_APPROVED",
       cuisines: { create: { cuisineId: cuisine.id } },
     },
   })
 
   const near = await makeOutlet(`${MARKER} Near`, WEST, 1, 0)
   await prisma.meal.create({
-    data: { outletId: near.id, menuItemId: secondDish.id, isAvailable: true },
+    data: { outletId: near.id, menuItemId: secondDish.id, merchantId: secondDish.merchantId, isAvailable: true },
   })
   const paid = await makeOutlet(`${MARKER} Paid`, WEST, 1, 30000)
   const dormant = await makeOutlet(`${MARKER} Dormant`, EAST, 30)

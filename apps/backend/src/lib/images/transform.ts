@@ -255,18 +255,9 @@ export interface BoundedImageSpec {
 }
 
 /*
- * Dish photography. 1600px on the long edge covers an 800px detail view on a
- * 2x screen; next/image derives every smaller width (and AVIF) from it. 600px
- * on the short edge is the floor below which a photo reads as a thumbnail
- * someone found rather than a picture of the dish. Image policy, not a meals
- * rule — which is why it lives here beside the pipeline that applies it.
- */
-export const DISH_PHOTO_SPEC: BoundedImageSpec = { maxEdge: 1600, minEdge: 600, quality: 82 }
-
-/*
  * A menu's image/logo. Shown far smaller than a dish photo (a card, a header
  * badge), so 1024px covers it at 2x with headroom; the floor is lower than a
- * dish's because logos are often drawn small — 256px still renders crisply
+ * dish photograph's (the Go backend's) because logos are often drawn small — 256px still renders crisply
  * at the sizes a logo is used. Same bounded fit: a wide wordmark keeps its
  * shape rather than being cropped square.
  */
