@@ -42,8 +42,8 @@ export function MealCard({ item, currency, pricing }: Props) {
   const lowest  = prices.reduce<MenuOutletPricing | null>((a, p) => (a === null || p.priceMinor < a.priceMinor ? p : a), null)
 
   const needsAttention = item.reviewStatus === "FLAGGED" || item.reviewStatus === "MANUALLY_REJECTED"
-  const overridden     = item.offerings.filter((o) => o.priceMinorOverride != null).length
-  const unavailable    = item.offerings.filter((o) => !o.isAvailable).length
+  const overridden     = item.offerings.filter((o) => o.price.mode !== "INHERITED").length
+  const unavailable    = item.offerings.filter((o) => !o.isAvailable || o.missing.length > 0).length
 
   return (
     <Link
@@ -135,6 +135,7 @@ export function MealCard({ item, currency, pricing }: Props) {
           </p>
         )}
 
+        {item.isCombo && <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Combo</span>}
         <FoodTagChips cuisines={item.cuisines} dietaryTags={item.dietaryTags} />
 
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-muted-foreground">

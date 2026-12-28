@@ -15,10 +15,10 @@ import { OutletReadinessCard, OutletTradingCard } from "@/components/merchants/O
 import { ComplianceDocumentsPanel } from "@/components/documents/ComplianceDocumentsPanel"
 import { OutletMealPlanReadiness } from "@/components/merchants/OutletMealPlanReadiness"
 import { OutletInspectionsPanel } from "@/components/merchants/OutletInspectionsPanel"
-import { OutletMenusPanel, type AdminOutletMenu } from "@/components/merchants/OutletMenusPanel"
+import { OutletMenusPanel } from "@/components/merchants/OutletMenusPanel"
 import { AdminPermissions } from "@repo/types/admin-app"
 import type { AdminOutletDetail, GeographyCheckResult, OutletProfile } from "@repo/types/admin-app"
-import type { AdminComplianceState, AdminOutletInspectionRow, OutletReviewStatus } from "@/types"
+import type { AdminComplianceState, AdminMenuList, AdminOutletInspectionRow, OutletReviewStatus } from "@/types"
 
 export const metadata: Metadata = { title: "Outlet" }
 
@@ -67,7 +67,7 @@ export default async function OutletDetailPage({ params }: Props) {
     // Read only, under meals:read. A failed read stays null — never shown as
     // "no menus".
     canReadMeals
-      ? adminFetch<AdminOutletMenu[]>(`/admin/v1/merchants/meals/menus?outletId=${encodeURIComponent(outletId)}`)
+      ? adminFetch<AdminMenuList>(`/admin/v1/catalogue/menus?outlet=${encodeURIComponent(outletId)}&pageSize=100`, { cache: "no-store" })
           .catch(() => null)
       : Promise.resolve(undefined),
     // Never cached: the answer depends on the clock (restrictions). A refusal
@@ -194,7 +194,7 @@ export default async function OutletDetailPage({ params }: Props) {
 
       <OutletMealPlanReadiness readiness={outlet.mealPlans} allowedHere={outlet.place.capabilities.mealPlans} />
 
-      {outletMenus !== undefined && <OutletMenusPanel menus={outletMenus} />}
+      {outletMenus !== undefined && <OutletMenusPanel list={outletMenus} outletId={outletId} />}
 
       <OutletInspectionsPanel
         outletId={outletId}

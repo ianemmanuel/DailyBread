@@ -4,7 +4,7 @@ import {
   amountOffOrder, deriveDiscountState, isWithinWindow, percentageOffLine, MAX_DISCOUNT_BPS,
 } from "@/lib/pricing/discount"
 import { formatRateBps } from "@/lib/pricing/tax"
-import { effectiveListPriceMinor } from "../menu.rules"
+import { effectiveListPriceMinor, type OutletPriceRule } from "../menu.rules"
 
 /*
  * Which offer prices a dish, at an outlet, at a moment — the ONE answer.
@@ -260,7 +260,7 @@ export function bestOfferForItem(
 // ─── One dish, one outlet, one moment ────────────────────────────────────────
 
 export interface OutletPrice {
-  /** The outlet's price when it set one, otherwise the catalogue price. */
+  /** What the outlet lists it at (effectiveListPriceMinor). */
   listPriceMinor: number
   /** What a customer pays for the dish right now (before options and tax). */
   priceMinor    : number
@@ -277,14 +277,15 @@ export interface OutletPrice {
 export function priceAtOutlet(input: {
   menuItemId        : string
   basePriceMinor    : number
-  priceMinorOverride: number | null | undefined
+  /** How the outlet prices it: its Meal row. */
+  priceRule         : OutletPriceRule
   outlet            : OutletClock
   offers            : readonly OfferRow[]
   merchantIsLive      : boolean
   now               : Date
   currency          : CustomerCurrency
 }): OutletPrice {
-  const listPriceMinor = effectiveListPriceMinor(input.basePriceMinor, input.priceMinorOverride)
+  const listPriceMinor = effectiveListPriceMinor(input.basePriceMinor, input.priceRule)
   const applying = input.offers.filter((o) =>
     offerAppliesNow(o, input.outlet.id, input.merchantIsLive, input.now, input.outlet.timeZone))
   const best = bestOfferForItem(applying, input.menuItemId, listPriceMinor, input.currency)

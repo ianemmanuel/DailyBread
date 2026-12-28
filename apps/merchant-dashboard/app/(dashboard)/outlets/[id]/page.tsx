@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { PageGrid, SectionGrid } from "@/components/dashboard/layout/DashboardShell"
 import { OutletDetailHeader } from "@/components/outlets/OutletDetailHeader"
@@ -38,6 +39,10 @@ export default async function OutletDetailsPage({
 
       {outlet.reviewStatus === "FLAGGED" && <OutletFlagNotice reasons={outlet.flagReasons} />}
       <OutletTradingPanel outlet={outlet} canControl={may("outlets.availability.manage")} />
+
+      {(may("menu.manage") || may("listings.availability.manage")) && (
+        <Link href={`/outlets/${outlet.id}/menu`} className="w-fit text-sm font-medium text-[var(--primary)] hover:underline">What this outlet sells, and what it is out of</Link>
+      )}
 
       {outlet.status === "DECOMMISSIONED" && may("outlets.manage") && (
         <div><ReopenOutletButton outletId={outlet.id} /></div>

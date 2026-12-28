@@ -5,7 +5,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { ClientApiError } from "@/lib/api/client"
 import type { Impact, LibraryGroup } from "@/lib/queries/menu"
-import { context, item, size } from "@/test/menu-fixtures"
+import { combo, context, drink, item, size } from "@/test/menu-fixtures"
 
 /*
  * The item form with the REAL group sheet and impact dialog: what each save
@@ -31,6 +31,7 @@ vi.mock("@/lib/queries/menu", () => {
     useCreateMenuSection: write(vi.fn()), useCreateGroup: write(api.createGroup), useUpdateGroup: write(api.updateGroup),
     useCreateAddOn: write(vi.fn()), useUpdateAddOn: write(vi.fn()), addOnImpact: vi.fn(),
     useAddOns: () => ({ data: [], error: null }),
+    useAllMenuItems: () => ({ data: [drink, combo], isError: false }),
     useOptionGroups: () => ({ data: groups, isError: false, refetch: async () => ({ data: groups }) }),
     fetchMenuItem: api.latest, groupImpact: api.groupImpact,
   }
@@ -77,7 +78,7 @@ describe("creating an item", () => {
 
     expect(api.createItem).toHaveBeenCalledWith({
       name: "Plate", description: null, portionSize: null, ingredients: null, prepTimeMinutes: null, basePriceMinor: 100000,
-      typeId: null, sectionId: null, allergens: null, cuisineIds: [], dietaryTagIds: [], groupIds: [], images: [], offerings: [],
+      typeId: null, sectionId: null, allergens: null, cuisineIds: [], dietaryTagIds: [], groupIds: [], slots: [], images: [], isCombo: false, offerings: [],
     })
     expect(api.setStatus).not.toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith("/meals/new")
@@ -140,6 +141,35 @@ describe("editing an item", () => {
     expect(refresh).not.toHaveBeenCalled()
     await click("Load the latest version")
     expect(refresh).toHaveBeenCalled()
+  })
+})
+
+describe("a combo", () => {
+  it("is made of parts and has no options", async () => {
+    await render(<MealForm context={context} tax={null} combo />)
+    expect(button("New group")).toBeUndefined()
+    type(name(), "Deal"); type(field('input[aria-label^="Price, in"]'), "1000")
+    await click("Save as draft")
+    expect(api.createItem, "a part without a name").not.toHaveBeenCalled()
+    type(field('input[aria-label="Name of part 1"]'), "Main"); type(field('input[aria-label="Name of part 2"]'), "Drink")
+    await click("Save as draft")
+    expect(api.createItem.mock.calls[0]![0]).toMatchObject({
+      isCombo: true, groupIds: [], slots: [{ name: "Main", required: true, items: [] }, { name: "Drink", required: true, items: [] }],
+    })
+  })
+
+  it("keeps its parts and what each adds, and says a price change is coming", async () => {
+    const pendingChange = {
+      id: "ch1", kind: "ITEM_PRICE" as const, price: { mode: "EXACT" as const, amountMinor: 150000 },
+      effectiveAt: "2027-01-02T06:00:00.000Z", timezone: "Africa/Nairobi", localTime: "2027-01-02T09:00",
+    }
+    await render(<MealForm context={context} tax={null} item={{ ...combo, pendingChange }} />)
+    expect(document.body.textContent).toMatch(/main price becomes .*1,500.*2 Jan 2027.*09:00.*Africa\/Nairobi/)
+    type(field('input[aria-label^="What Soda adds"]'), "30")
+    await click("Save changes")
+    const body = api.updateItem.mock.calls[0]![0]
+    expect(body).toMatchObject({ slots: [{ id: "sl1", name: "Drink", required: true, items: [{ itemId: "i3", upchargeMinor: 3000 }] }], acknowledgedChanges: ["ch1"] })
+    expect(body).not.toHaveProperty("isCombo")
   })
 })
 

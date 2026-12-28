@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import { ImagePlus, Loader2, X, Star, AlertCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
-  uploadItemPhoto, discardItemPhoto, releasePreview, validateImage,
+  uploadPhoto, discardPhoto, releasePreview, validateImage,
   ALLOWED_IMAGE_TYPES, ALLOWED_IMAGE_LABEL,
 } from "@/lib/menu/media"
 
@@ -61,7 +61,7 @@ export function MealImageGallery({ value, onChange, max, disabled, error }: Prop
         const invalid = validateImage(file)
         if (invalid) { setLocalError(invalid); continue }
         setProgress(0)
-        const uploaded = await uploadItemPhoto(file, setProgress)
+        const uploaded = await uploadPhoto(file, setProgress)
         added.push({ id: uploaded.uploadId, url: uploaded.previewUrl, isLocal: true })
       }
       if (added.length > 0) onChange([...value, ...added])
@@ -84,7 +84,7 @@ export function MealImageGallery({ value, onChange, max, disabled, error }: Prop
     // when the merchant saves the item without it.
     if (image.isLocal) {
       releasePreview(image.url)
-      void discardItemPhoto(image.id)
+      void discardPhoto(image.id)
     }
     onChange(value.filter((_, i) => i !== index))
   }

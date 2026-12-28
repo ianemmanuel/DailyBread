@@ -1,11 +1,13 @@
 import Link from "next/link"
-import { Plus, UtensilsCrossed } from "lucide-react"
+import { Layers, Plus, UtensilsCrossed } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { ListPagination } from "@/components/dashboard/layout/ListPagination"
+import { FailedChangeNotice } from "@/components/meals/FailedChangeNotice"
 import { MealCard } from "@/components/meals/MealCard"
 import { getMenuItems, getMenuContext, getMenuPricing } from "@/lib/merchant/menu"
+import { getLatestFailedChange } from "@/lib/merchant/menus"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 import { canUse } from "@/lib/merchant/access"
 import type { ItemStatus } from "@/lib/queries/menu"
@@ -42,9 +44,10 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
 
   const tab    = TABS.find((t) => t.status === one(sp.status)) ?? TABS[0]!
 
-  const [list, context] = await Promise.all([
+  const [list, context, failed] = await Promise.all([
     getMenuItems({ search, status: tab.status, page, pageSize: PAGE_SIZE }),
     getMenuContext(),
+    canEditMenu ? getLatestFailedChange() : undefined,
   ])
   const pricing = list.items.length ? await getMenuPricing(list.items.map((i) => i.id)) : null
 
@@ -64,14 +67,25 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
           description="Write an item once and sell it at whichever locations serve it."
         />
         {canEditMenu && (
-          <Button asChild className="gap-1.5 rounded-full">
-            <Link href="/meals/create">
-              <Plus className="size-4" />
-              Add an item
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" className="gap-1.5 rounded-full">
+              <Link href="/meals/create?kind=combo"><Layers className="size-4" />Add a combo</Link>
+            </Button>
+            <Button asChild className="gap-1.5 rounded-full">
+              <Link href="/meals/create"><Plus className="size-4" />Add an item</Link>
+            </Button>
+          </div>
         )}
       </div>
+
+      <FailedChangeNotice change={failed} />
+
+      {context.outlets.length > 0 && (
+        <nav aria-label="The menu at one location" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className="text-muted-foreground">Sold out and order at</span>
+          {context.outlets.map((o) => <Link key={o.id} href={`/outlets/${o.id}/menu`} className="font-medium text-primary hover:underline">{o.name}</Link>)}
+        </nav>
+      )}
 
       <nav aria-label="Items by status" className="flex flex-wrap gap-1.5">
         {TABS.map((t) => (

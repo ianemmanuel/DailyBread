@@ -11,7 +11,9 @@ import { AdminPermissions } from "@repo/types/admin-app"
 import { MealModerationActions } from "@/components/merchants/MealModerationActions"
 import { GroupCard } from "@/components/meals/GroupCard"
 import { SharedVerdict } from "@/components/meals/SharedVerdict"
-import { ITEM_FLAG, MENU_STATUS, allergenText } from "@/components/meals/catalogue-words"
+import { ComboSlots } from "@/components/meals/ComboSlots"
+import { ITEM_FLAG, MENU_STATUS, allergenText, changeText, localTimeText, priceRuleText } from "@/components/meals/catalogue-words"
+import { outletTime } from "@/lib/merchants/outletCodes"
 import { formatMenuPrice, type AdminItemDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Item" }
@@ -56,7 +58,7 @@ export default async function ItemDetailPage({ params }: Props) {
     <div className="page-content animate-slide-up">
       <div>
         <BackButton href="/meals/dishes">Back to items</BackButton>
-        <p className="mt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Item</p>
+        <p className="mt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.isCombo ? "Combo" : "Item"}</p>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">{item.name}</h1>
           <span className={menuStatus.badge}>{menuStatus.label}</span>
@@ -115,6 +117,12 @@ export default async function ItemDetailPage({ params }: Props) {
                 </span>
               </div>
 
+              {item.pendingChange && (
+                <p className="text-xs text-muted-foreground">
+                  Scheduled by the merchant: {changeText(item.pendingChange, item.currency)} on {localTimeText(item.pendingChange)}.
+                </p>
+              )}
+
               {item.description && (
                 <p className="whitespace-pre-line break-words text-sm text-foreground">{item.description}</p>
               )}
@@ -146,6 +154,8 @@ export default async function ItemDetailPage({ params }: Props) {
               </dl>
             </div>
           </div>
+
+          {item.isCombo && <div className="admin-card"><ComboSlots slots={item.slots} currency={item.currency} /></div>}
 
           {item.groups.length > 0 && (
             <div className="admin-card space-y-3">
@@ -224,13 +234,13 @@ export default async function ItemDetailPage({ params }: Props) {
                         <span className="badge-danger">{o.adminStatus.toLowerCase()} here</span>
                       )}
                       {o.adminHiddenAt && <span className="badge-warning">hidden here</span>}
-                      {o.priceMinorOverride != null && (
-                        <span className="text-xs tabular-nums text-foreground">
-                          {price(o.priceMinorOverride)}
+                      {o.price.mode !== "INHERITED" && (
+                        <span className="text-xs tabular-nums text-foreground" title={priceRuleText(o.price, item.currency) ?? undefined}>
+                          {price(o.listPriceMinor)}
                         </span>
                       )}
                       <span className={o.isAvailable ? "badge-success" : "badge-warning"}>
-                        {o.isAvailable ? "Available" : "Sold out"}
+                        {o.isAvailable ? "Available" : o.soldOutUntil ? `Sold out until ${outletTime(o.soldOutUntil, "UTC")} UTC` : "Sold out"}
                       </span>
                     </div>
                   </li>

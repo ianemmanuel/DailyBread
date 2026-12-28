@@ -24,7 +24,7 @@ export const CUSTOMER_GROUPS_SELECT = {
           orderBy: { position: "asc" },
           select : {
             id: true, name: true, priceDeltaMinor: true, isAvailable: true,
-            addOn: { select: { name: true, priceMinor: true, isAvailable: true, archivedAt: true, reviewStatus: true } },
+            addOn: { select: { id: true, name: true, priceMinor: true, isAvailable: true, archivedAt: true, reviewStatus: true } },
           },
         },
       },
@@ -35,11 +35,17 @@ export const CUSTOMER_GROUPS_SELECT = {
 type GroupLink  = Prisma.MenuItemModifierGroupGetPayload<{ select: typeof CUSTOMER_GROUPS_SELECT["select"] }>
 type ChoiceRow  = GroupLink["group"]["options"][number]
 
+/** What ONE outlet is out of (services/outletSoldOut.service.ts). */
+export interface SoldOutHere {
+  optionIds: ReadonlySet<string>
+  addOnIds : ReadonlySet<string>
+}
+
 export interface CustomerChoice {
   id             : string
   name           : string
   priceDeltaMinor: number
-  /** False = sold out: shown and marked, never hidden. */
+  /** False = sold out, everywhere or at this outlet: shown and marked, never hidden. */
   isAvailable    : boolean
 }
 
@@ -52,9 +58,9 @@ export interface CustomerGroup {
   options    : CustomerChoice[]
 }
 
-/** One choice as a customer meets it, or null when it is not theirs to see: its
+/** One choice as a customer of an outlet meets it, or null when it is not theirs to see: its
  *  add-on is archived, or has not passed review. */
-export function presentChoice(choice: ChoiceRow): CustomerChoice | null {
+export function presentChoice(choice: ChoiceRow, soldOut: SoldOutHere): CustomerChoice | null {
   const { addOn } = choice
   if (addOn && (addOn.archivedAt !== null || !CUSTOMER_VISIBLE_REVIEW_STATUSES.includes(addOn.reviewStatus))) return null
   const name  = addOn?.name ?? choice.name
@@ -65,7 +71,8 @@ export function presentChoice(choice: ChoiceRow): CustomerChoice | null {
     id             : choice.id,
     name,
     priceDeltaMinor: price,
-    isAvailable    : choice.isAvailable && (addOn?.isAvailable ?? true),
+    isAvailable    : choice.isAvailable && !soldOut.optionIds.has(choice.id)
+      && (!addOn || (addOn.isAvailable && !soldOut.addOnIds.has(addOn.id))),
   }
 }
 
@@ -75,10 +82,10 @@ export function presentChoice(choice: ChoiceRow): CustomerChoice | null {
  * lowers how many a customer may pick; it never makes a dish impossible to
  * order, because an add-on group is always optional.
  */
-export function customerGroups(links: readonly GroupLink[]): CustomerGroup[] {
+export function customerGroups(links: readonly GroupLink[], soldOut: SoldOutHere): CustomerGroup[] {
   return links.flatMap(({ group }) => {
     if (group.deletedAt !== null || !CUSTOMER_VISIBLE_REVIEW_STATUSES.includes(group.reviewStatus)) return []
-    const options = group.options.map(presentChoice).filter((c): c is CustomerChoice => c !== null)
+    const options = group.options.map((o) => presentChoice(o, soldOut)).filter((c): c is CustomerChoice => c !== null)
     const isAddOns = group.kind === ModifierGroupKind.ADD_ON
     if (isAddOns && options.length === 0) return []
     return [{
@@ -87,4 +94,10 @@ export function customerGroups(links: readonly GroupLink[]): CustomerGroup[] {
       options,
     }]
   })
+}
+
+/** Whether every group a customer must choose from still has enough to choose:
+ *  a dish that fails this is sold out, whatever its own switch says. */
+export function canBeChosen(groups: readonly CustomerGroup[]): boolean {
+  return groups.every((g) => g.options.filter((o) => o.isAvailable).length >= g.minSelect)
 }

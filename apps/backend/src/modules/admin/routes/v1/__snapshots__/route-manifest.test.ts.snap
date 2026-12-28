@@ -3,8 +3,6 @@
 exports[`admin route manifest > matches the pinned route → permission manifest (update the snapshot only for a reviewed change) 1`] = `
 [
   "GET /auth/session  (self-scoped)",
-  "GET /merchants/meals/menus  merchants:meals:read",
-  "GET /merchants/meals/menus/:menuId  merchants:meals:read",
   "GET /merchants/meals/reasons/library  merchants:meals:read",
   "GET /merchants/meals/reasons/library/:id  merchants:meals:read",
   "GET /merchants/meals/reasons  merchants:meals:enforce|merchants:meals:moderate",

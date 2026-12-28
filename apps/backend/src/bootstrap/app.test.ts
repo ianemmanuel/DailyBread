@@ -38,7 +38,7 @@ describe("bootstrap/app — the shipped middleware order", () => {
   })
 
   it("protected routes still refuse without a verified token — anonymous, junk or forged", async () => {
-    expect((await call("/api/merchant/v1/menu/menus")).status).toBe(401)
+    expect((await call("/api/merchant/v1/menu-pricing")).status).toBe(401)
     expect((await call("/api/admin/v1/kpis", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
     expect((await call("/api/customer/v1/account", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
   })
@@ -53,7 +53,7 @@ describe("bootstrap/app — the shipped middleware order", () => {
 
   it("an expensive route is metered by the expensive store (limit 60) on top of the general one", async () => {
     const before = remaining(await call("/api/customer/v1/no-such-route"))
-    const res = await call("/api/merchant/v1/menu/images/presign", { method: "POST" })
+    const res = await call("/api/merchant/v1/documents/presign", { method: "POST" })
     expect(res.status).toBe(401)       // auth still refuses it
     expect(limit(res)).toBe(60)        // the expensive store answered last
     const after = remaining(await call("/api/customer/v1/no-such-route"))

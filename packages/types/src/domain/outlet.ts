@@ -44,6 +44,8 @@ export interface OutletTrading {
   closedBecause  : OutletClosedReason | null
   mode           : OutletAvailabilityMode
   modeUntil      : string | null
+  /** Why it was closed by hand. For its people and DailyBread, never for customers. */
+  modeReason     : string | null
   opensAt        : string | null
   closesAt       : string | null
   /** The outlet's clock: its market's. Empty when no market holds it. */
@@ -58,8 +60,10 @@ export interface OutletAvailability extends OutletTrading {
 
 /** PUT /merchant/v1/outlets/{id}/availability. Without `until` it lasts to the next scheduled change. */
 export interface SetOutletAvailabilityRequest {
-  mode  : Exclude<OutletAvailabilityMode, "PAUSED">
-  until?: string
+  mode   : Exclude<OutletAvailabilityMode, "PAUSED">
+  until ?: string
+  /** Required to close it, and only then: up to 200 characters. */
+  reason?: string
 }
 
 //* ─── Hours ──────────────────────────────────────────────────────────────────

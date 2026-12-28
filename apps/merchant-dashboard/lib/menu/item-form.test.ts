@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import { KES, item } from "@/test/menu-fixtures"
-import { definitionKey, definitionOf, offeringChanges, offeringDraft, saveOnLatest, withOwn } from "./item-form"
+import { combo, KES, item } from "@/test/menu-fixtures"
+import { definitionKey, definitionOf, NOT_OFFERED, offeringChanges, offeringDraft, saveOnLatest, slotDrafts, slotsOf, withOwn } from "./item-form"
 
 const conflict = Object.assign(new Error("changed"), { code: "CATALOGUE_CHANGED" })
 
@@ -46,18 +46,30 @@ describe("where it is sold", () => {
     expect(change(offeringDraft(item, KES))).toEqual({ changes: [] })
   })
   it("sends only the outlets that changed, with what was seen there", () => {
-    expect(change({ ...offeringDraft(item, KES), o2: { offered: true, price: "1,400" } })).toEqual({
-      changes: [{ outletId: "o2", offered: true, priceMinorOverride: 140000, expected: { offered: false, priceMinorOverride: null } }],
+    expect(change({ ...offeringDraft(item, KES), o2: { offered: true, mode: "PERCENTAGE", value: "12.5", less: true } })).toEqual({
+      changes: [{ outletId: "o2", offered: true, price: { mode: "PERCENTAGE", bps: -1250 }, expected: { offered: false, price: null } }],
     })
   })
-  it("an emptied price goes back to the item's", () => {
-    expect(change({ o1: { offered: true, price: "" } })).toEqual({
-      changes: [{ outletId: "o1", offered: true, priceMinorOverride: null, expected: { offered: true, priceMinorOverride: 130000 } }],
+  it("goes back to the item's price", () => {
+    expect(change({ o1: { ...NOT_OFFERED, offered: true } })).toEqual({
+      changes: [{ outletId: "o1", offered: true, price: { mode: "INHERITED" }, expected: { offered: true, price: { mode: "EXACT", amountMinor: 130000 } } }],
     })
   })
   it("names the outlet whose price is no amount", () => {
-    expect(change({ o1: { offered: true, price: "abc" } })).toEqual({ invalidOutletId: "o1" })
-    expect(change({ o1: { offered: true, price: "0" } })).toEqual({ invalidOutletId: "o1" })
+    for (const value of ["", "abc", "0"]) expect(change({ o1: { offered: true, mode: "EXACT", value, less: false } }), value).toEqual({ invalidOutletId: "o1" })
+  })
+})
+
+describe("a combo's parts", () => {
+  it("go back as they came, each keeping its id", () => {
+    expect(slotsOf(slotDrafts(combo, KES), KES)).toEqual({ slots: definitionOf(combo).slots })
+  })
+  it("are refused without a name, or with an upcharge that is no amount", () => {
+    const [part] = slotDrafts(combo, KES)
+    const upcharge = (typed: string) => slotsOf([{ ...part!, items: [{ ...part!.items[0]!, upcharge: typed }] }], KES)
+    expect(slotsOf([{ ...part!, name: " " }], KES)).toHaveProperty("problem")
+    expect(upcharge("abc")).toHaveProperty("problem")
+    expect(upcharge("")).toMatchObject({ slots: [{ items: [{ upchargeMinor: 0 }] }] })
   })
 })
 

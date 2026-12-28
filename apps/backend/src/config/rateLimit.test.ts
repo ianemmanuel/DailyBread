@@ -138,16 +138,13 @@ describe("rate limiting in the real middleware order", () => {
 describe("isExpensiveRoute", () => {
   it("names uploads, exports and image-processing writes — and nothing else", () => {
     const yes: Array<[string, string]> = [
-      ["POST", "/api/merchant/v1/menu/images/presign"],
       ["POST", "/api/merchant/v1/documents/presign"],
       ["GET",  "/api/admin/v1/merchants/accounts/export"],
-      ["POST", "/api/merchant/v1/menu/menus"],
-      ["PUT",  "/api/merchant/v1/menu/menus/abc"],
       ["PUT",  "/api/admin/v1/food-tags/cuisines/italian/image"],
       ["PATCH", "/api/admin/v1/marketing/hero-promotions/p1"],
     ]
     const no: Array<[string, string]> = [
-      ["GET",  "/api/merchant/v1/menu/menus"],
+      ["GET",  "/api/merchant/v1/menu-pricing"],
       ["GET",  "/api/customer/v1/meals/m1"],
       ["POST", "/api/customer/v1/cart/price"],
       ["GET",  "/api/admin/v1/kpis"],

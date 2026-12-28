@@ -131,29 +131,35 @@ describe("labels", () => {
 })
 
 describe("priceAtOutlet", () => {
+  const rule = (r = {}) => ({ priceMinorOverride: null, priceAdjustmentMinor: null, priceAdjustmentBps: null, ...r })
   const base = { menuItemId: "dish", basePriceMinor: 10000, merchantIsLive: true, now: NOW, currency: UGX }
 
   it("uses the base price where the outlet set none", () => {
-    const p = priceAtOutlet({ ...base, priceMinorOverride: null, outlet: { id: "a", timeZone: "UTC" }, offers: [] })
+    const p = priceAtOutlet({ ...base, priceRule: rule(), outlet: { id: "a", timeZone: "UTC" }, offers: [] })
     expect(p).toEqual({ listPriceMinor: 10000, priceMinor: 10000, wasPriceMinor: null, offer: null })
   })
 
   it("prices an offer off the OUTLET's price, not the base", () => {
-    const p = priceAtOutlet({ ...base, priceMinorOverride: 12000, outlet: { id: "a", timeZone: "UTC" }, offers: [offer()] })
+    const p = priceAtOutlet({ ...base, priceRule: rule({ priceMinorOverride: 12000 }), outlet: { id: "a", timeZone: "UTC" }, offers: [offer()] })
     expect(p).toMatchObject({ listPriceMinor: 12000, priceMinor: 10800, wasPriceMinor: 12000 })
     expect(p.offer?.label).toBe("10% off")
   })
 
+  it("and off a difference from the base", () => {
+    const p = priceAtOutlet({ ...base, priceRule: rule({ priceAdjustmentBps: 1000 }), outlet: { id: "a", timeZone: "UTC" }, offers: [offer()] })
+    expect(p).toMatchObject({ listPriceMinor: 11000, priceMinor: 9900, wasPriceMinor: 11000 })
+  })
+
   it("an offer targeted elsewhere leaves this outlet's price alone", () => {
     const elsewhere = offer({ appliesToAllOutlets: false, outlets: [{ outletId: "b" }] })
-    const p = priceAtOutlet({ ...base, priceMinorOverride: null, outlet: { id: "a", timeZone: "UTC" }, offers: [elsewhere] })
+    const p = priceAtOutlet({ ...base, priceRule: rule(), outlet: { id: "a", timeZone: "UTC" }, offers: [elsewhere] })
     expect(p.wasPriceMinor).toBeNull()
     expect(p.priceMinor).toBe(10000)
   })
 
   it("matches bestOfferForItem exactly — one composition", () => {
     const offers = [offer({ id: "x", percentBps: 1500 }), offer({ id: "y", percentBps: 1500 })]
-    const p = priceAtOutlet({ ...base, priceMinorOverride: null, outlet: { id: "a", timeZone: "UTC" }, offers })
+    const p = priceAtOutlet({ ...base, priceRule: rule(), outlet: { id: "a", timeZone: "UTC" }, offers })
     const direct = bestOfferForItem(offers, "dish", 10000, UGX)
     expect(p.priceMinor).toBe(direct?.discountedMinor)
     expect(p.offer?.id).toBe(direct?.offer.id)

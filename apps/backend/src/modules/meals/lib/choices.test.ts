@@ -1,11 +1,16 @@
 import { describe, it, expect } from "vitest"
-import { customerGroups, presentChoice } from "./choices"
+import { canBeChosen, customerGroups as groupsAt, presentChoice as choiceAt, type SoldOutHere } from "./choices"
 
-type Link = Parameters<typeof customerGroups>[0][number]
-type Row = Parameters<typeof presentChoice>[0]
+type Link = Parameters<typeof groupsAt>[0][number]
+type Row = Parameters<typeof choiceAt>[0]
+
+const out = (optionIds: string[] = [], addOnIds: string[] = []): SoldOutHere =>
+  ({ optionIds: new Set(optionIds), addOnIds: new Set(addOnIds) })
+const presentChoice = (row: Row, here = out()) => choiceAt(row, here)
+const customerGroups = (links: Link[], here = out()) => groupsAt(links, here)
 
 const addOn = (o: Partial<NonNullable<Row["addOn"]>> = {}): NonNullable<Row["addOn"]> =>
-  ({ name: "Bacon", priceMinor: 100, isAvailable: true, archivedAt: null, reviewStatus: "AUTO_APPROVED", ...o })
+  ({ id: "bacon", name: "Bacon", priceMinor: 100, isAvailable: true, archivedAt: null, reviewStatus: "AUTO_APPROVED", ...o })
 const own = (o: Partial<Row> = {}): Row =>
   ({ id: "c", name: "Large", priceDeltaMinor: 200, isAvailable: true, addOn: null, ...o })
 const extra = (id: string, a = addOn(), o: Partial<Row> = {}): Row =>
@@ -31,6 +36,12 @@ describe("presentChoice", () => {
     expect(presentChoice(extra("a", addOn({ isAvailable: false })))?.isAvailable).toBe(false)
     expect(presentChoice(extra("a", addOn(), { isAvailable: false }))?.isAvailable).toBe(false)
   })
+  it("sold out at one outlet: that choice, or that add-on in every group", () => {
+    expect(presentChoice(own(), out(["c"]))?.isAvailable).toBe(false)
+    expect(presentChoice(own(), out(["another"]))?.isAvailable).toBe(true)
+    expect(presentChoice(extra("a"), out([], ["bacon"]))?.isAvailable).toBe(false)
+    expect(presentChoice(extra("a"), out([], ["ham"]))?.isAvailable).toBe(true)
+  })
   it("is dropped when the add-on is archived or not past review", () => {
     expect(presentChoice(extra("a", addOn({ archivedAt: new Date() })))).toBeNull()
     expect(presentChoice(extra("a", addOn({ reviewStatus: "FLAGGED" })))).toBeNull()
@@ -53,5 +64,16 @@ describe("customerGroups", () => {
   })
   it("drops deleted groups and those not past review", () => {
     expect(customerGroups([group([own()], { deletedAt: new Date() }), group([own()], { reviewStatus: "FLAGGED" })])).toEqual([])
+  })
+})
+
+describe("canBeChosen", () => {
+  const size = group([own({ id: "s" }), own({ id: "l" })], { kind: "VARIANT", minSelect: 1, maxSelect: 1 })
+  it("needs enough left in every group customers must choose from", () => {
+    expect(canBeChosen(customerGroups([size], out(["s"])))).toBe(true)
+    expect(canBeChosen(customerGroups([size], out(["s", "l"])))).toBe(false)
+  })
+  it("never needs an add-on", () => {
+    expect(canBeChosen(customerGroups([group([extra("a")])], out([], ["bacon"])))).toBe(true)
   })
 })

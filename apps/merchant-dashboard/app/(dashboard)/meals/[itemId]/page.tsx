@@ -9,8 +9,10 @@ import { MealDiscountNotice } from "@/components/meals/MealDiscountNotice"
 import { MealOutletAvailability } from "@/components/meals/MealOutletAvailability"
 import { MealLifecycleActions } from "@/components/meals/MealLifecycleActions"
 import { MealOfferings } from "@/components/meals/MealOfferings"
+import { MealPriceSchedule } from "@/components/meals/MealPriceSchedule"
+import { NotLiveYet } from "@/components/menus/NotLiveYet"
 import { definitionKey } from "@/lib/menu/item-form"
-import { formatPrice, fromMinorUnits } from "@/lib/menu/money"
+import { formatPrice } from "@/lib/menu/money"
 import { getMenuItem, getMenuContext, getMenuPricing } from "@/lib/merchant/menu"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 import { canUse } from "@/lib/merchant/access"
@@ -43,13 +45,14 @@ export default async function EditMealPage({ params }: { params: Promise<{ itemI
         title={item.name}
         description={canEditMenu ? "Editing here updates this item at every location that sells it." : `${formatPrice(item.basePriceMinor, context.currency)}${item.description ? ` · ${item.description}` : ""}`}
       />
+      {item.isCombo && <NotLiveYet>This is a combo. Customers can&apos;t see or order combos yet; you can build and price it now.</NotLiveYet>}
       <MealReviewNotice item={item} />
       <MealDiscountNotice
         pricing={pricing && (pricing.items.find((p) => p.id === item.id) ?? { id: item.id, discounts: [], outlets: [] })}
         offerings={item.offerings}
         currency={context.currency}
       />
-      <MealOutletAvailability item={item} />
+      <MealOutletAvailability item={item} outlets={context.outlets} />
       {/* Keyed on what each form edits: after a save the page refreshes in place
           and the form starts again from what the server now holds (a published
           photo is no longer the upload its state still names), while marking
@@ -59,12 +62,12 @@ export default async function EditMealPage({ params }: { params: Promise<{ itemI
           <>
             <MealLifecycleActions item={item} />
             <MealOfferings
-              key={JSON.stringify(item.offerings.map((o) => [o.outletId, o.priceMinorOverride]))}
+              key={JSON.stringify(item.offerings.map((o) => [o.outletId, o.price]))}
               item={item}
               outlets={context.outlets}
               currency={context.currency}
-              basePrice={fromMinorUnits(item.basePriceMinor, context.currency)}
             />
+            <MealPriceSchedule item={item} context={context} />
             <MealForm key={definitionKey(item)} item={item} context={context} tax={pricing?.tax ?? null} />
           </>
         )

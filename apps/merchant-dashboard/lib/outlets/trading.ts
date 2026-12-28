@@ -170,7 +170,7 @@ export function tradingLabel(t: Pick<OutletTrading, "operational" | "acceptingOr
 export function openingLine(a: OutletTrading): string {
   const until = a.modeUntil ? outletTime(a.modeUntil, a.timezone) : null
   if (a.mode === "PAUSED")       return "You closed this outlet. It stays closed until you open it again."
-  if (a.mode === "FORCE_CLOSED") return `You closed this outlet. It follows its opening hours again ${until ?? "later"}.`
+  if (a.mode === "FORCE_CLOSED") return `You closed this outlet${a.modeReason ? ` (${a.modeReason})` : ""}. It follows its opening hours again ${until ?? "later"}.`
   if (a.mode === "FORCE_OPEN")   return `You opened this outlet outside its hours. It follows them again ${until ?? "later"}.`
   if (a.closedBecause === "NO_SCHEDULE") return "Closed: it has no opening hours yet."
   if (a.open) return a.closesAt ? `Open until ${outletTime(a.closesAt, a.timezone)}.` : "Open."

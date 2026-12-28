@@ -4,16 +4,13 @@
  *   1. the database refuses a second scope row and a malformed row
  *   (2 and 2b, assignment and delegation, moved with admin identity to the
  *   Go backend in 8F-2; its dual run and live check cover them)
- *   3. the scope the real middleware derives from real rows, applied to
- *      outlets' menus: MARKET at the outlets Geography places in its area
- *      only; COUNTRY across its country only (geography slice 13). Items and
- *      listings under a scope are the Go backend's tests.
+ *   3. the scope the real middleware derives from real rows. What each scope
+ *      reaches (items, listings, menus) is the Go backend's tests.
  *
  * Builds its own throwaway countries, cities (localities), marketplace areas
  * (Go-owned fixture rows, geographyFixtures.ts) and admin users; cleans up
  * after itself and sweeps strays from an aborted run first. Sends no Clerk
- * calls. Needs the Go backend running (GO_INTERNAL_URL, INTERNAL_API_SECRET):
- * a MARKET admin's outlets are placed by Geography's point policy.
+ * calls.
  *
  *   pnpm dlx tsx --env-file=.env scripts/smoke/admin.scope.smoke.ts
  */
@@ -23,7 +20,6 @@ import type { AdminScopeContext } from "@repo/types/backend"
 import { buildScopeContext } from "@/modules/admin/middleware/buildScopeContext"
 import { loadPermissions } from "@/modules/admin/middleware/loadPermissions"
 import { effectivelyHoldsWhere } from "@/lib/permissions/effective"
-import { listMenusForAdmin, getMenuForAdmin } from "@/modules/meals/services/menus.service"
 import { insertMarket, rect, sweepGeography, sweepMerchants } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-adminscope"
@@ -70,13 +66,11 @@ async function scopeOf(adminUserId: string): Promise<AdminScopeContext> {
 async function main() {
   console.log("\n── admin single-scope smoke ────────────────────────────────\n")
   await sweep()
-  const [merchantOps, merchantType, superAdmin] = await Promise.all([
+  const [merchantOps, superAdmin] = await Promise.all([
     prisma.adminRole.findUniqueOrThrow({ where: { name: "merchant_ops" } }),
-    prisma.merchantType.findFirst({ where: { status: "ACTIVE" }, select: { id: true } }),
-    // An ACTIVE one: the Meals services' audit rows name a real actor.
     prisma.adminUser.findFirst({ where: { role: { name: "super_admin" }, status: "active" }, select: { id: true } }),
   ])
-  if (!merchantType || !superAdmin) { console.error("  SKIPPED — needs an active merchant type and a super admin"); return }
+  if (!superAdmin) { console.error("  SKIPPED — needs a super admin"); return }
 
   const mkCountry = (tag: string, code: string, cur: string) => prisma.country.create({
     data: {
@@ -86,21 +80,12 @@ async function main() {
   })
   const countryA = await mkCountry("a", "ZZSA", "KES")
   const countryB = await mkCountry("b", "ZZSB", "UGX")
-  const mkCity = (countryId: string, slug: string) => prisma.city.create({
-    data: { countryId, name: `${MARKER} ${slug}`, status: "ACTIVE", latitude: 0, longitude: 0 },
-  })
-  const cityA1 = await mkCity(countryA.id, "a1")
-  const cityA2 = await mkCity(countryA.id, "a2")
-  const cityB1 = await mkCity(countryB.id, "b1")
-  // Three markets side by side in an empty stretch of the Pacific; one point
-  // inside each. A City is only a locality: the outlets still name one.
+  // Two markets side by side in an empty stretch of the Pacific.
   const mkArea = (tag: string, countryId: string, west: number) => insertMarket({
     id: `${MARKER}-${tag}`, countryId, publicName: `ZZ Scope ${tag}`, timezone: TZ, boundary: rect(west, west + 1), zones: [],
   })
   const areaA1 = await mkArea("a1", countryA.id, -150)
-  const areaA2 = await mkArea("a2", countryA.id, -148)
   const areaB1 = await mkArea("b1", countryB.id, -146)
-  const pointIn = (west: number) => ({ latitude: -19.5, longitude: west + 0.5 })
 
   const mkAdmin = (tag: string, scope: Prisma.AdminUserScopeUncheckedCreateWithoutAdminUserInput) => prisma.adminUser.create({
     data: {
@@ -128,7 +113,7 @@ async function main() {
     check("a MARKET row naming another country than its area's is refused by the composite foreign key", crossed !== "NO_ERROR", crossed)
 
     // ════════════════════════════════════════════════════════════════════
-    console.log("\n  ── 3. the derived scope, applied to Meals\n")
+    console.log("\n  ── 3. the derived scope\n")
 
     const MARKET  = await scopeOf(marketAdmin.id)
     const COUNTRY = await scopeOf(countryAdmin.id)
@@ -144,58 +129,8 @@ async function main() {
     check("a MARKET admin whose area retired derives no scope (tier NONE)", retired.tier === "NONE" && retired.marketplaceAreaIds.length === 0, retired)
     await prisma.$executeRaw`UPDATE "MarketplaceArea" SET "retiredAt" = NULL WHERE "id" = ${areaA1.id}`
 
-    // Meals fixtures: a merchant in A with one dish at an A1 outlet and an A2
-    // outlet, and a merchant in B.
-    const mkMerchant = async (tag: string, countryId: string) => {
-      const email = `${MARKER}-${tag}@example.test`
-      const user = await prisma.merchantUser.create({ data: { externalAuthId: `${MARKER}-${tag}`, email } })
-      const app = await prisma.merchantApplication.create({ data: { userId: user.id, countryId, merchantTypeId: merchantType.id, businessEmail: email } })
-      return prisma.merchantAccount.create({
-        data: {
-          userId: user.id, merchantTypeId: merchantType.id, countryId, applicationId: app.id,
-          legalBusinessName: `${MARKER} ${tag}`, businessEmail: email, businessPhone: `+9994${tag === "va" ? 1 : 2}000000`,
-          ownerFirstName: "S", ownerLastName: tag, businessAddress: "1 Road", status: "ACTIVE",
-        },
-      })
-    }
-    const vA = await mkMerchant("va", countryA.id)
-    const vB = await mkMerchant("vb", countryB.id)
-    const mkOutlet = (merchantId: string, cityId: string, name: string, at: { latitude: number; longitude: number }) => prisma.outlet.create({
-      data: { merchantId, cityId, name: `${MARKER} ${name}`, addressLine1: "1 Road", ...at, deliveryRadius: 5 },
-    })
-    const oA1 = await mkOutlet(vA.id, cityA1.id, "A1", pointIn(-150))
-    // In city A1 by its locality, but placed by Geography in market A2: the
-    // locality grants nothing (a City is never a scope).
-    const oA2 = await mkOutlet(vA.id, cityA1.id, "A2", pointIn(-148))
-    const oB1 = await mkOutlet(vB.id, cityB1.id, "B1", pointIn(-146))
-    void cityA2
-    // Menus belong to one outlet: scoped by where it is, not by the merchant's
-    // country (a MARKET admin reads only its market's outlets' menus).
-    const mkMenu = (outletId: string, tag: string) => prisma.menu.create({
-      data: {
-        outletId, name: `${MARKER} Menu ${tag}`,
-        imageOriginalKey: `${MARKER}/orig-${tag}`, imageKey: `${MARKER}/img-${tag}`,
-        imageWidth: 1, imageHeight: 1, imageBlurDataUrl: "data:,",
-      },
-    })
-    const menuA1 = await mkMenu(oA1.id, "a1")
-    const menuA2 = await mkMenu(oA2.id, "a2")
-    const marketMenus = (await listMenusForAdmin(MARKET, { merchantId: vA.id })).map((m) => m.id)
-    check("MARKET reads its market's menus only (merchant drill-down kept inside the scope)",
-      marketMenus.includes(menuA1.id) && !marketMenus.includes(menuA2.id), marketMenus)
-    check("MARKET opening another market's menu is a 404",
-      await refusal(getMenuForAdmin(menuA2.id, MARKET)) === "NOT_FOUND")
-    const countryMenus = (await listMenusForAdmin(COUNTRY, { merchantId: vA.id })).map((m) => m.id)
-    check("COUNTRY reads every menu in its country", countryMenus.includes(menuA1.id) && countryMenus.includes(menuA2.id))
-
-    check("COUNTRY opening another country's menu is a 404",
-      await refusal(getMenuForAdmin((await mkMenu(oB1.id, "b1")).id, COUNTRY)) === "NOT_FOUND")
-    check("MARKET + an outlet filter naming another market's outlet returns nothing",
-      (await listMenusForAdmin(MARKET, { merchantId: vA.id, outletId: oA2.id })).length === 0)
-
     const GLOBAL = await scopeOf(superAdmin.id)
     check("the real super admin derives GLOBAL", GLOBAL.isGlobal && GLOBAL.tier === "GLOBAL")
-    check("GLOBAL reads anywhere", (await listMenusForAdmin(GLOBAL, { merchantId: vB.id })).length === 1)
 
     // ════════════════════════════════════════════════════════════════════
     console.log("\n  ── 4. effective permissions against real rows (RBAC Phase 2)\n")

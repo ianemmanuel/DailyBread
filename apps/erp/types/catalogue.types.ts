@@ -32,6 +32,30 @@ export interface CatalogueMerchant { id: string; legalBusinessName: string; coun
 export interface QueueCounts { flagged: number; rejected: number }
 export interface ItemCounts extends QueueCounts { suspended: number; banned: number }
 
+/** How an outlet prices an item: the item's own price, its own, or so much more or less. */
+export type PriceRule =
+  | { mode: "INHERITED" }
+  | { mode: "EXACT" | "FIXED"; amountMinor: number }
+  | { mode: "PERCENTAGE"; bps: number }
+
+/** A change waiting for its time. localTime is "YYYY-MM-DDTHH:mm" on the clock of `timezone`. */
+export interface PendingChange {
+  id         : string
+  kind       : "MENU_PUBLISH" | "MENU_RETIRE" | "ITEM_PRICE" | "OFFERING_PRICE"
+  price      : PriceRule | null
+  effectiveAt: string
+  timezone   : string
+  localTime  : string
+}
+
+/** A part of a combo, and what may be picked for it. */
+export interface ComboSlot {
+  id      : string
+  name    : string
+  required: boolean
+  items   : { itemId: string; name: string; status: MenuItemStatus; upchargeMinor: number }[]
+}
+
 interface Page { total: number; page: number; pageSize: number; totalPages: number }
 
 export interface AdminItemRow extends Review {
@@ -42,6 +66,7 @@ export interface AdminItemRow extends Review {
   basePriceMinor: number
   mainImageUrl  : string | null
   status        : MenuItemStatus
+  isCombo       : boolean
   adminStatus   : CatalogueAdminStatus
   flaggedAt     : string | null
   outletCount   : number
@@ -136,6 +161,11 @@ export interface ItemDefinition extends Review {
   basePriceMinor : number
   status         : MenuItemStatus
   adminStatus    : CatalogueAdminStatus
+  isCombo        : boolean
+  /** Of a combo; empty otherwise. */
+  slots          : ComboSlot[]
+  /** The item's own price, about to change. */
+  pendingChange  : PendingChange | null
   type           : (Ref & { withdrawn: boolean }) | null
   section        : Ref | null
   /** null: not declared. []: declared none. */
@@ -161,7 +191,10 @@ export interface AdminItemOutlet {
   outletReviewStatus: ProfileReviewStatus
   outletClearance   : string
   isAvailable       : boolean
-  priceMinorOverride: number | null
+  /** When it is back by itself. null: once the merchant says. */
+  soldOutUntil      : string | null
+  price             : PriceRule
+  listPriceMinor    : number
   /** The platform's controls at this outlet only. */
   adminStatus       : CatalogueAdminStatus
   adminHiddenAt     : string | null
@@ -187,24 +220,25 @@ export interface AdminItemDetail extends Omit<ItemDefinition, "groups"> {
 /** Why customers are not shown a listing. Empty = nothing on the menu's side. */
 export type ListingBlocker =
   | "LISTING_REMOVED" | "DISH_DELETED" | "DISH_DRAFT" | "DISH_ARCHIVED" | "DISH_SUSPENDED" | "DISH_BANNED"
-  | "DISH_UNDER_REVIEW" | "DISH_SENT_BACK" | "OPTIONS_UNRESOLVED" | "LISTING_SUSPENDED" | "LISTING_HIDDEN"
+  | "DISH_UNDER_REVIEW" | "DISH_SENT_BACK" | "OPTIONS_UNRESOLVED" | "COMBO_NOT_ON_SALE" | "LISTING_SUSPENDED" | "LISTING_HIDDEN"
 
 export interface AdminOfferingRow {
   id               : string
   menuItemId       : string
   item             : {
-    id: string; name: string; status: MenuItemStatus; deletedAt: string | null
+    id: string; name: string; status: MenuItemStatus; isCombo: boolean; deletedAt: string | null
     adminStatus: CatalogueAdminStatus; reviewStatus: ProfileReviewStatus; mainImageUrl: string | null
   }
   outlet           : { id: string; name: string; deletedAt: string | null; cityId: string; cityName: string | null }
   merchant         : { id: string; legalBusinessName: string; displayName: string | null }
   country          : Ref
   listPriceMinor   : number
-  /** "outlet" = this outlet's own price; "item" = the item's. */
-  priceSource      : "outlet" | "item"
+  /** How this outlet prices it. */
+  price            : PriceRule
   currency         : MenuCurrency
   /** The MERCHANT's sold-out switch. Never set by the ERP. */
   isAvailable      : boolean
+  soldOutUntil     : string | null
   adminStatus      : CatalogueAdminStatus
   adminSuspendedAt : string | null
   /** Non-null means hidden. Independent of the suspension above. */
@@ -276,6 +310,59 @@ export interface CatalogueOverview {
   escalations   : { pending: number; latest: CatalogueEscalation[] }
   canActItemWide: boolean
 }
+
+// ─── Menus and scheduled changes: the merchant's, read only here ─────────────
+
+export interface MenuHours { openTime: string; closeTime: string }
+export interface MenuSchedule {
+  alwaysOn: boolean
+  windows : (MenuHours & { dayOfWeek: string })[]
+  /** Days that differ. No hours: not served that day. */
+  dates   : { date: string; hours: MenuHours[] }[]
+}
+
+export type MenuStatus = "DRAFT" | "PUBLISHED" | "RETIRED"
+
+export interface AdminMenu {
+  id           : string
+  name         : string
+  description  : string | null
+  status       : MenuStatus
+  image        : CatalogueImage | null
+  schedule     : MenuSchedule
+  items        : { id: string; name: string; status: MenuItemStatus; isCombo: boolean }[]
+  outlets      : {
+    id: string; name: string; address: string; status: string
+    /** null: its country has no clock yet, so nothing timed can be served there. */
+    timezone: string | null
+    /** Its own times, when they differ from the menu's. */
+    schedule: MenuSchedule | null
+    /** Published menus only: whether its hours say it is served now. */
+    serving : { now: boolean; until: string | null; nextAt: string | null } | null
+  }[]
+  pendingChange: PendingChange | null
+  merchant     : CatalogueMerchant
+  outsideScopeOutletCount: number
+  createdAt    : string
+  updatedAt    : string
+}
+export interface AdminMenuList extends Page { menus: AdminMenu[] }
+
+export type ScheduledChangeStatus = "PENDING" | "APPLIED" | "CANCELLED" | "FAILED"
+
+export interface AdminScheduledChange extends PendingChange {
+  status   : ScheduledChangeStatus
+  menu     : Ref | null
+  item     : Ref | null
+  outlet   : Ref | null
+  endedAt  : string | null
+  /** Why it did not happen, as the merchant was told. */
+  failure  : { code: string; message: string } | null
+  createdAt: string
+  merchant : CatalogueMerchant
+  currency : MenuCurrency
+}
+export interface AdminScheduledChangeList extends Page { scheduledChanges: AdminScheduledChange[] }
 
 // ─── The platform's lists ────────────────────────────────────────────────────
 

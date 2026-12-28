@@ -41,6 +41,14 @@ describe("catalogue proxy", () => {
     ["/add-ons/[addOnId]/availability", "PATCH", { addOnId: "a1" }, "/add-ons/a1/availability"],
     ["/sections/[sectionId]", "PATCH", { sectionId: "s1" }, "/sections/s1"],
     ["/sections/order", "PUT", {}, "/sections/order"],
+    ["/menus/[menuId]", "PUT", { menuId: "m1" }, "/menus/m1"],
+    ["/menus/[menuId]/status", "POST", { menuId: "m1" }, "/menus/m1/status"],
+    ["/scheduled-changes", "POST", {}, "/scheduled-changes"],
+    ["/scheduled-changes/[changeId]", "DELETE", { changeId: "c1" }, "/scheduled-changes/c1"],
+    ["/outlets/[outletId]/sections", "PUT", { outletId: "o1" }, "/outlets/o1/sections"],
+    ["/outlets/[outletId]/offerings/[offeringId]/section", "PUT", { outletId: "o1", offeringId: "f1" }, "/outlets/o1/offerings/f1/section"],
+    ["/outlets/[outletId]/modifier-options/[optionId]/availability", "PATCH", { outletId: "o1", optionId: "c1" }, "/outlets/o1/modifier-options/c1/availability"],
+    ["/outlets/[outletId]/add-ons/[addOnId]/availability", "PATCH", { outletId: "o1", addOnId: "a1" }, "/outlets/o1/add-ons/a1/availability"],
   ])("%s %s reaches its route and expires the menu", async (path, method, params, target) => {
     const res = await call(path, method, params, "", '{"a":1}')
     expect(res.status).toBe(200)

@@ -13,6 +13,8 @@ import type { MenuCurrency } from "@/lib/menu/money"
  * add-ons, and changing one changes every item it reaches. So a save of either
  * asks for its impact first (lib/menu/impact.ts).
  *
+ * Menus, scheduled changes and one outlet's own catalogue: lib/queries/menus.ts.
+ *
  * Every save sends the version the merchant was looking at. A 409 means it
  * changed meanwhile: what they typed is kept, and they are offered the latest.
  *
@@ -32,6 +34,8 @@ export interface MenuOutletOption extends Ref {
   address: string
   /** Its lifecycle status. */
   status : string
+  /** Its market's clock; null until it has one, and then nothing can be timed there. */
+  timezone: string | null
 }
 
 /** The backend's limits, so a counter and the refusal never disagree. */
@@ -40,6 +44,8 @@ export interface MenuLimits {
   name: number; description: number; portionSize: number; ingredients: number; prepTimeMinutes: number
   groupName: number; groupDescription: number; choiceName: number
   addOnName: number; addOnDescription: number; sectionName: number; priceMinor: number
+  slotsPerCombo: number; itemsPerSlot: number; slotName: number
+  menuName: number; menuDescription: number; menuItems: number; menuWindows: number; menuDates: number
 }
 
 export interface MenuContext {
@@ -120,16 +126,46 @@ export interface AddOn extends Review {
   updatedAt  : string
 }
 
+/** How an outlet prices an item. Under the last two its price follows the item's. */
+export type PriceRule =
+  | { mode: "INHERITED" }
+  | { mode: "EXACT" | "FIXED"; amountMinor: number }
+  | { mode: "PERCENTAGE"; bps: number }
+
+/** A change that is set to happen later: shown wherever the value it changes is edited. */
+export interface PendingChange {
+  id         : string
+  kind       : "MENU_PUBLISH" | "MENU_RETIRE" | "ITEM_PRICE" | "OFFERING_PRICE"
+  price      : PriceRule | null
+  effectiveAt: string
+  timezone   : string
+  /** effectiveAt on that clock, "YYYY-MM-DDTHH:mm". */
+  localTime  : string
+}
+
+/** One part of a combo, and what a customer may pick for it. */
+export interface ComboSlot extends Ref {
+  required: boolean
+  items   : { itemId: string; name: string; status: ItemStatus; upchargeMinor: number }[]
+}
+
 /** The item at one outlet. */
 export interface MenuOffering {
   id                : string
   outletId          : string
   outletName        : string
-  priceMinorOverride: number | null
-  /** The outlet's price when it set one, otherwise the item's. */
+  price             : PriceRule
+  /** What that comes to. */
   listPriceMinor    : number
   isAvailable       : boolean
+  /** When it is back by itself; null while nobody said. */
+  soldOutUntil      : string | null
+  /** Compulsory choices, or parts of a combo, with too little left here to order the item. */
+  missing           : string[]
+  /** The section this outlet moved it to; null = the item's own. */
+  sectionId         : string | null
   adminStatus       : string
+  pendingChange     : PendingChange | null
 }
 
 export interface MenuItem extends Review {
@@ -145,6 +181,9 @@ export interface MenuItem extends Review {
   position       : number
   status         : ItemStatus
   adminStatus    : string
+  isCombo        : boolean
+  /** A combo's parts; empty for any other item. */
+  slots          : ComboSlot[]
   type           : (Ref & { withdrawn: boolean }) | null
   section        : Ref | null
   allergens      : DeclaredAllergen[] | null
@@ -155,6 +194,8 @@ export interface MenuItem extends Review {
   groups         : OptionGroup[]
   /** Only the outlets this member covers. */
   offerings      : MenuOffering[]
+  /** A change of its own price that is still to come. */
+  pendingChange  : PendingChange | null
   createdAt      : string
   updatedAt      : string
 }
@@ -238,10 +279,11 @@ export interface ItemPayload {
   cuisineIds     : string[]
   dietaryTagIds  : string[]
   groupIds       : string[]
+  slots          : { id?: string; name: string; required: boolean; items: { itemId: string; upchargeMinor: number }[] }[]
   images         : ({ id: string } | { uploadId: string })[]
 }
 
-export interface OfferingState { offered: boolean; priceMinorOverride: number | null }
+export interface OfferingState { offered: boolean; price: PriceRule | null }
 export type OfferingChange = OfferingState & { outletId: string }
 
 export interface GroupPayload {
@@ -276,7 +318,9 @@ export interface Impact {
   blocked: boolean
 }
 
-interface Versioned { expectedUpdatedAt: string }
+export interface Versioned { expectedUpdatedAt: string }
+/** The scheduled changes the merchant was shown: a save by hand is refused while there is another. */
+export interface Acknowledged { acknowledgedChanges: string[] }
 interface Confirmed extends Versioned { impactKey: string }
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
@@ -344,7 +388,7 @@ export function useMenuSections() {
 
 // ─── Writes ──────────────────────────────────────────────────────────────────
 
-const send = <T,>(method: string, path: string, body?: unknown) =>
+export const send = <T,>(method: string, path: string, body?: unknown) =>
   clientFetch<T>(`${API}${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
 /*
@@ -352,7 +396,7 @@ const send = <T,>(method: string, path: string, body?: unknown) =>
  * an item's review, an add-on's price every group it is in. So each one marks
  * the whole menu stale, and only what is on screen is read again.
  */
-function useMenuWrite<Args, Out>(write: (args: Args) => Promise<Out>, also?: (client: QueryClient, args: Args) => void) {
+export function useMenuWrite<Args, Out>(write: (args: Args) => Promise<Out>, also?: (client: QueryClient, args: Args) => void) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: write,
@@ -364,10 +408,10 @@ function useMenuWrite<Args, Out>(write: (args: Args) => Promise<Out>, also?: (cl
 }
 
 export const useCreateMenuItem = () =>
-  useMenuWrite((body: ItemPayload & { offerings: OfferingChange[] }) => send<MenuItem>("POST", "/items", body))
+  useMenuWrite((body: ItemPayload & { isCombo: boolean; offerings: OfferingChange[] }) => send<MenuItem>("POST", "/items", body))
 
 export const useUpdateMenuItem = (itemId: string) =>
-  useMenuWrite((body: ItemPayload & Versioned) => send<MenuItem>("PUT", `/items/${itemId}`, body))
+  useMenuWrite((body: ItemPayload & Versioned & Acknowledged) => send<MenuItem>("PUT", `/items/${itemId}`, body))
 
 /** Put it on the menu, archive it, or bring it back. Nothing is lost either way. */
 export const useSetMenuItemStatus = () =>
@@ -380,13 +424,15 @@ export const useDeleteMenuItem = (itemId: string) =>
 
 /** Where it is sold and at what price. `expected` is what the merchant saw. */
 export const useSaveOfferings = (itemId: string) =>
-  useMenuWrite((offerings: (OfferingChange & { expected: OfferingState })[]) =>
-    send<MenuItem>("PUT", `/items/${itemId}/offerings`, { offerings }))
+  useMenuWrite((body: { offerings: (OfferingChange & { expected: OfferingState })[] } & Acknowledged) =>
+    send<MenuItem>("PUT", `/items/${itemId}/offerings`, body))
 
-/** Sold out at ONE outlet, or back. */
-export const useSetOfferingAvailability = () =>
-  useMenuWrite(({ outletId, offeringId, isAvailable }: { outletId: string; offeringId: string; isAvailable: boolean }) =>
-    send<{ isAvailable: boolean }>("PATCH", `/outlets/${outletId}/offerings/${offeringId}/availability`, { isAvailable }))
+/** An item, a group's own choice or an add-on: sold out at ONE outlet, or back.
+ *  `until` is a time on the outlet's clock; without it, until somebody says so. */
+export const useSetAvailabilityAt = () =>
+  useMenuWrite(({ outletId, what, id, ...body }: {
+    outletId: string; what: "offerings" | "modifier-options" | "add-ons"; id: string; isAvailable: boolean; until?: string
+  }) => send<{ isAvailable: boolean }>("PATCH", `/outlets/${outletId}/${what}/${id}/availability`, body))
 
 /** One of a group's own choices, at every outlet. */
 export const useSetChoiceAvailability = () =>

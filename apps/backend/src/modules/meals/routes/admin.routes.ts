@@ -2,8 +2,6 @@ import { Router } from "express"
 import { AdminPermissions } from "@repo/types/enums"
 import { requirePermission, requireAnyPermission } from "@/modules/admin/middleware"
 import {
-  handleListMenusForAdmin,
-  handleGetMenuForAdmin,
   handleReasonsForAction,
   handleReasonLibrary,
   handleReasonDetail,
@@ -11,7 +9,7 @@ import {
 
 /*
  * What the ERP still reads here, mounted by the admin v1 router at
- * /admin/v1/merchants/meals: outlets' menus and the reason library. Items,
+ * /admin/v1/merchants/meals: the reason library. Items, menus,
  * listings, groups, add-ons, their review, sanctions and escalations are the Go
  * backend's (/admin/v1/catalogue).
  *
@@ -23,11 +21,6 @@ import {
 const mealsAdminRouter: Router = Router()
 
 const MEALS_READ = requirePermission(AdminPermissions.MERCHANTS_MEALS_READ)
-
-// Merchant menus are READ-ONLY to the ERP: the service has no admin write
-// function, so a POST/PUT/DELETE here matches no route.
-mealsAdminRouter.get("/menus",         MEALS_READ, handleListMenusForAdmin)
-mealsAdminRouter.get("/menus/:menuId", MEALS_READ, handleGetMenuForAdmin)
 
 mealsAdminRouter.get("/reasons/library",     MEALS_READ, handleReasonLibrary)
 mealsAdminRouter.get("/reasons/library/:id", MEALS_READ, handleReasonDetail)
