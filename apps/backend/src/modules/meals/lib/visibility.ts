@@ -14,7 +14,7 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
 /**
  * A dish that may be shown at all.
  *
- * Note what is NOT here: Meal.isAvailable. A dish that is 86'd today is still
+ * Note what is NOT here: Meal.isAvailable and soldOutUntil (isInStock). A dish that is 86'd today is still
  * SHOWN, greyed out with a reason — exactly as Uber Eats and DoorDash do —
  * because hiding it makes a regular think the restaurant stopped selling their
  * usual. Availability is a presentation flag, not a visibility one. The cart is
@@ -22,6 +22,9 @@ import { CUSTOMER_VISIBLE_REVIEW_STATUSES } from "@/lib/moderation/customerVisib
  */
 export const SELLABLE_MENU_ITEM_WHERE = {
   deletedAt   : null,
+  // A combo is made of other dishes to pick from, which no customer page can show
+  // yet: it is sold from Part 3 of the Go backend's docs/menu/PLAN.md on.
+  isCombo     : false,
   // Drafts are not on the menu yet, and archived items are off it.
   status      : MenuItemStatus.ACTIVE,
   adminStatus : MealStatus.ACTIVE,

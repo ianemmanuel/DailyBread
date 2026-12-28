@@ -5,7 +5,7 @@ import type {
   MealCuisineFacet, MealDiscoveryFilters, MealDiscoveryResult,
 } from "@repo/types/backend"
 import {
-  SELLABLE_MEAL_WHERE, MEAL_IMAGE_SELECT, presentMealImage,
+  SELLABLE_MEAL_WHERE, inStockWhere, loadShortGroups, OUTLET_PRICE_SELECT, MEAL_IMAGE_SELECT, presentMealImage,
   offerAppliesNow, priceAtOutlet, type OfferRow,
 } from "@/modules/meals"
 import { sortOutlets, type DiscoverySort } from "./customer.discovery"
@@ -24,7 +24,7 @@ import { signKey } from "./customer.presentation"
  * offer applies:
  *   outlets   customer.eligibleOutlets — the SAME set the places feeds read,
  *             so the meals row and the places row on one page cannot disagree;
- *   dishes    SELLABLE_MEAL_WHERE (meals module), plus `isAvailable` — a
+ *   dishes    SELLABLE_MEAL_WHERE (meals module), plus being in stock — a
  *             discovery feed lists what can be ordered, so sold-out meals are
  *             left out here (their storefront still shows them greyed);
  *   price     priceAtOutlet (meals module) — effective list price, then the one
@@ -147,19 +147,25 @@ async function discoverMealsAt(
   const factsById = new Map(outlets.map((o) => [o.outlet.id, o]))
   const outletRank = new Map(outlets.map((o, i) => [o.outlet.id, i]))
 
+  // A dish whose compulsory choice an outlet is out of is sold out there.
+  const shortGroups = await loadShortGroups([...factsById.keys()], now)
+
   // ── Stage 1: every matching meal, narrowly ──
   const [candidates, offersByMerchant, currencies] = await Promise.all([
     prisma.meal.findMany({
       where : {
         AND: [
           SELLABLE_MEAL_WHERE,
-          { isAvailable: true },
+          inStockWhere(now),
+          ...shortGroups.map(({ outletId, groupIds }) => ({
+            NOT: { outletId, menuItem: { modifierGroups: { some: { groupId: { in: groupIds } } } } },
+          })),
           { outletId: { in: [...factsById.keys()] } },
           ...mealFilterWhere(filters, outlets),
         ],
       },
       select: {
-        id: true, outletId: true, menuItemId: true, priceMinorOverride: true,
+        id: true, outletId: true, menuItemId: true, ...OUTLET_PRICE_SELECT,
         menuItem: {
           select: {
             name: true, position: true, basePriceMinor: true,
@@ -195,7 +201,7 @@ async function discoverMealsAt(
       price: priceAtOutlet({
         menuItemId        : meal.menuItemId,
         basePriceMinor    : meal.menuItem.basePriceMinor,
-        priceMinorOverride: meal.priceMinorOverride,
+        priceRule         : meal,
         outlet            : { id: meal.outletId, timeZone: market.timezone },
         offers            : liveOffers.get(meal.outletId) ?? [],
         merchantIsLive      : true,

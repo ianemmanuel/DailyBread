@@ -10,22 +10,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { FormField, FormSection } from "@/components/dashboard/form"
 import { TagMultiSelect } from "@/components/profile/TagMultiSelect"
-import { errorText, isConflict } from "@/lib/menu/errors"
-import { definitionOf, offeringState, saveOnLatest, withOwn, type OfferingDraft } from "@/lib/menu/item-form"
+import { errorText, isConflict, isUnseenChange } from "@/lib/menu/errors"
+import { definitionOf, newSlot, NOT_OFFERED, offeringState, saveOnLatest, slotDrafts, slotsOf, withOwn, type OfferingDraft, type SlotDraft } from "@/lib/menu/item-form"
 import { releasePreview } from "@/lib/menu/media"
 import { formatPrice, fromMinorUnits, toMinorUnits } from "@/lib/menu/money"
+import { describePrice, listPrice } from "@/lib/menu/pricing"
 import {
   fetchMenuItem, useCreateMenuItem, useCreateMenuSection, useOptionGroups, useSetMenuItemStatus, useUpdateMenuItem,
-  type AllergenPayload, type ItemPayload, type LibraryGroup, type MenuContext, type MenuItem, type MenuTaxContext, type OfferingChange,
+  type AllergenPayload, type ItemPayload, type LibraryGroup, type MenuContext, type MenuItem, type MenuTaxContext, type OfferingChange, type PriceRule,
 } from "@/lib/queries/menu"
 import { validateMeal, type MealFormErrors } from "@/lib/validations/meal"
 import { AllergenPicker } from "./AllergenPicker"
+import { ComboSlots } from "./ComboSlots"
 import { ConflictNotice } from "./ConflictNotice"
 import { MealGroupPicker } from "./MealGroupPicker"
 import { MealImageGallery, type MealImageValue } from "./MealImageGallery"
 import { OfferingFields } from "./MealOfferings"
 import { ModifierGroupSheet } from "./ModifierGroupSheet"
 import { MoneyInput } from "./MoneyInput"
+import { PendingNotice } from "./PendingNotice"
 import { PricePreview } from "./PricePreview"
 
 /*
@@ -41,6 +44,9 @@ import { PricePreview } from "./PricePreview"
  * 4. A save sends the version the merchant opened. If somebody else edited it,
  *    what was typed stays and they are offered the latest version.
  *
+ * 5. A COMBO is an item too: one price, made of parts instead of options. Which
+ *    of the two an item is, is settled when it is made.
+ *
  * The page keys this form on the item's definition, so it starts again from
  * what the server holds after a save, and only then.
  */
@@ -49,9 +55,12 @@ interface Props {
   tax    : MenuTaxContext | null
   /** Absent for create. */
   item  ?: MenuItem
+  /** Create a combo. An item knows by itself. */
+  combo ?: boolean
 }
 
-export function MealForm({ context, tax, item }: Props) {
+export function MealForm({ context, tax, item, combo = false }: Props) {
+  const isCombo = item?.isCombo ?? combo
   const router = useRouter()
   const { currency, limits } = context
   const createItem    = useCreateMenuItem()
@@ -78,9 +87,10 @@ export function MealForm({ context, tax, item }: Props) {
   const [allergens, setAllergens] = React.useState<AllergenPayload>(() => (item ? definitionOf(item).allergens : null))
   const [images, setImages] = React.useState<MealImageValue[]>(
     () => item?.images.map((i) => ({ id: i.id, url: i.url, isLocal: false })) ?? [])
+  const [slots, setSlots] = React.useState<SlotDraft[]>(() => (item ? slotDrafts(item, currency) : isCombo ? [newSlot(), newSlot()] : []))
   // A single location is chosen already: it would be a question with one answer.
   const [offerings, setOfferings] = React.useState<OfferingDraft>(
-    () => (context.outlets.length === 1 ? { [context.outlets[0]!.id]: { offered: true, price: "" } } : {}))
+    () => (context.outlets.length === 1 ? { [context.outlets[0]!.id]: { ...NOT_OFFERED, offered: true } } : {}))
 
   const [errors, setErrors] = React.useState<MealFormErrors>({})
   const [sheet, setSheet] = React.useState<LibraryGroup | "new" | null>(null)
@@ -107,7 +117,7 @@ export function MealForm({ context, tax, item }: Props) {
     const out: OfferingChange[] = []
     for (const outlet of context.outlets) {
       const state = offeringState(offerings[outlet.id], currency)
-      if (!state) { toast.error(`Enter a price for ${outlet.name}, or leave it empty to use the main price.`); return null }
+      if (!state) { toast.error(`Enter a price for ${outlet.name}, or choose “Same price”.`); return null }
       if (state.offered) out.push({ outletId: outlet.id, ...state })
     }
     return out
@@ -125,6 +135,9 @@ export function MealForm({ context, tax, item }: Props) {
       return
     }
 
+    const parts = slotsOf(slots, currency)
+    if ("problem" in parts) { toast.error(parts.problem); return }
+
     const body: ItemPayload = {
       name           : values.name.trim(),
       description    : values.description.trim() || null,
@@ -134,6 +147,7 @@ export function MealForm({ context, tax, item }: Props) {
       prepTimeMinutes: values.prepTime.trim() ? Number(values.prepTime) : null,
       basePriceMinor : previewPrice,
       ...picked,
+      slots          : parts.slots,
       allergens,
       images: images.map((i) => (i.isLocal ? { uploadId: i.id } : { id: i.id })),
     }
@@ -143,19 +157,21 @@ export function MealForm({ context, tax, item }: Props) {
     setSaving(activate ? "active" : "draft")
     try {
       if (item) {
-        await saveOnLatest(item, (expectedUpdatedAt) => updateItem.mutateAsync({ ...body, expectedUpdatedAt }), () => fetchMenuItem(item.id))
+        await saveOnLatest(item, (expectedUpdatedAt) => updateItem.mutateAsync({ ...body, expectedUpdatedAt, acknowledgedChanges: item.pendingChange ? [item.pendingChange.id] : [] }), () => fetchMenuItem(item.id))
         setConflict(false)
         toast.success("Item updated")
         router.refresh()
         return
       }
-      const created = await createItem.mutateAsync({ ...body, offerings: sold })
+      const created = await createItem.mutateAsync({ ...body, isCombo, offerings: sold })
       if (activate) await putOnMenu(created)
       else toast.success("Saved as a draft. Customers don't see it yet.")
       router.push(`/meals/${created.id}`)
     } catch (err) {
       if (isConflict(err)) setConflict(true)
       else toast.error(errorText(err, "Couldn't save the item"))
+      // Shows the scheduled change; what was typed stays.
+      if (isUnseenChange(err)) router.refresh()
     } finally {
       setSaving(null)
     }
@@ -251,6 +267,7 @@ export function MealForm({ context, tax, item }: Props) {
                 />
               </FormField>
               {previewPrice !== null && previewPrice > 0 && <PricePreview priceMinor={previewPrice} currency={currency} tax={tax} />}
+              <PendingNotice change={item?.pendingChange ?? null} currency={currency} />
               <FormField label="Prep time" error={errors.prepTime} hint="Roughly how long until this is ready. Leave it empty if it varies too much to say.">
                 <div className="flex items-center gap-2">
                   <Input value={values.prepTime} onChange={(e) => set("prepTime", e.target.value)} inputMode="numeric" placeholder="20" className="w-24 tabular-nums" />
@@ -310,7 +327,7 @@ export function MealForm({ context, tax, item }: Props) {
           </div>
         </div>
 
-        <MealGroupPicker
+        {isCombo ? <ComboSlots value={slots} onChange={setSlots} currency={currency} limits={limits} disabled={saving !== null} /> : <MealGroupPicker
           currency={currency}
           value={picked.groupIds}
           onChange={(groupIds) => pick({ groupIds })}
@@ -321,10 +338,10 @@ export function MealForm({ context, tax, item }: Props) {
           onCreate={() => setSheet("new")}
           onEdit={setSheet}
           disabled={saving !== null}
-        />
+        />}
 
         {!item && (
-          <FormSection icon={MapPin} title="Where it's sold" description="Pick the locations that serve this item. Leave a location's price empty to use the main price.">
+          <FormSection icon={MapPin} title="Where it's sold" description="Pick the locations that serve this item, and how each prices it. A difference follows the main price when that changes.">
             {context.outlets.length === 0
               ? <p className="text-sm text-muted-foreground">You have no location yet. Save the item now and choose where it&apos;s sold later.</p>
               : (
@@ -333,7 +350,7 @@ export function MealForm({ context, tax, item }: Props) {
                   value={offerings}
                   onChange={setOfferings}
                   currency={currency}
-                  basePrice={values.price}
+                  baseMinor={previewPrice}
                   disabled={saving !== null}
                 />
               )}
@@ -381,6 +398,11 @@ export function MealForm({ context, tax, item }: Props) {
   )
 }
 
+function describeAt(main: number | null, rule: PriceRule, currency: MenuContext["currency"]) {
+  const price = main && listPrice(main, rule)
+  return price ? formatPrice(price, currency) : describePrice(rule, currency)
+}
+
 /** Which outlets a save reaches, and at what price. */
 function Reach({ item, price, currency }: { item: MenuItem; price: number | null; currency: MenuContext["currency"] }) {
   if (item.offerings.length === 0) return <>Not sold at any location yet.</>
@@ -391,9 +413,9 @@ function Reach({ item, price, currency }: { item: MenuItem; price: number | null
         <React.Fragment key={o.id}>
           {i > 0 && ", "}
           <span className="text-foreground">{o.outletName}</span>
-          {" "}({o.priceMinorOverride !== null
-            ? `its own price, ${formatPrice(o.priceMinorOverride, currency)}`
-            : price !== null && price > 0 ? formatPrice(price, currency) : "the main price"})
+          {" "}({o.price.mode === "EXACT"
+            ? `its own price, ${formatPrice(o.price.amountMinor, currency)}`
+            : describeAt(price, o.price, currency)})
         </React.Fragment>
       ))}.
     </>

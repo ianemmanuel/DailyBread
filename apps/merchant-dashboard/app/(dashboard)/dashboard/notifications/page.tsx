@@ -20,7 +20,7 @@ export default async function NotificationsPage() {
       <PageHeader title="Notifications" description="Updates about your orders, menu and account." />
       <ComingSoon
         feature="Notifications"
-        note="Notifications aren't available yet. Review decisions about your menu still appear on the meal or location they concern."
+        note="Notifications aren't available yet. Review decisions about your menu still appear on the meal or location they concern. A scheduled change that could not happen is on the Scheduled changes page, with the reason."
       />
     </PageGrid>
   )

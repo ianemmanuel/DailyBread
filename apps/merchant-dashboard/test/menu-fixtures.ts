@@ -9,8 +9,8 @@ const T0 = "2026-12-01T08:00:00.000Z"
 export const context: MenuContext = {
   currency: KES,
   outlets: [
-    { id: "o1", name: "Westlands", address: "1 Road", status: "ACTIVE" },
-    { id: "o2", name: "Karen", address: "2 Road", status: "ACTIVE" },
+    { id: "o1", name: "Westlands", address: "1 Road", status: "ACTIVE", timezone: "Africa/Nairobi" },
+    { id: "o2", name: "Karen", address: "2 Road", status: "ACTIVE", timezone: "Africa/Nairobi" },
   ],
   sections: [{ id: "s1", name: "Mains" }],
   types: [{ id: "t1", name: "Meal" }],
@@ -21,6 +21,7 @@ export const context: MenuContext = {
     images: 6, cuisines: 3, dietaryTags: 6, groupsPerItem: 10, choicesPerGroup: 30, name: 80, description: 500, portionSize: 60,
     ingredients: 1000, prepTimeMinutes: 240, groupName: 60, groupDescription: 200, choiceName: 60, addOnName: 60,
     addOnDescription: 200, sectionName: 60, priceMinor: 100_000_000,
+    slotsPerCombo: 10, itemsPerSlot: 30, slotName: 60, menuName: 60, menuDescription: 300, menuItems: 200, menuWindows: 50, menuDates: 60,
   },
 }
 
@@ -47,10 +48,18 @@ export const toppings: LibraryGroup = {
 
 export const item: MenuItem = {
   id: "i1", name: "Biryani", description: "Slow-cooked", portionSize: null, ingredients: "Rice", prepTimeMinutes: 20, basePriceMinor: 125000,
-  position: 0, status: "ACTIVE", adminStatus: "ACTIVE", ...review,
+  position: 0, status: "ACTIVE", adminStatus: "ACTIVE", isCombo: false, slots: [], pendingChange: null, ...review,
   type: { id: "t1", name: "Meal", withdrawn: false }, section: { id: "s1", name: "Mains" },
   allergens: [{ id: "milk", name: "Milk", presence: "CONTAINS" }], cuisines: [], dietaryTags: [], images: [], mainImageUrl: null,
   groups: [size],
-  offerings: [{ id: "of1", outletId: "o1", outletName: "Westlands", priceMinorOverride: 130000, listPriceMinor: 130000, isAvailable: true, adminStatus: "ACTIVE" }],
+  offerings: [{ id: "of1", outletId: "o1", outletName: "Westlands", price: { mode: "EXACT", amountMinor: 130000 }, listPriceMinor: 130000,
+    isAvailable: true, soldOutUntil: null, missing: [], sectionId: null, adminStatus: "ACTIVE", pendingChange: null }],
   createdAt: T0, updatedAt: T0,
+}
+
+export const drink: MenuItem = { ...item, id: "i3", name: "Soda", basePriceMinor: 10000, groups: [], offerings: [] }
+
+export const combo: MenuItem = {
+  ...item, id: "i4", name: "Lunch deal", isCombo: true, groups: [],
+  slots: [{ id: "sl1", name: "Drink", required: true, items: [{ itemId: "i3", name: "Soda", status: "ACTIVE", upchargeMinor: 2000 }] }],
 }

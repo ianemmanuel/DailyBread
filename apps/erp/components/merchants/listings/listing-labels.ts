@@ -15,6 +15,7 @@ export const BLOCKER_LABEL: Record<ListingBlocker, string> = {
   DISH_UNDER_REVIEW : "Item content flagged — waiting on a moderator",
   DISH_SENT_BACK    : "Item sent back — waiting on the merchant",
   OPTIONS_UNRESOLVED: "An option group is flagged or sent back",
+  COMBO_NOT_ON_SALE : "Combos cannot be ordered by customers yet",
   LISTING_SUSPENDED : "Listing suspended at this outlet",
   LISTING_HIDDEN    : "Listing hidden from the marketplace",
 }

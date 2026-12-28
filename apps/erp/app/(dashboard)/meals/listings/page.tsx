@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/shared/EmptyState"
 import {
   merchantStateOf, platformStatesOf, MERCHANT_STATE_OPTIONS, CONTROL_FILTER_OPTIONS,
 } from "@/components/merchants/listings/listing-labels"
+import { priceRuleText } from "@/components/meals/catalogue-words"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { formatMenuPrice, type AdminOfferingList } from "@/types"
 
@@ -208,8 +209,8 @@ export default async function MealListingsPage({ searchParams }: PageProps) {
                       </TableCell>
                       <TableCell className="hidden text-sm tabular-nums text-foreground md:table-cell">
                         {formatMenuPrice(l.listPriceMinor, l.currency)}
-                        {l.priceSource === "outlet" && (
-                          <span className="ml-1 text-xs text-muted-foreground">(outlet price)</span>
+                        {l.price.mode !== "INHERITED" && (
+                          <span className="ml-1 text-xs text-muted-foreground" title={priceRuleText(l.price, l.currency) ?? undefined}>(outlet price)</span>
                         )}
                       </TableCell>
                       <TableCell><span className={merchantState.badge}>{merchantState.label}</span></TableCell>

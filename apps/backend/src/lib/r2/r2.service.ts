@@ -4,7 +4,6 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
-  CopyObjectCommand,
 } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import crypto from "node:crypto"
@@ -135,30 +134,6 @@ export const R2Service = {
       throw new Error(`Object has no body: ${storageKey}`)
     }
     return Buffer.from(await result.Body.transformToByteArray())
-  },
-
-  /**
-   * The size the bucket actually holds for a key, or null when there is no such
-   * object. Read before downloading anything a browser uploaded: a declared
-   * size is only a claim, and this is what stops a 500 MB "5 MB photo" being
-   * pulled into memory.
-   */
-  async objectSize(storageKey: string): Promise<number | null> {
-    try {
-      const head = await r2.send(new HeadObjectCommand({ Bucket: BUCKET, Key: storageKey }))
-      return head.ContentLength ?? 0
-    } catch {
-      return null
-    }
-  },
-
-  /** Server-side copy within the private bucket — the bytes never leave R2. */
-  async copyObject(sourceKey: string, destinationKey: string): Promise<void> {
-    await r2.send(new CopyObjectCommand({
-      Bucket    : BUCKET,
-      CopySource: `${BUCKET}/${encodeURIComponent(sourceKey).replace(/%2F/g, "/")}`,
-      Key       : destinationKey,
-    }))
   },
 
   async objectExists(storageKey: string) {

@@ -7,6 +7,7 @@ import {
   Rocket,
   SlidersHorizontal,
   LayoutList,
+  CalendarClock,
   CirclePlus,
   BadgePercent,
   BookOpen,
@@ -79,11 +80,12 @@ const MENU_GROUP: NavGroup = {
   links: [
     // Outlet managers and staff reach the items to mark one sold out where they work, not to edit the menu.
     { icon: Salad, label: 'Meals', href: '/meals', anyOf: ['menu.manage', 'listings.availability.manage'] },
-    // An outlet's named selection of the meals it sells — new.
+    // Named sets of items, with the outlets that serve them and when.
     { icon: BookOpen, label: 'Menus', href: '/menus', anyOf: ['menu.manage'] },
     // Shared by items, so they have pages of their own.
     { icon: SlidersHorizontal, label: 'Options', href: '/meals/options', anyOf: ['menu.manage', 'listings.availability.manage'] },
     { icon: CirclePlus, label: 'Add-ons', href: '/meals/add-ons', anyOf: ['menu.manage', 'listings.availability.manage'] },
+    { icon: CalendarClock, label: 'Scheduled changes', href: '/meals/scheduled', anyOf: ['menu.manage'] },
     // Arranging needs the whole menu at once, which the paginated list can't give.
     { icon: LayoutList, label: 'Arrange', href: '/meals/arrange', anyOf: ['menu.manage'] },
   ],

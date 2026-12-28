@@ -8,19 +8,21 @@ import { fileURLToPath } from "node:url"
  * the ONLY writer of the catalogue. No source under apps/backend/src or
  * packages/database/src may write its tables, through Prisma or raw SQL, or read
  * MenuItem.isArchived, which `status` replaced. Express READS them for
- * customers, menus and offers. Unit tests are exempt.
+ * customers and offers. Unit tests are exempt.
  */
 
 const TABLES = ["MenuItem", "MenuItemImage", "Meal", "MenuSection", "ModifierGroup", "ModifierOption", "MenuItemModifierGroup",
   "MenuItemCuisine", "MenuItemDietaryTag", "MealEscalation", "AddOn", "MenuItemType", "Allergen", "MenuItemAllergen", "AddOnAllergen",
-  "AllergenCountry", "CountryAllergenReview"]
+  "AllergenCountry", "CountryAllergenReview",
+  "OutletSection", "OutletChoiceSoldOut", "OutletAddOnSoldOut", "ComboSlot", "ComboSlotItem", "CatalogueMenu", "CatalogueMenuItem",
+  "CatalogueMenuOutlet", "CatalogueMenuWindow", "CatalogueMenuDate", "CatalogueScheduledChange",
+  // The menus those replaced: kept as they were until Part 4 drops them.
+  "Menu", "MenuMeal"]
 const MODELS = TABLES.map((t) => t[0]!.toLowerCase() + t.slice(1))
 const WRITE_METHODS = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]
 
 const prismaWrite = new RegExp(`\\.(${MODELS.join("|")})\\s*\\.\\s*(${WRITE_METHODS.join("|")})\\s*\\(`, "g")
 const rawWrite = new RegExp(`(INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+\\\\?"(${TABLES.join("|")})\\\\?"`, "gi")
-// The wire still says isArchived to the menu screens, derived from `status`
-// (menus.service.ts); only a read of the column is refused.
 const archivedRead = /isArchived\s*:\s*(true|false|\{)|\.isArchived\b/g
 
 const repoRoot = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "..")
@@ -61,7 +63,8 @@ describe("the catalogue is the Go backend's to write", () => {
     expect(offencesIn(`await tx.menuItem\n  .updateMany({})`)).toEqual(["prisma menuItem.updateMany"])
     expect(offencesIn(`UPDATE "${table}" SET x = 1`)).toEqual([`SQL UPDATE "${table}"`])
     expect(offencesIn(`where: { isArchived: false }`)).toHaveLength(1)
-    expect(offencesIn(`prisma.menuMeal.deleteMany({})`)).toEqual([])
+    expect(offencesIn(`prisma.menuMeal.deleteMany({})`)).toEqual(["prisma menuMeal.deleteMany"])
+    expect(offencesIn(`prisma.menuItemThing.deleteMany({})`)).toEqual([])
     expect(offencesIn(`isArchived : item.status === MenuItemStatus.ARCHIVED`)).toEqual([])
   })
 })

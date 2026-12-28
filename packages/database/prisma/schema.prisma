@@ -1234,6 +1234,8 @@ model MerchantUser {
   requirementSets ApplicationRequirementSet[]
   outletOverridesCreated OutletAvailabilityOverride[] @relation("OutletOverrideCreatedBy")
   outletOverridesEnded   OutletAvailabilityOverride[] @relation("OutletOverrideEndedBy")
+  catalogueChangesCreated   CatalogueScheduledChange[] @relation("CatalogueChangeCreatedBy")
+  catalogueChangesCancelled CatalogueScheduledChange[] @relation("CatalogueChangeCancelledBy")
 
   @@index([externalAuthId])
   @@index([email])
@@ -1320,6 +1322,7 @@ model MerchantAccount {
   appeals               MerchantAppeal[]
   menuSections          MenuSection[]
   menuItems             MenuItem[]
+  menus                 CatalogueMenu[]
   modifierGroups        ModifierGroup[]
   addOns                AddOn[]
   discounts             Discount[]
@@ -1912,6 +1915,11 @@ model Outlet {
   meals                    Meal[]
   mealPlans                MealPlan[]
   menus                    Menu[]
+  catalogueMenus           CatalogueMenuOutlet[]
+  menuSections             OutletSection[]
+  choicesSoldOut           OutletChoiceSoldOut[]
+  addOnsSoldOut            OutletAddOnSoldOut[]
+  catalogueChanges         CatalogueScheduledChange[]
   discounts                DiscountOutlet[]
   documents                OutletDocument[]
   applications             OutletApplication[]
@@ -1989,6 +1997,8 @@ model OutletAvailabilityOverride {
   endsAt                  DateTime
   //* endsAt is the schedule's next change, not a time the merchant chose.
   untilBoundary           Boolean
+  //* Why it was closed by hand. NULL on an opening, and on rows older than it.
+  reason                  String?
   createdByMerchantUserId String?
   endedAt                 DateTime?
   endedByMerchantUserId   String?
@@ -2339,10 +2349,14 @@ model MenuSection {
 
   merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   items  MenuItem[]
+  //* Offerings an outlet shows here instead of in their item's section.
+  offerings Meal[]
+  outlets   OutletSection[]
 
   //* (merchantId, name) is unique among LIVE rows only — a partial unique index
   //* (WHERE "deletedAt" IS NULL) in the migration, since Prisma cannot express
   //* one. A deleted section no longer occupies its name.
+  @@unique([id, merchantId])
   @@index([merchantId])
   @@index([deletedAt])
 }
@@ -2400,6 +2414,9 @@ model MenuItem {
   //* MenuItemAllergen row = they declared that there are none. Never show the
   //* first as the second.
   allergensDeclaredAt DateTime?
+  //* Made of ComboSlots. Never sold to a customer yet: CUSTOMER_LISTABLE_MEAL
+  //* leaves it out until Menu & Catalogue Part 3.
+  isCombo         Boolean @default(false)
 
   //* Content moderation, mirroring Outlet/MerchantProfile exactly.
   reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
@@ -2421,7 +2438,7 @@ model MenuItem {
   updatedAt       DateTime  @default(now()) @updatedAt
 
   merchant         MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  section        MenuSection?            @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  section        MenuSection?            @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: NoAction)
   //* Restrict, like cuisines: a category merchants have applied must be
   //* suspended rather than vanish and silently reprice their menu.
   taxCategory    TaxCategory?            @relation(fields: [taxCategoryId], references: [id], onDelete: Restrict)
@@ -2433,6 +2450,10 @@ model MenuItem {
   modifierGroups MenuItemModifierGroup[]
   discounts      DiscountMenuItem[]
   images         MenuItemImage[]
+  slots          ComboSlot[]
+  inSlots        ComboSlotItem[]
+  menus          CatalogueMenuItem[]
+  scheduled      CatalogueScheduledChange[]
 
   //* (merchantId, name) is unique among LIVE rows only — a partial unique index
   //* (WHERE "deletedAt" IS NULL) in the migration, since Prisma cannot express
@@ -2517,12 +2538,20 @@ model Meal {
   //* meal whose item and outlet belong to different merchants.
   merchantId String
 
-  //* Null means "use the catalog price". An explicit value is a deliberate
-  //* local price, which is exactly the distinction duplicated rows lose.
-  priceMinorOverride Int?
+  //* The outlet's price rule: its own price, or the item's changed by an amount
+  //* or by basis points. At most one is set (CHECK "Meal_price_rule_check"); none
+  //* is the item's price. Read them only through effectiveListPriceMinor.
+  priceMinorOverride   Int?
+  priceAdjustmentMinor Int?
+  priceAdjustmentBps   Int?
   //* 86-ing: off today, back tomorrow. Distinct from MenuItem.status
   //* (withdrawn everywhere) and from adminStatus (a platform action).
   isAvailable        Boolean @default(true)
+  //* With isAvailable false: back by itself then. NULL: until somebody says so.
+  //* No job sets isAvailable again, so ask isSoldOut, never the column alone.
+  soldOutUntil       DateTime?
+  //* The section it is shown in at this outlet. NULL: the item's.
+  sectionId          String?
 
   //* The platform's verdict on THIS listing only (the dish's own adminStatus
   //* covers every outlet). Written by the ERP: ACTIVE ⇄ SUSPENDED; a ban is
@@ -2543,6 +2572,7 @@ model Meal {
 
   outlet      Outlet           @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
   menuItem    MenuItem         @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  section     MenuSection?     @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: NoAction)
   mealPlans   MealPlanMeal[]
   menus       MenuMeal[]
   escalations MealEscalation[]
@@ -2552,6 +2582,7 @@ model Meal {
   //* this is what makes a meal from another outlet structurally unlinkable.
   @@unique([id, outletId])
   @@index([outletId])
+  @@index([sectionId])
   @@index([menuItemId])
   @@index([adminStatus])
   @@index([deletedAt])
@@ -2607,23 +2638,12 @@ enum MealEscalationStatus {
   RESOLVED
 }
 
-//* ─── MENUS ─────────────────────────────────────────────────────────────────
+//* ─── MENUS (RETIRED) ───────────────────────────────────────────────────────
 //*
-//* A Menu is ONE outlet's named, branded selection of the dishes that outlet
-//* already sells ("Breakfast", "All day"). It owns nothing about a dish: it
-//* REFERENCES that outlet's Meal rows, so price, availability, moderation and
-//* options stay exactly where they are, and grouping comes from each dish's
-//* existing MenuSection. An outlet may have several menus. (Not MenuSection,
-//* which is a merchant-wide heading, and not MenuItem, which is the dish.)
-//*
-//* Merchant-facing and ERP-readable only. No customer read touches this table,
-//* and nothing a customer sees changes because a menu exists. Scheduling,
-//* publishing and deletion are deliberately not modelled yet.
-//*
-//* Ownership is the OUTLET's (outlet.merchantId) — not copied onto the menu, so
-//* it cannot disagree. The logo is a single image on the meal-photo pipeline:
-//* the original kept privately under menu-images/<merchantId>/, a re-encoded
-//* public WebP master under menus/; keys only, never URLs.
+//* One outlet's named selection of its own meals. Replaced by CatalogueMenu
+//* below, which holds a copy of every row under the same id; nothing reads or
+//* writes these two tables any more. A later migration of the Go backend drops
+//* them (Menu & Catalogue Part 4).
 model Menu {
   id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
   outletId    String
@@ -2664,6 +2684,239 @@ model MenuMeal {
   @@id([menuId, mealId])
   @@index([mealId])
   @@index([outletId])
+}
+
+//* ─── OUTLET CATALOGUE (Go backend only: Menu & Catalogue Part 2) ───────────
+//*
+//* Written by the Go backend's catalogue module alone. Express reads two of
+//* them for the storefront and the cart: OutletChoiceSoldOut and
+//* OutletAddOnSoldOut. The rest have no customer effect before Part 3.
+
+//* How an outlet arranges its merchant's sections. No row, or a NULL place: as
+//* the merchant has it.
+model OutletSection {
+  outletId   String
+  sectionId  String
+  merchantId String
+  isHidden   Boolean  @default(false)
+  position   Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  outlet  Outlet      @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  section MenuSection @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: Cascade)
+
+  @@id([outletId, sectionId])
+  @@index([sectionId])
+}
+
+//* A row: this outlet has no more of the choice, until then or (NULL) until
+//* somebody says so.
+model OutletChoiceSoldOut {
+  outletId   String
+  optionId   String
+  merchantId String
+  until      DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  outlet Outlet         @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  option ModifierOption @relation(fields: [optionId, merchantId], references: [id, merchantId], onDelete: Cascade)
+
+  @@id([outletId, optionId])
+  @@index([optionId])
+}
+
+model OutletAddOnSoldOut {
+  outletId   String
+  addOnId    String
+  merchantId String
+  until      DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  outlet Outlet @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  addOn  AddOn  @relation(fields: [addOnId, merchantId], references: [id, merchantId], onDelete: Cascade)
+
+  @@id([outletId, addOnId])
+  @@index([addOnId])
+}
+
+//* One place in a combo: the customer takes one of its items.
+model ComboSlot {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  comboId    String
+  merchantId String
+  name       String
+  isRequired Boolean
+  position   Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  combo MenuItem        @relation(fields: [comboId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  items ComboSlotItem[]
+
+  @@unique([id, merchantId])
+  @@index([comboId])
+}
+
+model ComboSlotItem {
+  slotId        String
+  menuItemId    String
+  merchantId    String
+  //* What taking this one adds to the combo's own price.
+  upchargeMinor Int
+  position      Int
+
+  slot     ComboSlot @relation(fields: [slotId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menuItem MenuItem  @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: NoAction)
+
+  @@id([slotId, menuItemId])
+  @@index([menuItemId])
+}
+
+enum CatalogueMenuStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+//* A merchant's reusable menu: a selection of its items, assigned to outlets,
+//* with when it is served. It is its picture whole or none (a CHECK).
+model CatalogueMenu {
+  id          String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId  String
+  name        String
+  description String?
+  status      CatalogueMenuStatus @default(DRAFT)
+  //* Served all day, every day, but for its special dates; false: its windows.
+  alwaysOn    Boolean             @default(true)
+
+  imageOriginalKey String? @unique
+  imageKey         String? @unique
+  imageWidth       Int?
+  imageHeight      Int?
+  imageBlurDataUrl String?
+
+  merchantUpdatedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  merchant MerchantAccount            @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  items    CatalogueMenuItem[]
+  outlets  CatalogueMenuOutlet[]
+  windows  CatalogueMenuWindow[]
+  dates    CatalogueMenuDate[]
+  changes  CatalogueScheduledChange[]
+
+  @@unique([id, merchantId])
+  @@index([merchantId])
+}
+
+model CatalogueMenuItem {
+  menuId     String
+  menuItemId String
+  merchantId String
+  createdAt  DateTime @default(now())
+
+  menu     CatalogueMenu @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menuItem MenuItem      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
+
+  @@id([menuId, menuItemId])
+  @@index([menuItemId])
+}
+
+model CatalogueMenuOutlet {
+  menuId     String
+  outletId   String
+  merchantId String
+  //* NULL: the menu's own schedule. Set: this outlet has a schedule of its own.
+  alwaysOn   Boolean?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  menu    CatalogueMenu         @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet  Outlet                @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  windows CatalogueMenuWindow[]
+  dates   CatalogueMenuDate[]
+
+  @@id([menuId, outletId])
+  @@index([outletId])
+}
+
+//* When a menu is served each week, on the clock of the outlet serving it.
+//* outletId NULL: of the menu's own schedule.
+model CatalogueMenuWindow {
+  id        String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  menuId    String
+  outletId  String?
+  dayOfWeek DayOfWeek
+  openTime  String
+  closeTime String
+
+  menu   CatalogueMenu        @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  outlet CatalogueMenuOutlet? @relation(fields: [menuId, outletId], references: [menuId, outletId], onDelete: Cascade)
+
+  @@index([menuId, outletId])
+}
+
+//* A date served otherwise. One row without times: not served that day.
+model CatalogueMenuDate {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  menuId    String
+  outletId  String?
+  date      DateTime @db.Date
+  openTime  String?
+  closeTime String?
+
+  menu   CatalogueMenu        @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  outlet CatalogueMenuOutlet? @relation(fields: [menuId, outletId], references: [menuId, outletId], onDelete: Cascade)
+
+  @@index([menuId, outletId])
+}
+
+enum CatalogueChangeKind {
+  MENU_PUBLISH
+  MENU_RETIRE
+  ITEM_PRICE
+  OFFERING_PRICE
+}
+
+enum CatalogueChangeStatus {
+  PENDING
+  APPLIED
+  CANCELLED
+  FAILED
+}
+
+//* A change the merchant decided on for later. One pending change for one value:
+//* partial unique indexes in the migration.
+model CatalogueScheduledChange {
+  id                        String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  merchantId                String
+  kind                      CatalogueChangeKind
+  menuId                    String?
+  menuItemId                String?
+  outletId                  String?
+  price                     Json?
+  effectiveAt               DateTime
+  timezone                  String
+  status                    CatalogueChangeStatus @default(PENDING)
+  createdByMerchantUserId   String?
+  endedAt                   DateTime?
+  cancelledByMerchantUserId String?
+  failureCode               String?
+  failureMessage            String?
+  createdAt                 DateTime              @default(now())
+  updatedAt                 DateTime              @default(now()) @updatedAt
+
+  menu        CatalogueMenu? @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menuItem    MenuItem?      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet      Outlet?        @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  createdBy   MerchantUser?  @relation("CatalogueChangeCreatedBy", fields: [createdByMerchantUserId], references: [id], onDelete: SetNull)
+  cancelledBy MerchantUser?  @relation("CatalogueChangeCancelledBy", fields: [cancelledByMerchantUserId], references: [id], onDelete: SetNull)
+
+  @@index([merchantId, status])
 }
 
 //* ─── MODIFIERS ─────────────────────────────────────────────────────────────
@@ -2753,8 +3006,8 @@ model ModifierOption {
   priceDeltaMinor Int?
 
   //* 86-ing at option granularity: out of tomatoes takes "extra tomato" off
-  //* without taking the burger down. Merchant-level for now — per-outlet option
-  //* availability is the same deferred decision as per-outlet option pricing.
+  //* without taking the burger down. This is for every outlet; one outlet's is
+  //* OutletChoiceSoldOut, and a choice needs both.
   isAvailable Boolean @default(true)
 
   //* Authored order, never alphabetical: Small/Medium/Large is the point.
@@ -2767,8 +3020,11 @@ model ModifierOption {
   group ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Cascade)
   addOn AddOn?        @relation(fields: [addOnId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
+  soldOutAt OutletChoiceSoldOut[]
+
   //* (groupId, name) and (groupId, addOnId) are unique among LIVE rows only:
   //* partial unique indexes in the migration.
+  @@unique([id, merchantId])
   @@index([groupId])
   @@index([addOnId])
   @@index([deletedAt])
@@ -2829,6 +3085,7 @@ model AddOn {
   merchant  MerchantAccount  @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   options   ModifierOption[]
   allergens AddOnAllergen[]
+  soldOutAt OutletAddOnSoldOut[]
 
   //* (merchantId, name) is unique among those not archived: a partial index.
   @@unique([id, merchantId])
@@ -3441,6 +3698,8 @@ enum MerchantNotificationType {
   MERCHANT_SUSPENDED_COMPLIANCE
   //* A stricter document requirement is decided and comes into force on a later day.
   COMPLIANCE_REQUIREMENT_CHANGED
+  //* A scheduled change of the catalogue could no longer be made when it was due.
+  CATALOGUE_CHANGE_FAILED
 }
 
 enum DocumentScope {

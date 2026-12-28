@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest"
 import type { AdminScopeContext } from "@repo/types/backend"
 import { ApiError } from "@/middleware/error"
 import { deriveScopeContext, assertSingleScopeShape, isCountryWide, NO_SCOPE, type StoredScopeRow } from "./single-scope"
-import { outletScopeWhere } from "@/modules/meals/lib/outletScope"
 
 const row = (r: Partial<StoredScopeRow> & Pick<StoredScopeRow, "scopeType">): StoredScopeRow =>
   ({ countryId: null, marketplaceAreaId: null, areaCountryId: null, ...r })
@@ -70,25 +69,5 @@ describe("isCountryWide — an allowlist", () => {
     expect(isCountryWide(ctx("MARKET"))).toBe(false) // even if a countryId were ever present
     expect(isCountryWide(ctx("NONE"))).toBe(false)
     expect(isCountryWide({ isGlobal: false, countryIds: ["ke"], tier: "CITY" as never })).toBe(false)
-  })
-})
-
-describe("the derived scope, applied to an outlet's menus", () => {
-  const reach = { outletIds: ["o-nbo"] } // what Geography placed in Nairobi
-  const of = (...rows: StoredScopeRow[]) => deriveScopeContext(rows).scope
-  const NOTHING = { id: { in: [] } }
-
-  it("MARKET reaches the outlets placed in its market, and without a reach nothing (never its country)", () => {
-    expect(outletScopeWhere(of(NAIROBI), reach)).toEqual({ id: { in: ["o-nbo"] } })
-    expect(outletScopeWhere(of(NAIROBI))).toEqual(NOTHING)
-  })
-
-  it("COUNTRY reaches its country and GLOBAL everything", () => {
-    expect(outletScopeWhere(of(KENYA))).toEqual({ merchant: { countryId: { in: ["ke"] } } })
-    expect(outletScopeWhere(of(GLOBAL))).toBeNull()
-  })
-
-  it("mixed scopes reach NOTHING: not the market, not either country", () => {
-    expect(outletScopeWhere(of(KENYA, KAMPALA), reach)).toEqual(NOTHING)
   })
 })

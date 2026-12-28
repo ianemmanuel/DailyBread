@@ -10,9 +10,10 @@ import { cuisineTags, resolveDiscoveryLocation, type DiscoveryLocationInput } fr
 import { offeredOutlet, reaching, type MarketRef } from "./customer.eligibleOutlets"
 import type { OfferedOutlet } from "@/lib/outlets"
 import {
-  SELLABLE_MEAL_WHERE, CUSTOMER_GROUPS_SELECT, customerGroups, MEAL_IMAGE_SELECT, presentMealImage,
+  SELLABLE_MEAL_WHERE, CUSTOMER_GROUPS_SELECT, customerGroups, canBeChosen, loadSoldOutHere, isInStock, OUTLET_PRICE_SELECT,
+  MEAL_IMAGE_SELECT, presentMealImage,
   offerAppliesNow, priceAtOutlet, sortOffersStable, toDiscountOffer,
-  type OfferRow, type OutletClock,
+  type CustomerGroup, type OfferRow, type OutletClock, type OutletPriceRule, type SoldOutHere,
 } from "@/modules/meals"
 import {
   breakdownFor, getCountryTaxProfile, loadMerchantOffers, signKey,
@@ -92,8 +93,9 @@ export async function getStorefront(
   if (!offer || !outlet) throw new ApiError(HttpStatus.NOT_FOUND, "Restaurant not found.", "OUTLET_NOT_FOUND")
   const { market: city, profile, acceptingOrders: isOpenNow } = offer
 
-  const [items, offers, currency, taxProfile, cuisines, resolved] = await Promise.all([
+  const [items, soldOut, offers, currency, taxProfile, cuisines, resolved] = await Promise.all([
     loadMenu(outlet.merchantId, outlet.id),
+    loadSoldOutHere(outlet.id, now),
     loadMerchantOffers(outlet.merchantId),
     getCurrencyForCountry(outlet.merchant.countryId),
     getCountryTaxProfile(outlet.merchant.countryId),
@@ -114,7 +116,7 @@ export async function getStorefront(
   ])
 
   const sections = buildSections(items, {
-    liveOffers, clock, now, currency, taxProfile, isOpenNow,
+    liveOffers, clock, now, currency, taxProfile, isOpenNow, soldOut,
   })
 
   const distanceMeters = resolved
@@ -193,7 +195,7 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
   const meal = await prisma.meal.findFirst({
     where : { id: mealId, ...SELLABLE_MEAL_WHERE },
     select: {
-      id: true, isAvailable: true, priceMinorOverride: true,
+      id: true, isAvailable: true, soldOutUntil: true, ...OUTLET_PRICE_SELECT,
       menuItem: { select: MENU_ITEM_SELECT },
       outlet  : {
         select: {
@@ -209,7 +211,8 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
   const outlet = meal.outlet
   const { market: city, profile, acceptingOrders: isOpenNow } = offer
 
-  const [offers, currency, taxProfile, logoUrl] = await Promise.all([
+  const [soldOut, offers, currency, taxProfile, logoUrl] = await Promise.all([
+    loadSoldOutHere(outlet.id, now),
     loadMerchantOffers(outlet.merchantId),
     getCurrencyForCountry(outlet.merchant.countryId),
     getCountryTaxProfile(outlet.merchant.countryId),
@@ -221,7 +224,7 @@ export async function getMealDetail(mealId: string, now: Date = new Date()): Pro
   )
 
   const { id: menuItemId, mealId: _mealId, ...item } = presentItem(meal.menuItem, meal, {
-    liveOffers, clock: { id: outlet.id, timeZone: city.timezone }, now, currency, taxProfile, isOpenNow,
+    liveOffers, clock: { id: outlet.id, timeZone: city.timezone }, now, currency, taxProfile, isOpenNow, soldOut,
   })
   const section = meal.menuItem.section
 
@@ -272,7 +275,7 @@ async function loadMenu(merchantId: string, outletId: string) {
       ...MENU_ITEM_SELECT,
       outletMeals: {
         where : { outletId, deletedAt: null },
-        select: { id: true, isAvailable: true, priceMinorOverride: true },
+        select: { id: true, isAvailable: true, soldOutUntil: true, ...OUTLET_PRICE_SELECT },
       },
     },
     orderBy: [{ position: "asc" }, { name: "asc" }],
@@ -288,6 +291,7 @@ interface ItemContext {
   currency  : Awaited<ReturnType<typeof getCurrencyForCountry>>
   taxProfile: Awaited<ReturnType<typeof getCountryTaxProfile>>
   isOpenNow : boolean
+  soldOut   : SoldOutHere
 }
 
 function buildSections(items: MenuRow[], context: ItemContext): StorefrontSection[] {
@@ -322,11 +326,11 @@ function buildSections(items: MenuRow[], context: ItemContext): StorefrontSectio
  */
 function presentItem(
   item   : MenuItemRow,
-  meal   : { id: string; isAvailable: boolean; priceMinorOverride: number | null },
+  meal   : OutletPriceRule & { id: string; isAvailable: boolean; soldOutUntil: Date | null },
   context: ItemContext,
 ): StorefrontMenuItem {
   /*
-   * The meals evaluator's one composition — the outlet's price when it set one,
+   * The meals evaluator's one composition — the price the outlet lists it at,
    * then the single best percentage offer applying here now, under the ceiling.
    * The merchant's preview of this same dish at this same outlet runs exactly
    * this, so the two cannot disagree.
@@ -334,7 +338,7 @@ function presentItem(
   const { priceMinor, wasPriceMinor, offer } = priceAtOutlet({
     menuItemId        : item.id,
     basePriceMinor    : item.basePriceMinor,
-    priceMinorOverride: meal.priceMinorOverride,
+    priceRule         : meal,
     outlet            : context.clock,
     offers            : context.liveOffers,
     merchantIsLive      : true,
@@ -349,7 +353,8 @@ function presentItem(
     .map((image) => presentMealImage(image))
     .filter((image): image is NonNullable<typeof image> => image !== null)
 
-  const available = meal.isAvailable
+  const groups = customerGroups(item.modifierGroups, context.soldOut)
+  const available = isInStock(meal, context.now) && canBeChosen(groups)
   return {
     id          : item.id,
     mealId      : meal.id,
@@ -372,7 +377,7 @@ function presentItem(
     unavailableReason: !available
       ? "OUT_OF_STOCK"
       : !context.isOpenNow ? "OUTLET_CLOSED" : null,
-    modifierGroups: presentGroups(item.modifierGroups),
+    modifierGroups: presentGroups(groups),
   }
 }
 
@@ -383,8 +388,8 @@ function presentItem(
  * `isRequired` is DERIVED from minSelect and never read from a column, because
  * there isn't one — a stored flag could disagree with the rule it describes.
  */
-function presentGroups(links: MenuItemRow["modifierGroups"]): StorefrontModifierGroup[] {
-  return customerGroups(links).map(({ options, ...group }) => ({ ...group, isRequired: isGroupRequired(group), options }))
+function presentGroups(groups: readonly CustomerGroup[]): StorefrontModifierGroup[] {
+  return groups.map(({ options, ...group }) => ({ ...group, isRequired: isGroupRequired(group), options }))
 }
 
 function slowestPrep(items: ReadonlyArray<{ prepTimeMinutes: number | null }>): number | null {

@@ -244,7 +244,7 @@ export default async function ItemsPage({ searchParams }: PageProps) {
                         </div>
                         <div className="min-w-0">
                           <Link href={`/meals/dishes/${item.id}`} className="hover:text-primary hover:underline">
-                            {item.name}
+                            {item.name}{item.isCombo && <span className="ml-1.5 text-xs font-normal text-muted-foreground">Combo</span>}
                           </Link>
                           <p className="truncate text-xs font-normal text-muted-foreground">
                             {item.status !== "ACTIVE" && `${MENU_STATUS[item.status].label} · `}

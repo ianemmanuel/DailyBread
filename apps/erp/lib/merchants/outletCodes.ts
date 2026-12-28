@@ -49,8 +49,9 @@ export function tradingBadge(t: Pick<OutletTrading, "operational" | "acceptingOr
 /** Why an outlet that may trade is closed, or how it is being held open. */
 export function openingNote(t: OutletTrading): string {
   const at = (iso: string | null) => (iso ? outletTime(iso, t.timezone) : null)
+  const why = t.modeReason ? `. They said: ${t.modeReason}` : ""
   if (t.mode === "PAUSED")       return "Closed by the merchant until they open it again"
-  if (t.mode === "FORCE_CLOSED") return `Closed by the merchant until ${at(t.modeUntil) ?? "they open it again"}`
+  if (t.mode === "FORCE_CLOSED") return `Closed by the merchant until ${at(t.modeUntil) ?? "they open it again"}${why}`
   if (t.mode === "FORCE_OPEN")   return `Opened by the merchant outside its hours until ${at(t.modeUntil) ?? "they close it"}`
   if (t.closedBecause === "NO_SCHEDULE") return "Closed: no opening hours set"
   if (t.open) return t.closesAt ? `Open until ${at(t.closesAt)}` : "Open"

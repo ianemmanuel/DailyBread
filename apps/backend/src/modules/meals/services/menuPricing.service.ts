@@ -8,6 +8,7 @@ import {
   effectivePercentBps, offerAppliesAtAnyOutlet, offerCoversItem, offerLabel, priceAtOutlet,
   sortOffersStable, type OutletClock, type MerchantOffers,
 } from "../lib/pricing/offers"
+import { OUTLET_PRICE_SELECT } from "../lib/menu.rules"
 import { loadOutletClocks } from "./outletClocks.service"
 
 /*
@@ -82,7 +83,7 @@ export async function getMenuPricing(merchantId: string, itemIds: readonly strin
       where : { id: { in: [...itemIds] }, merchantId, deletedAt: null },
       select: {
         id: true, basePriceMinor: true, taxCategoryId: true,
-        outletMeals: { where: { deletedAt: null }, select: { id: true, outletId: true, priceMinorOverride: true } },
+        outletMeals: { where: { deletedAt: null }, select: { id: true, outletId: true, ...OUTLET_PRICE_SELECT } },
       },
     }),
     getCurrencyForCountry(merchant.countryId),
@@ -137,7 +138,7 @@ export async function getMenuPricing(merchantId: string, itemIds: readonly strin
           pricing   : priceAtOutlet({
             menuItemId        : item.id,
             basePriceMinor    : item.basePriceMinor,
-            priceMinorOverride: m.priceMinorOverride,
+            priceRule         : m,
             outlet            : clocks.get(m.outletId) ?? { id: m.outletId, timeZone: "UTC" },
             offers            : clocks.has(m.outletId) ? offers : [],
             merchantIsLive,

@@ -1,12 +1,11 @@
 /**
  * Meals module — what is left in Express of the dish catalogue.
  *
- * The CATALOGUE is the Go backend's: items, photographs, sections, groups,
+ * The CATALOGUE is the Go backend's: items, photographs, menus, sections, groups,
  * add-ons, what each outlet sells, and all of its moderation
  * (the Go repository: docs/catalogue.md). Nothing here writes its tables
  * (catalogue-writes.guard.test.ts). What this module still owns:
  *
- *   - an outlet's MENUS (Menu, MenuMeal) and their logos;
  *   - how a CUSTOMER reads the catalogue: which dishes are visible, which
  *     choices they carry, and what they cost with an offer;
  *   - the ERP's reason library as it applies to meals.
@@ -17,7 +16,7 @@
  * resolver and the reason rules.
  */
 
-export { createMealsMerchantRouter, createMenuPricingRouter } from "./routes/merchant.routes"
+export { createMenuPricingRouter } from "./routes/merchant.routes"
 export { type OfferPreview } from "./controllers/meals.merchant.controller"
 export { default as mealsAdminRouter } from "./routes/admin.routes"
 
@@ -27,11 +26,12 @@ export { default as mealsAdminRouter } from "./routes/admin.routes"
  * `SELLABLE_*_WHERE` are the dish half of marketplace visibility — every
  * customer read embeds them rather than restating them. `effectiveListPriceMinor`
  * is the one answer to "what is this dish listed at, at this outlet", and
- * `customerGroups` to "what may a customer choose on it".
+ * `customerGroups` to "what may a customer choose on it there".
  */
 export { SELLABLE_MENU_ITEM_WHERE, SELLABLE_MEAL_WHERE } from "./lib/visibility"
-export { effectiveListPriceMinor } from "./lib/menu.rules"
-export { CUSTOMER_GROUPS_SELECT, customerGroups, type CustomerGroup } from "./lib/choices"
+export { effectiveListPriceMinor, isInStock, inStockWhere, OUTLET_PRICE_SELECT, type OutletPriceRule } from "./lib/menu.rules"
+export { CUSTOMER_GROUPS_SELECT, customerGroups, canBeChosen, type CustomerGroup, type SoldOutHere } from "./lib/choices"
+export { loadSoldOutHere, loadShortGroups } from "./services/outletSoldOut.service"
 /* A dish's photographs as any reader receives them: the select that fetches
  * the processed masters, and the one place a master becomes a stable public
  * URL. Readers never see an original's key. */

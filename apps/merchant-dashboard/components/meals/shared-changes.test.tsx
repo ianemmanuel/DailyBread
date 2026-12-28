@@ -24,7 +24,7 @@ let addOns: AddOn[] = []
 vi.mock("@/lib/queries/menu", () => {
   const write = (fn: (...a: unknown[]) => unknown) => () => ({ mutateAsync: fn, isPending: false })
   return {
-    useSetOfferingAvailability: write(api.offering), useSetAddOnAvailability: write(api.addOn), useArchiveAddOn: write(api.archive),
+    useSetAvailabilityAt: write(api.offering), useSetAddOnAvailability: write(api.addOn), useArchiveAddOn: write(api.archive),
     useCreateAddOn: write(vi.fn()), useUpdateAddOn: write(vi.fn()), addOnImpact: api.impact,
     useAddOns: () => ({ data: addOns, isLoading: false, error: null, refetch: async () => ({ data: addOns }) }),
   }
@@ -58,18 +58,41 @@ const impact = (more: Partial<Impact> = {}): Impact => ({
 describe("sold out at one outlet", () => {
   it("names the outlet and the offering, and nothing else", async () => {
     api.offering.mockResolvedValue({})
-    await render(<MealOutletAvailability item={item} />)
+    await render(<MealOutletAvailability item={item} outlets={context.outlets} />)
     await click("Sold out")
-    expect(api.offering).toHaveBeenCalledExactlyOnceWith({ outletId: "o1", offeringId: "of1", isAvailable: false })
+    expect(api.offering).toHaveBeenCalledExactlyOnceWith({ outletId: "o1", what: "offerings", id: "of1", isAvailable: false })
     expect(button("Sold out")!.getAttribute("aria-pressed")).toBe("true")
   })
 
   it("goes back when the server refuses, in the server's words", async () => {
     api.offering.mockRejectedValue(refused("NOT_FOUND"))
-    await render(<MealOutletAvailability item={item} />)
+    await render(<MealOutletAvailability item={item} outlets={context.outlets} />)
     await click("Sold out")
     expect(button("Available")!.getAttribute("aria-pressed")).toBe("true")
     expect(toast.error).toHaveBeenCalledWith("Refused by the server")
+  })
+})
+
+describe("sold out until", () => {
+  it("sends the time as it is on the outlet's clock", async () => {
+    api.offering.mockResolvedValue({})
+    const off = { ...item, offerings: [{ ...item.offerings[0]!, isAvailable: false }] }
+    await render(<MealOutletAvailability item={off} outlets={context.outlets} />)
+    expect(document.body.textContent).toContain("Until you turn it back on")
+    await act(async () => { [...document.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Set a time"))!.click() })
+    const input = document.querySelector<HTMLInputElement>('input[type="datetime-local"]')!
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "2027-01-02T09:00"); input.dispatchEvent(new Event("input", { bubbles: true })) })
+    await click("Save")
+    expect(api.offering).toHaveBeenCalledExactlyOnceWith({ outletId: "o1", what: "offerings", id: "of1", isAvailable: false, until: "2027-01-02T09:00" })
+  })
+
+  it("says when it is back on that clock, and offers no time where there is no clock", async () => {
+    const off = { ...item, offerings: [{ ...item.offerings[0]!, isAvailable: false, soldOutUntil: "2027-01-02T06:00:00.000Z", missing: ["Size"] }] }
+    await render(<MealOutletAvailability item={off} outlets={context.outlets} />)
+    expect(document.body.textContent).toMatch(/Back .*2 Jan.*09:00/)
+    expect(document.body.textContent).toContain("too little left to choose for Size")
+    await render(<MealOutletAvailability item={off} outlets={context.outlets.map((o) => ({ ...o, timezone: null }))} />)
+    expect(document.body.textContent).not.toMatch(/Set a time|Change/)
   })
 })
 

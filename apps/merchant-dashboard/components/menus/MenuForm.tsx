@@ -1,281 +1,210 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { BookOpen, ImageIcon, ListChecks, Loader2, MapPin, Save, Check, ImageOff } from "lucide-react"
+import { BookOpen, CalendarDays, ImageIcon, ListChecks, Loader2, MapPin, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select"
-import { cn } from "@/lib/utils"
-import { FormSection, FormField } from "@/components/dashboard/form"
-import { ClientApiError } from "@/lib/api/client"
+import { Textarea } from "@/components/ui/textarea"
+import { FormField, FormSection } from "@/components/dashboard/form"
+import { errorText, isConflict } from "@/lib/menu/errors"
+import { releasePreview } from "@/lib/menu/media"
 import { formatPrice } from "@/lib/menu/money"
-import { useMenuContext } from "@/lib/queries/menu"
-import {
-  useCreateMenu, useUpdateMenu, useOutletMealsForMenu,
-  type MerchantMenuDetail, type MenuSectionGroup,
-} from "@/lib/queries/menus"
-import { MenuLogoField, type MenuLogoValue } from "./MenuLogoField"
+import { ALWAYS, scheduleDraft, scheduleOf, type ScheduleDraft } from "@/lib/menu/schedule"
+import { useAllMenuItems, type MenuContext } from "@/lib/queries/menu"
+import { useCreateMenu, useUpdateMenu, type MenuPayload, type MerchantMenu } from "@/lib/queries/menus"
+import { ConflictNotice } from "../meals/ConflictNotice"
+import { LoadFailed } from "../meals/LoadFailed"
+import type { MealImageValue } from "../meals/MealImageGallery"
+import { MenuImageField } from "./MenuImageField"
+import { ScheduleEditor } from "./ScheduleEditor"
 
 /*
- * Create or edit one menu: a location's named, branded selection of the meals
- * that location already sells.
+ * Create or edit one menu: a named set of the merchant's items, the locations
+ * that serve it, and when. It holds no price and no availability: each location
+ * keeps its own, so one menu serves several.
  *
- * A menu copies nothing about a dish. The picker lists the meals at the chosen
- * location (by their existing section) and the save sends their ids; price,
- * availability and options stay on the meal. A menu belongs to its location
- * for life, so the location is chosen once, on create.
- *
- * Validation here is a preview; the server checks ownership of the location,
- * every meal and the image on every save.
+ * A new menu is a DRAFT, and may be unfinished. The backend checks everything
+ * again; a menu that is published has to stay complete.
  */
-
-const NAME_MAX = 60
-const DESCRIPTION_MAX = 300
-
-export function MenuForm({ menu }: { menu?: MerchantMenuDetail }) {
+export function MenuForm({ context, menu }: { context: MenuContext; menu?: MerchantMenu }) {
   const router = useRouter()
-  const isEdit = !!menu
-  const { data: context, isLoading: contextLoading } = useMenuContext()
-  const createMenu = useCreateMenu()
-  const updateMenu = useUpdateMenu(menu?.id ?? "")
+  const { currency, limits } = context
+  const create = useCreateMenu()
+  const update = useUpdateMenu(menu?.id ?? "")
+  const items = useAllMenuItems()
 
-  const [outletId, setOutletId] = React.useState<string>(menu?.outlet.id ?? "")
   const [name, setName] = React.useState(menu?.name ?? "")
   const [description, setDescription] = React.useState(menu?.description ?? "")
-  const [logo, setLogo] = React.useState<MenuLogoValue | null>(
-    menu ? { storageKey: menu.imageStorageKey, url: menu.image?.url ?? null, isLocal: false } : null,
-  )
-  const [selected, setSelected] = React.useState<Set<string>>(new Set(menu?.mealIds ?? []))
-  const [errors, setErrors] = React.useState<{ outlet?: string; name?: string; logo?: string }>({})
-  const [saving, setSaving] = React.useState(false)
+  const [image, setImage] = React.useState<MealImageValue | null>(menu?.image ? { id: menu.image.id, url: menu.image.url, isLocal: false } : null)
+  const [chosen, setChosen] = React.useState(() => new Set(menu?.items.map((i) => i.id)))
+  const [schedule, setSchedule] = React.useState(() => scheduleDraft(menu?.schedule ?? ALWAYS))
+  /** The outlets serving it: null = on the menu's own schedule. */
+  const [places, setPlaces] = React.useState<Record<string, ScheduleDraft | null>>(() => menu
+    ? Object.fromEntries(menu.outlets.map((o) => [o.id, o.schedule && scheduleDraft(o.schedule)]))
+    : context.outlets.length === 1 ? { [context.outlets[0]!.id]: null } : {})
+  const [search, setSearch] = React.useState("")
+  const [nameError, setNameError] = React.useState<string>()
+  const [conflict, setConflict] = React.useState(false)
+  const saving = create.isPending || update.isPending
 
-  // A single-location merchant is never asked a question with one answer.
-  React.useEffect(() => {
-    if (!isEdit && !outletId && context?.outlets.length === 1) setOutletId(context.outlets[0]!.id)
-  }, [context, isEdit, outletId])
+  const shown = React.useRef(image)
+  React.useEffect(() => { shown.current = image }, [image])
+  React.useEffect(() => () => { if (shown.current?.isLocal) releasePreview(shown.current.url) }, [])
 
-  const { data: outletMeals, isLoading: mealsLoading, error: mealsError } = useOutletMealsForMenu(outletId || null)
+  // One closed for good stays on a menu that has it, and is offered to no other.
+  const outlets = context.outlets.filter((o) => o.status !== "DECOMMISSIONED" || o.id in places)
 
-  function chooseOutlet(id: string) {
-    setOutletId(id)
-    // Meals belong to one location; a selection from another means nothing here.
-    setSelected(new Set())
-    setErrors((e) => ({ ...e, outlet: undefined }))
-  }
-
-  function toggle(mealId: string) {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(mealId)) next.delete(mealId)
-      else next.add(mealId)
-      return next
-    })
-  }
-
-  function toggleSection(section: MenuSectionGroup, on: boolean) {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      for (const meal of section.meals) {
-        if (on) next.add(meal.mealId)
-        else next.delete(meal.mealId)
-      }
+  function toggle(ids: string[], on: boolean) {
+    setChosen((was) => {
+      const next = new Set(was)
+      for (const id of ids) if (on) next.add(id); else next.delete(id)
       return next
     })
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    const found: typeof errors = {}
-    if (!outletId) found.outlet = "Choose the location this menu is for."
-    if (!name.trim()) found.name = "Give the menu a name."
-    if (!logo) found.logo = "A menu needs an image or logo."
-    setErrors(found)
-    if (Object.keys(found).length > 0) { toast.error("Check the highlighted fields"); return }
-
-    // Only ids still at this location — the picker is the source. Until the
-    // picker has loaded, the list is NOT sent: an empty array would replace
-    // the menu's meals with nothing, while an absent one leaves them alone.
-    const available = outletMeals
-      ? new Set(outletMeals.sections.flatMap((s) => s.meals.map((m) => m.mealId)))
-      : null
-    const body = {
-      ...(isEdit ? {} : { outletId }),
-      name       : name.trim(),
-      description: description.trim() || null,
-      imageKey   : logo!.storageKey,
-      ...(available ? { mealIds: [...selected].filter((id) => available.has(id)) } : {}),
+    if (!name.trim()) { setNameError("Give the menu a name."); toast.error("Check the highlighted fields"); return }
+    const own = scheduleOf(schedule)
+    if ("problem" in own) { toast.error(own.problem); return }
+    const serving: MenuPayload["outlets"] = []
+    for (const [outletId, draft] of Object.entries(places)) {
+      const there = draft && scheduleOf(draft)
+      if (there && "problem" in there) { toast.error(`${outlets.find((o) => o.id === outletId)?.name}: ${there.problem}`); return }
+      serving.push({ outletId, schedule: there && there.schedule })
     }
-
-    setSaving(true)
+    const body: MenuPayload = {
+      name: name.trim(), description: description.trim() || null, image: !image ? null : image.isLocal ? { uploadId: image.id } : { keep: true },
+      schedule: own.schedule, itemIds: [...chosen], outlets: serving,
+    }
     try {
-      if (isEdit) {
-        await updateMenu.mutateAsync(body)
+      if (menu) {
+        await update.mutateAsync({ ...body, expectedUpdatedAt: menu.updatedAt })
+        setConflict(false)
         toast.success("Menu saved")
         router.refresh()
       } else {
-        const created = await createMenu.mutateAsync(body)
-        toast.success("Menu created")
-        router.push(`/menus/${created.id}`)
+        const made = await create.mutateAsync(body)
+        toast.success("Saved as a draft")
+        router.push(`/menus/${made.id}`)
       }
     } catch (err) {
-      toast.error(err instanceof ClientApiError ? err.message : "Couldn't save the menu")
-    } finally {
-      setSaving(false)
+      if (isConflict(err)) setConflict(true)
+      else toast.error(errorText(err, "Couldn't save the menu"))
     }
   }
 
-  if (contextLoading || !context) {
-    return <div className="space-y-4">{[0, 1].map((i) => <Skeleton key={i} className="h-48 w-full rounded-2xl" />)}</div>
-  }
-
-  if (context.outlets.length === 0) {
-    return (
-      <div className="dash-card p-8 text-center">
-        <h2 className="text-sm font-semibold text-foreground">Add a location first</h2>
-        <p className="mx-auto mt-1 max-w-sm text-xs text-muted-foreground">A menu belongs to one of your locations.</p>
-        <Button asChild className="mt-4 rounded-full"><Link href="/outlets/create">Add a location</Link></Button>
-      </div>
-    )
-  }
-
-  const sections = outletMeals?.sections ?? []
-  const currency = outletMeals?.currency ?? context.currency
+  /* Until the list is there, and whatever it leaves out, what the menu holds is
+   * kept: only a tick changes it. */
+  const all = (items.data ?? []).filter((i) => i.status !== "ARCHIVED" || chosen.has(i.id))
+  const matching = all.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const sections = [...context.sections, { id: null, name: "Not in a section" }]
+    .map((s) => ({ ...s, items: matching.filter((i) => (i.section?.id ?? null) === s.id) })).filter((s) => s.items.length > 0)
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {conflict && <ConflictNotice onReload={() => { setConflict(false); router.refresh() }} />}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <FormSection icon={BookOpen} title="The menu" description="What this menu is called at its location.">
-          <FormField label="Location" required error={errors.outlet}
-            hint={isEdit ? "A menu stays with the location it was made for." : "Which of your locations this menu is for."}>
-            {isEdit ? (
-              <p className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-                <MapPin aria-hidden className="size-4 text-muted-foreground" /> {menu!.outlet.name}
-              </p>
-            ) : (
-              <Select value={outletId} onValueChange={chooseOutlet}>
-                <SelectTrigger aria-label="Location" className="w-full"><SelectValue placeholder="Choose a location" /></SelectTrigger>
-                <SelectContent>
-                  {context.outlets.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            )}
+        <FormSection icon={BookOpen} title="The menu" description="What this menu is called, wherever it is served.">
+          <FormField label="Name" required counter={`${name.length}/${limits.menuName}`} error={nameError} hint="For example Breakfast, All day or Weekend specials.">
+            <Input value={name} maxLength={limits.menuName} placeholder="Breakfast" onChange={(e) => { setName(e.target.value); setNameError(undefined) }} />
           </FormField>
-
-          <FormField label="Name" required counter={`${name.length}/${NAME_MAX}`} error={errors.name}
-            hint="For example Breakfast, All day or Weekend specials.">
-            <Input value={name} maxLength={NAME_MAX} placeholder="Breakfast"
-              onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })) }} />
-          </FormField>
-
-          <FormField label="Description" counter={`${description.length}/${DESCRIPTION_MAX}`}
-            hint="Optional. What this menu is for, in a line or two.">
-            <Textarea value={description} maxLength={DESCRIPTION_MAX} className="min-h-20"
-              placeholder="Served 7–11am, Monday to Saturday." onChange={(e) => setDescription(e.target.value)} />
+          <FormField label="Description" counter={`${description.length}/${limits.menuDescription}`} hint="What this menu is for, in a line or two.">
+            <Textarea value={description} maxLength={limits.menuDescription} className="min-h-20" onChange={(e) => setDescription(e.target.value)} />
           </FormField>
         </FormSection>
-
-        <FormSection icon={ImageIcon} title="Image or logo" description="Shown wherever this menu is shown.">
-          <MenuLogoField value={logo} disabled={saving} error={errors.logo}
-            onChange={(v) => { setLogo(v); setErrors((x) => ({ ...x, logo: undefined })) }} />
+        <FormSection icon={ImageIcon} title="Picture" description="Shown wherever this menu is shown.">
+          <MenuImageField value={image} onChange={setImage} disabled={saving} />
         </FormSection>
       </div>
 
-      <FormSection
-        icon={ListChecks}
-        title="Meals on this menu"
-        description="Choose from the meals already sold at this location. Prices, availability and options come from each meal."
-        aside={outletId ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{selected.size} chosen</span> : undefined}
-      >
-        {!outletId ? (
-          <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-            Choose a location to see its meals.
-          </p>
-        ) : mealsLoading ? (
-          <Skeleton className="h-32 w-full" />
-        ) : mealsError ? (
-          <p role="alert" className="rounded-xl border border-destructive/40 px-4 py-4 text-sm text-destructive">
-            Couldn&apos;t load this location&apos;s meals. The request failed rather than coming back empty — try again.
-          </p>
-        ) : sections.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-            This location doesn&apos;t sell any meals yet. <Link href="/meals/create" className="font-medium text-primary hover:underline">Add a meal</Link> and
-            choose this location under &ldquo;Where it&apos;s sold&rdquo;.
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {sections.map((section) => {
-              const ids = section.meals.map((m) => m.mealId)
-              const allOn = ids.every((id) => selected.has(id))
-              const label = section.name ?? "Not in a section"
-              return (
-                <fieldset key={section.id ?? "none"} className="space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</legend>
-                    <button type="button" onClick={() => toggleSection(section, !allOn)}
-                      className="cursor-pointer text-xs font-medium text-primary hover:underline">
-                      {allOn ? "Clear" : "Select all"}
-                      <span className="sr-only"> in {label}</span>
-                    </button>
-                  </div>
-                  <ul className="grid gap-2 sm:grid-cols-2">
-                    {section.meals.map((meal) => {
-                      const on = selected.has(meal.mealId)
-                      return (
-                        <li key={meal.mealId}>
-                          <label className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 transition-colors",
-                            on ? "border-primary/50 bg-primary/5" : "border-border hover:bg-muted/40",
-                          )}>
-                            <input type="checkbox" checked={on} onChange={() => toggle(meal.mealId)}
-                              className="size-4 shrink-0 cursor-pointer accent-[var(--primary)]" />
-                            <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
-                              {meal.image
-                                // eslint-disable-next-line @next/next/no-img-element -- public master
-                                ? <img src={meal.image.url} alt="" className="size-full object-cover" />
-                                : <ImageOff aria-hidden className="size-4 text-muted-foreground" />}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-foreground">{meal.name}</span>
-                              <span className="block truncate text-xs text-muted-foreground">
-                                {formatPrice(meal.priceMinor, currency)}
-                                {!meal.isAvailable && " · off right now"}
-                                {meal.isArchived && " · archived"}
-                              </span>
-                            </span>
-                            {on && <Check aria-hidden className="size-4 shrink-0 text-primary" />}
-                          </label>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </fieldset>
-              )
-            })}
-          </div>
-        )}
+      <FormSection icon={CalendarDays} title="When it's served" description="On each location's own clock, and only while the location is open.">
+        <ScheduleEditor value={schedule} onChange={setSchedule} name="this menu" disabled={saving} />
       </FormSection>
 
-      <div className="rounded-2xl border border-border bg-card px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            <span className="text-destructive">*</span> Required. Menus are for your team for now — customers don&apos;t see them yet.
-          </p>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" className="rounded-full" disabled={saving} onClick={() => router.push("/menus")}>
-              Cancel
-            </Button>
-            <Button type="submit" className="gap-1.5 rounded-full" disabled={saving}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-              {saving ? "Saving…" : isEdit ? "Save changes" : "Create menu"}
-            </Button>
-          </div>
+      <FormSection icon={MapPin} title="Where it's served" description="One menu can serve several locations. One of them can keep times of its own.">
+        {outlets.length === 0 && <p className="text-sm text-muted-foreground">You have no location yet. Save the menu now and choose where it&apos;s served later.</p>}
+        <ul className="space-y-2">
+          {outlets.map((o) => {
+            const on = o.id in places
+            const draft = places[o.id] ?? null
+            return (
+              <li key={o.id} className="space-y-3 rounded-xl border border-border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex min-w-0 flex-1 basis-48 cursor-pointer items-center gap-3">
+                    <input type="checkbox" checked={on} disabled={saving} className="size-4 shrink-0 cursor-pointer accent-[var(--primary)]"
+                      onChange={() => setPlaces((was) => on ? Object.fromEntries(Object.entries(was).filter(([id]) => id !== o.id)) : { ...was, [o.id]: null })} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-foreground">{o.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{o.status === "DECOMMISSIONED" ? "Closed for good" : o.address}</span>
+                    </span>
+                  </label>
+                  {on && (
+                    <Button type="button" variant="ghost" size="sm" disabled={saving}
+                      onClick={() => setPlaces((was) => ({ ...was, [o.id]: draft ? null : structuredClone(schedule) }))}>
+                      {draft ? "Use the menu's times" : "Set its own times"}<span className="sr-only"> at {o.name}</span>
+                    </Button>
+                  )}
+                </div>
+                {draft && <ScheduleEditor value={draft} onChange={(d) => setPlaces((was) => ({ ...was, [o.id]: d }))} name={o.name} disabled={saving} />}
+              </li>
+            )
+          })}
+        </ul>
+      </FormSection>
+
+      <FormSection icon={ListChecks} title="Items on this menu" description="Prices, options and what is sold out stay each location's own. A location shows only the items it sells."
+        aside={<span className="shrink-0 text-xs tabular-nums text-muted-foreground">{chosen.size} chosen</span>}>
+        {items.isLoading ? <Skeleton className="h-32 w-full" />
+          : items.isError ? <LoadFailed what="items" onRetry={() => void items.refetch()} />
+          : all.length === 0 ? <p className="text-sm text-muted-foreground">You have no items yet. Add them under Meals first.</p>
+          : (
+            <>
+              <Input type="search" aria-label="Find an item" placeholder="Find an item" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {sections.length === 0 && <p className="text-sm text-muted-foreground">No item matches that.</p>}
+              {sections.map((s) => {
+                const ids = s.items.map((i) => i.id)
+                const every = ids.every((id) => chosen.has(id))
+                return (
+                  <fieldset key={s.id ?? "none"} className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <legend className="text-xs font-medium text-muted-foreground">{s.name}</legend>
+                      <button type="button" disabled={saving} onClick={() => toggle(ids, !every)} className="cursor-pointer text-xs font-medium text-primary hover:underline">
+                        {every ? "Clear" : "Select all"}<span className="sr-only"> in {s.name}</span>
+                      </button>
+                    </div>
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {s.items.map((i) => (
+                        <li key={i.id}>
+                          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-2.5 hover:bg-muted/40 has-[input:checked]:border-primary/50 has-[input:checked]:bg-primary/5">
+                            <input type="checkbox" checked={chosen.has(i.id)} disabled={saving} onChange={() => toggle([i.id], !chosen.has(i.id))} className="size-4 shrink-0 cursor-pointer accent-[var(--primary)]" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-foreground">{i.name}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {formatPrice(i.basePriceMinor, currency)}{i.isCombo && " · combo"}{i.status !== "ACTIVE" && ` · ${i.status === "DRAFT" ? "draft" : "archived"}`}
+                              </span>
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </fieldset>
+                )
+              })}
+            </>
+          )}
+      </FormSection>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+        <p className="text-xs text-muted-foreground"><span className="text-destructive">*</span> Required. {menu ? "Saving changes this menu at every location that serves it." : "A draft can be finished later."}</p>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" className="rounded-full" disabled={saving} onClick={() => router.push("/menus")}>Cancel</Button>
+          <Button type="submit" className="rounded-full" disabled={saving}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{menu ? "Save changes" : "Save as draft"}
+          </Button>
         </div>
       </div>
     </form>

@@ -15,7 +15,9 @@ import { RelationCard } from "@/components/meals/RelationCard"
 import { ListingGallery } from "@/components/meals/ListingGallery"
 import { EscalationResolveButton } from "@/components/meals/EscalationResolveButton"
 import { GroupCard } from "@/components/meals/GroupCard"
-import { allergenText } from "@/components/meals/catalogue-words"
+import { ComboSlots } from "@/components/meals/ComboSlots"
+import { allergenText, priceRuleText } from "@/components/meals/catalogue-words"
+import { outletTime } from "@/lib/merchants/outletCodes"
 import { formatMenuPrice, type AdminOfferingDetail } from "@/types"
 
 export const metadata: Metadata = { title: "Listing" }
@@ -153,7 +155,8 @@ export default async function MealListingDetailPage({ params }: Props) {
                     <p className="text-lg font-semibold tabular-nums text-foreground">
                       {price(listing.listPriceMinor)}
                       <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        {listing.priceSource === "outlet" ? `this outlet's price · item ${price(definition.basePriceMinor)}` : "the item's price"}
+                        {listing.price.mode === "INHERITED" ? "the item's price"
+                          : `${priceRuleText(listing.price, listing.currency)} · item ${price(definition.basePriceMinor)}`}
                       </span>
                     </p>
                   </div>
@@ -184,14 +187,18 @@ export default async function MealListingDetailPage({ params }: Props) {
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-border/70 pt-4">
+              {definition.isCombo && (
+                <div className="border-t border-border/70 pt-4"><ComboSlots slots={definition.slots} currency={listing.currency} /></div>
+              )}
+
+              {!definition.isCombo && <div className="space-y-3 border-t border-border/70 pt-4">
                 <SectionTitle hint={definition.groups.length > 0 ? "Prices are added to the item's" : undefined}>Options</SectionTitle>
                 {definition.groups.length === 0 ? (
                   <p className="text-sm text-muted-foreground">This item has no options.</p>
                 ) : definition.groups.map((g) => (
                   <GroupCard key={g.id} group={g} currency={listing.currency} held={g.reviewStatus === "FLAGGED" || g.reviewStatus === "MANUALLY_REJECTED"} />
                 ))}
-              </div>
+              </div>}
             </>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -215,7 +222,7 @@ export default async function MealListingDetailPage({ params }: Props) {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                 <span>
                   Nothing on the listing, its item or its outlet keeps it off the marketplace.
-                  {!listing.isAvailable && " It is sold out today, so customers see it greyed out and cannot order it."}
+                  {!listing.isAvailable && " It is sold out, so customers see it greyed out and cannot order it."}
                 </span>
               </div>
             ) : (
@@ -233,6 +240,7 @@ export default async function MealListingDetailPage({ params }: Props) {
 
             <dl className="divide-y divide-border/60">
               <Row label="Merchant availability"><span className={merchantState.badge}>{merchantState.label}</span></Row>
+              {listing.soldOutUntil && <Row label="Back on sale">{outletTime(listing.soldOutUntil, "UTC")} UTC</Row>}
               <Row label="Visibility">
                 {listing.adminHiddenAt ? <>Hidden <span className="text-xs text-muted-foreground">since {when(listing.adminHiddenAt)}</span></> : "Visible"}
               </Row>

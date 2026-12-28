@@ -3,7 +3,7 @@ import type { MerchantOutletDetail, OutletAvailability } from "@repo/types/merch
 import { openingLine, overridePeriods, tradingLabel, tradingNotes } from "./trading"
 
 const trading = (over: Partial<OutletAvailability> = {}): OutletAvailability => ({
-  operational: true, reasons: [], acceptingOrders: true, open: true, closedBecause: null, mode: "AUTO", modeUntil: null,
+  operational: true, reasons: [], acceptingOrders: true, open: true, closedBecause: null, mode: "AUTO", modeUntil: null, modeReason: null,
   opensAt: null, closesAt: "2026-12-24T18:00:00.000Z", timezone: "Africa/Nairobi", longestOverrideMinutes: null, ...over,
 })
 const outlet = (over: Partial<MerchantOutletDetail>) =>

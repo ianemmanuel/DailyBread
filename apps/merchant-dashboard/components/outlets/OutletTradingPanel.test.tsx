@@ -16,7 +16,7 @@ import { OutletTradingPanel } from "./OutletTradingPanel"
 import { OutletHoursCard } from "./OutletHoursCard"
 
 const open: OutletAvailability = {
-  operational: true, reasons: [], acceptingOrders: true, open: true, closedBecause: null, mode: "AUTO", modeUntil: null,
+  operational: true, reasons: [], acceptingOrders: true, open: true, closedBecause: null, mode: "AUTO", modeUntil: null, modeReason: null,
   opensAt: null, closesAt: "2026-12-24T18:00:00.000Z", timezone: "Africa/Nairobi", longestOverrideMinutes: null,
 }
 const outlet = (availability: OutletAvailability, over: Partial<MerchantOutletDetail> = {}) => ({
@@ -42,9 +42,25 @@ async function press(availability: OutletAvailability) {
 beforeEach(() => { clientFetch.mockClear(); refresh.mockClear() })
 
 describe("OutletTradingPanel", () => {
-  it("closes an open outlet, with no end of its own so the schedule reopens it", async () => {
-    expect(await press(open)).toEqual({ label: "Close now", url: "/api/outlets/o1/availability", method: "PUT", body: { mode: "FORCE_CLOSED" } })
+  it("closes an open outlet only once it is told why, with no end of its own so the schedule reopens it", async () => {
+    const root = createRoot(document.body.appendChild(document.createElement("div")))
+    const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === label)!
+    await act(async () => { root.render(<OutletTradingPanel outlet={outlet(open)} canControl />) })
+    await act(async () => { button("Close now").click() })
+    expect(clientFetch).not.toHaveBeenCalled()
+    expect(button("Close outlet").disabled).toBe(true)
+    const why = document.querySelector<HTMLInputElement>('input[aria-label="Why it is closed"]')!
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(why, "Power cut"); why.dispatchEvent(new Event("input", { bubbles: true })) })
+    await act(async () => { button("Close outlet").click() })
+    act(() => root.unmount())
+    const [url, init] = clientFetch.mock.calls[0] as [string, { method: string; body: string }]
+    expect([url, init.method, JSON.parse(init.body)]).toEqual(["/api/outlets/o1/availability", "PUT", { mode: "FORCE_CLOSED", reason: "Power cut" }])
     expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows its people why it is closed", () => {
+    const shut = { ...open, open: false, acceptingOrders: false, mode: "FORCE_CLOSED" as const, modeReason: "Power cut" }
+    expect(renderToStaticMarkup(<OutletTradingPanel outlet={outlet(shut)} canControl />)).toContain("Power cut")
   })
 
   it("opens a closed one, and undoes any choice by following the hours again", async () => {

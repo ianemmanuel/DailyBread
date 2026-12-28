@@ -1,113 +1,129 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { clientFetch } from "@/lib/api/client"
-import type { MenuCurrency } from "@/lib/menu/money"
-import type { MenuItem } from "@/lib/queries/menu"
+import type { ItemStatus, MenuItem, MenuItemImage, MenuOutletOption, PendingChange, PriceRule, Ref, Versioned, Acknowledged } from "./menu"
+import { send, useMenuWrite } from "./menu"
 
 /*
- * Merchant MENUS — an outlet's named, branded selection of the meals it already
- * sells. Not MenuSection (a merchant-wide heading) and not MenuItem (the dish):
- * a menu references the outlet's Meal rows and copies nothing about them.
+ * MENUS, SCHEDULED CHANGES and what ONE OUTLET does its own way, as the Go
+ * backend serves them (backend/docs/catalogue.md).
  *
- * Every read and write goes through /api/menus/** to the backend, which checks
- * the outlet is the caller's on every call. Nothing here decides ownership.
+ * A menu is the merchant's: a named set of items, the outlets that serve it and
+ * when. It holds no price and no availability: those are the outlet's. Customers
+ * do not see menus, an outlet's section arrangement or combos yet (Part 3).
  */
 
-export interface MenuImage {
-  url        : string
-  width      : number
-  height     : number
-  blurDataUrl: string
+export type MenuStatus = "DRAFT" | "PUBLISHED" | "RETIRED"
+
+/** "HH:mm" on the outlet's clock. An end at or before the start is the next day; 00:00 to 00:00 is all day. */
+export interface MenuHours { openTime: string; closeTime: string }
+
+export interface MenuSchedule {
+  alwaysOn: boolean
+  windows : (MenuHours & { dayOfWeek: string })[]
+  /** Dates that differ from the week: other hours, or none. */
+  dates   : { date: string; hours: MenuHours[] }[]
 }
 
-/** One meal as a menu (or the picker) shows it — read from the meal itself. */
-export interface MenuMealRow {
-  mealId      : string
-  menuItemId  : string
-  name        : string
-  portionSize : string | null
-  /** The outlet's list price: its override, else the dish's base price. */
-  priceMinor  : number
-  isAvailable : boolean
-  isArchived  : boolean
-  reviewStatus: MenuItem["reviewStatus"]
-  adminStatus : string
-  image       : MenuImage | null
-  section     : { id: string; name: string } | null
+export interface MenuOutlet extends MenuOutletOption {
+  /** Its own schedule; null = the menu's. */
+  schedule: MenuSchedule | null
+  /** What the schedule says there now; null unless the menu is published. */
+  serving : { now: boolean; until: string | null; nextAt: string | null } | null
 }
 
-/** Meals grouped by the dish's existing section, in the merchant's order. */
-export interface MenuSectionGroup {
-  id   : string | null
-  name : string | null
-  meals: MenuMealRow[]
+export interface MerchantMenu extends Ref {
+  description  : string | null
+  status       : MenuStatus
+  image        : MenuItemImage | null
+  schedule     : MenuSchedule
+  items        : (Ref & { status: ItemStatus; isCombo: boolean })[]
+  outlets      : MenuOutlet[]
+  pendingChange: PendingChange | null
+  createdAt    : string
+  updatedAt    : string
 }
 
-export interface MerchantMenu {
-  id             : string
-  name           : string
-  description    : string | null
-  outlet         : { id: string; name: string }
-  /** The current logo's key — sent back on save to mean "keep it". */
-  imageStorageKey: string
-  image          : MenuImage | null
-  mealCount      : number
-  createdAt      : string
-  updatedAt      : string
+export interface MenuPayload {
+  name       : string
+  description: string | null
+  image      : null | { keep: true } | { uploadId: string }
+  schedule   : MenuSchedule
+  itemIds    : string[]
+  outlets    : { outletId: string; schedule: MenuSchedule | null }[]
 }
 
-export interface MerchantMenuDetail extends MerchantMenu {
-  currency: MenuCurrency
-  mealIds : string[]
-  sections: MenuSectionGroup[]
+export const useCreateMenu = () => useMenuWrite((body: MenuPayload) => send<MerchantMenu>("POST", "/menus", body))
+
+export const useUpdateMenu = (menuId: string) =>
+  useMenuWrite((body: MenuPayload & Versioned) => send<MerchantMenu>("PUT", `/menus/${menuId}`, body))
+
+export const useSetMenuStatus = (menuId: string) =>
+  useMenuWrite((body: { status: "PUBLISHED" | "RETIRED" } & Versioned & Acknowledged) =>
+    send<MerchantMenu>("POST", `/menus/${menuId}/status`, body))
+
+// ─── Scheduled changes ───────────────────────────────────────────────────────
+
+export type ScheduledStatus = "PENDING" | "APPLIED" | "CANCELLED" | "FAILED"
+
+export interface ScheduledChange extends PendingChange {
+  status   : ScheduledStatus
+  menu     : Ref | null
+  item     : Ref | null
+  outlet   : Ref | null
+  endedAt  : string | null
+  /** Why it did not happen. Nothing was changed. */
+  failure  : { code: string; message: string } | null
+  createdAt: string
 }
 
-export interface OutletMealsForMenu {
-  outlet  : { id: string; name: string }
-  currency: MenuCurrency
-  sections: MenuSectionGroup[]
+export interface ScheduledChangeList { scheduledChanges: ScheduledChange[]; total: number; page: number; pageSize: number; totalPages: number }
+
+/** `at` is on the outlet's clock for a change at one outlet, else on `timezone`,
+ *  which is only needed when the merchant's outlets keep different clocks. */
+export interface NewScheduledChange {
+  kind     : PendingChange["kind"]
+  menuId  ?: string
+  itemId  ?: string
+  outletId?: string
+  price   ?: PriceRule
+  at       : string
+  timezone?: string
 }
 
-export interface UpsertMenuRequest {
-  /** Create only; the backend refuses a change on update. */
-  outletId?   : string
-  name        : string
-  description : string | null
-  /** A fresh staged upload, or the current `imageStorageKey` to keep it. */
-  imageKey    : string
-  /** Absent leaves the menu's meals as they are; a list replaces them. */
-  mealIds    ?: string[]
+export const useScheduleChange = () =>
+  useMenuWrite((body: NewScheduledChange) => send<ScheduledChange>("POST", "/scheduled-changes", body))
+
+export const useCancelScheduled = () =>
+  useMenuWrite((changeId: string) => send<ScheduledChange>("DELETE", `/scheduled-changes/${changeId}`))
+
+// ─── One outlet's own catalogue ──────────────────────────────────────────────
+
+/** A choice or an add-on at the outlet. */
+export interface OutletChoice extends Ref {
+  groupName        ?: string
+  isAvailable       : boolean
+  soldOutUntil      : string | null
+  /** Switched off for every outlet, which no outlet can undo. */
+  soldOutEverywhere : boolean
 }
 
-export const menusKeys = {
-  all        : ["menus"] as const,
-  one        : (id: string) => ["menus", id] as const,
-  outletMeals: (outletId: string) => ["menus", "outlet-meals", outletId] as const,
+/** `order` is null while the outlet follows the merchant's own. */
+export interface SectionArrangement { order: string[] | null; hidden: string[] }
+
+export interface OutletMenu {
+  outlet     : MenuOutletOption
+  /** In this outlet's order. */
+  sections   : (Ref & { hidden: boolean })[]
+  arrangement: SectionArrangement
+  /** Each with only this outlet's offering. */
+  items      : MenuItem[]
+  choices    : OutletChoice[]
+  addOns     : OutletChoice[]
 }
 
-export function useOutletMealsForMenu(outletId: string | null) {
-  return useQuery({
-    queryKey: menusKeys.outletMeals(outletId ?? ""),
-    queryFn : () => clientFetch<OutletMealsForMenu>(`/api/menus/outlet-meals?outletId=${encodeURIComponent(outletId!)}`),
-    enabled : !!outletId,
-  })
-}
+export const useArrangeSections = (outletId: string) =>
+  useMenuWrite((body: SectionArrangement & { expected: SectionArrangement }) => send("PUT", `/outlets/${outletId}/sections`, body))
 
-export function useCreateMenu() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: UpsertMenuRequest) =>
-      clientFetch<MerchantMenuDetail>("/api/menus", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess : () => queryClient.invalidateQueries({ queryKey: menusKeys.all }),
-  })
-}
-
-export function useUpdateMenu(menuId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (body: UpsertMenuRequest) =>
-      clientFetch<MerchantMenuDetail>(`/api/menus/${menuId}`, { method: "PUT", body: JSON.stringify(body) }),
-    onSuccess : () => queryClient.invalidateQueries({ queryKey: menusKeys.all }),
-  })
-}
+export const useMoveOffering = (outletId: string) =>
+  useMenuWrite(({ offeringId, ...body }: { offeringId: string; sectionId: string | null; expected: string | null }) =>
+    send("PUT", `/outlets/${outletId}/offerings/${offeringId}/section`, body))

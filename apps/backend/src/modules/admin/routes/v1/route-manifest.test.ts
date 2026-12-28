@@ -128,8 +128,6 @@ describe("admin route manifest", () => {
     // Items, listings, groups, add-ons and escalations are the Go backend's
     // (/catalogue); their gates are its route table.
     expect(meals).toEqual({
-      "GET /merchants/meals/menus"               : [R],
-      "GET /merchants/meals/menus/:menuId"       : [R],
       "GET /merchants/meals/reasons/library"     : [R],
       "GET /merchants/meals/reasons/library/:id" : [R],
       // either key; the service then requires the key governing the requested action

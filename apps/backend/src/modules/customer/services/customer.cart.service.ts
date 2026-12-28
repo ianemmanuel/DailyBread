@@ -8,7 +8,8 @@ import type {
   PriceCartRequest, PricedCart, PricedCartLine, CartProblem,
 } from "@repo/types/backend"
 import {
-  SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE, CUSTOMER_GROUPS_SELECT, customerGroups, effectiveListPriceMinor, MEAL_IMAGE_SELECT, presentMealImage,
+  SELLABLE_MEAL_WHERE, SELLABLE_MENU_ITEM_WHERE, CUSTOMER_GROUPS_SELECT, customerGroups, canBeChosen, loadSoldOutHere,
+  effectiveListPriceMinor, isInStock, OUTLET_PRICE_SELECT, MEAL_IMAGE_SELECT, presentMealImage,
   bestOrderOffer, bestPercentageOffer, offerAppliesNow, offerLabel, type OfferRow,
 } from "@/modules/meals"
 import { assertSellableOutlet } from "./customer.storefront.service"
@@ -82,7 +83,10 @@ export async function priceCustomerCart(
   }
 
   // One query for every dish in the basket, never one per line.
-  const items = await loadCartItems(outlet.merchantId, outlet.id, lines.map((l) => l.menuItemId))
+  const [items, soldOut] = await Promise.all([
+    loadCartItems(outlet.merchantId, outlet.id, lines.map((l) => l.menuItemId)),
+    loadSoldOutHere(outlet.id, now),
+  ])
   const itemsById = new Map(items.map((item) => [item.id, item]))
 
   const offers = await loadMerchantOffers(outlet.merchantId)
@@ -111,7 +115,8 @@ export async function priceCustomerCart(
     }
 
     const meal = item.outletMeals[0]
-    if (!meal || meal.isAvailable === false) {
+    const groups = customerGroups(item.modifierGroups, soldOut)
+    if (!meal || !isInStock(meal, now) || !canBeChosen(groups)) {
       problems.push({
         code: "ITEM_UNAVAILABLE", message: `${item.name} is sold out right now.`,
         lineIndex: index, menuItemId: item.id,
@@ -125,8 +130,6 @@ export async function priceCustomerCart(
      * belongs to a group it does not, which is exactly how a "pick one" rule
      * gets bypassed.
      */
-    const groups = customerGroups(item.modifierGroups)
-
     const optionIndex = new Map<string, { option: typeof groups[number]["options"][number]; groupId: string }>()
     for (const group of groups) {
       for (const option of group.options) optionIndex.set(option.id, { option, groupId: group.id })
@@ -205,8 +208,8 @@ export async function priceCustomerCart(
     resolvedItems.push({
       menuItemId    : item.id,
       name          : item.name,
-      // The outlet's own price where it has one, otherwise the catalog price.
-      unitPriceMinor: effectiveListPriceMinor(item.basePriceMinor, meal.priceMinorOverride),
+      // As the outlet prices it.
+      unitPriceMinor: effectiveListPriceMinor(item.basePriceMinor, meal),
       taxCategoryId : item.taxCategoryId,
       options       : chosen.map(({ groupId: _groupId, ...option }) => option),
     })
@@ -379,7 +382,7 @@ async function loadCartItems(merchantId: string, outletId: string, menuItemIds: 
       images: { ...MEAL_IMAGE_SELECT, take: 1 },
       outletMeals: {
         where : { outletId, deletedAt: null },
-        select: { isAvailable: true, priceMinorOverride: true },
+        select: { isAvailable: true, soldOutUntil: true, ...OUTLET_PRICE_SELECT },
       },
       modifierGroups: CUSTOMER_GROUPS_SELECT,
     },

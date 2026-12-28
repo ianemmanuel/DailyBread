@@ -618,6 +618,65 @@ async function main() {
     check("…and someone else's address is not found there either", mealsNotMine.code === "ADDRESS_NOT_FOUND", mealsNotMine)
 
     await prisma.discount.deleteMany({ where: { id: { in: [dTarget.id, dCeiling.id] } } })
+
+    // ════════════════════════════════════════════════════════════════════
+    console.log("\n  ── 9. what one outlet does its own way (Go docs/menu/PLAN.md Part 2)\n")
+
+    const own = (extra: Json) => prisma.meal.update({ where: { id: mPlateFar.id }, data: extra })
+    const listAt = (price: number): View => ({ price, was: null, offer: null, label: null })
+    await own({ priceMinorOverride: null, priceAdjustmentBps: 1255 })
+    await agree("a percentage more, rounded half up (10000 → 11255)", mPlateFar.id, plate.id, oFar.id, listAt(11255))
+    await own({ priceAdjustmentBps: null, priceAdjustmentMinor: -750 })
+    await agree("a fixed amount less (10000 → 9250)", mPlateFar.id, plate.id, oFar.id, listAt(9250))
+    await prisma.menuItem.update({ where: { id: plate.id }, data: { basePriceMinor: 11000 } })
+    await agree("…which follows the dish's own price (11000 → 10250)", mPlateFar.id, plate.id, oFar.id, listAt(10250))
+
+    const shown = async (mealId: string, outletId: string) => {
+      const inFeed = mealIds(await cityMeals()).includes(mealId)
+      const item = (((await get(`/outlets/${outletId}`)).json.data?.sections ?? []) as Json[])
+        .flatMap((x) => x.items as Json[]).find((i) => i.mealId === mealId)
+      const detail = (await get(`/meals/${mealId}`)).json.data as Json | undefined
+      return { inFeed, store: item?.isAvailable as boolean | undefined, detail: detail?.isAvailable as boolean | undefined, item }
+    }
+    const cartOf = async (menuItemId: string, outletId: string, selectedOptionIds: string[] = []) =>
+      (await priceCustomerCart({ outletId, lines: [{ menuItemId, quantity: 1, selectedOptionIds }] })).problems.map((x) => x.code).join()
+    const sellable = (x: Awaited<ReturnType<typeof shown>>) => x.inFeed && x.store === true && x.detail === true
+    const soldOut  = (x: Awaited<ReturnType<typeof shown>>) => !x.inFeed && x.store === false && x.detail === false
+
+    const until = (ms: number) => prisma.meal.update({ where: { id: mSoup.id }, data: { isAvailable: false, soldOutUntil: new Date(Date.now() + ms) } })
+    await until(3_600_000)
+    check("sold out until later: out of the feed, greyed elsewhere, refused by the cart",
+      soldOut(await shown(mSoup.id, oNear.id)) && await cartOf(soup.id, oNear.id) === "ITEM_UNAVAILABLE")
+    await until(-1000)
+    check("…and back when its time comes, with nothing having run",
+      sellable(await shown(mSoup.id, oNear.id)) && await cartOf(soup.id, oNear.id) === "")
+
+    const large = await prisma.modifierOption.findFirstOrThrow({ where: { groupId: size.id, name: "Large" } })
+    const out = (outletId: string, optionId: string, untilAt: Date | null = null) =>
+      prisma.outletChoiceSoldOut.create({ data: { outletId, optionId, merchantId: merchant.id, until: untilAt } })
+    await out(oFar.id, regular.id)
+    const oneOut = await shown(mPlateFar.id, oFar.id)
+    const choices = (oneOut.item?.modifierGroups?.[0]?.options ?? []) as Json[]
+    check("a choice sold out at one outlet is marked there, and the dish still sells",
+      sellable(oneOut) && choices.find((o) => o.id === regular.id)?.isAvailable === false && choices.find((o) => o.id === large.id)?.isAvailable === true, choices)
+    check("…refused by the cart there, taken at the other outlet",
+      (await cartOf(plate.id, oFar.id, [regular.id])).startsWith("OPTION_UNAVAILABLE") && await cartOf(plate.id, oNear.id, [regular.id]) === "")
+    const last = await out(oFar.id, large.id)
+    check("nothing left of a compulsory choice: the dish is sold out there, and only there",
+      soldOut(await shown(mPlateFar.id, oFar.id)) && await cartOf(plate.id, oFar.id, [large.id]) === "ITEM_UNAVAILABLE" && sellable(await shown(mPlateNear.id, oNear.id)))
+    await prisma.outletChoiceSoldOut.update({ where: { outletId_optionId: { outletId: last.outletId, optionId: last.optionId } }, data: { until: new Date(Date.now() - 1000) } })
+    check("…until one is back", sellable(await shown(mPlateFar.id, oFar.id)))
+
+    await prisma.outletAddOnSoldOut.create({ data: { outletId: oNear.id, addOnId: bacon.id, merchantId: merchant.id } })
+    const extrasNow = ((await shown(mSoup.id, oNear.id)).item?.modifierGroups?.[0]?.options ?? []) as Json[]
+    check("an add-on sold out at an outlet is marked, and the dish still sells",
+      extrasNow[0]?.isAvailable === false && extrasNow[1]?.isAvailable === true && sellable(await shown(mSoup.id, oNear.id)), extrasNow)
+
+    const combo = await dish("Combo", 9000, { isCombo: true })
+    const mCombo = await meal(oNear.id, combo.id)
+    check("a combo is nowhere yet: feed, storefront, detail, cart",
+      !mealIds(await cityMeals()).includes(mCombo.id) && (await shown(mCombo.id, oNear.id)).item === undefined
+        && (await get(`/meals/${mCombo.id}`)).status === 404 && await cartOf(combo.id, oNear.id) === "ITEM_UNAVAILABLE")
     server.close()
   } finally {
     server.close()
