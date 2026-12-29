@@ -1920,7 +1920,6 @@ model Outlet {
   city                     City                        @relation(fields: [cityId], references: [id], onDelete: Restrict)
   meals                    Meal[]
   mealPlans                MealPlan[]
-  menus                    Menu[]
   catalogueMenus           CatalogueMenuOutlet[]
   menuSections             OutletSection[]
   catalogue                OutletCatalogue[]
@@ -2423,9 +2422,6 @@ model MenuItem {
   //* The merchant's own switch: a DRAFT is unfinished and never sold, an ACTIVE
   //* item is on the menu where it is offered, an ARCHIVED one nowhere.
   status          MenuItemStatus @default(DRAFT)
-  //* Superseded by `status` and frozen as it was at the cutover: nothing reads or
-  //* writes it. The Go backend's catalogue_foundation_contract migration drops it.
-  isArchived      Boolean @default(false)
   //* What kind of thing it is, from the platform's list. Needed to go on the menu.
   typeId          String?
   ingredients     String?
@@ -2594,12 +2590,11 @@ model Meal {
   menuItem    MenuItem         @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Restrict)
   section     MenuSection?     @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: NoAction)
   mealPlans   MealPlanMeal[]
-  menus       MenuMeal[]
   escalations MealEscalation[]
 
   @@unique([outletId, menuItemId])
-  //* The target of MenuMeal's composite FK: a menu row names its OUTLET, and
-  //* this is what makes a meal from another outlet structurally unlinkable.
+  //* For a composite FK that names the OUTLET too, so that another outlet's meal
+  //* cannot be linked. Nothing uses it since MenuMeal was dropped.
   @@unique([id, outletId])
   @@index([outletId])
   @@index([sectionId])
@@ -2625,8 +2620,6 @@ model MealEscalation {
   mealId          String
   menuItemId      String
   outletId        String
-  //* Written by nothing since the Go backend owns the table; older rows keep it.
-  cityId          String?
   countryId       String
   //* The action the city admin wanted to take, if they knew (a
   //* MealReasonAction key). Null = "please look at this".
@@ -2648,7 +2641,6 @@ model MealEscalation {
   resolvedBy AdminUser? @relation("MealEscalationResolvedBy", fields: [resolvedById], references: [id])
 
   @@index([countryId, status])
-  @@index([cityId, status])
   @@index([assignedToId, status])
   @@index([mealId])
 }
@@ -2656,54 +2648,6 @@ model MealEscalation {
 enum MealEscalationStatus {
   PENDING
   RESOLVED
-}
-
-//* ─── MENUS (RETIRED) ───────────────────────────────────────────────────────
-//*
-//* One outlet's named selection of its own meals. Replaced by CatalogueMenu
-//* below, which holds a copy of every row under the same id; nothing reads or
-//* writes these two tables any more. A later migration of the Go backend drops
-//* them (Menu & Catalogue Part 4).
-model Menu {
-  id          String  @id @default(dbgenerated("(gen_random_uuid())::text"))
-  outletId    String
-  name        String
-  description String?
-
-  imageOriginalKey String @unique
-  imageKey         String @unique
-  imageWidth       Int
-  imageHeight      Int
-  imageBlurDataUrl String
-
-  merchantUpdatedAt DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @default(now()) @updatedAt
-
-  outlet Outlet     @relation(fields: [outletId], references: [id], onDelete: Restrict)
-  meals  MenuMeal[]
-
-  //* The target of MenuMeal's composite FK.
-  @@unique([id, outletId])
-  @@index([outletId])
-}
-
-//* Which of its outlet's meals a menu lists. `outletId` is carried on the row
-//* and BOTH foreign keys include it, so the database itself refuses a meal
-//* from a different outlet than the menu's — the same structural guarantee
-//* the finance module uses to make cross-country routing impossible.
-model MenuMeal {
-  menuId    String
-  mealId    String
-  outletId  String
-  createdAt DateTime @default(now())
-
-  menu Menu @relation(fields: [menuId, outletId], references: [id, outletId], onDelete: Restrict)
-  meal Meal @relation(fields: [mealId, outletId], references: [id, outletId], onDelete: Restrict)
-
-  @@id([menuId, mealId])
-  @@index([mealId])
-  @@index([outletId])
 }
 
 //* ─── OUTLET CATALOGUE (Go backend only: Menu & Catalogue Part 2) ───────────
