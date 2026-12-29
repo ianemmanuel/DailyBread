@@ -95,12 +95,11 @@ export const EXPENSIVE_BUDGET: Budget = { direct: 60, client: 60, identity: 60, 
 export function isExpensiveRoute({ method, path }: { method: string; path: string }): boolean {
   const p = path.replace(/\/+$/, "")
   // Every presigned upload (merchant documents, payout proof,
-  // outlet documents, inspection photos, hero and cuisine images).
+  // outlet documents, inspection photos, hero images).
   if (method === "POST" && p.endsWith("/presign")) return true
   // Every CSV export.
   if (method === "GET" && p.endsWith("/export")) return true
   // Writes that publish (decode + re-encode) images synchronously.
-  if (/^\/api\/admin\/v1\/food-tags\/cuisines\/[^/]+\/image$/.test(p) && method === "PUT") return true
   if (/^\/api\/admin\/v1\/marketing\/hero-promotions(\/[^/]+)?$/.test(p) && (method === "POST" || method === "PATCH")) return true
   return false
 }

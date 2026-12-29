@@ -20,20 +20,18 @@
  *   run it after `atlas migrate apply`, before this seed.)
  *   1. Geography — countries/cities. Nothing else should seed
  *      against a country/city that doesn't exist yet.
- *   2. Admin     — action reasons. Independent of
- *      geography for the data itself, but AdminUserScope rows reference
- *      Country/City, so keep it after geography once that module exists.
- *   3. Merchant    — merchant types + country/merchant-type joins. Depends on
+ *      (The reasons for admins' decisions, the cuisines and the dietary tags
+ *      come with the Go backend's migrations.)
+ *   2. Merchant    — merchant types + country/merchant-type joins. Depends on
  *      geography (MerchantTypeCountry) and optionally on admin document
  *      type configs.
- *   4. Finance   — payment-method catalog. Independent of everything
+ *   3. Finance   — payment-method catalog. Independent of everything
  *      above (it's a global catalog, same shape as merchant types); ordered
  *      last simply to keep reference-data seeding grouped together.
  */
 import 'dotenv/config'
 import { pathToFileURL } from 'node:url'
 import { prisma } from '../index'
-import { seedAdmin } from './admin'
 import { seedGeography } from './geography'
 import { seedMerchant } from './merchant'
 import { seedFinance } from './finance'
@@ -43,10 +41,6 @@ async function seed() {
 
   console.log("── Geography ─────────────────────────────")
   await seedGeography()
-  console.log()
-
-  console.log("── Admin ──────────────────────────────────")
-  await seedAdmin()
   console.log()
 
   console.log("── Merchant ─────────────────────────────────")

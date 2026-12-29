@@ -140,12 +140,11 @@ describe("isExpensiveRoute", () => {
     const yes: Array<[string, string]> = [
       ["POST", "/api/merchant/v1/documents/presign"],
       ["GET",  "/api/admin/v1/merchants/accounts/export"],
-      ["PUT",  "/api/admin/v1/food-tags/cuisines/italian/image"],
       ["PATCH", "/api/admin/v1/marketing/hero-promotions/p1"],
     ]
     const no: Array<[string, string]> = [
       ["GET",  "/api/merchant/v1/discounts"],
-      ["GET",  "/api/customer/v1/cuisines"],
+      ["GET",  "/api/customer/v1/marketing/hero-promotions"],
       ["POST", "/api/customer/v1/me/addresses"],
       ["GET",  "/api/admin/v1/kpis"],
     ]

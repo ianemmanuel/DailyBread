@@ -27,7 +27,6 @@ export type {
 
 //* Merchant applications — review workflow (Merchant Applications vertical slice)
 export type {
-    AdminActionReason,
     RejectApplicationRequest,
     MarkApplicationNeedsRevisionRequest,
     ApproveApplicationResponse,

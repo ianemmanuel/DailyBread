@@ -6,7 +6,7 @@ import { FeedSkeleton } from "@/components/discovery/FeedStates"
 import { MealsList } from "@/components/market/MealsList"
 import { ModeBanner } from "@/components/market/ModeBanner"
 import { getCityDetail } from "@/lib/data/cities"
-import type { MealsQuery } from "@/lib/data/market/meal-params"
+import { mealsQuery } from "@/lib/data/market/meal-params"
 import { getMarketScope } from "@/lib/market/context"
 
 /*
@@ -38,12 +38,7 @@ export default async function MealsPage({
   const scope = await getMarketScope(citySlug)
   if (!scope) notFound()
 
-  /* Field by field: only what the meals API applies travels on, so a stray
-   * `?openNow=1` from a places link is not carried into paging links as if
-   * it were in force. */
-  const query: MealsQuery = {
-    search: raw.search, cuisine: raw.cuisine, sort: raw.sort, hasOffer: raw.hasOffer, page: raw.page,
-  }
+  const query = mealsQuery(raw)
 
   return (
     <div className="space-y-6 py-6 sm:py-8">

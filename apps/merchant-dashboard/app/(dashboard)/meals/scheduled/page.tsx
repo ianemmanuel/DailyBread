@@ -18,6 +18,7 @@ const TABS: { status: ScheduledStatus; label: string; empty: string }[] = [
   { status: "PENDING", label: "To come", empty: "Nothing is scheduled. Schedule a price change on an item, or publishing on a menu." },
   { status: "FAILED", label: "Didn't happen", empty: "Every scheduled change so far has gone through." },
   { status: "APPLIED", label: "Done", empty: "Nothing yet." },
+  { status: "NO_EFFECT", label: "Already so", empty: "None. A change is listed here when what it was to set was already so." },
   { status: "CANCELLED", label: "Cancelled", empty: "None." },
 ]
 const PAGE_SIZE = 20

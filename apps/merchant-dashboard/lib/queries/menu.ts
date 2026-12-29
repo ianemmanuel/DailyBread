@@ -39,7 +39,7 @@ export interface MenuOutletOption extends Ref {
 
 /** The backend's limits, so a counter and the refusal never disagree. */
 export interface MenuLimits {
-  images: number; cuisines: number; dietaryTags: number; groupsPerItem: number; choicesPerGroup: number
+  images: number; cuisines: number; dietaryTags: number; dishTypes: number; groupsPerItem: number; choicesPerGroup: number
   name: number; description: number; portionSize: number; ingredients: number; prepTimeMinutes: number
   groupName: number; groupDescription: number; choiceName: number
   addOnName: number; addOnDescription: number; sectionName: number; priceMinor: number
@@ -55,6 +55,8 @@ export interface MenuContext {
   types       : Ref[]
   cuisines    : MenuTagOption[]
   dietaryTags : MenuTagOption[]
+  /** The platform's list, the same in every country. */
+  dishTypes   : MenuTagOption[]
   allergens   : MenuTagOption[]
   /** What this member may do: display only, every route checks again. */
   capabilities: { author: boolean; soldOut: boolean; soldOutEverywhere: boolean }
@@ -196,6 +198,8 @@ export interface MenuItem extends Review {
   allergens      : DeclaredAllergen[] | null
   cuisines       : Ref[]
   dietaryTags    : Ref[]
+  /** One the platform withdrew since is kept until the merchant takes it off. */
+  dishTypes      : (Ref & { withdrawn: boolean })[]
   images         : MenuItemImage[]
   mainImageUrl   : string | null
   groups         : OptionGroup[]
@@ -287,6 +291,7 @@ export interface ItemPayload {
   allergens      : AllergenPayload
   cuisineIds     : string[]
   dietaryTagIds  : string[]
+  dishTypeIds    : string[]
   groupIds       : string[]
   slots          : { id?: string; name: string; required: boolean; items: { itemId: string; upchargeMinor: number }[] }[]
   images         : ({ id: string } | { uploadId: string })[]

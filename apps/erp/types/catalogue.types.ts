@@ -1,4 +1,4 @@
-import type { MealReasonAction } from "@repo/types/enums"
+import type { ReasonAction } from "@repo/types/enums"
 import type { ProfileReviewStatus } from "./merchant.types"
 
 /*
@@ -286,7 +286,7 @@ export interface CatalogueEscalation {
   id             : string
   status         : "PENDING" | "RESOLVED"
   note           : string
-  requestedAction: MealReasonAction | null
+  requestedAction: ReasonAction | null
   resolutionNote : string | null
   createdAt      : string
   resolvedAt     : string | null
@@ -372,7 +372,8 @@ export interface AdminLabelRow extends Review {
 }
 export interface AdminLabelList extends Page { labels: AdminLabelRow[]; counts: QueueCounts }
 
-export type ScheduledChangeStatus = "PENDING" | "APPLIED" | "CANCELLED" | "FAILED"
+/** NO_EFFECT: when its time came, what it was to set was already so. */
+export type ScheduledChangeStatus = "PENDING" | "APPLIED" | "NO_EFFECT" | "CANCELLED" | "FAILED"
 
 export interface AdminScheduledChange extends PendingChange {
   status   : ScheduledChangeStatus

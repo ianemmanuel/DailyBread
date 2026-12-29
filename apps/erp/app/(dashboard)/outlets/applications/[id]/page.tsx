@@ -39,7 +39,7 @@ export default async function OutletApplicationPage({ params }: { params: Promis
         {app.outletId && <Link href={`/outlets/${app.outletId}`} className={`text-sm ${link}`}>{app.status === "APPROVED" ? "Open the outlet" : "See the closed outlet"}</Link>}
       </div>
 
-      <ReviewWorkspace kind="outlet" id={id} status={app.status} record={app} currentAdminId={session.id}
+      <ReviewWorkspace kind="outlet" id={id} status={app.status} record={app} countryId={app.country.id} currentAdminId={session.id}
         canUseDocuments={session.permissions.includes(AdminPermissions.MERCHANTS_OUTLET_APPLICATIONS_REVIEW)}
         canReadDocuments={[AdminPermissions.MERCHANTS_DOCUMENTS_VIEW, AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW].some((p) => session.permissions.includes(p))}
         requirementSets={requirementSets} mayReevaluate={session.permissions.includes(AdminPermissions.MERCHANTS_APPLICATIONS_REEVALUATE_REQUIREMENTS)}

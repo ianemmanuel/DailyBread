@@ -105,3 +105,24 @@ describe("a platform list", () => {
     expect(document.querySelectorAll("button")).toHaveLength(0)
   })
 })
+
+describe("dish types", () => {
+  const list = [entry("a", "Alpha"), entry("b", "Beta"), entry("c", "Gamma")]
+
+  it("move one place, with the order that was read", async () => {
+    render(<PlatformList kind="dish-types" entries={list} canManage />)
+    expect(button("Move Alpha up")).toBeNull()
+    await click(button("Move Gamma up"))
+    expect(sent()).toEqual({ url: "/api/catalogue/dish-types/order", method: "PUT", body: { ids: ["a", "c", "b"], expectedIds: ["a", "b", "c"] } })
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it("are renamed without a position, with the version that was read", async () => {
+    render(<PlatformList kind="dish-types" entries={list} canManage />)
+    await click(button("Edit Beta"))
+    expect(document.querySelector("#entry-position")).toBeNull()
+    await type(document.querySelector<HTMLInputElement>("#entry-name")!, "Better")
+    await click(button("Save changes"))
+    expect(sent()).toEqual({ url: "/api/catalogue/dish-types/b", method: "PATCH", body: { name: "Better", description: "", expectedUpdatedAt: T } })
+  })
+})

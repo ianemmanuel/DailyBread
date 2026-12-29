@@ -8,13 +8,11 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useApplicationActionReasons } from "@/lib/queries/action-reasons"
+import { useReasonChoices } from "@/lib/queries/reasons"
 import { REVIEW_KINDS } from "@/lib/merchants/review"
 import type { SendReview } from "@/components/review/ReviewPanel"
+import { OTHER_REASON_CODE as OTHER } from "@repo/types/enums"
 import type { ReviewKind, ReviewRequirement } from "@/types/review.types"
-
-const OTHER            = "OTHER"
-const OTHER_MIN_LENGTH = 20
 
 interface Item { key: number; about: string; message: string }
 
@@ -22,6 +20,8 @@ interface Props {
   kind        : ReviewKind
   action      : "reject" | "needs-revision"
   submissionId: string | null
+  /** The applicant's country, whose reasons apply. */
+  countryId   : string
   requirements: ReviewRequirement[]
   pending     : boolean
   send        : SendReview
@@ -37,17 +37,19 @@ function toItem({ about, message }: Item) {
 }
 
 /** Rejects the application, or sends it back with an itemised list of what to change. */
-export function DecisionDialog({ kind, action, submissionId, requirements, pending, send, onClose }: Props) {
+export function DecisionDialog({ kind, action, submissionId, countryId, requirements, pending, send, onClose }: Props) {
   const reject = action === "reject"
-  const { data: reasons, isError, isLoading } = useApplicationActionReasons(`${REVIEW_KINDS[kind].reasons}.${reject ? "rejected" : "needs_revision"}`)
+  const { data: offer, error: failed, isLoading } = useReasonChoices(REVIEW_KINDS[kind].reasons[action], countryId)
+  const reasons = offer?.reasons ?? []
+  const least   = offer?.otherMinLength ?? 0
   const [code, setCode]   = useState("")
   const [words, setWords] = useState("")
   const [note, setNote]   = useState("")
   const [items, setItems] = useState<Item[]>([])
   const [error, setError] = useState<string | null>(null)
 
-  const picked   = reasons?.find((r) => r.code === code)
-  const complete = !!code && (code !== OTHER || words.trim().length >= OTHER_MIN_LENGTH) && items.every((i) => i.message.trim())
+  const picked   = reasons.find((r) => r.code === code)
+  const complete = !!code && (code !== OTHER || words.trim().length >= least) && items.every((i) => i.message.trim())
   const update   = (key: number, patch: Partial<Item>) => setItems((all) => all.map((i) => (i.key === key ? { ...i, ...patch } : i)))
 
   async function submit() {
@@ -79,23 +81,24 @@ export function DecisionDialog({ kind, action, submissionId, requirements, pendi
         <div className="max-h-[55vh] space-y-4 overflow-y-auto pr-1">
           <div className="space-y-1.5">
             <Label className="text-xs" htmlFor="decision-reason">Reason *</Label>
-            <Select value={code} onValueChange={setCode} disabled={isLoading}>
+            <Select value={code} onValueChange={setCode} disabled={!offer}>
               <SelectTrigger id="decision-reason" className="w-full rounded-xl text-sm">
                 <SelectValue placeholder={isLoading ? "Loading reasons…" : "Select a reason…"} />
               </SelectTrigger>
               <SelectContent className="rounded-xl">
-                {(reasons ?? []).filter((r) => r.code !== OTHER).map((r) => <SelectItem key={r.id} value={r.code}>{r.label}</SelectItem>)}
-                <SelectItem value={OTHER}>Other (explain below)</SelectItem>
+                {reasons.map((r) => <SelectItem key={r.code} value={r.code}>{r.label}</SelectItem>)}
+                {offer?.canUseOther && <SelectItem value={OTHER}>Other (explain below)</SelectItem>}
               </SelectContent>
             </Select>
-            {isError && <p className="text-xs text-destructive">The reason list could not be loaded. &ldquo;Other&rdquo; still works.</p>}
-            {picked?.description && <p className="text-xs text-muted-foreground">{picked.description}</p>}
+            {failed && <p role="alert" className="text-xs text-destructive">{failed.message}</p>}
+            {picked && <p className="text-xs text-muted-foreground">{picked.merchantMessage}</p>}
+            {offer?.canEscalate && <p className="text-xs text-muted-foreground">None of these fits? Close this and escalate the application to a country admin.</p>}
           </div>
 
           <div className="space-y-1.5">
             <Label className="text-xs" htmlFor="decision-words">Message to the applicant {code === OTHER ? "*" : "(optional)"}</Label>
             <Textarea id="decision-words" value={words} onChange={(e) => setWords(e.target.value)} className="min-h-20 text-sm"
-              placeholder={code === OTHER ? "At least 20 characters" : "Left empty, the applicant sees the reason's own text"} />
+              placeholder={code === OTHER ? `At least ${least} characters` : "Left empty, the applicant sees the reason's own text"} />
           </div>
 
           {!reject && (

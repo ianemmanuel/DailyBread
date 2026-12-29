@@ -7,7 +7,6 @@ import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { getFilterableCountries } from "@/lib/countries/filterable-countries"
-import { getScopeTier, isCountryWideTier } from "@/lib/auth/scope-tier"
 import { TableFilterBar, type FilterStatusOption } from "@/components/shared/TableFilterBar"
 import { TablePagination } from "@/components/shared/TablePagination"
 import { OfferAllSwitch } from "./OfferAllSwitch"
@@ -53,22 +52,7 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
   const meta = FOOD_TAG_META[kind]
   const params = await searchParams
 
-  const hasWrite = session.permissions.includes(AdminPermissions.SETTINGS_FOOD_TAGS_WRITE)
-  /*
-   * Catalog mutations are GLOBAL-only in the backend, so a country-scoped
-   * admin holding the write key would still 403. Hide the controls rather than
-   * render-then-403 — the same reasoning the merchant-categories page uses.
-   */
-  const canManageCatalog = hasWrite && session.scope.isGlobal
-
-  /*
-   * What a country offers is a country-wide decision, so a market-tier admin only
-   * ever reads it. The backend refuses them too (assertCountryPolicyScope) —
-   * this just stops rendering a switch that could only 403.
-   */
-  const canManageCountry = hasWrite && isCountryWideTier(getScopeTier(session))
-
-  const { countries, showFilter } = await getFilterableCountries(session.scope.isGlobal)
+  const { countries } = await getFilterableCountries(session.scope.isGlobal)
   const selectedSlug = params.country ?? "all"
   const selectedCountry = countries.find((c) => c.slug === selectedSlug) ?? null
 
@@ -78,9 +62,7 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
   if (params.status)   qs.set("status", params.status)
   if (params.offered)  qs.set("availability", params.offered)
 
-  const result = await adminFetch<FoodTagListResult>(`/admin/v1/food-tags/${kind}?${qs}`, {
-    next: { revalidate: 60, tags: [`food-tags-${kind}`] },
-  }).catch(() => null)
+  const result = await adminFetch<FoodTagListResult>(`/admin/v1/catalogue/${kind}?${qs}`, { cache: "no-store" }).catch(() => null)
 
   /*
    * A failed load is said out loud rather than rendered as an empty catalog —
@@ -99,18 +81,10 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
     )
   }
 
-  /*
-   * The backend resolves a country-scoped admin's own country for them when
-   * they didn't pick one, so trust its answer rather than re-deriving it here.
-   */
-  const countryId = result.countryId
-  const countryName = countryId
-    ? (countries.find((c) => c.id === countryId)?.name ?? "your country")
-    : null
-
-  // The bulk endpoint accepts a slug or an id; the id is what we reliably have
-  // for a country-scoped admin, who never picked a slug.
-  const countryRef = selectedCountry?.slug ?? countryId ?? ""
+  // The backend resolves a country-scoped admin's own country when none was
+  // picked, and says what the viewer may change.
+  const { country } = result
+  const countryName = country?.name ?? null
 
   return (
     <div className="flex flex-col gap-6 sm:gap-8">
@@ -119,7 +93,7 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
         title={meta.title}
         description={meta.description}
         actions={
-          canManageCatalog
+          result.canManage
             ? (
                 /* Cuisines create on their own page because the next step is
                    uploading a picture; dietary tags keep the Sheet. */
@@ -149,14 +123,14 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
 
       {/* One switch for the whole market, sitting above the per-row switches
           it summarises. */}
-      {countryId && countryName && (
+      {country && (
         <OfferAllSwitch
           kind={kind}
-          countryRef={countryRef}
-          countryName={countryName}
+          countryId={country.id}
+          countryName={country.name}
           enabledCount={result.countryEnabledCount ?? 0}
           activeTotal={result.activeTotal}
-          disabled={!canManageCountry}
+          disabled={!result.canOffer}
         />
       )}
 
@@ -165,15 +139,16 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
         defaultSearch={params.search ?? ""}
         statusOptions={STATUS_OPTIONS}
         defaultStatus={params.status ?? ""}
-        /* Only a global admin gets a country picker (getFilterableCountries
-           returns showFilter: isGlobal && >1), so a Kenyan admin has no way to
-           look at another market — the backend scope-checks it regardless. */
-        countryOptions={showFilter ? countries.map((c) => ({ value: c.slug, label: c.name })) : undefined}
+        /* Only a global admin gets a country picker, so a Kenyan admin has no way
+           to look at another market — the backend scope-checks it regardless.
+           One launched country is enough to show it: picking it is the only way
+           to say what that country offers. */
+        countryOptions={session.scope.isGlobal && countries.length > 0 ? countries.map((c) => ({ value: c.slug, label: c.name })) : undefined}
         defaultCountry={selectedSlug}
         /* Availability only means anything once a country is in view, and it
            goes through the generic extraFilters path rather than becoming a
            fourth named prop trio on the shared component. */
-        extraFilters={countryId ? [{
+        extraFilters={country ? [{
           name        : "offered",
           label       : "Availability",
           allLabel    : "Offered or not",
@@ -186,7 +161,7 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
         }] : undefined}
       />
 
-      {!countryId && session.scope.isGlobal && (
+      {!country && session.scope.isGlobal && (
         <p className="text-sm text-muted-foreground">
           Choose a country above to switch entries on or off for that market. Without one you&apos;re looking at
           the global catalog only.
@@ -197,10 +172,10 @@ export async function FoodTagsCatalog({ kind, searchParams }: Props) {
         kind={kind}
         singular={meta.singular}
         tags={result.tags}
-        countryId={countryId}
+        countryId={country?.id ?? null}
         countryName={countryName}
-        canManageCatalog={canManageCatalog}
-        canManageCountry={canManageCountry && countryId !== null}
+        canManageCatalog={result.canManage}
+        canManageCountry={result.canOffer}
       />
 
       <TablePagination

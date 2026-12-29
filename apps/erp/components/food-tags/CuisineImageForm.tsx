@@ -9,13 +9,13 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { send } from "@/lib/api/send"
 
 /*
  * The cuisine picture, and the words a screen reader reads in its place.
  *
  * Uses the app's ONE upload pipeline, the same one the hero promotion uses:
- * ask for a presigned URL, PUT the file straight to storage, submit the
- * returned key. The file never passes through this app or the API process.
+ * ask where to put the file, PUT it straight to storage, submit the upload's id. The file never passes through this app or the API process.
  *
  * ── The checks below are UX ONLY ───────────────────────────────────────────
  *
@@ -29,25 +29,26 @@ import { Label } from "@/components/ui/label"
  * save" would only be a way to lose the upload.
  */
 
-/* Mirrors the backend's ALLOWED_UPLOAD_MIME_TYPES. SVG is absent on both
- * sides, deliberately: it can carry script. */
-const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/avif"]
-const MAX_BYTES = 10 * 1024 * 1024
+/* What the Go backend accepts. SVG is absent on both sides, deliberately: it can
+ * carry script. */
+const ACCEPTED = ["image/jpeg", "image/png", "image/webp"]
+const MAX_BYTES = 5 * 1024 * 1024
 /** The shared pipeline refuses a source whose shortest side is under this,
  *  even though a cuisine tile is only 512px — it stops a thumbnail someone
  *  found being passed off as artwork. */
 const MIN_EDGE = 900
 
-export function CuisineImageForm({
-  slug,
-  currentUrl,
-  currentAlt,
-}: {
-  slug: string
+interface Props {
+  id: string
+  /** The version every change here is made on. */
+  version: string
   currentUrl: string | null
   currentAlt: string | null
-}) {
+}
+
+export function CuisineImageForm({ id, version, currentUrl, currentAlt }: Props) {
   const router = useRouter()
+  const api = `/api/catalogue/cuisines/${id}/image`
   const inputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<string | null>(currentUrl)
@@ -55,11 +56,11 @@ export function CuisineImageForm({
 
   async function handleFile(file: File) {
     if (!ACCEPTED.includes(file.type)) {
-      toast.error("Upload a JPEG, PNG, WebP or AVIF image.")
+      toast.error("Upload a JPEG, PNG or WebP image.")
       return
     }
     if (file.size > MAX_BYTES) {
-      toast.error("That image is larger than 10MB.")
+      toast.error("That image is larger than 5MB.")
       return
     }
 
@@ -75,79 +76,43 @@ export function CuisineImageForm({
     }
 
     setBusy(true)
-    try {
-      const presigned = await fetch("/api/food-tags/cuisines/image/presign", {
-        method : "POST",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ contentType: file.type }),
-      })
-      const presignBody = await presigned.json()
-      if (!presigned.ok) throw new Error(presignBody?.message ?? "Could not prepare the upload")
+    const failed = await publish(file)
+    setBusy(false)
+    if (inputRef.current) inputRef.current.value = ""
+    if (failed) { toast.error(failed); return }
+    setPreview(URL.createObjectURL(file))
+    toast.success("Image published", { description: "Cropped to 512px square." })
+    router.refresh()
+  }
 
-      const { uploadUrl, storageKey } = presignBody.data ?? presignBody
-
-      const put = await fetch(uploadUrl, {
-        method : "PUT",
-        headers: { "Content-Type": file.type },
-        body   : file,
-      })
-      if (!put.ok) throw new Error("The upload did not complete")
-
-      const published = await fetch(`/api/food-tags/cuisines/${slug}/image`, {
-        method : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ originalImageKey: storageKey, imageAlt: alt.trim() || null }),
-      })
-      const publishBody = await published.json()
-      if (!published.ok) throw new Error(publishBody?.message ?? "Could not publish the image")
-
-      setPreview(URL.createObjectURL(file))
-      toast.success("Image published", {
-        description: "Cropped to 512px square and converted to WebP.",
-      })
-      router.refresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Upload failed")
-    } finally {
-      setBusy(false)
-      if (inputRef.current) inputRef.current.value = ""
-    }
+  /** Answers why it failed, or null once the picture is the cuisine's. */
+  async function publish(file: File): Promise<string | null> {
+    const staged = await send<{ uploadId: string; uploadUrl: string }>(`${api}/uploads`, "POST", { contentType: file.type, fileSize: file.size })
+    if (!staged.ok) return staged.message
+    const put = await fetch(staged.data.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file }).catch(() => null)
+    if (!put?.ok) return "The upload did not complete. The picture is unchanged."
+    const saved = await send(api, "PUT", { uploadId: staged.data.uploadId, alt: alt.trim(), expectedUpdatedAt: version })
+    return saved.ok ? null : saved.message
   }
 
   async function saveAlt() {
     setBusy(true)
-    try {
-      const res = await fetch(`/api/food-tags/cuisines/${slug}/image`, {
-        method : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ imageAlt: alt.trim() || null }),
-      })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body?.message ?? "Could not save the description")
-      toast.success("Description saved")
-      router.refresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Save failed")
-    } finally {
-      setBusy(false)
-    }
+    const r = await send(api, "PUT", { alt: alt.trim(), expectedUpdatedAt: version })
+    setBusy(false)
+    if (!r.ok) { toast.error(r.message); return }
+    toast.success("Description saved")
+    router.refresh()
   }
 
   async function removeImage() {
     setBusy(true)
-    try {
-      const res = await fetch(`/api/food-tags/cuisines/${slug}/image`, { method: "DELETE" })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body?.message ?? "Could not remove the image")
-      setPreview(null)
-      setAlt("")
-      toast.success("Image removed")
-      router.refresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Remove failed")
-    } finally {
-      setBusy(false)
-    }
+    const r = await send(api, "DELETE", { expectedUpdatedAt: version })
+    setBusy(false)
+    if (!r.ok) { toast.error(r.message); return }
+    setPreview(null)
+    setAlt("")
+    toast.success("Image removed")
+    router.refresh()
   }
 
   return (
@@ -202,9 +167,9 @@ export function CuisineImageForm({
               72&nbsp;pixels across.
             </p>
             <p>
-              Square, at least 900&nbsp;px on its shortest side, JPEG, PNG, WebP or AVIF, under
-              10&nbsp;MB. It is cropped from the CENTRE to a 512&nbsp;px square and re-encoded as
-              WebP, so keep the food centred and leave room around it.
+              Square, at least 900&nbsp;px on its shortest side, JPEG, PNG or WebP, under
+              5&nbsp;MB. It is cropped from the CENTRE to a 512&nbsp;px square,
+              so keep the food centred and leave room around it.
             </p>
           </div>
         </div>

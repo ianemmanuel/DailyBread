@@ -20,13 +20,15 @@ interface Props {
   id            : string
   review        : ReviewCase
   requirements  : ReviewRequirement[]
+  /** The applicant's country. */
+  countryId     : string
   currentAdminId: string
 }
 
 const APPROVE_LABEL = { FINAL: "Approve", RECOMMEND: "Recommend approval", SECOND: "Give second approval" } as const
 
 /** The decision panel. Every button comes from the backend's `capabilities`. */
-export function ReviewPanel({ kind, id, review, requirements, currentAdminId }: Props) {
+export function ReviewPanel({ kind, id, review, requirements, countryId, currentAdminId }: Props) {
   const router = useRouter()
   const [dialog, setDialog]   = useState<DialogKind>(null)
   const [pending, setPending] = useState(false)
@@ -132,7 +134,7 @@ export function ReviewPanel({ kind, id, review, requirements, currentAdminId }: 
         <ApproveDialog kind={kind} review={review} pending={pending} send={send} onClose={() => setDialog(null)} />
       )}
       {(dialog === "reject" || dialog === "needs-revision") && (
-        <DecisionDialog kind={kind} action={dialog} submissionId={review.currentSubmissionId} requirements={requirements}
+        <DecisionDialog kind={kind} action={dialog} submissionId={review.currentSubmissionId} countryId={countryId} requirements={requirements}
           pending={pending} send={send} onClose={() => setDialog(null)} />
       )}
       {(dialog === "reassign" || dialog === "escalate" || dialog === "flag-risk") && (

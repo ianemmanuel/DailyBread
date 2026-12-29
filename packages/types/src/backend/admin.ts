@@ -50,9 +50,6 @@ export type {
   SuspendMerchantRequest,
   SetReviewAvailabilityRequest,
   UnavailableReviewerCaseload,
-  AdminActionReason,
-  CreateActionReasonRequest,
-  UpdateActionReasonRequest,
 } from "../domain/admin";
 
 

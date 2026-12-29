@@ -7,10 +7,7 @@ import { startMerchantOpsNotificationsCron } from "@/jobs/merchant/merchant-ops-
 import { startProfileFlagDeliveryCron } from "@/jobs/merchant/profile-flag-delivery.job"
 import { startAppealNoticeDeliveryCron } from "@/jobs/merchant/appeal-notice-delivery.job"
 import { registerProviderAdapters } from "@/modules/finance/providers/register-adapters"
-// TODO: point this at your real audit deletion job function
-// import { runAuditDeletionJob } from "@/services/audit"
 
-let auditCronTask: ReturnType<typeof cron.schedule> | undefined
 let merchantOpsNotificationsCronTask: ReturnType<typeof cron.schedule> | undefined
 let profileFlagDeliveryCronTask: ReturnType<typeof cron.schedule> | undefined
 let appealNoticeDeliveryCronTask: ReturnType<typeof cron.schedule> | undefined
@@ -44,18 +41,6 @@ export async function initExternalServices() {
   //* what turns "bad Clerk key" into a boot-time failure instead of
   //* a 401 on the first authenticated request.
 
-  if (env.AUDIT_DELETION_ENABLED) {
-    auditCronTask = cron.schedule("0 3 1 * *", () => {
-      // runAuditDeletionJob().catch((err) => {
-      //   logger.error({ err }, "Audit deletion job failed")
-      // })
-    })
-
-    logger.info("Audit deletion cron scheduled (monthly, 03:00 on the 1st)")
-  } else {
-    logger.info("Audit deletion disabled — skipping cron registration")
-  }
-
   //* Document expiry, enforcement and compliance cases are the Go backend's jobs (merchant PLAN Part 3).
   merchantOpsNotificationsCronTask = startMerchantOpsNotificationsCron()
   profileFlagDeliveryCronTask = startProfileFlagDeliveryCron()
@@ -65,7 +50,6 @@ export async function initExternalServices() {
 //* Called from shutdown.ts so a scheduled job doesn't fire mid-shutdown
 //* or hold the event loop open after server.close().
 export function stopExternalServices() {
-  auditCronTask?.stop()
   merchantOpsNotificationsCronTask?.stop()
   profileFlagDeliveryCronTask?.stop()
   appealNoticeDeliveryCronTask?.stop()

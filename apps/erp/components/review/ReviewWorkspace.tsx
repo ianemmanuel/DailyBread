@@ -14,6 +14,7 @@ interface Props {
   id            : string
   status        : string
   record        : ReviewedRecord
+  countryId     : string
   /** Label and value pairs for the summary card. */
   summary       : [string, ReactNode][]
   /** The viewer reviews this kind of application, its documents included. */
@@ -31,7 +32,7 @@ const OPEN = ["SUBMITTED", "UNDER_REVIEW", "NEEDS_REVISION"]
 const WAITING = { REVIEWER: "Us", APPLICANT: "The applicant", NONE: "Nobody" } as const
 
 /** One application under review: details, documents, signals, history and the decision panel. */
-export function ReviewWorkspace({ kind, id, status, record, summary, canUseDocuments, canReadDocuments, requirementSets, mayReevaluate, currentAdminId, children }: Props) {
+export function ReviewWorkspace({ kind, id, status, record, countryId, summary, canUseDocuments, canReadDocuments, requirementSets, mayReevaluate, currentAdminId, children }: Props) {
   const { review } = record
   const c = review.clocks
   const rows: [string, ReactNode][] = [
@@ -64,7 +65,7 @@ export function ReviewWorkspace({ kind, id, status, record, summary, canUseDocum
       <div className="lg:col-span-1">
         <div className="sticky top-24 space-y-4">
           <SummaryCard title="Summary" rows={rows} />
-          <ReviewPanel kind={kind} id={id} review={review} requirements={record.requirements} currentAdminId={currentAdminId} />
+          <ReviewPanel kind={kind} id={id} review={review} requirements={record.requirements} countryId={countryId} currentAdminId={currentAdminId} />
           {c.waitingSince !== null || c.totalSeconds > 0 ? <SummaryCard title="Time spent" rows={clocks} /> : null}
         </div>
       </div>

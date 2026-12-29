@@ -111,6 +111,7 @@ export const MENU_STATE: Record<MenuStatus, { label: string; badge: string }> = 
 export const CHANGE_STATE: Record<ScheduledChangeStatus, { label: string; badge: string }> = {
   PENDING  : { label: "Waiting",       badge: "badge-warning" },
   APPLIED  : { label: "Happened",      badge: "badge-success" },
+  NO_EFFECT: { label: "Made no difference", badge: "badge-neutral" },
   FAILED   : { label: "Did not happen", badge: "badge-danger" },
   CANCELLED: { label: "Cancelled",     badge: "badge-neutral" },
 }

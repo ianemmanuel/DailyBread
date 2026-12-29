@@ -79,7 +79,8 @@ export const menuStatusImpact = async (menuId: string, status: "PUBLISHED" | "RE
 
 // ─── Scheduled changes ───────────────────────────────────────────────────────
 
-export type ScheduledStatus = "PENDING" | "APPLIED" | "CANCELLED" | "FAILED"
+/** NO_EFFECT: when its time came, what it was to set was already so. */
+export type ScheduledStatus = "PENDING" | "APPLIED" | "NO_EFFECT" | "CANCELLED" | "FAILED"
 
 export interface ScheduledChange extends PendingChange {
   status   : ScheduledStatus

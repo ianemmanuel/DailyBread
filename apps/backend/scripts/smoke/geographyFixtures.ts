@@ -99,15 +99,13 @@ export async function sweepGeography(marker: string): Promise<void> {
   await prisma.$executeRaw`DELETE FROM "MarketplaceArea" WHERE "id" LIKE ${marker + "%"}`
 }
 
-/** Remove these merchants and what they own. An outlet, a membership and an
- *  add-on end by their lifecycle, never with their merchant (RESTRICT), so they go first;
- *  the rest (profile, listings, menu, discounts) cascades. */
+/** Remove these merchants with what a smoke gives them: memberships and empty
+ *  outlets. The database refuses to delete a merchant or an outlet that has a history
+ *  (offerings, offers, payout accounts, commission): a smoke that needs one runs on a
+ *  throwaway database. */
 export async function sweepMerchants(where: Prisma.MerchantAccountWhereInput): Promise<void> {
   await prisma.merchantMember.deleteMany({ where: { merchant: where } })
   await prisma.outlet.deleteMany({ where: { merchant: where } })
-  // An add-on is held by its merchant and by every choice that is it (RESTRICT).
-  await prisma.modifierGroup.deleteMany({ where: { merchant: where } })
-  await prisma.addOn.deleteMany({ where: { merchant: where } })
   await prisma.merchantAccount.deleteMany({ where })
 }
 

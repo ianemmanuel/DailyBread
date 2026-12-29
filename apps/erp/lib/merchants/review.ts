@@ -1,10 +1,11 @@
+import { ReasonActions, type ReasonAction } from "@repo/types/enums"
 import type { ReviewFinding, ReviewKind, ReviewMatch } from "@/types/review.types"
 
 /** Where each kind of application lives. */
-export const REVIEW_KINDS: Record<ReviewKind, { api: string; reasons: string; fields: Record<string, string> }> = {
+export const REVIEW_KINDS: Record<ReviewKind, { api: string; reasons: Record<"reject" | "needs-revision", ReasonAction>; fields: Record<string, string> }> = {
   merchant: {
     api    : "/api/merchants/applications",
-    reasons: "merchant_application",
+    reasons: { reject: ReasonActions.MERCHANT_REJECT, "needs-revision": ReasonActions.MERCHANT_NEEDS_REVISION },
     // The fields a revision may point at: the Go backend's list.
     fields: {
       legalBusinessName : "Legal business name",
@@ -23,7 +24,7 @@ export const REVIEW_KINDS: Record<ReviewKind, { api: string; reasons: string; fi
   },
   outlet: {
     api    : "/api/merchants/outlet-applications",
-    reasons: "outlet_application",
+    reasons: { reject: ReasonActions.OUTLET_REJECT, "needs-revision": ReasonActions.OUTLET_NEEDS_REVISION },
     fields: {
       name             : "Outlet name",
       operatingFormatId: "Operating format",

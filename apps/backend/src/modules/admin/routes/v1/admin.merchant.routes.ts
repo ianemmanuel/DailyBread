@@ -56,9 +56,6 @@ merchantRouter.post("/compliance/merchant/:merchantId/notify-payout", requirePer
 // machinery, direct approve/reject-with-reason. Profile flags are a single fast
 // binary verdict on an auto-detected issue, not a multi-step
 // investigation — see admin.merchantProfile.service.ts's file comment.
-//* Meals — /merchants/meals/* is owned by the meals module (mealsAdminRouter),
-//* mounted AHEAD of this router in routes/v1/index.ts.
-
 //* Discounts — merchant-authored offers. Oversight only: merchants self-serve
 //* their own promotions, and what an admin gets here is visibility and a stop
 //* button. finance:discounts:create is deliberately NOT used — it describes

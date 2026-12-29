@@ -47,10 +47,12 @@ import {
   Layers,
   CirclePlus,
   Shapes,
+  Soup,
   WheatOff,
   BadgePercent,
 } from "lucide-react"
 import { AdminPermissions, type AdminPermissionKey } from "@repo/types/admin-app"
+import { REASON_READERS } from "@/lib/reasons"
 
 export interface NavItem {
   label: string
@@ -117,7 +119,6 @@ export const navSections: NavSection[] = [
      * Promoted out of Merchants (Phase 2.1). Meals are a marketplace domain of
      * their own: an ITEM is the merchant's reusable definition, a LISTING is one
      * item sold at one outlet, and both are governed here — not a merchant
-     * sub-list. Deliberately small; "Action Reasons" is the operations corner (the
      * controlled reason library every consequential action draws on).
      */
     title: "Meals",
@@ -130,7 +131,7 @@ export const navSections: NavSection[] = [
       { label: "Menus",    href: "/meals/menus",    icon: BookOpen,        requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Menu names", href: "/meals/names",  icon: Tag,             requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Scheduled changes", href: "/meals/scheduled", icon: CalendarClock, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
-      { label: "Action Reasons", href: "/meals/reasons",  icon: ListChecks,      requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "History", href: "/meals/history/items", icon: History, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
     ],
   },
   {
@@ -176,8 +177,10 @@ export const navSections: NavSection[] = [
       { label: "Cuisines",          href: "/food-tags/cuisines",         icon: Utensils, requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Dietary tags",      href: "/food-tags/dietary-tags",     icon: Leaf,     requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Item types",        href: "/food-tags/item-types",       icon: Shapes,   requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
+      { label: "Dish types",        href: "/food-tags/dish-types",       icon: Soup,     requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Allergens",         href: "/food-tags/allergens",        icon: WheatOff, requiredPermission: AdminPermissions.SETTINGS_FOOD_TAGS_READ },
       { label: "Adoption",          href: "/merchant-categories/adoption", icon: PieChart, requiredPermission: AdminPermissions.SETTINGS_MERCHANT_TYPES_READ },
+      { label: "Action reasons",    href: "/action-reasons",             icon: ListChecks, requiredAnyPermission: REASON_READERS },
       // Revenue moved under Finance (CLAUDE.md, 2026-08-27) — catalog health
       // (Adoption) stays here, financial reporting moved to where the rest of
       // financial reporting lives. /merchant-categories/revenue still redirects

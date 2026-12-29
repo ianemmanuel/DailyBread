@@ -5,7 +5,7 @@ import { UtensilsCrossed, Layers, EyeOff, ShieldAlert, Flag, ArrowUpRight, Arrow
 import { adminFetch } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
-import { MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
+import { REASON_ACTION_LABEL } from "@repo/types/enums"
 import { EscalationResolveButton } from "@/components/meals/EscalationResolveButton"
 import type { CatalogueOverview } from "@/types"
 
@@ -87,7 +87,7 @@ export default async function MealsOverviewPage() {
                         </p>
                         <p className="text-xs text-muted-foreground">
                           From {e.createdBy.name} to {e.assignedTo.name} · {new Date(e.createdAt).toLocaleString()}
-                          {e.requestedAction && ` · suggests: ${MEAL_REASON_ACTION_LABEL[e.requestedAction]}`}
+                          {e.requestedAction && ` · suggests: ${REASON_ACTION_LABEL[e.requestedAction]}`}
                         </p>
                         <p className="whitespace-pre-line pt-1 text-sm text-foreground">{e.note}</p>
                       </div>
@@ -121,7 +121,7 @@ export default async function MealsOverviewPage() {
               { href: "/meals/options", title: "Option groups", body: "Sizes, sides and extras, reviewed once for every item that uses them." },
               { href: "/meals/add-ons", title: "Add-ons", body: "Priced extras, reviewed once wherever they are used." },
               { href: "/meals/names", title: "Menu names", body: "The names of menus and sections. A held one is replaced by a general heading; its items stay on sale." },
-              { href: "/meals/reasons", title: "Action Reasons", body: "The predefined reasons every consequential action is backed by." },
+              { href: "/action-reasons", title: "Action Reasons", body: "The predefined reasons every consequential action is backed by." },
             ].map((c) => (
               <Link key={c.href} href={c.href} className="admin-card space-y-1 transition-colors hover:border-primary/40">
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">{c.title} <ArrowRight className="h-3.5 w-3.5" /></p>

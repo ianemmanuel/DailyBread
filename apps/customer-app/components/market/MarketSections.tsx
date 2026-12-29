@@ -199,7 +199,7 @@ export async function MealsRow({ scope, limit = 8, query }: RowProps) {
   }
 
   const state = await getMarketMeals(scope, {
-    search: query?.search, cuisine: query?.cuisine, sort: query?.sort, pageSize: String(limit),
+    search: query?.search, cuisine: query?.cuisine, dish: query?.dish, sort: query?.sort, pageSize: String(limit),
   })
 
   return (
@@ -233,7 +233,7 @@ export async function MealsRow({ scope, limit = 8, query }: RowProps) {
 // ─── Meal plans — SAMPLE until the read exists ───────────────────────────────
 
 export async function MealPlansRow({ scope, limit = 6, query }: RowProps) {
-  const state = await getMarketMealPlans(scope, { search: query?.search, cuisine: query?.cuisine, limit })
+  const state = await getMarketMealPlans(scope, { search: query?.search, cuisine: query?.cuisine, dish: query?.dish, limit })
 
   return (
     <MarketSection

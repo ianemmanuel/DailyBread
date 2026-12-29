@@ -49,6 +49,7 @@ export interface MarketMealPlan {
 export interface MarketListQuery {
   search? : string
   cuisine?: string
+  dish?   : string
   limit?  : number
 }
 

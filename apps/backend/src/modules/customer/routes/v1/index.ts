@@ -1,13 +1,12 @@
 import { Router } from "express"
-import catalogRoutes from "./customer.catalog.routes"
 import marketingRoutes from "./customer.marketing.routes"
 import accountRoutes from "./customer.account.routes"
 
 /*
  * /customer/v1
  *
- * What a customer browses and is quoted (discovery, an outlet, an item, the
- * selection quote) is the Go backend's (its docs/storefront.md), routed there by
+ * What a customer browses and is quoted (cuisines, discovery, an outlet, an item,
+ * the selection quote) is the Go backend's (its docs/storefront.md), routed there by
  * the gateway.
  *
  * Split by AUTHENTICATION, not by resource — which is the split that actually
@@ -26,7 +25,6 @@ const v1Router: Router = Router()
  * geography slice 10, routed by the gateway. Mounted first because they are the
  * least privileged surface in the module. */
 v1Router.use(marketingRoutes)
-v1Router.use(catalogRoutes)
 
 v1Router.use(accountRoutes)
 

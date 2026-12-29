@@ -333,7 +333,8 @@ model AuditLogArchive {
 ///
 /// countryId null = global reason, available to every country.
 /// countryId set  = country-specific override/addition for that code.
-/// Resolution (see resolveActionReason): try [code, countryId] first,
+/// Written and resolved by the Go backend's reasons module only (its docs/reasons.md).
+/// Resolution: try [code, countryId] first,
 /// fall back to [code, null]. Same optional-narrower-scope pattern as
 /// DocumentTypeConfig's countryId/cityId — country-specific config is
 /// additive, not mandatory per country.
@@ -346,7 +347,11 @@ model AdminActionReason {
   countryId   String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
+  country Country? @relation(fields: [countryId], references: [id], onDelete: Restrict)
+
+  //* A platform reason's code is unique too: a partial index in the migration.
   @@unique([code, countryId])
   @@index([isActive])
   @@index([countryId])
@@ -408,6 +413,7 @@ model Country {
   merchantApplications MerchantApplication[]
   merchantTypes        MerchantTypeCountry[]
   cuisines           CuisineCountry[]
+  actionReasons    AdminActionReason[]
   dietaryTags        DietaryTagCountry[]
   adminScopes        AdminUserScope[]
 
@@ -488,7 +494,7 @@ model MealPlanBatchZone {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @default(now()) @updatedAt
 
-  mealPlan     MealPlan      @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  mealPlan     MealPlan      @relation(fields: [mealPlanId], references: [id], onDelete: Restrict)
 
   @@index([mealPlanId])
   @@index([cityId])
@@ -1170,7 +1176,7 @@ model MerchantNotification {
   readAt    DateTime?
   createdAt DateTime               @default(now())
 
-  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Restrict)
 
   @@index([merchantId])
   @@index([merchantId, isRead])
@@ -1191,7 +1197,7 @@ model MerchantCommissionRateHistory {
   changedByAdminId String
   createdAt        DateTime @default(now())
 
-  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Restrict)
 
   @@index([merchantId])
   @@index([createdAt])
@@ -1403,7 +1409,7 @@ model MerchantProfile {
   updatedAt DateTime @default(now()) @updatedAt
 
   primaryCuisine Cuisine?                  @relation(fields: [primaryCuisineId], references: [id])
-  merchantAccount  MerchantAccount             @relation(fields: [merchantAccountId], references: [id], onDelete: Cascade)
+  merchantAccount  MerchantAccount             @relation(fields: [merchantAccountId], references: [id], onDelete: Restrict)
   //* Replaced the free-text specialties[] / dietaryOptions[] columns — see the
   //* FOOD TAXONOMY block above for why.
   cuisines       MerchantProfileCuisine[]
@@ -1791,7 +1797,7 @@ model MerchantPayoutAccount {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @default(now()) @updatedAt
 
-  merchant               MerchantAccount        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant               MerchantAccount        @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   countryPaymentMethod CountryPaymentMethod @relation(fields: [countryPaymentMethodId], references: [id])
   //* Proof-of-ownership documents for THIS account (MANUAL-mode countries).
   //* A list because a rejected+resubmitted account supersedes its previous
@@ -1955,7 +1961,7 @@ model OutletOperatingHours {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @default(now()) @updatedAt
 
-  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Restrict)
 
   @@unique([outletId, dayOfWeek, validFrom])
   @@index([outletId])
@@ -2157,7 +2163,7 @@ model OutletDocumentInheritance {
   isActive         Boolean  @default(true)
 
   documentType   DocumentTypeConfig @relation(fields: [documentTypeId], references: [id])
-  outlet         Outlet             @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  outlet         Outlet             @relation(fields: [outletId], references: [id], onDelete: Restrict)
   merchantDocument MerchantDocument     @relation(fields: [merchantDocumentId], references: [id], onDelete: Cascade)
 
   @@unique([outletId, documentTypeId])
@@ -2240,6 +2246,7 @@ model CuisineCountry {
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   country Country @relation(fields: [countryId], references: [id])
   cuisine Cuisine @relation(fields: [cuisineId], references: [id])
@@ -2277,6 +2284,7 @@ model DietaryTagCountry {
   status           GeoStatus @default(ACTIVE)
   createdByAdminId String?
   createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   country    Country    @relation(fields: [countryId], references: [id])
   dietaryTag DietaryTag @relation(fields: [dietaryTagId], references: [id])
@@ -2357,7 +2365,7 @@ model MenuSection {
   createdAt DateTime       @default(now())
   updatedAt DateTime       @default(now()) @updatedAt
 
-  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   items  MenuItem[]
   //* Offerings an outlet shows here instead of in their item's section.
   offerings Meal[]
@@ -2448,7 +2456,7 @@ model MenuItem {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now()) @updatedAt
 
-  merchant         MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant         MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   section        MenuSection?            @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: NoAction)
   //* Restrict, like cuisines: a category merchants have applied must be
   //* suspended rather than vanish and silently reprice their menu.
@@ -2457,6 +2465,7 @@ model MenuItem {
   allergens      MenuItemAllergen[]
   cuisines       MenuItemCuisine[]
   dietaryTags    MenuItemDietaryTag[]
+  dishTypes      MenuItemDishType[]
   outletMeals    Meal[]
   modifierGroups MenuItemModifierGroup[]
   discounts      DiscountMenuItem[]
@@ -2511,7 +2520,7 @@ model MenuItemImage {
   blurDataUrl String
   createdAt   DateTime @default(now())
 
-  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
 
   @@unique([menuItemId, position])
 }
@@ -2521,7 +2530,7 @@ model MenuItemCuisine {
   cuisineId  String
 
   cuisine  Cuisine  @relation(fields: [cuisineId], references: [id], onDelete: Restrict)
-  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
 
   @@id([menuItemId, cuisineId])
   @@index([cuisineId])
@@ -2532,7 +2541,7 @@ model MenuItemDietaryTag {
   dietaryTagId String
 
   dietaryTag DietaryTag @relation(fields: [dietaryTagId], references: [id], onDelete: Restrict)
-  menuItem   MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
 
   @@id([menuItemId, dietaryTagId])
   @@index([dietaryTagId])
@@ -2581,8 +2590,8 @@ model Meal {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @default(now()) @updatedAt
 
-  outlet      Outlet           @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  menuItem    MenuItem         @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet      Outlet           @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  menuItem    MenuItem         @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Restrict)
   section     MenuSection?     @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: NoAction)
   mealPlans   MealPlanMeal[]
   menus       MenuMeal[]
@@ -2633,7 +2642,7 @@ model MealEscalation {
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @default(now()) @updatedAt
 
-  meal       Meal       @relation(fields: [mealId], references: [id], onDelete: Cascade)
+  meal       Meal       @relation(fields: [mealId], references: [id], onDelete: Restrict)
   createdBy  AdminUser  @relation("MealEscalationCreatedBy", fields: [createdById], references: [id])
   assignedTo AdminUser  @relation("MealEscalationAssignedTo", fields: [assignedToId], references: [id])
   resolvedBy AdminUser? @relation("MealEscalationResolvedBy", fields: [resolvedById], references: [id])
@@ -2671,7 +2680,7 @@ model Menu {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now()) @updatedAt
 
-  outlet Outlet     @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  outlet Outlet     @relation(fields: [outletId], references: [id], onDelete: Restrict)
   meals  MenuMeal[]
 
   //* The target of MenuMeal's composite FK.
@@ -2689,8 +2698,8 @@ model MenuMeal {
   outletId  String
   createdAt DateTime @default(now())
 
-  menu Menu @relation(fields: [menuId, outletId], references: [id, outletId], onDelete: Cascade)
-  meal Meal @relation(fields: [mealId, outletId], references: [id, outletId], onDelete: Cascade)
+  menu Menu @relation(fields: [menuId, outletId], references: [id, outletId], onDelete: Restrict)
+  meal Meal @relation(fields: [mealId, outletId], references: [id, outletId], onDelete: Restrict)
 
   @@id([menuId, mealId])
   @@index([mealId])
@@ -2710,7 +2719,7 @@ model OutletCatalogue {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
-  outlet Outlet @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet Outlet @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
 }
 
 //* How an outlet arranges its merchant's sections. No row, or a NULL place: as
@@ -2724,8 +2733,8 @@ model OutletSection {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
-  outlet  Outlet      @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  section MenuSection @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet  Outlet      @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  section MenuSection @relation(fields: [sectionId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
   @@id([outletId, sectionId])
   @@index([sectionId])
@@ -2741,8 +2750,8 @@ model OutletChoiceSoldOut {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @default(now()) @updatedAt
 
-  outlet Outlet         @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  option ModifierOption @relation(fields: [optionId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet Outlet         @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  option ModifierOption @relation(fields: [optionId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
   @@id([outletId, optionId])
   @@index([optionId])
@@ -2756,8 +2765,8 @@ model OutletAddOnSoldOut {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @default(now()) @updatedAt
 
-  outlet Outlet @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  addOn  AddOn  @relation(fields: [addOnId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  outlet Outlet @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  addOn  AddOn  @relation(fields: [addOnId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
   @@id([outletId, addOnId])
   @@index([addOnId])
@@ -2774,7 +2783,7 @@ model ComboSlot {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
-  combo MenuItem        @relation(fields: [comboId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  combo MenuItem        @relation(fields: [comboId, merchantId], references: [id, merchantId], onDelete: Restrict)
   items ComboSlotItem[]
 
   @@unique([id, merchantId])
@@ -2832,7 +2841,7 @@ model CatalogueMenu {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @default(now()) @updatedAt
 
-  merchant MerchantAccount            @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant MerchantAccount            @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   items    CatalogueMenuItem[]
   outlets  CatalogueMenuOutlet[]
   windows  CatalogueMenuWindow[]
@@ -2850,8 +2859,8 @@ model CatalogueMenuItem {
   merchantId String
   createdAt  DateTime @default(now())
 
-  menu     CatalogueMenu @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  menuItem MenuItem      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menu     CatalogueMenu @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  menuItem MenuItem      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
   @@id([menuId, menuItemId])
   @@index([menuItemId])
@@ -2866,8 +2875,8 @@ model CatalogueMenuOutlet {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now()) @updatedAt
 
-  menu    CatalogueMenu         @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  outlet  Outlet                @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menu    CatalogueMenu         @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  outlet  Outlet                @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
   windows CatalogueMenuWindow[]
   dates   CatalogueMenuDate[]
 
@@ -2885,7 +2894,7 @@ model CatalogueMenuWindow {
   openTime  String
   closeTime String
 
-  menu   CatalogueMenu        @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  menu   CatalogueMenu        @relation(fields: [menuId], references: [id], onDelete: Restrict)
   outlet CatalogueMenuOutlet? @relation(fields: [menuId, outletId], references: [menuId, outletId], onDelete: Cascade)
 
   @@index([menuId, outletId])
@@ -2900,7 +2909,7 @@ model CatalogueMenuDate {
   openTime  String?
   closeTime String?
 
-  menu   CatalogueMenu        @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  menu   CatalogueMenu        @relation(fields: [menuId], references: [id], onDelete: Restrict)
   outlet CatalogueMenuOutlet? @relation(fields: [menuId, outletId], references: [menuId, outletId], onDelete: Cascade)
 
   @@index([menuId, outletId])
@@ -2918,6 +2927,8 @@ enum CatalogueChangeStatus {
   APPLIED
   CANCELLED
   FAILED
+  //* Its time came and it was so already: nothing changed.
+  NO_EFFECT
 }
 
 //* A change the merchant decided on for later. One pending change for one value:
@@ -2941,9 +2952,9 @@ model CatalogueScheduledChange {
   createdAt                 DateTime              @default(now())
   updatedAt                 DateTime              @default(now()) @updatedAt
 
-  menu        CatalogueMenu? @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  menuItem    MenuItem?      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  outlet      Outlet?        @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menu        CatalogueMenu? @relation(fields: [menuId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  menuItem    MenuItem?      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  outlet      Outlet?        @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Restrict)
   createdBy   MerchantUser?  @relation("CatalogueChangeCreatedBy", fields: [createdByMerchantUserId], references: [id], onDelete: SetNull)
   cancelledBy MerchantUser?  @relation("CatalogueChangeCancelledBy", fields: [cancelledByMerchantUserId], references: [id], onDelete: SetNull)
 
@@ -3007,7 +3018,7 @@ model ModifierGroup {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now()) @updatedAt
 
-  merchant    MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant    MerchantAccount           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   options   ModifierOption[]
   menuItems MenuItemModifierGroup[]
 
@@ -3048,7 +3059,7 @@ model ModifierOption {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @default(now()) @updatedAt
 
-  group ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  group ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Restrict)
   addOn AddOn?        @relation(fields: [addOnId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
   soldOutAt OutletChoiceSoldOut[]
@@ -3069,8 +3080,8 @@ model MenuItemModifierGroup {
   merchantId String
   position   Int    @default(0)
 
-  menuItem MenuItem      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Cascade)
-  group    ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Cascade)
+  menuItem MenuItem      @relation(fields: [menuItemId, merchantId], references: [id, merchantId], onDelete: Restrict)
+  group    ModifierGroup @relation(fields: [groupId, merchantId], references: [id, merchantId], onDelete: Restrict)
 
   @@id([menuItemId, groupId])
   @@index([groupId])
@@ -3141,6 +3152,35 @@ model MenuItemType {
   menuItems MenuItem[]
 }
 
+//* What form the food takes ("Burger", "Soup"): one list for every country, up to
+//* three on an item, all of it optional. Not the item type, nor a cuisine.
+model DishType {
+  id          String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  code        String         @unique
+  name        String
+  description String?
+  position    Int            @default(0)
+  status      TaxonomyStatus @default(ACTIVE)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @default(now()) @updatedAt
+
+  menuItems MenuItemDishType[]
+}
+
+//* `position` is 0 to 2 (a CHECK in the migration): never more than three.
+model MenuItemDishType {
+  menuItemId String
+  dishTypeId String
+  position   Int
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+  dishType DishType @relation(fields: [dishTypeId], references: [id], onDelete: Restrict)
+
+  @@id([menuItemId, dishTypeId])
+  @@unique([menuItemId, position])
+  @@index([dishTypeId])
+}
+
 model Allergen {
   id          String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   code        String         @unique
@@ -3166,7 +3206,7 @@ model MenuItemAllergen {
   allergenId String
   presence   AllergenPresence
 
-  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
   allergen Allergen @relation(fields: [allergenId], references: [id], onDelete: Restrict)
 
   @@id([menuItemId, allergenId])
@@ -3178,7 +3218,7 @@ model AddOnAllergen {
   allergenId String
   presence   AllergenPresence
 
-  addOn    AddOn    @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+  addOn    AddOn    @relation(fields: [addOnId], references: [id], onDelete: Restrict)
   allergen Allergen @relation(fields: [allergenId], references: [id], onDelete: Restrict)
 
   @@id([addOnId, allergenId])
@@ -3307,7 +3347,7 @@ model Discount {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @default(now()) @updatedAt
 
-  merchant  MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  merchant  MerchantAccount      @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   outlets DiscountOutlet[]
   items   DiscountMenuItem[]
 
@@ -3324,8 +3364,8 @@ model DiscountOutlet {
   discountId String
   outletId   String
 
-  discount Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
-  outlet   Outlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  discount Discount @relation(fields: [discountId], references: [id], onDelete: Restrict)
+  outlet   Outlet   @relation(fields: [outletId], references: [id], onDelete: Restrict)
 
   @@id([discountId, outletId])
   @@index([outletId])
@@ -3338,8 +3378,8 @@ model DiscountMenuItem {
   discountId String
   menuItemId String
 
-  discount Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
-  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  discount Discount @relation(fields: [discountId], references: [id], onDelete: Restrict)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
 
   @@id([discountId, menuItemId])
   @@index([menuItemId])
@@ -3368,7 +3408,7 @@ model MealPlan {
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @default(now()) @updatedAt
 
-  outlet Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  outlet Outlet         @relation(fields: [outletId], references: [id], onDelete: Restrict)
   meals  MealPlanMeal[]
 
   @@unique([outletId, name])
@@ -3382,8 +3422,8 @@ model MealPlanMeal {
   mealPlanId String
   mealId     String
 
-  meal     Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
-  mealPlan MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  meal     Meal     @relation(fields: [mealId], references: [id], onDelete: Restrict)
+  mealPlan MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Restrict)
 
   @@id([mealPlanId, mealId])
   @@index([mealId])
@@ -3408,7 +3448,7 @@ model MealPlanSubscription {
   createdAt    DateTime                   @default(now())
   updatedAt    DateTime                   @default(now()) @updatedAt
 
-  mealPlan MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  mealPlan MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Restrict)
 
   @@unique([mealPlanId, consumerId])
   @@index([mealPlanId])

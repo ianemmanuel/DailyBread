@@ -7,7 +7,7 @@ import { ReviewPanel } from "./ReviewPanel"
 const refresh = vi.fn()
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock("@/lib/queries/action-reasons", () => ({ useApplicationActionReasons: () => ({ data: [], isError: false, isLoading: false }) }))
+vi.mock("@/lib/queries/reasons", () => ({ useReasonChoices: () => ({ data: undefined, error: null, isLoading: false }) }))
 
 const none = {
   canClaim: false, canStartReview: false, canApprove: false, canReject: false, canRequestRevision: false,
@@ -19,7 +19,7 @@ function show(can: Partial<ReviewCase["capabilities"]>, patch: Partial<ReviewCas
     assignedReviewerId: null, escalatedByAdminId: null, riskReasons: [], findings: [], currentSubmissionId: "s1",
     ...patch, capabilities: { ...none, ...can },
   } as unknown as ReviewCase
-  return render(<ReviewPanel kind="outlet" id="a1" review={review} requirements={[]} currentAdminId="me" />)
+  return render(<ReviewPanel kind="outlet" id="a1" review={review} requirements={[]} countryId="ke" currentAdminId="me" />)
 }
 
 const fetchMock = vi.fn()

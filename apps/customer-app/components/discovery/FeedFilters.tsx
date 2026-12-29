@@ -36,17 +36,25 @@ const TOGGLES: Array<{ param: FeedToggle; label: string }> = [
   { param: "freeDelivery", label: "Free delivery" },
 ]
 
+/** What the list can be narrowed to, one of each at a time. */
+const FACETS = [
+  { param: "dish",    label: "Dish types" },
+  { param: "cuisine", label: "Cuisines" },
+] as const
+
 const CHIP = "shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors"
 const CHIP_ON = "border-transparent bg-primary text-primary-foreground"
 const CHIP_OFF = "border-border bg-card text-foreground hover:bg-muted"
 
 export function FeedFilters({
   cuisines,
+  dishTypes,
   sortable = true,
   toggles,
 }: {
   /* Places and meals facets share this shape. */
   cuisines: DiscoveryResult["availableCuisines"]
+  dishTypes: DiscoveryResult["availableDishTypes"]
   /*
    * False while browsing a whole city. Every sort this app offers is
    * distance- or ETA-derived, and both need a delivery point — so the control
@@ -98,9 +106,8 @@ export function FeedFilters({
   }, [search, params, apply])
 
   const activeSort = (params.get("sort") ?? "RELEVANCE") as DiscoverySort
-  const activeCuisine = params.get("cuisine")
   const hasFilters =
-    !!activeCuisine || shownToggles.some((t) => params.get(t.param) === "1") ||
+    FACETS.some((f) => !!params.get(f.param)) || shownToggles.some((t) => params.get(t.param) === "1") ||
     (sortable && activeSort !== "RELEVANCE") || !!params.get("search")
 
   return (
@@ -166,24 +173,31 @@ export function FeedFilters({
           )
         })}
 
-        {/* Only cuisines actually present in THIS result set — a filter that
-            could only ever return nothing is worse than no filter. This is the
-            AVAILABLE state the catalogue endpoint deliberately does not answer. */}
-        {cuisines.map((cuisine) => {
-          const on = activeCuisine === cuisine.id
-          return (
-            <button
-              key={cuisine.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => apply((next) => (on ? next.delete("cuisine") : next.set("cuisine", cuisine.id)))}
-              className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}
-            >
-              {cuisine.name}
-              <span className={cn("ml-1.5 text-xs", on ? "opacity-70" : "text-muted-foreground")}>
-                {cuisine.count}
-              </span>
-            </button>
+        {/* Only what is present in THIS result set — a filter that could only
+            ever return nothing is worse than no filter. This is the AVAILABLE
+            state the catalogue endpoint deliberately does not answer. */}
+        {FACETS.map(({ param, label }) => {
+          const options = param === "dish" ? dishTypes : cuisines
+          return options.length > 0 && (
+            <div key={param} role="group" aria-label={label} className="flex shrink-0 gap-3 border-l border-border pl-3 first:border-l-0 first:pl-0">
+              {options.map((option) => {
+                const on = params.get(param) === option.id
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => apply((next) => (on ? next.delete(param) : next.set(param, option.id)))}
+                    className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}
+                  >
+                    {option.name}
+                    <span className={cn("ml-1.5 text-xs", on ? "opacity-70" : "text-muted-foreground")}>
+                      {option.count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           )
         })}
 

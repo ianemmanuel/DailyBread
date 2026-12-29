@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { FoodTagFormSheet } from "./FoodTagFormSheet"
 import { FoodTagStatusActions } from "./FoodTagStatusActions"
+import { send } from "@/lib/api/send"
 import type { FoodTagKind, FoodTagRow } from "@/types/food-tag.types"
 
 /*
@@ -56,26 +57,15 @@ export function FoodTagsTable({
 
   async function toggleCountry(tag: FoodTagRow, enabled: boolean) {
     setPendingId(tag.id)
-    try {
-      const res = await fetch(`/api/food-tags/${kind}/${tag.id}/countries/${countryId}`, {
-        method : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ enabled }),
-      })
-      const body = await res.json()
-      if (!res.ok) { toast.error(body.message ?? "Couldn't update availability"); return }
-
-      toast.success(
-        enabled
-          ? `${tag.name} is now offered in ${countryName ?? "this country"}`
-          : `${tag.name} is no longer offered in ${countryName ?? "this country"}`,
-      )
-      startTransition(() => router.refresh())
-    } catch {
-      toast.error("Something went wrong. Please try again.")
-    } finally {
-      setPendingId(null)
-    }
+    const r = await send(`/api/catalogue/${kind}/${tag.id}/countries/${countryId}`, "PUT", { enabled })
+    setPendingId(null)
+    if (!r.ok) { toast.error(r.message); return }
+    toast.success(
+      enabled
+        ? `${tag.name} is now offered in ${countryName ?? "this country"}`
+        : `${tag.name} is no longer offered in ${countryName ?? "this country"}`,
+    )
+    startTransition(() => router.refresh())
   }
 
   if (tags.length === 0) {
@@ -124,7 +114,7 @@ export function FoodTagsTable({
                         than offering a link to an identical-looking screen. */}
                     {kind === "cuisines" ? (
                       <Link
-                        href={`/food-tags/cuisines/${tag.slug}`}
+                        href={`/food-tags/cuisines/${tag.id}`}
                         className="font-medium text-foreground underline-offset-4 hover:underline"
                       >
                         {tag.name}
@@ -140,7 +130,7 @@ export function FoodTagsTable({
                         exists reads as one that does not. */}
                     {kind === "cuisines" && (
                       <Link
-                        href={`/food-tags/cuisines/${tag.slug}`}
+                        href={`/food-tags/cuisines/${tag.id}`}
                         className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
                       >
                         See more
@@ -196,7 +186,7 @@ export function FoodTagsTable({
                             the Sheet stays right for that. */}
                         {kind === "cuisines" ? (
                           <Button asChild variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs">
-                            <Link href={`/food-tags/cuisines/${tag.slug}/edit`}>
+                            <Link href={`/food-tags/cuisines/${tag.id}/edit`}>
                               <Pencil className="size-3" />Edit
                             </Link>
                           </Button>

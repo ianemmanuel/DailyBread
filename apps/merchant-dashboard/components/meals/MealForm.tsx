@@ -63,6 +63,7 @@ export function MealForm({ context, tax, item, combo = false }: Props) {
   const isCombo = item?.isCombo ?? combo
   const router = useRouter()
   const { currency, limits } = context
+  const dishTypes = withOwn(context.dishTypes, item?.dishTypes)
   const createItem    = useCreateMenuItem()
   const updateItem    = useUpdateMenuItem(item?.id ?? "")
   const setStatus     = useSetMenuItemStatus()
@@ -78,11 +79,11 @@ export function MealForm({ context, tax, item, combo = false }: Props) {
     price      : item ? fromMinorUnits(item.basePriceMinor, currency) : "",
   }))
   // The parts that are ids are held as the save sends them.
-  const [picked, setPicked] = React.useState<Pick<ItemPayload, "typeId" | "sectionId" | "cuisineIds" | "dietaryTagIds" | "groupIds">>(
+  const [picked, setPicked] = React.useState<Pick<ItemPayload, "typeId" | "sectionId" | "cuisineIds" | "dietaryTagIds" | "dishTypeIds" | "groupIds">>(
     () => {
-      if (!item) return { typeId: null, sectionId: null, cuisineIds: [], dietaryTagIds: [], groupIds: [] }
-      const { typeId, sectionId, cuisineIds, dietaryTagIds, groupIds } = definitionOf(item)
-      return { typeId, sectionId, cuisineIds, dietaryTagIds, groupIds }
+      if (!item) return { typeId: null, sectionId: null, cuisineIds: [], dietaryTagIds: [], dishTypeIds: [], groupIds: [] }
+      const { typeId, sectionId, cuisineIds, dietaryTagIds, dishTypeIds, groupIds } = definitionOf(item)
+      return { typeId, sectionId, cuisineIds, dietaryTagIds, dishTypeIds, groupIds }
     })
   const [allergens, setAllergens] = React.useState<AllergenPayload>(() => (item ? definitionOf(item).allergens : null))
   const [images, setImages] = React.useState<MealImageValue[]>(
@@ -302,6 +303,19 @@ export function MealForm({ context, tax, item, combo = false }: Props) {
             </FormSection>
 
             <FormSection icon={Tag} title="Tags" description="How customers filter and find this item.">
+              {/* Nothing to choose from is nothing to ask. */}
+              {dishTypes.length > 0 && (
+                <TagMultiSelect
+                  label="Dish types"
+                  hint="The form the dish takes, not where it comes from."
+                  options={dishTypes}
+                  selected={picked.dishTypeIds}
+                  onChange={(dishTypeIds) => pick({ dishTypeIds })}
+                  max={limits.dishTypes}
+                  emptyHint=""
+                  disabled={saving !== null}
+                />
+              )}
               <TagMultiSelect
                 label="Cuisines"
                 hint=""

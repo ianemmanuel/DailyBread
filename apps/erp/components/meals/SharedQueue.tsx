@@ -151,6 +151,7 @@ function GroupQueueCard({ group: g, canModerate }: { group: AdminGroupRow; canMo
         {g.usedBy.length === 0 ? "Not used by any item." : <>Used by {itemsPhrase(g.usedBy.length)}: {g.usedBy.map((i, n) => (
           <span key={i.id}>{n > 0 && ", "}<Link href={`/meals/dishes/${i.id}`} className="text-primary hover:underline">{i.name}</Link></span>
         ))}</>}
+        {" · "}<Link href={`/meals/history/modifier-groups/${g.id}`} className="text-primary hover:underline">History</Link>
       </p>
       <Decision canModerate={canModerate} wide={g.canActItemWide}>
         <SharedVerdict kind="modifier-groups" target={g} usedBy={g.usedBy.length} countryId={g.merchant.countryId} />
@@ -174,6 +175,7 @@ function AddOnQueueCard({ addOn: a, canModerate }: { addOn: AdminAddOnRow; canMo
         <p className="text-xs text-muted-foreground">Allergens: {allergenText(a.allergens)}</p>
         <p className="text-xs text-muted-foreground">
           {a.groups.length === 0 ? "Not used by any group." : `Used by: ${a.groups.map((g) => g.name).join(", ")}`}
+          {" · "}<Link href={`/meals/history/add-ons/${a.id}`} className="text-primary hover:underline">History</Link>
         </p>
         {a.rejectionReason && a.reviewStatus === "MANUALLY_REJECTED" && (
           <p className="whitespace-pre-line text-xs text-foreground"><span className="font-medium">Merchant was told:</span> {a.rejectionReason}</p>

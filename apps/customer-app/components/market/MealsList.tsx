@@ -29,11 +29,11 @@ export async function MealsList({
   const state = await getMarketMeals(scope, { ...query, pageSize: PAGE_SIZE })
   if (state.kind === "error") return <FeedError message={state.message} />
 
-  const hasFilters = Boolean(query.search || query.cuisine || query.hasOffer)
+  const hasFilters = Boolean(query.search || query.cuisine || query.dish || query.hasOffer)
 
   return (
     <div className="space-y-6">
-      <FeedFilters cuisines={state.cuisines} sortable={state.basis === "delivery"} toggles={["hasOffer"]} />
+      <FeedFilters cuisines={state.cuisines} dishTypes={state.dishTypes} sortable={state.basis === "delivery"} toggles={["hasOffer"]} />
       {state.meals.length === 0 && state.total > 0 ? (
         /* A page past the end (a stale link, or the list shrank): there ARE
            meals, so neither "nothing matches" nor "nothing here" is true. */

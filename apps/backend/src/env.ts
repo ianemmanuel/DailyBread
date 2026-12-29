@@ -136,12 +136,6 @@ const envSchema = z.object({
   //* CORS — required in production, falls back to localhost in dev (checked below)
   CORS_ORIGINS: z.string().optional(),
 
-  // Audit deletion safety flag
-  AUDIT_DELETION_ENABLED: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
-
   //* Database
   DATABASE_URL: z.string().url(),
 

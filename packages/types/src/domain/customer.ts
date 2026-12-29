@@ -367,6 +367,7 @@ export interface DiscoveryFilters {
   search?    : string
   cuisineIds?: string[]
   dietaryTagIds?: string[]
+  dishTypeIds?: string[]
   openNow?   : boolean
   hasOffer?  : boolean
   freeDelivery?: boolean
@@ -386,6 +387,8 @@ export interface DiscoveryResult {
   /** The cuisines actually present in this result set, so the filter bar only
    *  ever offers a choice that can match something. */
   availableCuisines: Array<{ id: string; name: string; slug: string; count: number }>
+  /** The forms dishes take (a soup, a wrap) that these places sell. */
+  availableDishTypes: Array<{ id: string; name: string; slug: string; count: number }>
 }
 
 /**
@@ -404,6 +407,8 @@ export interface CityDiscoveryResult {
   page    : number
   pageSize: number
   availableCuisines: Array<{ id: string; name: string; slug: string; count: number }>
+  /** The forms dishes take (a soup, a wrap) that these places sell. */
+  availableDishTypes: Array<{ id: string; name: string; slug: string; count: number }>
 }
 
 // ─── Storefront ──────────────────────────────────────────────────────────────
@@ -507,6 +512,7 @@ export interface StorefrontMenuItem {
   prepTimeMinutes: number | null
   cuisines    : Array<{ id: string; name: string; slug: string }>
   dietaryTags : Array<{ id: string; name: string; slug: string }>
+  dishTypes   : Array<{ id: string; name: string; slug: string }>
   allergens   : MenuAllergen[] | null
   /** What this dish costs AT THIS OUTLET, after any outlet override and any
    *  offer currently applying. */
@@ -639,6 +645,7 @@ export interface DiscoveryMeal {
   isCombo    : boolean
   cuisines   : Array<{ id: string; name: string; slug: string }>
   dietaryTags: Array<{ id: string; name: string; slug: string }>
+  dishTypes  : Array<{ id: string; name: string; slug: string }>
   /** What it costs at this outlet right now — the outlet's price, less the
    *  single best offer applying there. */
   priceMinor   : number
@@ -665,6 +672,7 @@ export interface MealDiscoveryFilters {
   search?       : string
   cuisineIds?   : string[]
   dietaryTagIds?: string[]
+  dishTypeIds?  : string[]
   hasOffer?     : boolean
   /** Located feed only — every ordering is distance- or ETA-derived. */
   sort?         : DiscoverySort
@@ -680,6 +688,7 @@ export interface MealDiscoveryResult {
   page             : number
   pageSize         : number
   availableCuisines: MealCuisineFacet[]
+  availableDishTypes: MealCuisineFacet[]
 }
 
 /** Meals sold anywhere in a city, answered with no point. */
@@ -690,6 +699,7 @@ export interface CityMealDiscoveryResult {
   page             : number
   pageSize         : number
   availableCuisines: MealCuisineFacet[]
+  availableDishTypes: MealCuisineFacet[]
 }
 
 /**

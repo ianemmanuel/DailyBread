@@ -9,7 +9,7 @@ import { deriveDiscountState, MAX_DISCOUNT_BPS, type DiscountState } from "@/lib
 import {
   loadOutletClocks, offerAppliesAtAnyOutlet,
   type OfferRow, type OutletClock,
-} from "@/modules/meals"
+} from "@/modules/offers"
 import { normalizeOptionalText } from "@/lib/text/optionalText"
 import {
   assertDiscountName, normalizeDiscountValue, normalizeSchedule,
