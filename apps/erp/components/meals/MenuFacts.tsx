@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ImageOff } from "lucide-react"
 import { outletTime } from "@/lib/merchants/outletCodes"
 import type { AdminMenu } from "@/types"
+import { SharedReview } from "./GroupCard"
 import { MENU_STATE, itemsPhrase, localTimeText, scheduleText } from "./catalogue-words"
 
 /** One menu as an admin reads it. `here`: shown on its outlet, so the outlet is not named again. */
@@ -20,9 +21,11 @@ export function MenuFacts({ menu, here = false, children }: { menu: AdminMenu; h
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-medium text-foreground">{menu.name}</h3>
           <span className={badge}>{label}</span>
+          <SharedReview of={menu} />
           {children}
         </div>
         {menu.description && <p className="text-sm text-foreground">{menu.description}</p>}
+        {menu.heading !== menu.name && <p className="text-xs text-muted-foreground">Customers read “{menu.heading}” in place of its name while its words are held.</p>}
         <p className="text-xs text-muted-foreground">Served: {scheduleText(menu.schedule)}</p>
         {menu.pendingChange && (
           <p className="text-xs text-muted-foreground">
@@ -67,7 +70,7 @@ export function MenuFacts({ menu, here = false, children }: { menu: AdminMenu; h
   )
 }
 
-/** Whether its hours say it is served now. Customers are not shown menus yet, so this never says they see it. */
+/** Whether its hours say it is served now. The outlet may still be closed, so this never says customers can order. */
 export function servingText(o: Pick<AdminMenu["outlets"][number], "serving" | "timezone">): string {
   if (o.timezone === null) return "Local time not set up for this country"
   if (!o.serving) return ""

@@ -17,12 +17,12 @@ const push = vi.fn(), refresh = vi.fn()
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-const api = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), status: vi.fn(), schedule: vi.fn(), cancel: vi.fn(), arrange: vi.fn(), move: vi.fn(), at: vi.fn() }))
+const api = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), status: vi.fn(), schedule: vi.fn(), cancel: vi.fn(), arrange: vi.fn(), move: vi.fn(), at: vi.fn(), impact: vi.fn() }))
 const write = vi.hoisted(() => (fn: (...a: unknown[]) => unknown) => () => ({ mutateAsync: fn, isPending: false }))
 vi.mock("@/lib/queries/menu", () => ({ useAllMenuItems: () => ({ data: [item, drink, combo], isLoading: false, isError: false }), useSetAvailabilityAt: write(api.at) }))
 vi.mock("@/lib/queries/menus", () => ({
   useCreateMenu: write(api.create), useUpdateMenu: write(api.update), useSetMenuStatus: write(api.status), useScheduleChange: write(api.schedule),
-  useCancelScheduled: write(api.cancel), useArrangeSections: write(api.arrange), useMoveOffering: write(api.move),
+  menuStatusImpact: api.impact, useCancelScheduled: write(api.cancel), useArrangeSections: write(api.arrange), useMoveOffering: write(api.move),
 }))
 
 import { FailedChangeNotice } from "../meals/FailedChangeNotice"
@@ -33,6 +33,7 @@ import { OutletMenuView } from "./OutletMenuView"
 let root: Root
 beforeEach(() => {
   [...Object.values(api), push, refresh].forEach((f) => f.mockReset())
+  api.impact.mockResolvedValue([])
   root = createRoot(document.body.appendChild(document.createElement("div")))
 })
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = "" })
@@ -47,7 +48,7 @@ const tick = (text: string) => act(async () => { [...document.querySelectorAll("
 
 const T0 = "2026-12-01T08:00:00.000Z"
 const menu: MerchantMenu = {
-  id: "m1", name: "Lunch", description: null, status: "PUBLISHED", image: { id: "m1", url: null, width: 1, height: 1, blurDataUrl: "" }, schedule: ALWAYS,
+  id: "m1", name: "Lunch", heading: "Lunch", reviewStatus: "AUTO_APPROVED", flagReasons: [], rejectionReason: null, description: null, status: "PUBLISHED", image: { id: "m1", url: null, width: 1, height: 1, blurDataUrl: "" }, schedule: ALWAYS,
   items: [{ id: "i1", name: "Biryani", status: "ACTIVE", isCombo: false }, { id: "gone", name: "Not loaded", status: "ARCHIVED", isCombo: false }],
   outlets: [{ ...context.outlets[0]!, schedule: null, serving: { now: true, until: null, nextAt: null } }],
   pendingChange: { id: "ch1", kind: "MENU_RETIRE", price: null, effectiveAt: "2027-01-02T06:00:00.000Z", timezone: "Africa/Nairobi", localTime: "2027-01-02T09:00" },
@@ -96,6 +97,20 @@ describe("publishing", () => {
     expect(api.status).toHaveBeenCalledExactlyOnceWith({ status: "RETIRED", expectedUpdatedAt: T0, acknowledgedChanges: ["ch1"] })
   })
 
+  it("says what customers stop seeing before it publishes, and does nothing on no", async () => {
+    api.impact.mockResolvedValue([{ id: "o1", name: "Westlands", adoptsMenus: true, hides: [{ id: "i3", name: "Soda" }], shows: [], left: 4 }])
+    await render(<MenuStatusCard menu={{ ...menu, status: "DRAFT", pendingChange: null }} context={context} />)
+    await click("Publish now")
+    expect(api.impact).toHaveBeenCalledExactlyOnceWith("m1", "PUBLISHED")
+    expect(document.body.textContent).toContain("Customers stop seeing Soda")
+    expect(document.body.textContent).toContain("sells only what is on a menu")
+    await click("Cancel")
+    expect(api.status).not.toHaveBeenCalled()
+    await click("Publish now")
+    await click("Publish it")
+    expect(api.status).toHaveBeenCalledExactlyOnceWith({ status: "PUBLISHED", expectedUpdatedAt: T0, acknowledgedChanges: [] })
+  })
+
   it("asks which clock only when the locations keep different ones", async () => {
     const draft = { ...menu, status: "DRAFT" as const, pendingChange: null }
     await render(<MenuStatusCard menu={draft} context={context} />)
@@ -127,7 +142,9 @@ it("says that a scheduled change did not happen, for a week", async () => {
 
 describe("one location's menu", () => {
   const here: OutletMenu = {
-    outlet: context.outlets[0]!, sections: [{ id: "s1", name: "Mains", hidden: false }, { id: "s2", name: "Drinks", hidden: false }],
+    outlet: context.outlets[0]!, governedByMenus: true, isTrading: true, isOpenNow: true,
+    menus: [{ id: "m1", name: "Rude lunch", heading: "Menu", serving: { now: false, until: null, nextAt: "2027-01-02T09:00:00.000Z" } }],
+    sections: [{ id: "s1", name: "Mains", heading: "Mains", hidden: false }, { id: "s2", name: "Drinks", heading: "Drinks", hidden: false }],
     arrangement: { order: null, hidden: [] }, items: [item],
     choices: [{ id: "c1", name: "Large", groupName: "Size", isAvailable: true, soldOutUntil: null, soldOutEverywhere: false }],
     addOns: [{ id: "a1", name: "Cheese", isAvailable: true, soldOutUntil: null, soldOutEverywhere: true }],
@@ -140,6 +157,16 @@ describe("one location's menu", () => {
     const off = [...document.querySelectorAll('[aria-label="Large availability"] button')].find((b) => b.textContent === "Sold out") as HTMLButtonElement
     await act(async () => { off.click() })
     expect(api.at).toHaveBeenCalledExactlyOnceWith({ outletId: "o1", what: "modifier-options", id: "c1", isAvailable: false })
+  })
+
+  it("says what customers see here, and what they read for a held name", async () => {
+    await render(<OutletMenuView menu={here} currency={KES} canArrange={false} canSellOut />)
+    expect(document.body.textContent).toContain("Customers see 1 item, and can order all of them now")
+    expect(document.body.textContent).toContain("customers read “Menu” while its words are reviewed")
+    const off = { ...item, offerings: [{ ...item.offerings[0]!, blockers: ["NOT_ON_MENU"], serving: null }] }
+    await render(<OutletMenuView menu={{ ...here, items: [off] }} currency={KES} canArrange={false} canSellOut />)
+    expect(document.body.textContent).toContain("Customers don't see it: it is on none of the menus published here.")
+    expect(document.body.textContent).toContain("they don't find this location")
   })
 
   it("saves its own order of the sections with what was there before", async () => {

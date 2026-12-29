@@ -4,6 +4,7 @@ import { ArrowLeft, Star, Clock, Bike, MapPin, UtensilsCrossed, ShoppingBag } fr
 import { formatDeliveryFee, formatEta, formatDistance, formatMoneyCompact } from "@/lib/format/money"
 import type { Storefront } from "@repo/types/customer-app"
 import { outletIdentity } from "@/lib/format/outlet"
+import { formatWhen } from "@/lib/format/when"
 
 /*
  * The top of a storefront.
@@ -15,10 +16,12 @@ import { outletIdentity } from "@/lib/format/outlet"
  * only legible if something guarantees contrast, and a scrim is that guarantee
  * for every image rather than for the ones we happened to test.
  */
-export function StoreHero({ store }: { store: Storefront }) {
+export function StoreHero({ store, deliverTo }: { store: Storefront; deliverTo: string | null }) {
   /* This storefront is ONE outlet; its own name leads (lib/format/outlet). */
   const identity = outletIdentity(store)
-  const eta = formatEta(store.eta)
+  const reaches = store.delivery?.deliversHere ?? null
+  /* How long it takes to a place it does not go is not a fact. */
+  const eta = reaches === false ? null : formatEta(store.eta)
 
   return (
     <header>
@@ -62,7 +65,10 @@ export function StoreHero({ store }: { store: Storefront }) {
 
         {!store.isAcceptingOrders && (
           <div className="absolute inset-x-0 bottom-0 flex justify-center pb-4">
-            <span className="chip-solid">Closed right now &middot; you can still browse the menu</span>
+            <span className="chip-solid">
+              {store.opensAt ? `Closed, opens ${formatWhen(store.opensAt, store.city.timezone)}` : "Closed right now"}
+              {" "}&middot; you can still browse the menu
+            </span>
           </div>
         )}
       </div>
@@ -135,6 +141,12 @@ export function StoreHero({ store }: { store: Storefront }) {
               </span>
             )}
           </div>
+
+          {deliverTo && reaches !== null && (
+            <p className={`chip ${reaches ? "bg-success-bg text-success" : "bg-muted text-foreground"}`}>
+              {reaches ? `Delivers to ${deliverTo}` : `Doesn't deliver to ${deliverTo}`}
+            </p>
+          )}
 
           {store.offers.length > 0 && (
             <div className="rail pt-1">

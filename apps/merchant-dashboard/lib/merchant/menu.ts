@@ -48,8 +48,7 @@ export async function getMenuItem(itemId: string): Promise<MenuItem | null> {
 }
 
 /**
- * Tax, and what customers pay for these items while offers run: the Express
- * backend's. Null when it could not be read, which a screen says plainly; the
+ * Tax, and what customers pay for these items while offers run. Null when it could not be read, which a screen says plainly; the
  * menu itself still works.
  */
 export async function getMenuPricing(itemIds: string[] = []): Promise<MenuPricing | null> {

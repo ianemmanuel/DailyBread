@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url"
 const TABLES = ["MenuItem", "MenuItemImage", "Meal", "MenuSection", "ModifierGroup", "ModifierOption", "MenuItemModifierGroup",
   "MenuItemCuisine", "MenuItemDietaryTag", "MealEscalation", "AddOn", "MenuItemType", "Allergen", "MenuItemAllergen", "AddOnAllergen",
   "AllergenCountry", "CountryAllergenReview",
-  "OutletSection", "OutletChoiceSoldOut", "OutletAddOnSoldOut", "ComboSlot", "ComboSlotItem", "CatalogueMenu", "CatalogueMenuItem",
+  "OutletSection", "OutletCatalogue", "OutletChoiceSoldOut", "OutletAddOnSoldOut", "ComboSlot", "ComboSlotItem", "CatalogueMenu", "CatalogueMenuItem",
   "CatalogueMenuOutlet", "CatalogueMenuWindow", "CatalogueMenuDate", "CatalogueScheduledChange",
   // The menus those replaced: kept as they were until Part 4 drops them.
   "Menu", "MenuMeal"]

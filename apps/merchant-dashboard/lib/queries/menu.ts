@@ -18,8 +18,7 @@ import type { MenuCurrency } from "@/lib/menu/money"
  * Every save sends the version the merchant was looking at. A 409 means it
  * changed meanwhile: what they typed is kept, and they are offered the latest.
  *
- * Prices after offers and tax come from the Express backend's /menu-pricing
- * (MenuPricing below) until those capabilities move too.
+ * Prices after offers and tax are its /menu-pricing (MenuPricing below).
  */
 
 export type ReviewStatus = "AUTO_APPROVED" | "FLAGGED" | "MANUALLY_APPROVED" | "MANUALLY_REJECTED"
@@ -62,7 +61,7 @@ export interface MenuContext {
   limits      : MenuLimits
 }
 
-interface Review {
+export interface Review {
   reviewStatus   : ReviewStatus
   flagReasons    : string[]
   rejectionReason: string | null
@@ -166,7 +165,15 @@ export interface MenuOffering {
   sectionId         : string | null
   adminStatus       : string
   pendingChange     : PendingChange | null
+  /** Why customers are not shown it here; empty when they are. */
+  blockers          : string[]
+  /** When the outlet's menus serve it. Null while it has no clock, or customers
+   *  are not shown it. */
+  serving           : Serving | null
 }
+
+/** `until` is null for always, `nextAt` while nothing is coming up. */
+export interface Serving { now: boolean; until: string | null; nextAt: string | null }
 
 export interface MenuItem extends Review {
   id             : string
@@ -208,13 +215,15 @@ export interface MenuItemListResult {
   totalPages: number
 }
 
-export interface MenuSectionRow extends Ref {
+export interface MenuSectionRow extends Ref, Review {
+  /** What customers read: its name, or a neutral one while that is held. */
+  heading  : string
   position : number
   itemCount: number
   updatedAt: string
 }
 
-// ─── Pricing (the Express backend's) ─────────────────────────────────────────
+// ─── Pricing ─────────────────────────────────────────────────────────────────
 
 export interface MenuTaxContext {
   /** Whether a typed price already contains tax. Never assumed. */

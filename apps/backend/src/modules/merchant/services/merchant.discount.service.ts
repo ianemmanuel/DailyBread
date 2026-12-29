@@ -2,13 +2,13 @@ import { prisma, MenuItemStatus } from "@repo/db"
 import type { Prisma, DiscountType } from "@repo/db"
 import { ApiError } from "@/middleware/error"
 import { logger } from "@/lib/pino/logger"
-import { sellingMerchants } from "@/lib/outlets"
+import { sellingMerchants } from "@/lib/merchants/selling"
 import { getCountryTaxProfile } from "@/modules/tax"
 import { getCurrencyForCountry } from "@/modules/finance"
 import { deriveDiscountState, MAX_DISCOUNT_BPS, type DiscountState } from "@/lib/pricing/discount"
 import {
-  OFFER_SELECT, loadOutletClocks, offerAppliesAtAnyOutlet,
-  type OfferRow, type OutletClock, type MerchantOffers,
+  loadOutletClocks, offerAppliesAtAnyOutlet,
+  type OfferRow, type OutletClock,
 } from "@/modules/meals"
 import { normalizeOptionalText } from "@/lib/text/optionalText"
 import {
@@ -171,7 +171,7 @@ export async function listDiscounts(merchantId: string) {
       select : DISCOUNT_SELECT,
     }),
     loadOutletClocks([merchantId]),
-    sellingMerchants([merchantId], now),
+    sellingMerchants([merchantId]),
   ])
 
   const live = selling.has(merchantId)
@@ -400,27 +400,3 @@ export async function deleteDiscount(merchantId: string, discountId: string) {
 }
 
 // ─── Offers, handed to the meals module ─────────────────────────────────────
-
-/**
- * This merchant's offers, as DATA, for the meals module to price the merchant's
- * dishes with — supplied through the meal router's OfferPreview hand-off.
- *
- * Deliberately no pricing here. Which offer a customer gets and what they pay
- * is the meals evaluator's single answer, shared with the storefront and the
- * cart; this module only owns what an offer IS. Finished offers are left out
- * (nothing to show); scheduled and paused ones stay in, because the merchant's
- * own view says one is coming or why it is not running.
- */
-export async function getMerchantOfferSource(merchantId: string, now: Date = new Date()): Promise<MerchantOffers> {
-  const [selling, rows] = await Promise.all([
-    sellingMerchants([merchantId], now),
-    prisma.discount.findMany({
-      where : { merchantId, deletedAt: null, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-      select: OFFER_SELECT,
-    }),
-  ])
-  return {
-    offers      : rows as unknown as OfferRow[],
-    merchantIsLive: selling.has(merchantId),
-  }
-}

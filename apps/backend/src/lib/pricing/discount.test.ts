@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
   deriveDiscountState, isExhausted, isRedeemable, isWithinWindow, parseHhMm,
-  percentageOffLine, amountOffOrder, apportionOrderDiscount,
-  MAX_DISCOUNT_BPS,
 } from "./discount"
 
 /* Pure — every input supplied here, no DB and no clock of its own. */
@@ -149,93 +147,5 @@ describe("parseHhMm", () => {
     expect(parseHhMm("24:00")).toBeNull()
     expect(parseHhMm("7:00")).toBeNull()
     expect(parseHhMm("nope")).toBeNull()
-  })
-})
-
-describe("percentageOffLine", () => {
-  it("takes the percentage off the line INCLUDING options", () => {
-    // 130000 base + 20000 large = 150000; 20% of that is 30000, not 26000.
-    expect(percentageOffLine(150_000, 2_000)).toBe(30_000)
-  })
-
-  it("rounds half up", () => {
-    expect(percentageOffLine(999, 1_000)).toBe(100)   // 99.9
-    expect(percentageOffLine(125, 1_000)).toBe(13)    // 12.5
-  })
-
-  it("never discounts past the floor", () => {
-    expect(percentageOffLine(1_000, 10_000)).toBe(1_000)
-    expect(percentageOffLine(0, 5_000)).toBe(0)
-  })
-
-  it("is zero at a zero rate", () => {
-    expect(percentageOffLine(150_000, 0)).toBe(0)
-  })
-
-  it("refuses a malformed rate or subtotal", () => {
-    expect(() => percentageOffLine(150_000, 10_001)).toThrow()
-    expect(() => percentageOffLine(150_000, 12.5)).toThrow()
-    expect(() => percentageOffLine(-1, 2_000)).toThrow()
-  })
-
-  it("the platform ceiling is below a free dish", () => {
-    // Not a rule this function enforces — validation does — but the constant
-    // should never have been set to something that gives food away.
-    expect(MAX_DISCOUNT_BPS).toBeLessThan(10_000)
-  })
-})
-
-describe("amountOffOrder", () => {
-  it("comes off once the minimum is reached", () => {
-    expect(amountOffOrder(200_000, 50_000, 150_000)).toBe(50_000)
-  })
-
-  it("does nothing below the minimum", () => {
-    expect(amountOffOrder(100_000, 50_000, 150_000)).toBe(0)
-  })
-
-  it("never exceeds the basket", () => {
-    expect(amountOffOrder(30_000, 50_000, null)).toBe(30_000)
-  })
-
-  it("refuses a zero or fractional amount", () => {
-    expect(() => amountOffOrder(100_000, 0, null)).toThrow()
-    expect(() => amountOffOrder(100_000, 12.5, null)).toThrow()
-  })
-})
-
-describe("apportionOrderDiscount", () => {
-  const sums = (shares: number[], total: number) =>
-    expect(shares.reduce((a, b) => a + b, 0)).toBe(total)
-
-  it("splits by each line's share of the basket", () => {
-    const shares = apportionOrderDiscount([100_000, 100_000], 50_000)
-    expect(shares).toEqual([25_000, 25_000])
-    sums(shares, 50_000)
-  })
-
-  it("splits proportionally, not evenly", () => {
-    const shares = apportionOrderDiscount([150_000, 50_000], 40_000)
-    expect(shares).toEqual([30_000, 10_000])
-    sums(shares, 40_000)
-  })
-
-  it("always sums to the whole discount, even when the split is not exact", () => {
-    // Three equal lines and an indivisible discount: the remainder goes
-    // somewhere rather than evaporating.
-    const shares = apportionOrderDiscount([100, 100, 100], 100)
-    sums(shares, 100)
-  })
-
-  it("never gives a line more than it is worth", () => {
-    const lines = [10, 100_000]
-    const shares = apportionOrderDiscount(lines, 50_000)
-    shares.forEach((share, i) => expect(share).toBeLessThanOrEqual(lines[i]!))
-    sums(shares, 50_000)
-  })
-
-  it("is all zeroes for an empty basket or no discount", () => {
-    expect(apportionOrderDiscount([0, 0], 5_000)).toEqual([0, 0])
-    expect(apportionOrderDiscount([100, 200], 0)).toEqual([0, 0])
   })
 })

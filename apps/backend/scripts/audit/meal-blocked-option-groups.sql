@@ -18,8 +18,10 @@
 --     says why. Remediate them either way.
 --
 -- ── What each part transcribes (keep in step if those change) ──────────────
+--   (Express's own copy, meals/lib/visibility.ts, ended with menu Part 3: the
+--   names SELLABLE_* below are its; the rule is the Go backend's.)
 --   visible_items      SELLABLE_MENU_ITEM_WHERE WITHOUT its modifierGroups
---                      clause — the dish's own verdict   meals/lib/visibility.ts
+--                      clause — the dish's own verdict
 --   blocking_links     the modifierGroups clause of the same rule (Go backend:
 --                      catalogue/internal/store/queries/sellable.sql)
 --                      (= NOT in CUSTOMER_VISIBLE_REVIEW_STATUSES)

@@ -24,7 +24,7 @@ interface Props {
 
 export function MealCard({ item, currency, pricing }: Props) {
   /*
-   * The price a customer actually sees right now, as the EXPRESS BACKEND computed it
+   * The price a customer actually sees right now, as the BACKEND computed it
    * per outlet — the storefront's own evaluator, on each outlet's price, clock
    * and targeting. Nothing is chosen or recalculated here.
    *
@@ -44,6 +44,8 @@ export function MealCard({ item, currency, pricing }: Props) {
   const needsAttention = item.reviewStatus === "FLAGGED" || item.reviewStatus === "MANUALLY_REJECTED"
   const overridden     = item.offerings.filter((o) => o.price.mode !== "INHERITED").length
   const unavailable    = item.offerings.filter((o) => !o.isAvailable || o.missing.length > 0).length
+  /* Only what its own badge doesn't say already: a published menu that leaves it out, say. */
+  const hidden         = item.status === "ACTIVE" && !needsAttention ? item.offerings.filter((o) => o.blockers.length > 0).length : 0
 
   return (
     <Link
@@ -148,6 +150,11 @@ export function MealCard({ item, currency, pricing }: Props) {
               : `${item.offerings.length} locations`}
           </span>
           {overridden > 0 && <span>{overridden} with a different price</span>}
+          {hidden > 0 && (
+            <span className="font-medium text-warning">
+              Customers don&apos;t see it at {hidden} {hidden === 1 ? "location" : "locations"}
+            </span>
+          )}
           {unavailable > 0 && (
             <span className={cn("font-medium text-warning")}>
               Off at {unavailable} {unavailable === 1 ? "location" : "locations"}

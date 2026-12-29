@@ -1,4 +1,4 @@
-import { prisma, MenuItemStatus, ProfileReviewStatus } from "@repo/db"
+import { prisma, CatalogueMenuStatus, MenuItemStatus, ProfileReviewStatus } from "@repo/db"
 
 /**
  * Whether anything of the catalogue waits for a review in these countries: the
@@ -16,6 +16,8 @@ export async function hasFlaggedMealsForCountries(countryIds: string[]): Promise
     prisma.menuItem.findFirst({ where: { ...flagged, deletedAt: null, status: { not: MenuItemStatus.DRAFT } }, select }),
     prisma.modifierGroup.findFirst({ where: { ...flagged, deletedAt: null }, select }),
     prisma.addOn.findFirst({ where: { ...flagged, archivedAt: null }, select }),
+    prisma.catalogueMenu.findFirst({ where: { ...flagged, status: CatalogueMenuStatus.PUBLISHED }, select }),
+    prisma.menuSection.findFirst({ where: { ...flagged, deletedAt: null }, select }),
   ])
   return found.some(Boolean)
 }

@@ -128,6 +128,7 @@ export const navSections: NavSection[] = [
       { label: "Option groups", href: "/meals/options", icon: Layers,       requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Add-ons",  href: "/meals/add-ons",  icon: CirclePlus,      requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Menus",    href: "/meals/menus",    icon: BookOpen,        requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
+      { label: "Menu names", href: "/meals/names",  icon: Tag,             requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Scheduled changes", href: "/meals/scheduled", icon: CalendarClock, requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
       { label: "Action Reasons", href: "/meals/reasons",  icon: ListChecks,      requiredPermission: AdminPermissions.MERCHANTS_MEALS_READ },
     ],

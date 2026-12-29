@@ -7,9 +7,9 @@
  *
  * ── Whose rule this is ──────────────────────────────────────────────────────
  *
- * The selection rule is the BACKEND's: `validateSelection` in the backend's
- * `lib/pricing/line.ts`, run by `POST /customer/v1/cart/price`. This file
- * mirrors it only far enough to tell someone early (principle 1):
+ * The Go backend's: `POST /customer/v1/selection-quotes` judges a selection and
+ * prices it. This file mirrors its rule only far enough to tell someone early
+ * (principle 1):
  *   - nothing is pre-selected — there is no default-option concept;
  *   - a group with `minSelect` 0 is optional and zero choices is valid;
  *   - fewer than `minSelect` AVAILABLE choices is a missing required choice;
@@ -18,17 +18,10 @@
  *
  * ── Whose price this is ─────────────────────────────────────────────────────
  *
- * The figure is INDICATIVE: the outlet's list price plus the deltas exactly as
- * the server sent them. It deliberately does NOT apply an offer or tax — a
- * percentage offer is worked out on the dish WITH its options, under rounding
- * and floor rules that live on the server, and a second copy of them here
- * would drift. The authoritative total is `POST /cart/price`, which a basket
- * will call when orders exist.
- *
- * It is also not floored. The server floors a line at zero only as defence in
- * depth (merchant validation refuses groups that could go negative), so a
- * negative sum here means the data is not what we expect — the preview says
- * nothing rather than show a made-up "free".
+ * The figure is INDICATIVE, for the moments before a quote can be asked for: the
+ * outlet's list price plus the deltas exactly as the server sent them, never an
+ * offer or tax. It is also not floored: a negative sum means the data is not what
+ * we expect, and the preview says nothing rather than show a made-up "free".
  */
 import type { StorefrontModifierGroup } from "@repo/types/customer-app"
 

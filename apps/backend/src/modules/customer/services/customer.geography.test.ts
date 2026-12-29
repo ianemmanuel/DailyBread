@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { DeliveryPolicyResult, GeographyCapabilityState, PointPolicyResult } from "@/lib/geography/client"
+import type { GeographyCapabilityState, PointPolicyResult } from "@/lib/geography/client"
 
 /*
  * The customer module's adapter over Geography (geography slice 10). Pins:
@@ -9,16 +9,15 @@ import type { DeliveryPolicyResult, GeographyCapabilityState, PointPolicyResult 
  * same object, held equal by session-diff).
  */
 
-const pointPolicy    = vi.fn<(input: { points: unknown[] }) => Promise<PointPolicyResult[]>>()
-const deliveryPolicy = vi.fn<(input: { outlets: { ref: string }[] }) => Promise<DeliveryPolicyResult[]>>()
-const market         = vi.fn()
+const pointPolicy = vi.fn<(input: { points: unknown[] }) => Promise<PointPolicyResult[]>>()
+const markets     = vi.fn()
 
 vi.mock("@/lib/geography", async () => {
   const client = await vi.importActual<typeof import("@/lib/geography/client")>("@/lib/geography/client")
   return {
     GeographyUnavailableError: client.GeographyUnavailableError,
     GEOGRAPHY_MAX_BATCH      : client.GEOGRAPHY_MAX_BATCH,
-    geography: { pointPolicy, deliveryPolicy, market },
+    geography: { pointPolicy, markets },
   }
 })
 
@@ -46,10 +45,9 @@ function result(over: Partial<PointPolicyResult> = {}): PointPolicyResult {
     ...over,
   }
 }
-const allowed = { allowed: true, reasons: [] }
 
 beforeEach(() => {
-  pointPolicy.mockReset(); deliveryPolicy.mockReset(); market.mockReset()
+  pointPolicy.mockReset(); markets.mockReset()
 })
 
 describe("batching", () => {
@@ -69,20 +67,7 @@ describe("batching", () => {
 
   it("asks nothing for an empty list", async () => {
     expect(await g.pointPolicies([])).toEqual([])
-    expect(await g.deliveryPolicies({ latitude: 0, longitude: 0 }, [])).toEqual([])
     expect(pointPolicy).not.toHaveBeenCalled()
-    expect(deliveryPolicy).not.toHaveBeenCalled()
-  })
-
-  it("sends delivery policy in batches with outlet refs", async () => {
-    deliveryPolicy.mockImplementation(async ({ outlets }) => outlets.map((o) => ({
-      ref: o.ref, destination: allowed, platformDelivery: allowed, merchantDelivery: allowed, pickup: allowed,
-    })))
-    const outlets = Array.from({ length: 250 }, (_, i) => ({ id: `o${i}`, latitude: 0, longitude: 0, extra: 1 }))
-    const out = await g.deliveryPolicies({ latitude: 1, longitude: 2 }, outlets)
-    expect(out.map((r) => r.ref)).toEqual(outlets.map((o) => o.id))
-    expect(deliveryPolicy.mock.calls.map(([a]) => a.outlets.length)).toEqual([200, 50])
-    expect(deliveryPolicy.mock.calls[0]![0].outlets[0]).toEqual({ ref: "o0", point: { latitude: 0, longitude: 0 } })
   })
 })
 
@@ -106,8 +91,8 @@ describe("fails closed", () => {
   })
 
   it("lets any other error through untouched", async () => {
-    market.mockRejectedValue(new Error("bug"))
-    await expect(g.marketBySlug("x")).rejects.toThrow("bug")
+    markets.mockRejectedValue(new Error("bug"))
+    await expect(g.listedMarkets()).rejects.toThrow("bug")
   })
 })
 

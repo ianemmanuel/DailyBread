@@ -9,7 +9,7 @@
  */
 
 import type { ConsumerStatus, ServiceabilityStatus, DiscoverySort } from "../enums/customer"
-import type { MenuItemUnavailableReason, CartProblemCode } from "../enums/customer"
+import type { MenuItemUnavailableReason, QuoteProblemCode, QuoteReview } from "../enums/customer"
 
 // ─── Identity ────────────────────────────────────────────────────────────────
 
@@ -408,11 +408,28 @@ export interface CityDiscoveryResult {
 
 // ─── Storefront ──────────────────────────────────────────────────────────────
 
+/*
+ * Served by the Go backend (its docs/storefront.md). Times are ISO strings in
+ * UTC; show them on the market's clock (`city.timezone`).
+ */
+
+/** An allergen the merchant declared. A list that is null was never declared:
+ *  never show it as "none". */
+export interface MenuAllergen {
+  id      : string
+  name    : string
+  presence: "CONTAINS" | "MAY_CONTAIN"
+}
+
 export interface StorefrontOption {
   id             : string
   name           : string
   priceDeltaMinor: number
   isAvailable    : boolean
+  /** When it is back by itself; null when nobody said. */
+  soldOutUntil   : string | null
+  isAddOn        : boolean
+  allergens      : MenuAllergen[] | null
 }
 
 export interface StorefrontModifierGroup {
@@ -440,9 +457,41 @@ export interface MenuImage {
   blurDataUrl: string
 }
 
+/** One thing that can be picked for a part of a combo. */
+export interface StorefrontPartItem {
+  id           : string
+  name         : string
+  description  : string | null
+  image        : MenuImage | null
+  upchargeMinor: number
+  isAvailable  : boolean
+  soldOutUntil : string | null
+  allergens    : MenuAllergen[] | null
+  modifierGroups: StorefrontModifierGroup[]
+}
+
+/** A part of a combo: one item is picked for it. */
+export interface StorefrontPart {
+  id        : string
+  name      : string
+  isRequired: boolean
+  items     : StorefrontPartItem[]
+}
+
+/** A published menu. Its name is neutral while it is held for review. */
+export interface StorefrontMenu {
+  id          : string
+  name        : string
+  description : string | null
+  image       : MenuImage | null
+  isServing   : boolean
+  servedUntil : string | null
+  nextServedAt: string | null
+}
+
 export interface StorefrontMenuItem {
   /** The MenuItem — the dish. Kept as `id` for the storefront's existing
-   *  consumers; the cart addresses a line by this plus the outlet. */
+   *  consumers; a quote names the `mealId` instead. */
   id          : string
   /** The Meal — this dish AT this outlet, the customer's canonical identity
    *  for it (`GET /meals/:mealId`). */
@@ -450,6 +499,7 @@ export interface StorefrontMenuItem {
   name        : string
   description : string | null
   portionSize : string | null
+  ingredients : string | null
   /** The main image (the merchant's first), or null when the dish has none. */
   image       : MenuImage | null
   /** Every photo, main first. */
@@ -457,6 +507,7 @@ export interface StorefrontMenuItem {
   prepTimeMinutes: number | null
   cuisines    : Array<{ id: string; name: string; slug: string }>
   dietaryTags : Array<{ id: string; name: string; slug: string }>
+  allergens   : MenuAllergen[] | null
   /** What this dish costs AT THIS OUTLET, after any outlet override and any
    *  offer currently applying. */
   priceMinor  : number
@@ -467,7 +518,15 @@ export interface StorefrontMenuItem {
   price       : PriceBreakdown
   isAvailable : boolean
   unavailableReason: MenuItemUnavailableReason | null
+  /** When it is back by itself; null when nobody said. */
+  soldOutUntil  : string | null
+  /** When its menus stop serving it, and when they start again. */
+  servedUntil   : string | null
+  nextServedAt  : string | null
+  menuIds       : string[]
   modifierGroups: StorefrontModifierGroup[]
+  isCombo       : boolean
+  parts         : StorefrontPart[]
 }
 
 export interface StorefrontSection {
@@ -508,6 +567,11 @@ export interface Storefront {
   /** Whether the outlet can take an order at all right now (Merchant
    *  Management's answer). */
   isAcceptingOrders: boolean
+  opensAt     : string | null
+  closesAt    : string | null
+  /** The time the page was asked about; null for now. */
+  fulfilAt    : string | null
+  menus       : StorefrontMenu[]
   hours       : StorefrontHours[]
   offers      : DiscoveryOffer[]
   /** Populated only when the request carried a location. */
@@ -572,6 +636,7 @@ export interface DiscoveryMeal {
   name       : string
   description: string | null
   image      : MenuImage | null
+  isCombo    : boolean
   cuisines   : Array<{ id: string; name: string; slug: string }>
   dietaryTags: Array<{ id: string; name: string; slug: string }>
   /** What it costs at this outlet right now — the outlet's price, less the
@@ -636,73 +701,131 @@ export interface MealDetail extends Omit<StorefrontMenuItem, "id" | "mealId"> {
   mealId    : string
   menuItemId: string
   outletId  : string
+  /** The time the page was asked about; null for now. */
+  fulfilAt  : string | null
   section   : { id: string; name: string } | null
   currency  : CustomerCurrency
   /** The feed's outlet reference plus the neighbourhood the place gives on
    *  its own storefront — public there already, and the only location context
    *  a read with no customer point can honestly offer. */
-  outlet    : MealOutletRef & { neighborhood: string | null }
+  outlet    : MealOutletRef & { neighborhood: string | null; opensAt: string | null }
   city      : MarketCity
 }
 
-// ─── Cart ────────────────────────────────────────────────────────────────────
+// ─── Selection quote ─────────────────────────────────────────────────────────
 
-export interface CartLineRequest {
-  menuItemId: string
+/*
+ * POST /api/customer/v1/selection-quotes. No price is ever sent: `reviewedKey`,
+ * the `key` of the quote the customer agreed to, says which price that was.
+ */
+
+export interface QuotePartRequest {
+  slotId   : string
+  itemId   : string
+  choiceIds: string[]
+}
+
+export interface QuoteLineRequest {
+  /** The mealId. */
+  offeringId: string
   quantity  : number
-  /** Flat. The server resolves which group each option belongs to. */
-  selectedOptionIds: string[]
+  choiceIds : string[]
+  parts     : QuotePartRequest[]
 }
 
-export interface PriceCartRequest {
-  outletId: string
-  lines   : CartLineRequest[]
+export interface SelectionQuoteRequest {
+  outletId    : string
+  /** Omitted: as soon as it can be made. */
+  fulfilAt?   : string
+  addressId?  : string
+  latitude?   : number
+  longitude?  : number
+  reviewedKey?: string
+  lines       : QuoteLineRequest[]
 }
 
-export interface CartProblem {
-  code      : CartProblemCode
+export interface QuoteProblem {
+  code      : QuoteProblemCode
   message   : string
-  /** Index of the offending line, when the problem belongs to one. */
-  lineIndex?: number
-  menuItemId?: string
-  optionId? : string
-  groupId?  : string
+  lineIndex : number | null
+  offeringId: string | null
+  slotId    : string | null
+  groupId   : string | null
+  choiceId  : string | null
+  /** When it goes away by itself; null when nobody knows. */
+  nextAt    : string | null
 }
 
-export interface PricedCartLine {
-  lineIndex    : number
-  menuItemId   : string
+export interface QuotedChoice {
+  groupId   : string
+  groupName : string
+  choiceId  : string
+  addOnId   : string | null
+  name      : string
+  priceMinor: number
+}
+
+export interface QuotedPart {
+  slotId       : string
+  slotName     : string
+  offeringId   : string
+  itemId       : string
   name         : string
-  imageUrl     : string | null
+  upchargeMinor: number
+  choices      : QuotedChoice[]
+}
+
+export interface QuotedLine {
+  lineIndex    : number
+  offeringId   : string
+  itemId       : string
+  name         : string
+  image        : MenuImage | null
   quantity     : number
-  options      : Array<{ id: string; name: string; priceDeltaMinor: number; groupId: string }>
+  listMinor    : number
+  choices      : QuotedChoice[]
+  parts        : QuotedPart[]
   unitMinor    : number
   subtotalMinor: number
   discountMinor: number
+  offer        : DiscoveryOffer | null
   totalMinor   : number
-  appliedOfferId  : string | null
-  appliedOfferName: string | null
+  taxMinor     : number | null
+  taxRateBps   : number | null
+  taxCategoryId: string | null
 }
 
-export interface PricedCart {
-  outletId     : string
-  currency     : CustomerCurrency
-  lines        : PricedCartLine[]
-  subtotalMinor: number
-  discountMinor: number
-  taxMinor     : number
-  taxLabel     : string | null
-  taxInclusive : boolean
-  /** Null when the outlet has not set one. */
+export interface QuoteTotals {
+  subtotalMinor    : number
+  discountMinor    : number
+  taxMinor         : number | null
+  taxLabel         : string | null
+  taxInclusive     : boolean
+  foodMinor        : number
   deliveryFeeMinor : number | null
   minimumOrderMinor: number | null
-  /** Food only — the figure a minimum-order rule and a merchant offer are both
-   *  measured against. */
-  foodTotalMinor   : number
-  /** Food plus delivery. What the customer will actually be charged, before a
-   *  payment method adds anything of its own. */
-  orderTotalMinor  : number
-  /** Every reason this cart cannot be ordered as it stands. Empty means it can. */
-  problems     : CartProblem[]
-  canCheckout  : boolean
+  totalMinor       : number
+}
+
+export interface SelectionQuote {
+  outletId  : string
+  merchantId: string
+  outletName: string
+  currency  : CustomerCurrency
+  quotedAt  : string
+  fulfilAt  : string | null
+  /** Only the lines that can be had; `problems` says what is wrong with the rest. */
+  lines     : QuotedLine[]
+  totals    : QuoteTotals
+  /** Null when no delivery point was sent. */
+  delivery  : {
+    deliversHere    : boolean
+    platformDelivers: boolean
+    distanceMeters  : number
+    eta             : DeliveryEstimate
+  } | null
+  problems  : QuoteProblem[]
+  key       : string
+  review    : QuoteReview
+  orderable : boolean
 }

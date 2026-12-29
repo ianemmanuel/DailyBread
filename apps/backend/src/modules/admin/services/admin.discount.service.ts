@@ -5,7 +5,7 @@ import { ApiError } from "@/errors/ApiError"
 import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { deriveDiscountState, type DiscountState } from "@/lib/pricing/discount"
-import { sellingMerchants } from "@/lib/outlets"
+import { sellingMerchants } from "@/lib/merchants/selling"
 import { loadOutletClocks, offerAppliesAtAnyOutlet, type OfferRow, type OutletClock } from "@/modules/meals"
 import { isFilterableState } from "@/lib/pricing/discount-state-filter"
 
@@ -155,7 +155,7 @@ async function sellersAmong(state: DiscountState, where: Prisma.DiscountWhereInp
     distinct: ["merchantId"],
     select  : { merchantId: true },
   })
-  return sellingMerchants(rows.map((r) => r.merchantId), now)
+  return sellingMerchants(rows.map((r) => r.merchantId))
 }
 
 /**
@@ -208,7 +208,7 @@ export async function listDiscountsForAdmin(scope: AdminScopeContext, params: Li
   ])
 
   const merchantIds = rows.map((r) => r.merchant.id)
-  const [clocks, selling] = await Promise.all([loadOutletClocks(merchantIds), sellingMerchants(merchantIds, now)])
+  const [clocks, selling] = await Promise.all([loadOutletClocks(merchantIds), sellingMerchants(merchantIds)])
   return {
     discounts : rows.map((r) => present(r, now, selling, clocks.get(r.merchant.id) ?? [])),
     total,

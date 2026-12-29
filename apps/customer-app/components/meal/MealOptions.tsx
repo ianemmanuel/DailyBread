@@ -1,70 +1,94 @@
 "use client"
 
 import { useState } from "react"
-import { CircleAlert, Check, RotateCcw } from "lucide-react"
-import type { CustomerCurrency, StorefrontModifierGroup } from "@repo/types/customer-app"
+import Image from "next/image"
+import { CircleAlert, Check } from "lucide-react"
+import type { CustomerCurrency, StorefrontModifierGroup, StorefrontPart } from "@repo/types/customer-app"
 
-import { formatMoneyCompact } from "@/lib/format/money"
-import {
-  groupState, previewPrice, selectionRule, toggleOption,
-  type GroupState, type MealSelection, type PricePreview,
-} from "@/lib/meal/selection"
-import { listJoin, summaryWording, type SummaryTax } from "@/lib/meal/summary"
+import { PriceSummary } from "@/components/meal/PriceSummary"
+import { useMealQuote } from "@/components/meal/useMealQuote"
+import { allergenLine } from "@/lib/meal/allergens"
+import { canPick, NOTHING_CHOSEN, previewChoice, quoteLine, type MealChoice, type PartPick } from "@/lib/meal/combo"
+import { groupState, selectionRule, toggleOption, type GroupState } from "@/lib/meal/selection"
 import { cn } from "@/lib/utils"
 
 /*
- * The dish's option groups, explorable — a PREVIEW, never a basket.
+ * What can be chosen on a meal, and what that costs. Never a basket: there are no
+ * orders yet.
  *
- * The rules and the arithmetic are in `lib/meal/selection.ts` (which says
- * whose rule each one mirrors and why the figure is indicative). This file
- * only draws them:
+ * The rules drawn here are in `lib/meal/selection.ts` and `lib/meal/combo.ts`;
+ * the price and the verdict are the server's (`useMealQuote`).
  *
  * - a group with `maxSelect` 1 is a radio group (choosing swaps); anything
  *   else is checkboxes, and the unchosen ones disable at the maximum;
+ * - a part of a combo is a radio group of items, and the picked item's own
+ *   groups open beneath it;
  * - nothing starts selected, and an optional single choice can be cleared;
- * - every price string that renders on the SERVER (deltas, the list price,
- *   the offer price) arrives pre-formatted, and a client-formatted figure
- *   renders only after a choice — so `Intl` in the browser can never disagree
- *   with `Intl` on the server during hydration;
- * - the section is always headed "Options"; each merchant-written group name is
- *   that group's own label (its <legend>), shown as written.
+ * - every price string that renders on the SERVER arrives pre-formatted, and a
+ *   client-formatted figure renders only after an answer, so `Intl` in the
+ *   browser can never disagree with `Intl` on the server during hydration.
  */
 export interface MealOptionsProps {
+  mealId        : string
+  outletId      : string
+  citySlug      : string
+  timeZone      : string
   groups        : StorefrontModifierGroup[]
-  /** optionId → "+KSh 200" / "No extra charge", formatted by the server. */
-  deltaLabels   : Record<string, string>
+  parts         : StorefrontPart[]
+  /** optionId, or slotId:itemId → "+KSh 200", formatted by the server. */
+  priceLabels   : Record<string, string>
   /** The outlet's price before any offer (`wasPriceMinor ?? priceMinor`). */
   listPriceMinor: number
   listPriceLabel: string
-  /** The server's offer-applied price, formatted — shown as the bottom line
-   *  only while the choices add nothing (see lib/meal/summary.ts). */
-  offerPriceLabel: string | null
   currency      : CustomerCurrency
-  /** The applying offer's label, when one applies. */
-  offerLabel    : string | null
-  tax           : SummaryTax | null
   /** The OUTLET's name — the place this price belongs to. */
   outletName    : string
+  /** When it can next be had, for a meal that cannot be had now. */
+  fulfilAt      : string | null
+  /** Whether a quote can say anything: false when nobody knows when it is back. */
+  canQuote      : boolean
 }
 
 export function MealOptions(props: MealOptionsProps) {
-  const { groups, deltaLabels, listPriceMinor, outletName } = props
-  const [selection, setSelection] = useState<MealSelection>({})
-  const preview = previewPrice(listPriceMinor, groups, selection)
+  const { groups, parts, priceLabels, listPriceMinor, outletName } = props
+  const [choice, setChoice] = useState<MealChoice>(NOTHING_CHOSEN)
+  const preview = previewChoice(listPriceMinor, groups, parts, choice)
+  const quote = useMealQuote({
+    citySlug: props.citySlug, outletId: props.outletId, fulfilAt: props.fulfilAt, pageListMinor: listPriceMinor,
+    line: props.canQuote && preview.missing.length === 0 ? quoteLine(props.mealId, choice) : null,
+  })
 
-  const choose = (group: StorefrontModifierGroup, optionId: string) =>
-    setSelection((prev) => ({ ...prev, [group.id]: toggleOption(group, prev[group.id] ?? [], optionId) }))
-  const clear = (groupId: string) =>
-    setSelection((prev) => ({ ...prev, [groupId]: [] }))
+  const setGroup = (group: StorefrontModifierGroup, optionId: string | null) =>
+    setChoice((prev) => ({
+      ...prev,
+      choices: { ...prev.choices, [group.id]: optionId === null ? [] : toggleOption(group, prev.choices[group.id] ?? [], optionId) },
+    }))
+  const setPick = (slotId: string, pick: PartPick | null) =>
+    setChoice((prev) => {
+      const picks = { ...prev.picks }
+      if (pick) picks[slotId] = pick
+      else delete picks[slotId]
+      return { ...prev, picks }
+    })
+
+  const nothingToChoose = groups.length === 0 && parts.length === 0
+  const summary = (
+    <PriceSummary
+      quote={quote} preview={preview} fulfilAt={props.fulfilAt} timeZone={props.timeZone}
+      listPriceLabel={props.listPriceLabel} currency={props.currency} outletName={outletName}
+      onReset={() => setChoice(NOTHING_CHOSEN)}
+    />
+  )
+  if (nothingToChoose) return <div className="max-w-md">{summary}</div>
 
   return (
     <section aria-labelledby="meal-options" className="space-y-5">
-      {/* ALWAYS "Options": a merchant's own group names are labels beneath it,
-          never the heading of the page's choices. */}
+      {/* A merchant's own group names are labels beneath this, never the
+          heading of the page's choices. */}
       <div className="space-y-1">
-        <h2 id="meal-options" className="heading-lg text-foreground">Options</h2>
+        <h2 id="meal-options" className="heading-lg text-foreground">{parts.length > 0 ? "Make it yours" : "Options"}</h2>
         <p className="text-sm text-muted-foreground">
-          The choices {outletName} offers on this meal. Try them to preview the price.
+          The choices {outletName} offers on this meal. Try them to see the price.
         </p>
       </div>
 
@@ -72,138 +96,106 @@ export function MealOptions(props: MealOptionsProps) {
           stays in view while the list scrolls. On a phone it follows them. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+          {parts.map((part) => (
+            <ComboPart key={part.id} part={part} pick={choice.picks[part.id] ?? null} priceLabels={priceLabels}
+              onPick={(pick) => setPick(part.id, pick)} />
+          ))}
           {groups.map((group) => (
             <OptionGroup
               key={group.id}
               group={group}
-              chosen={selection[group.id] ?? []}
-              deltaLabels={deltaLabels}
-              onChoose={(optionId) => choose(group, optionId)}
-              onClear={() => clear(group.id)}
+              chosen={choice.choices[group.id] ?? []}
+              priceLabels={priceLabels}
+              onChoose={(optionId) => setGroup(group, optionId)}
+              onClear={() => setGroup(group, null)}
             />
           ))}
         </div>
 
-        <PriceSummary
-          {...props}
-          preview={preview}
-          missing={groups.filter((g) => preview.incomplete.includes(g.id)).map((g) => g.name)}
-          onReset={() => setSelection({})}
-        />
+        {summary}
       </div>
     </section>
   )
 }
 
-/**
- * The dedicated price summary. Every line is a server figure or the
- * preview's plain addition; `summaryWording` decides what may be called
- * included. Before any choice everything printed is server-formatted, so the
- * first paint never depends on the browser's `Intl`.
- */
-function PriceSummary({
-  preview, missing, onReset, listPriceLabel, offerPriceLabel, offerLabel, tax, currency, outletName,
-}: MealOptionsProps & {
-  preview: PricePreview
-  missing: string[]
-  onReset: () => void
+/** One part of a combo: which item, and then that item's own choices. */
+function ComboPart({ part, pick, priceLabels, onPick }: {
+  part       : StorefrontPart
+  pick       : PartPick | null
+  priceLabels: Record<string, string>
+  onPick     : (pick: PartPick | null) => void
 }) {
-  const wording = summaryWording({
-    optionsMinor: preview.optionsMinor, hasChoices: preview.hasChoices, offerLabel, tax,
-  })
-  const subtotal = !preview.hasChoices
-    ? listPriceLabel
-    : preview.totalMinor !== null ? formatMoneyCompact(preview.totalMinor, currency) : null
-
+  const picked = part.items.find((i) => i.id === pick?.itemId) ?? null
   return (
-    <aside aria-labelledby="meal-price-summary" className="surface space-y-4 p-4 sm:p-5 lg:sticky lg:top-24">
-      <div>
-        <h3 id="meal-price-summary" className="font-display text-lg font-semibold text-foreground">Price summary</h3>
-        <p className="text-xs text-muted-foreground">At {outletName}</p>
-      </div>
+    <div className="space-y-3">
+      <fieldset className="surface min-w-0 space-y-3 p-4">
+        <legend className="float-left flex w-full items-start justify-between gap-3">
+          <span className="min-w-0 break-words text-base font-medium text-foreground">{part.name}</span>
+          <span className={cn("shrink-0", part.isRequired ? "chip-brand" : "chip-muted")}>
+            {part.isRequired ? "Required · choose 1" : "Optional"}
+          </span>
+        </legend>
+        <ul className="clear-both space-y-1.5">
+          {part.items.map((item) => {
+            const allowed = canPick(item)
+            return (
+              <Choice
+                key={item.id}
+                id={`part-${part.id}-${item.id}`}
+                name={`part-${part.id}`}
+                single
+                checked={pick?.itemId === item.id}
+                disabled={!allowed}
+                available={allowed}
+                label={item.name}
+                note={[item.description, allergenLine(item.allergens)].filter(Boolean).join(" · ") || null}
+                imageUrl={item.image?.url ?? null}
+                price={priceLabels[`${part.id}:${item.id}`]}
+                onChange={() => onPick({ itemId: item.id, choices: {} })}
+              />
+            )
+          })}
+        </ul>
+        {pick && !part.isRequired && <ClearButton of={part.name} onClear={() => onPick(null)} />}
+      </fieldset>
 
-      <dl aria-live="polite" className="space-y-2 text-sm">
-        <Row term="Meal price" value={listPriceLabel} />
-        <Row
-          term="Your choices"
-          value={preview.hasChoices ? signed(preview.optionsMinor, currency) : "None chosen"}
-          muted={!preview.hasChoices}
-        />
-        <div className="flex items-baseline justify-between gap-4 border-t border-border pt-2">
-          <dt className="font-medium text-foreground">
-            Preview subtotal
-            {offerLabel && !wording.showOfferPrice && (
-              <span className="block text-xs font-normal text-muted-foreground">before the offer</span>
-            )}
-          </dt>
-          <dd className="price text-lg font-semibold text-foreground">
-            {/* A negative sum is not data we expect — say so, never "free". */}
-            {subtotal ?? <span className="text-sm font-medium">Not available</span>}
-          </dd>
+      {pick && picked?.modifierGroups.map((group) => (
+        <div key={group.id} className="pl-4">
+          <OptionGroup
+            group={group}
+            within={part.id}
+            chosen={pick.choices[group.id] ?? []}
+            priceLabels={priceLabels}
+            onChoose={(optionId) => onPick({
+              ...pick, choices: { ...pick.choices, [group.id]: toggleOption(group, pick.choices[group.id] ?? [], optionId) },
+            })}
+            onClear={() => onPick({ ...pick, choices: { ...pick.choices, [group.id]: [] } })}
+          />
         </div>
-        {wording.showOfferPrice && offerPriceLabel && (
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="flex flex-wrap items-center gap-2 text-foreground">
-              With the offer <span className="chip-offer">{offerLabel}</span>
-            </dt>
-            <dd className="price font-semibold text-foreground">{offerPriceLabel}</dd>
-          </div>
-        )}
-      </dl>
-
-      {missing.length > 0 && (
-        <p className="flex items-start gap-1.5 text-sm font-medium text-foreground">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-          Still to choose: {missing.join(", ")}
-        </p>
-      )}
-
-      <div className="space-y-1.5 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-        <p><span className="font-medium text-foreground">Included:</span> {listJoin(wording.included)}.</p>
-        <p><span className="font-medium text-foreground">Not included:</span> {listJoin(wording.excluded)}.</p>
-        <p>A preview, not a total — nothing is added to a basket.</p>
-      </div>
-
-      {preview.hasChoices && (
-        <button
-          type="button"
-          onClick={onReset}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <RotateCcw aria-hidden className="size-3.5" />
-          Clear choices
-        </button>
-      )}
-    </aside>
-  )
-}
-
-function Row({ term, value, muted = false }: { term: string; value: string; muted?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd className={cn("price", muted ? "text-muted-foreground" : "text-foreground")}>{value}</dd>
+      ))}
     </div>
   )
 }
 
-function OptionGroup({ group, chosen, deltaLabels, onChoose, onClear }: {
+function OptionGroup({ group, within = "meal", chosen, priceLabels, onChoose, onClear }: {
   group      : StorefrontModifierGroup
+  /** Two parts may offer one group: this keeps their inputs apart. */
+  within?    : string
   chosen     : readonly string[]
-  deltaLabels: Record<string, string>
+  priceLabels: Record<string, string>
   onChoose   : (optionId: string) => void
   onClear    : () => void
 }) {
   const single = group.maxSelect === 1
   const state = groupState(group, chosen)
   const atMax = chosen.length >= group.maxSelect
-  const descriptionId = `group-${group.id}-description`
+  const key = `${within}-${group.id}`
 
   return (
     <fieldset
       className="surface min-w-0 space-y-3 p-4"
       // The rule is inside the legend already; only the note is extra.
-      aria-describedby={group.description ? descriptionId : undefined}
+      aria-describedby={group.description ? `group-${key}-description` : undefined}
     >
       {/* The legend must be the fieldset's FIRST child to name the group.
           It carries the merchant's group name exactly as written. */}
@@ -214,59 +206,95 @@ function OptionGroup({ group, chosen, deltaLabels, onChoose, onClear }: {
         </span>
       </legend>
       {group.description && (
-        <p id={descriptionId} className="clear-both text-sm text-muted-foreground">{group.description}</p>
+        <p id={`group-${key}-description`} className="clear-both text-sm text-muted-foreground">{group.description}</p>
       )}
 
       <ul className="clear-both space-y-1.5">
         {group.options.map((option) => {
           const checked = chosen.includes(option.id)
-          const disabled = !option.isAvailable || (!single && atMax && !checked)
-          const inputId = `option-${option.id}`
           return (
-            <li key={option.id}>
-              <label
-                htmlFor={inputId}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm transition-colors",
-                  "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                  disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/60",
-                  checked && "border-primary bg-primary-subtle/50",
-                )}
-              >
-                <input
-                  id={inputId}
-                  type={single ? "radio" : "checkbox"}
-                  name={single ? `group-${group.id}` : undefined}
-                  checked={checked}
-                  disabled={disabled}
-                  onChange={() => onChoose(option.id)}
-                  className="size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed"
-                />
-                <span className={cn("min-w-0 flex-1 break-words", option.isAvailable ? "text-foreground" : "line-through")}>
-                  {option.name}
-                </span>
-                <span className="price shrink-0 text-muted-foreground">
-                  {option.isAvailable ? deltaLabels[option.id] : "Unavailable"}
-                </span>
-              </label>
-            </li>
+            <Choice
+              key={option.id}
+              id={`option-${key}-${option.id}`}
+              name={single ? `group-${key}` : undefined}
+              single={single}
+              checked={checked}
+              disabled={!option.isAvailable || (!single && atMax && !checked)}
+              available={option.isAvailable}
+              label={option.name}
+              note={allergenLine(option.allergens)}
+              price={priceLabels[option.id]}
+              onChange={() => onChoose(option.id)}
+            />
           )
         })}
       </ul>
 
       <div className="flex min-h-5 items-center justify-between gap-3 text-xs">
         <GroupStatus state={state} />
-        {chosen.length > 0 && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="cursor-pointer rounded-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Clear<span className="sr-only"> {group.name}</span>
-          </button>
-        )}
+        {chosen.length > 0 && <ClearButton of={group.name} onClear={onClear} />}
       </div>
     </fieldset>
+  )
+}
+
+function Choice({ id, name, single, checked, disabled, available, label, note, imageUrl, price, onChange }: {
+  id       : string
+  name?    : string
+  single   : boolean
+  checked  : boolean
+  disabled : boolean
+  available: boolean
+  label    : string
+  note     : string | null
+  imageUrl?: string | null
+  price    : string | undefined
+  onChange : () => void
+}) {
+  return (
+    <li>
+      <label
+        htmlFor={id}
+        className={cn(
+          "flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm transition-colors",
+          "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+          disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/60",
+          checked && "border-primary bg-primary-subtle/50",
+        )}
+      >
+        <input
+          id={id}
+          type={single ? "radio" : "checkbox"}
+          name={name}
+          checked={checked}
+          disabled={disabled}
+          onChange={onChange}
+          className="size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed"
+        />
+        {imageUrl && (
+          <span className="photo-frame relative size-10 shrink-0 rounded-md">
+            <Image src={imageUrl} alt="" fill className="object-cover" sizes="40px" />
+          </span>
+        )}
+        <span className="min-w-0 flex-1 break-words">
+          <span className={available ? "text-foreground" : "line-through"}>{label}</span>
+          {note && <span className="block text-xs text-muted-foreground">{note}</span>}
+        </span>
+        <span className="price shrink-0 text-muted-foreground">{available ? price : "Unavailable"}</span>
+      </label>
+    </li>
+  )
+}
+
+function ClearButton({ of, onClear }: { of: string; onClear: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      className="cursor-pointer rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      Clear<span className="sr-only"> {of}</span>
+    </button>
   )
 }
 
@@ -293,11 +321,4 @@ function GroupStatus({ state }: { state: GroupState }) {
     case "optional":
       return <span className="text-muted-foreground">Optional</span>
   }
-}
-
-/** "+KSh 200" / "−KSh 50" / "KSh 0" — a typographic minus, not a hyphen. */
-function signed(minor: number, currency: CustomerCurrency): string {
-  if (minor > 0) return `+${formatMoneyCompact(minor, currency)}`
-  if (minor < 0) return `−${formatMoneyCompact(-minor, currency)}`
-  return formatMoneyCompact(0, currency)
 }

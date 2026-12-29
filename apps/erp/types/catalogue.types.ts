@@ -217,10 +217,11 @@ export interface AdminItemDetail extends Omit<ItemDefinition, "groups"> {
 
 // ─── Listings: one item at one outlet ────────────────────────────────────────
 
-/** Why customers are not shown a listing. Empty = nothing on the menu's side. */
+/** Why customers are not shown a listing. Empty = nothing on the catalogue's side. */
 export type ListingBlocker =
   | "LISTING_REMOVED" | "DISH_DELETED" | "DISH_DRAFT" | "DISH_ARCHIVED" | "DISH_SUSPENDED" | "DISH_BANNED"
-  | "DISH_UNDER_REVIEW" | "DISH_SENT_BACK" | "OPTIONS_UNRESOLVED" | "COMBO_NOT_ON_SALE" | "LISTING_SUSPENDED" | "LISTING_HIDDEN"
+  | "DISH_UNDER_REVIEW" | "DISH_SENT_BACK" | "OPTIONS_UNRESOLVED" | "COMBO_INCOMPLETE" | "LISTING_SUSPENDED" | "LISTING_HIDDEN"
+  | "SECTION_HIDDEN" | "NOT_ON_MENU"
 
 export interface AdminOfferingRow {
   id               : string
@@ -265,7 +266,7 @@ export interface AdminOfferingDetail extends Omit<AdminOfferingRow, "outlet"> {
   }
   /** null once the merchant deleted the item. */
   definition     : ItemDefinition | null
-  /** Customers can be shown it, as far as the menu goes. */
+  /** Customers can be shown it, as far as the catalogue goes. */
   listable       : boolean
   itemOutletCount: number
   /** The platform's decisions here, newest first. `reason` is the snapshot
@@ -306,6 +307,8 @@ export interface CatalogueOverview {
   items         : ItemCounts
   modifierGroups: QueueCounts
   addOns        : QueueCounts
+  /** The names of menus and sections. */
+  labels        : QueueCounts
   offerings     : AdminOfferingList["counts"]
   escalations   : { pending: number; latest: CatalogueEscalation[] }
   canActItemWide: boolean
@@ -323,9 +326,11 @@ export interface MenuSchedule {
 
 export type MenuStatus = "DRAFT" | "PUBLISHED" | "RETIRED"
 
-export interface AdminMenu {
+export interface AdminMenu extends Review {
   id           : string
   name         : string
+  /** What customers read: its name, or a neutral one while its words are held. */
+  heading      : string
   description  : string | null
   status       : MenuStatus
   image        : CatalogueImage | null
@@ -347,6 +352,25 @@ export interface AdminMenu {
   updatedAt    : string
 }
 export interface AdminMenuList extends Page { menus: AdminMenu[] }
+
+/** The words of a published menu or of a section. Held, they are replaced by a neutral heading; nothing under them goes off sale. */
+export interface AdminLabelRow extends Review {
+  kind          : "MENU" | "SECTION"
+  id            : string
+  name          : string
+  description   : string | null
+  /** What customers read in its place now: its name once cleared. */
+  shownAs       : string
+  flaggedAt     : string | null
+  reviewedAt    : string | null
+  itemCount     : number
+  outletCount   : number
+  merchant      : CatalogueMerchant
+  canActItemWide: boolean
+  /** The version a verdict is given on. */
+  updatedAt     : string
+}
+export interface AdminLabelList extends Page { labels: AdminLabelRow[]; counts: QueueCounts }
 
 export type ScheduledChangeStatus = "PENDING" | "APPLIED" | "CANCELLED" | "FAILED"
 

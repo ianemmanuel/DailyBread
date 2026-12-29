@@ -1917,6 +1917,7 @@ model Outlet {
   menus                    Menu[]
   catalogueMenus           CatalogueMenuOutlet[]
   menuSections             OutletSection[]
+  catalogue                OutletCatalogue[]
   choicesSoldOut           OutletChoiceSoldOut[]
   addOnsSoldOut            OutletAddOnSoldOut[]
   catalogueChanges         CatalogueScheduledChange[]
@@ -2343,6 +2344,15 @@ model MenuSection {
   //* alphabetically, so position is authored and not derived.
   position  Int            @default(0)
   status    TaxonomyStatus @default(ACTIVE)
+  //* Its name is screened as an item's words are. Held, customers read a
+  //* neutral heading in its place and nothing under it goes off sale.
+  reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
+  flagReasons       String[]
+  flaggedAt         DateTime?
+  reviewedAt        DateTime?
+  reviewedByAdminId String?
+  rejectionReason   String?
+
   deletedAt DateTime?
   createdAt DateTime       @default(now())
   updatedAt DateTime       @default(now()) @updatedAt
@@ -2359,6 +2369,7 @@ model MenuSection {
   @@unique([id, merchantId])
   @@index([merchantId])
   @@index([deletedAt])
+  @@index([reviewStatus])
 }
 
 //* The dish itself — the merchant's catalog entry, and the thing a variant, an
@@ -2688,9 +2699,19 @@ model MenuMeal {
 
 //* ─── OUTLET CATALOGUE (Go backend only: Menu & Catalogue Part 2) ───────────
 //*
-//* Written by the Go backend's catalogue module alone. Express reads two of
-//* them for the storefront and the cart: OutletChoiceSoldOut and
-//* OutletAddOnSoldOut. The rest have no customer effect before Part 3.
+//* Written and read by the Go backend's catalogue module alone.
+
+//* A row: the outlet has published a menu, and from then on sells what its
+//* published menus hold and nothing else. Never deleted with its last menu.
+model OutletCatalogue {
+  outletId   String   @id
+  merchantId String
+  menusSince DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  outlet Outlet @relation(fields: [outletId, merchantId], references: [id, merchantId], onDelete: Cascade)
+}
 
 //* How an outlet arranges its merchant's sections. No row, or a NULL place: as
 //* the merchant has it.
@@ -2798,6 +2819,15 @@ model CatalogueMenu {
   imageHeight      Int?
   imageBlurDataUrl String?
 
+  //* Its name or description is screened as an item's words are. Held, customers read a
+  //* neutral heading in its place and nothing under it goes off sale.
+  reviewStatus      ProfileReviewStatus @default(AUTO_APPROVED)
+  flagReasons       String[]
+  flaggedAt         DateTime?
+  reviewedAt        DateTime?
+  reviewedByAdminId String?
+  rejectionReason   String?
+
   merchantUpdatedAt DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @default(now()) @updatedAt
@@ -2811,6 +2841,7 @@ model CatalogueMenu {
 
   @@unique([id, merchantId])
   @@index([merchantId])
+  @@index([reviewStatus])
 }
 
 model CatalogueMenuItem {

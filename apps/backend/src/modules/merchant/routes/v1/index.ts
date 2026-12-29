@@ -1,9 +1,7 @@
 import { Request, Response, Router } from "express"
 import payoutRouter from "./merchant.payout.routes"
 import discountRouter from './merchant.discount.routes'
-import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission, requireReadOrManage } from "../../middlewares"
-import { createMenuPricingRouter } from "@/modules/meals"
-import { getMerchantOfferSource } from "../../services/merchant.discount.service"
+import { requireMerchantState, NON_BANNED_STATES, requireMerchantPermission } from "../../middlewares"
 
 const v1Router: Router = Router()
 
@@ -20,15 +18,7 @@ v1Router.use(requireMerchantState(...NON_BANNED_STATES))
 v1Router.use('/payouts', requireMerchantPermission("finance.manage"), payoutRouter)
 //* /profile (the merchant's public profile: read, save, media, publish, food tags) is the
 //* Go backend's (merchant PLAN 1.7), routed there by the gateway.
-/*
- * The catalogue is the Go backend's (/catalogue, routed there by the gateway).
- * /menu-pricing joins to its items by id: offers and tax are still here, and
- * offers are a merchant concern, so the preview is handed over at this mount.
- * The ACTIVE gate is authoring, not go-live (a merchant builds a menu while
- * banking is still being verified).
- */
-const menuGate = [requireMerchantState("ACTIVE"), requireReadOrManage("outlets.read", "menu.manage")]
-v1Router.use('/menu-pricing', ...menuGate, createMenuPricingRouter({ offerPreview: getMerchantOfferSource }))
+//* /catalogue and /menu-pricing (its prices, with tax and offers) are the Go backend's, routed there by the gateway.
 //* Merchant-funded offers. Authoring tier, like the menu.
 v1Router.use('/discounts', requireMerchantPermission("discounts.manage"), discountRouter)
 

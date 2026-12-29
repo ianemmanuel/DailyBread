@@ -1,19 +1,14 @@
 /**
- * Customer module — the public marketplace surface.
+ * Customer module — the customer's own account.
  *
- * Owns: the consumer identity (ConsumerAccount, ConsumerAddress), discovery,
- * the storefront and menu presentation, and cart pricing.
+ * Owns: the consumer identity (ConsumerAccount), the address book
+ * (ConsumerAddress) and the chosen markets (ConsumerMarket). It also serves two
+ * public lists: cuisines and the hero promotions. It has no admin surface.
  *
- * Reads from other modules but writes to none of them: menus and outlets belong
- * to the merchant module, tax rates to the tax module, and this module only ever
- * resolves and presents what they own. It has no admin surface of its own.
- *
- * Shipped: Clerk signup sync, the address book, the discovery feed,
- * storefronts and stateless cart pricing. Every geographic answer they use is
- * the Go backend's Geography module's (customer.geography.ts, slice 10).
- *
- * Not yet: orders, checkout, payment, persisted carts, reviews, meal plans,
- * order tracking, redemption of discount caps. Each waits on the order model.
+ * What customers browse, open and are quoted is the Go backend's storefront
+ * (its docs/storefront.md): nothing here says what is sold, whether it can be had
+ * or what it costs. Every geographic answer is the Go backend's Geography
+ * module's (customer.geography.ts, slice 10).
  */
 
 export { default as customerRouter } from "./routes"

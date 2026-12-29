@@ -43,6 +43,7 @@ describe("catalogue proxy", () => {
     ["/sections/order", "PUT", {}, "/sections/order"],
     ["/menus/[menuId]", "PUT", { menuId: "m1" }, "/menus/m1"],
     ["/menus/[menuId]/status", "POST", { menuId: "m1" }, "/menus/m1/status"],
+    ["/menus/[menuId]/status/impact", "POST", { menuId: "m1" }, "/menus/m1/status/impact"],
     ["/scheduled-changes", "POST", {}, "/scheduled-changes"],
     ["/scheduled-changes/[changeId]", "DELETE", { changeId: "c1" }, "/scheduled-changes/c1"],
     ["/outlets/[outletId]/sections", "PUT", { outletId: "o1" }, "/outlets/o1/sections"],

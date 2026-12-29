@@ -81,7 +81,7 @@ export default async function CountryDetailPage({ params }: Props) {
   const canWrite = session.permissions.includes(AdminPermissions.SETTINGS_GEOGRAPHY_WRITE)
   const checklist = country.checklist ?? {
     merchantTypeCount: 0, documentTypeCount: 0, outboundPaymentMethodCount: 0, inboundPaymentMethodCount: 0, authorizedAreaCount: 0,
-    financiallyReady: false, financialReadinessReasons: [], readyToActivate: false,
+    financiallyReady: false, financialReadinessReasons: [], readyToActivate: false, allergensApproved: false,
   }
 
   const cityPreviewEntries: CityPreviewEntry[] = cityLeaderboard.length > 0
@@ -133,6 +133,7 @@ export default async function CountryDetailPage({ params }: Props) {
         readyToActivate={checklist.readyToActivate}
         status={country.status}
         countrySlug={country.slug}
+        allergensApproved={checklist.allergensApproved}
         currency={country.currency}
         currencySymbol={country.currencySymbol}
       />
@@ -143,6 +144,7 @@ export default async function CountryDetailPage({ params }: Props) {
         readyForMerchantOnboarding={country.readyForMerchantOnboarding}
         readyForCustomerOperations={country.readyForCustomerOperations}
         checklistReady={checklist.readyToActivate}
+        allergensApproved={checklist.allergensApproved}
         hasInboundPaymentMethod={checklist.inboundPaymentMethodCount > 0}
         canWrite={canWrite}
         isGlobal={session.scope.isGlobal}

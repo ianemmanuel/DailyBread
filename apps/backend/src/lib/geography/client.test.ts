@@ -54,38 +54,13 @@ describe("geography client: requests", () => {
     expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({ points: [point] })
   })
 
-  it("returns point policy and delivery results in input order", async () => {
+  it("returns point policy results in input order", async () => {
     const pp = client(() => ok({ results: [
       { placement: nowhere, capabilities: caps(false), destinationEligibility: null },
       { placement, capabilities: caps(true), destinationEligibility: allowed },
     ] }))
     const r = await pp.c.pointPolicy({ points: [point, point] })
     expect(r.map((x) => x.placement.marketplaceAreaId)).toEqual([null, "a1"])
-
-    const refused = { allowed: false, reasons: ["OUTSIDE_MARKETPLACE_AREA"] }
-    const dp = client(() => ok({ results: [
-      { ref: "o1", destination: allowed, platformDelivery: allowed, merchantDelivery: allowed, pickup: allowed },
-      { ref: "o2", destination: refused, platformDelivery: refused, merchantDelivery: refused, pickup: refused },
-    ] }))
-    const d = await dp.c.deliveryPolicy({ destination: point, outlets: [{ ref: "o1", point }, { ref: "o2", point }] })
-    expect(d.map((x) => [x.ref, x.pickup.allowed])).toEqual([["o1", true], ["o2", false]])
-  })
-
-  it("reads one market by slug, or null (slice 10)", async () => {
-    const market = {
-      city    : { id: "a1", name: "Nairobi", slug: "nairobi-ke", timezone: "Africa/Nairobi" },
-      country : { id: "c1", name: "Kenya", slug: "kenya", code: "KE" },
-      areas   : ["Westlands"],
-      viewport: { center: { latitude: -1.28, longitude: 36.82 }, bounds: { north: -1, south: -1.5, east: 37, west: 36.5 } },
-    }
-    const found = client(() => ok({ market }))
-    expect(await found.c.market({ slug: "nairobi-ke" })).toEqual(market)
-    const [url, init] = found.fetch.mock.calls[0]!
-    expect(url).toBe("http://go.test/internal/v1/geography/market")
-    expect(JSON.parse(init!.body as string)).toEqual({ slug: "nairobi-ke" })
-
-    expect(await client(() => ok({ market: null })).c.market({ slug: "nope" })).toBeNull()
-    await unavailable(client(() => ok({ market: { ...market, boundary: {} } })).c.market({ slug: "x" }), "MALFORMED_RESPONSE")
   })
 
   it("reads every listed market (the ConsumerMarket migration)", async () => {
@@ -179,12 +154,6 @@ describe("geography client: fails closed", () => {
   it("rejects a batch that does not line up with its inputs", async () => {
     const one = client(() => ok({ results: [{ placement, capabilities: caps(true), destinationEligibility: allowed }] }))
     await unavailable(one.c.pointPolicy({ points: [point, point] }), "MALFORMED_RESPONSE")
-
-    const swapped = client(() => ok({ results: [
-      { ref: "o2", destination: allowed, platformDelivery: allowed, merchantDelivery: allowed, pickup: allowed },
-      { ref: "o1", destination: allowed, platformDelivery: allowed, merchantDelivery: allowed, pickup: allowed },
-    ] }))
-    await unavailable(swapped.c.deliveryPolicy({ destination: point, outlets: [{ ref: "o1", point }, { ref: "o2", point }] }), "MALFORMED_RESPONSE")
   })
 
   it("never puts the secret in an error", async () => {

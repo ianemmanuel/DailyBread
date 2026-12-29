@@ -4,6 +4,7 @@ import { UtensilsCrossed } from "lucide-react"
 import type { CustomerCurrency, StorefrontMenuItem } from "@repo/types/customer-app"
 
 import { formatMoneyCompact } from "@/lib/format/money"
+import { formatWhen } from "@/lib/format/when"
 import { LinkPending } from "@/components/meal/LinkPending"
 
 /*
@@ -40,10 +41,13 @@ import { LinkPending } from "@/components/meal/LinkPending"
 export function MenuItemCard({
   item,
   currency,
+  timeZone,
   disabled,
 }: {
   item    : StorefrontMenuItem
   currency: CustomerCurrency
+  /** The market's, for the time an item is served again. */
+  timeZone: string
   /** The kitchen is shut. The dish still renders — hiding it makes a regular
    *  think their usual has gone — but it is dimmed and labelled. */
   disabled: boolean
@@ -85,7 +89,11 @@ export function MenuItemCard({
 
         {unavailable && (
           <span className="text-xs font-medium text-muted-foreground">
-            {item.unavailableReason === "OUT_OF_STOCK" ? "Sold out today" : "Unavailable right now"}
+            {item.unavailableReason === "OUT_OF_STOCK"
+              ? item.soldOutUntil ? `Sold out until ${formatWhen(item.soldOutUntil, timeZone)}` : "Sold out"
+              : item.unavailableReason === "OUTSIDE_SERVING_HOURS" && item.nextServedAt
+                ? `Served from ${formatWhen(item.nextServedAt, timeZone)}`
+                : "Unavailable right now"}
           </span>
         )}
       </div>

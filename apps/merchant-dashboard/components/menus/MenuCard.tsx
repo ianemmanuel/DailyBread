@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { CalendarClock, ImageOff, MapPin, UtensilsCrossed } from "lucide-react"
 import { describeSchedule, MENU_STATUS } from "@/lib/menu/schedule"
+import { needsAttention } from "@/components/meals/ReviewNote"
 import type { MerchantMenu } from "@/lib/queries/menus"
 
 /** One menu in the list. The picture is contained in a fixed frame, never
@@ -25,6 +26,7 @@ export function MenuCard({ menu }: { menu: MerchantMenu }) {
             {menu.outlets.length === 0 ? "No location yet" : menu.outlets.length === 1 ? menu.outlets[0]!.name : `${menu.outlets.length} locations`}
           </span></span>
           <span className="inline-flex items-center gap-1"><UtensilsCrossed aria-hidden className="size-3" />{menu.items.length} item{menu.items.length === 1 ? "" : "s"}</span>
+          {needsAttention(menu.reviewStatus) && <span className="font-medium text-warning">{menu.reviewStatus === "FLAGGED" ? "Name in review" : "Name needs changes"}</span>}
           {menu.pendingChange && <span className="inline-flex items-center gap-1"><CalendarClock aria-hidden className="size-3" />Change scheduled</span>}
         </p>
       </div>

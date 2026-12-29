@@ -3,11 +3,9 @@ import { Router } from "express"
 import { handleGetHeroPromotion } from "../../controllers/customer.marketing.controller"
 
 /*
- * PUBLIC, and with no auth middleware at all — not even attachCustomerContext.
+ * PUBLIC, and with no auth middleware at all.
  *
- * That is deliberate rather than an omission. The discovery routes attach an
- * optional identity because they use one thing from it: resolving a saved
- * address. The hero needs nothing from a visitor except where they are, which
+ * That is deliberate rather than an omission. The hero needs nothing from a visitor except where they are, which
  * arrives in the query. Verifying a token we would then ignore costs a round
  * trip per request and, worse, would make the response look person-specific
  * when it is not.

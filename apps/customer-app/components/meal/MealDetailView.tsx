@@ -2,9 +2,11 @@ import Link from "next/link"
 import { ArrowLeft, ArrowRight, Clock, MapPin } from "lucide-react"
 import type { MealDetail, PriceBreakdown } from "@repo/types/customer-app"
 
+import { AllergenNotice } from "@/components/meal/AllergenNotice"
 import { MealGallery } from "@/components/meal/MealGallery"
 import { MealOptions } from "@/components/meal/MealOptions"
 import { formatMoney, formatMoneyCompact } from "@/lib/format/money"
+import { formatWhen } from "@/lib/format/when"
 import { outletIdentity } from "@/lib/format/outlet"
 import { galleryImages } from "@/lib/meal/gallery"
 import { OutletMark } from "@/components/outlet/OutletMark"
@@ -14,16 +16,15 @@ import { OutletMark } from "@/components/outlet/OutletMark"
  * only client leaves.
  *
  * Every figure is the server's (principle 1): the price after the single best
- * offer, the struck-through price only while that offer is applying, the tax
- * line from the backend's own breakdown, and each option's delta exactly as
- * sent. The option preview adds deltas to the list price and says it is
- * indicative; it never applies an offer or tax — when a basket exists,
- * `POST /cart/price` is what totals it.
+ * offer, the struck-through price only while that offer is applying, the tax line
+ * from the backend's own breakdown, each choice's price as sent, and what a
+ * selection costs from its quote (`MealOptions`).
  */
 export function MealDetailView({ meal }: { meal: MealDetail }) {
   const cityMeals = `/city/${meal.city.slug}/meals`
   /* The outlet's own price BEFORE any offer — the base the preview adds to. */
   const listPriceMinor = meal.wasPriceMinor ?? meal.priceMinor
+  const later = nextTime(meal)
   /* The meal is sold at ONE outlet; its name leads, the business is a byline. */
   const identity = outletIdentity(meal.outlet)
   /* Merchant-typed, so trimmed — "Westlands " must not print as "Westlands , Nairobi". */
@@ -80,9 +81,7 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
 
           {!meal.isAvailable && (
             <p className="surface px-4 py-3 text-sm font-medium text-foreground">
-              {meal.unavailableReason === "OUT_OF_STOCK"
-                ? "Sold out at this place today."
-                : "This place is closed right now — you can still look around."}
+              {unavailableCopy(meal)}
             </p>
           )}
 
@@ -90,6 +89,12 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
               widen the column. */}
           {meal.description && (
             <p className="lede whitespace-pre-line break-words text-muted-foreground">{meal.description}</p>
+          )}
+
+          {meal.ingredients && (
+            <p className="whitespace-pre-line break-words text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">Ingredients: </span>{meal.ingredients}
+            </p>
           )}
 
           {(meal.portionSize || meal.prepTimeMinutes !== null) && (
@@ -123,6 +128,8 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
             </div>
           )}
 
+          <AllergenNotice allergens={meal.allergens} placeName={identity.name} />
+
           <Link
             href={`/store/${meal.outletId}`}
             className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-primary-subtle-fg underline-offset-4 hover:underline"
@@ -133,21 +140,38 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
         </div>
       </div>
 
-      {meal.modifierGroups.length > 0 && (
-        <MealOptions
-          groups={meal.modifierGroups}
-          deltaLabels={deltaLabels(meal)}
-          listPriceMinor={listPriceMinor}
-          listPriceLabel={formatMoneyCompact(listPriceMinor, meal.currency)}
-          offerPriceLabel={meal.wasPriceMinor !== null ? formatMoneyCompact(meal.priceMinor, meal.currency) : null}
-          currency={meal.currency}
-          offerLabel={meal.wasPriceMinor !== null ? meal.offer?.label ?? null : null}
-          tax={summaryTax(meal.price)}
-          outletName={identity.name}
-        />
-      )}
+      <MealOptions
+        mealId={meal.mealId}
+        outletId={meal.outletId}
+        citySlug={meal.city.slug}
+        timeZone={meal.city.timezone}
+        groups={meal.modifierGroups}
+        parts={meal.parts}
+        priceLabels={priceLabels(meal)}
+        listPriceMinor={listPriceMinor}
+        listPriceLabel={formatMoneyCompact(listPriceMinor, meal.currency)}
+        currency={meal.currency}
+        outletName={identity.name}
+        fulfilAt={later}
+        canQuote={meal.isAvailable || later !== null}
+      />
     </article>
   )
+}
+
+/** Why it cannot be had now, and when it can, where the server knows. */
+function unavailableCopy(meal: MealDetail): string {
+  const when = (iso: string) => formatWhen(iso, meal.city.timezone)
+  switch (meal.unavailableReason) {
+    case "OUT_OF_STOCK":
+      return meal.soldOutUntil ? `Sold out here until ${when(meal.soldOutUntil)}.` : "Sold out at this place."
+    case "OUTSIDE_SERVING_HOURS":
+      return meal.nextServedAt ? `Not served right now. Served from ${when(meal.nextServedAt)}.` : "Not served right now."
+    default:
+      return meal.outlet.opensAt
+        ? `This place is closed right now. It opens ${when(meal.outlet.opensAt)}.`
+        : "This place is closed right now — you can still look around."
+  }
 }
 
 /** The backend's own tax breakdown, in words. Null tax means the market has
@@ -166,30 +190,35 @@ function TaxLine({ price, meal }: { price: PriceBreakdown; meal: MealDetail }) {
   )
 }
 
-/** The tax facts the summary may state — the server's label and rate, and
- *  whether menu prices include it. Null when no rate is configured. */
-function summaryTax(price: PriceBreakdown): { label: string; inclusive: boolean } | null {
-  if (price.taxMinor === null || !price.taxLabel) return null
-  return { label: price.taxRate ? `${price.taxLabel} ${price.taxRate}` : price.taxLabel, inclusive: price.taxInclusive }
+/** When a meal that cannot be had now can be had, where the server knows. */
+function nextTime(meal: MealDetail): string | null {
+  switch (meal.unavailableReason) {
+    case "OUT_OF_STOCK":          return meal.soldOutUntil
+    case "OUTSIDE_SERVING_HOURS": return meal.nextServedAt
+    case "OUTLET_CLOSED":         return meal.outlet.opensAt
+    default:                      return null
+  }
 }
 
 /**
- * Each option's delta as a label, formatted HERE on the server so the client
- * preview never re-formats a figure the server already rendered (no hydration
- * drift between two `Intl` locales).
+ * Each choice's price as a label, formatted HERE on the server so the client never
+ * re-formats a figure the server already rendered (no hydration drift between two
+ * `Intl` locales). An option is keyed by its id, an item picked for a part of a
+ * combo by `slotId:itemId`: one item may cost more in one part than in another.
  */
-function deltaLabels(meal: MealDetail): Record<string, string> {
+function priceLabels(meal: MealDetail): Record<string, string> {
+  const label = (minor: number) =>
+    minor > 0 ? `+${formatMoneyCompact(minor, meal.currency)}`
+      : minor < 0 ? `−${formatMoneyCompact(-minor, meal.currency)}`
+        // Not "Included": nothing is pre-selected, and on an optional group
+        // that word read as if it came with the dish.
+        : "No extra charge"
   const labels: Record<string, string> = {}
-  for (const group of meal.modifierGroups) {
-    for (const option of group.options) {
-      labels[option.id] = option.priceDeltaMinor > 0
-        ? `+${formatMoneyCompact(option.priceDeltaMinor, meal.currency)}`
-        : option.priceDeltaMinor < 0
-          ? `−${formatMoneyCompact(-option.priceDeltaMinor, meal.currency)}`
-          // Not "Included": nothing is pre-selected, and on an optional group
-          // that word read as if it came with the dish.
-          : "No extra charge"
-    }
+  for (const part of meal.parts) {
+    for (const item of part.items) labels[`${part.id}:${item.id}`] = label(item.upchargeMinor)
+  }
+  for (const group of [...meal.modifierGroups, ...meal.parts.flatMap((p) => p.items).flatMap((i) => i.modifierGroups)]) {
+    for (const option of group.options) labels[option.id] = label(option.priceDeltaMinor)
   }
   return labels
 }
