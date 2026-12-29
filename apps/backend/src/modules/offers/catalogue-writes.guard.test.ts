@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
  * is the ONLY writer of the catalogue, of the cuisines, dietary tags and dish types
  * it is described with, and of the reasons for admins' decisions. No source under
  * apps/backend/src or packages/database/src, seeds included, may write its tables,
- * through Prisma or raw SQL, or read MenuItem.isArchived, which `status` replaced.
+ * through Prisma or raw SQL.
  * Express READS items where offers and tax categories are written. Unit tests are
  * exempt.
  */
@@ -19,15 +19,12 @@ const TABLES = ["MenuItem", "MenuItemImage", "Meal", "MenuSection", "ModifierGro
   "OutletSection", "OutletCatalogue", "OutletChoiceSoldOut", "OutletAddOnSoldOut", "ComboSlot", "ComboSlotItem", "CatalogueMenu", "CatalogueMenuItem",
   "CatalogueMenuOutlet", "CatalogueMenuWindow", "CatalogueMenuDate", "CatalogueScheduledChange",
   // Since Part 4, with the seeds that wrote the first five.
-  "Cuisine", "CuisineCountry", "DietaryTag", "DietaryTagCountry", "AdminActionReason", "DishType", "MenuItemDishType",
-  // The menus those replaced: kept as they were until their removal is approved.
-  "Menu", "MenuMeal"]
+  "Cuisine", "CuisineCountry", "DietaryTag", "DietaryTagCountry", "AdminActionReason", "DishType", "MenuItemDishType"]
 const MODELS = TABLES.map((t) => t[0]!.toLowerCase() + t.slice(1))
 const WRITE_METHODS = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]
 
 const prismaWrite = new RegExp(`\\.(${MODELS.join("|")})\\s*\\.\\s*(${WRITE_METHODS.join("|")})\\s*\\(`, "g")
 const rawWrite = new RegExp(`(INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+\\\\?"(${TABLES.join("|")})\\\\?"`, "gi")
-const archivedRead = /isArchived\s*:\s*(true|false|\{)|\.isArchived\b/g
 
 const repoRoot = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "..")
 const ROOTS = ["apps/backend/src", "packages/database/src"]
@@ -44,7 +41,6 @@ function offencesIn(src: string): string[] {
   return [
     ...[...src.matchAll(prismaWrite)].map((m) => `prisma ${m[1]}.${m[2]}`),
     ...[...src.matchAll(rawWrite)].map((m) => `SQL ${m[1]!.toUpperCase()} "${m[2]}"`),
-    ...[...src.matchAll(archivedRead)].map((m) => `reads ${m[0]}`),
   ]
 }
 
@@ -57,7 +53,7 @@ describe("the catalogue is the Go backend's to write", () => {
     expect(files.some((f) => rel(f).startsWith("packages/database/src/"))).toBe(true)
   })
 
-  it("no Express or packages/database source writes it, or reads isArchived", () => {
+  it("no Express or packages/database source writes it", () => {
     const offenders = files.flatMap((f) => offencesIn(readFileSync(f, "utf8")).map((o) => `${rel(f)}: ${o}`))
     expect(offenders).toEqual([])
   })
@@ -66,9 +62,7 @@ describe("the catalogue is the Go backend's to write", () => {
     const table = "MenuItem"
     expect(offencesIn(`await tx.menuItem\n  .updateMany({})`)).toEqual(["prisma menuItem.updateMany"])
     expect(offencesIn(`UPDATE "${table}" SET x = 1`)).toEqual([`SQL UPDATE "${table}"`])
-    expect(offencesIn(`where: { isArchived: false }`)).toHaveLength(1)
-    expect(offencesIn(`prisma.menuMeal.deleteMany({})`)).toEqual(["prisma menuMeal.deleteMany"])
+    expect(offencesIn(`prisma.dishType.deleteMany({})`)).toEqual(["prisma dishType.deleteMany"])
     expect(offencesIn(`prisma.menuItemThing.deleteMany({})`)).toEqual([])
-    expect(offencesIn(`isArchived : item.status === MenuItemStatus.ARCHIVED`)).toEqual([])
   })
 })

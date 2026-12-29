@@ -15,7 +15,6 @@ The catalogue (menu items, combos, outlet offerings and their prices, option gro
 - **Reading `MenuItem` there is a transitional exception**, for the offer pages and the tax counts only. Nothing new may read it.
 - **Express writes no catalogue table**, no cuisine, dietary tag or dish type, and no reason (`modules/offers/catalogue-writes.guard.test.ts`). `DiscountMenuItem` is the merchant module's.
 - **Express prices nothing for customers and decides nothing about what is on sale.** Do not add such a rule here: change the Go backend's.
-- The old `Menu` and `MenuMeal` tables have no writer. Dropping them waits for approval (`../../backend/docs/menu/PLAN.md` §21.9).
 
 ## Screens
 
