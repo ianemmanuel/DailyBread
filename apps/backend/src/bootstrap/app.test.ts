@@ -38,17 +38,15 @@ describe("bootstrap/app — the shipped middleware order", () => {
   })
 
   it("protected routes still refuse without a verified token — anonymous, junk or forged", async () => {
-    expect((await call("/api/merchant/v1/menu-pricing")).status).toBe(401)
+    expect((await call("/api/merchant/v1/discounts")).status).toBe(401)
     expect((await call("/api/admin/v1/kpis", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
     expect((await call("/api/customer/v1/account", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
   })
 
   it("a public storefront route needs no sign-in", async () => {
-    // The located meals feed without a location: refused 400 before any I/O,
-    // so the answer proves only that no sign-in stood in front of it. (The
-    // markets list moved to the Go backend in geography slice 10.)
-    const res = await call("/api/customer/v1/discovery/meals")
-    expect(res.status).toBe(400)
+    // It reads the database, so only that no sign-in stood in front of it.
+    const res = await call("/api/customer/v1/hero-promotion")
+    expect(res.status).not.toBe(401)
   })
 
   it("an expensive route is metered by the expensive store (limit 60) on top of the general one", async () => {

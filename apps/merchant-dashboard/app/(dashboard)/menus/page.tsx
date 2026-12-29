@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { MenuCard } from "@/components/menus/MenuCard"
-import { NotLiveYet } from "@/components/menus/NotLiveYet"
 import { getMenus } from "@/lib/merchant/menus"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
@@ -24,10 +23,9 @@ export default async function MenusPage() {
   return (
     <PageGrid>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title="Menus" description="Group your items into named menus, like Breakfast or All day, and say where and when each is served." />
+        <PageHeader title="Menus" description="Group your items into named menus, like Breakfast or All day, and say where and when each is served. Once a location has a published menu, it sells only what is on one." />
         {add}
       </div>
-      <NotLiveYet>Customers don&apos;t see menus yet: they see every item a location sells. Set yours up now and they&apos;ll be ready.</NotLiveYet>
       {menus.length === 0 ? (
         <div className="dash-card flex flex-col items-center gap-2 p-10 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-primary/10"><BookOpen className="size-5 text-primary" /></span>

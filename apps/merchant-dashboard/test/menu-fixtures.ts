@@ -53,7 +53,7 @@ export const item: MenuItem = {
   allergens: [{ id: "milk", name: "Milk", presence: "CONTAINS" }], cuisines: [], dietaryTags: [], images: [], mainImageUrl: null,
   groups: [size],
   offerings: [{ id: "of1", outletId: "o1", outletName: "Westlands", price: { mode: "EXACT", amountMinor: 130000 }, listPriceMinor: 130000,
-    isAvailable: true, soldOutUntil: null, missing: [], sectionId: null, adminStatus: "ACTIVE", pendingChange: null }],
+    isAvailable: true, soldOutUntil: null, missing: [], sectionId: null, adminStatus: "ACTIVE", pendingChange: null, blockers: [], serving: { now: true, until: null, nextAt: null } }],
   createdAt: T0, updatedAt: T0,
 }
 

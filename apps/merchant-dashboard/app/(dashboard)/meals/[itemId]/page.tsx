@@ -10,7 +10,6 @@ import { MealOutletAvailability } from "@/components/meals/MealOutletAvailabilit
 import { MealLifecycleActions } from "@/components/meals/MealLifecycleActions"
 import { MealOfferings } from "@/components/meals/MealOfferings"
 import { MealPriceSchedule } from "@/components/meals/MealPriceSchedule"
-import { NotLiveYet } from "@/components/menus/NotLiveYet"
 import { definitionKey } from "@/lib/menu/item-form"
 import { formatPrice } from "@/lib/menu/money"
 import { getMenuItem, getMenuContext, getMenuPricing } from "@/lib/merchant/menu"
@@ -45,7 +44,6 @@ export default async function EditMealPage({ params }: { params: Promise<{ itemI
         title={item.name}
         description={canEditMenu ? "Editing here updates this item at every location that sells it." : `${formatPrice(item.basePriceMinor, context.currency)}${item.description ? ` · ${item.description}` : ""}`}
       />
-      {item.isCombo && <NotLiveYet>This is a combo. Customers can&apos;t see or order combos yet; you can build and price it now.</NotLiveYet>}
       <MealReviewNotice item={item} />
       <MealDiscountNotice
         pricing={pricing && (pricing.items.find((p) => p.id === item.id) ?? { id: item.id, discounts: [], outlets: [] })}

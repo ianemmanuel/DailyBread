@@ -3,7 +3,6 @@ import { prisma, ConsumerStatus } from "@repo/db"
 import type {
   AuthenticatedCustomerRequest,
   CustomerRequest,
-  MaybeCustomerRequest,
   CustomerAccount,
 } from "@repo/types/backend"
 import type { ConsumerStatus as DomainConsumerStatus } from "@repo/types/enums"
@@ -11,7 +10,6 @@ import type { ConsumerStatus as DomainConsumerStatus } from "@repo/types/enums"
 import { ApiError } from "@/errors/ApiError"
 import { HttpStatus } from "@/constants/httpStatus"
 import { logger } from "@/lib/pino/logger"
-import { resolveOptionalCustomerToken } from "./verifyCustomerToken"
 
 const authLog = logger.child({ module: "auth:customer" })
 
@@ -106,42 +104,4 @@ export async function loadCustomerContext(req: Request, _res: Response, next: Ne
 
   ;(req as CustomerRequest).customer = toDomain(account)
   next()
-}
-
-/*
- * STEP 1+2 (OPTIONAL) — for the public browsing surface.
- *
- * Attaches req.customer when a valid customer token is present and the account
- * is in good standing; otherwise the request continues anonymously. It NEVER
- * rejects, which is the whole point: browsing restaurants, opening a storefront
- * and pricing a basket all work signed-out on every marketplace this is
- * modelled on, and demanding an account to look at a menu loses the person who
- * has not decided to order yet.
- *
- * A suspended customer browses as an anonymous visitor rather than being
- * refused — they can look, and the refusal lands where it actually means
- * something (their own account, and later checkout).
- */
-export async function attachCustomerContext(req: Request, _res: Response, next: NextFunction) {
-  try {
-    const subject = await resolveOptionalCustomerToken(req)
-    if (!subject) {
-      ;(req as MaybeCustomerRequest).customer = null
-      return next()
-    }
-
-    const account = await prisma.consumerAccount.findUnique({
-      where : { externalAuthId: subject },
-      select: ACCOUNT_SELECT,
-    })
-
-    const usable = account && account.status === ConsumerStatus.ACTIVE && !account.deletedAt
-    ;(req as MaybeCustomerRequest).customer = usable ? toDomain(account) : null
-    next()
-  } catch (err) {
-    // A public route must not fail because an optional lookup did.
-    authLog.warn({ err }, "Optional customer context failed — continuing anonymously")
-    ;(req as MaybeCustomerRequest).customer = null
-    next()
-  }
 }

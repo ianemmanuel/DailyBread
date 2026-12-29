@@ -1,29 +1,22 @@
 import "server-only"
+import { cache } from "react"
 import type { Storefront } from "@repo/types/customer-app"
 
 import { backendFetch, BackendApiError } from "@/lib/api/server"
+import { getMarketScope, pointParams } from "@/lib/market/context"
+import { targetLabel } from "@/lib/market/resolve"
 
 /*
  * One storefront: the kitchen, its menu and its hours.
  *
- * ── No delivery point is sent — a deliberate deferral ──────────────────────
+ * ── The delivery point is this market's own ────────────────────────────────
  *
- * The backend read now returns the outlet's `city` and accepts an `addressId`
- * or a point, answering `delivery` with the same eligibility test the located
- * feeds use. This page does not send one yet: delivery choices are per
- * MARKET, and applying the right one means reading this market's choice from
- * the cookie for `store.city.slug` and asking again. That is a decision left
- * for a later phase, so the page makes no delivery claim — it never says an
- * outlet reaches the customer without a verdict for their own point.
- *
- * ── The point is OPTIONAL, and the page works without it ───────────────────
- *
- * A storefront link is the most shared URL a marketplace has, and the person
- * opening it usually has no cookie at all. So the location is attached when
- * there is one and simply left off when there is not: the menu, the prices and
- * the hours are identical either way, and only the distance and the delivery
- * estimate are withheld — the backend returns those as null and the hero drops
- * the line rather than guessing (principle 11).
+ * An outlet id carries no city, so the first read learns it, anonymously: a shared
+ * link usually meets somebody with no cookie at all, and the menu, the prices and
+ * the hours are the same either way. When this customer delivers somewhere in that
+ * market, a second read carries the point, and only then does the page say how far
+ * it is and whether the outlet delivers there. Without a point it claims neither
+ * (principle 11).
  *
  * ── 404 is an answer, not an error ─────────────────────────────────────────
  *
@@ -42,11 +35,35 @@ import { backendFetch, BackendApiError } from "@/lib/api/server"
  * private bucket) — a cached page would hand out dead image links. Dish photos
  * are stable public URLs; it is the rest of the payload that cannot be cached.
  */
-export async function getStorefront(outletId: string): Promise<Storefront | null> {
+export const getStorefront = cache(async (outletId: string): Promise<Storefront | null> => {
   try {
-    return await backendFetch<Storefront>(`/api/customer/v1/outlets/${encodeURIComponent(outletId)}`)
+    return await backendFetch<Storefront>(outletPath(outletId), { anonymous: true })
   } catch (err) {
     if (err instanceof BackendApiError && err.status === 404) return null
     throw err
+  }
+})
+
+const outletPath = (outletId: string) => `/api/customer/v1/outlets/${encodeURIComponent(outletId)}`
+
+export interface StoreVisit {
+  store    : Storefront
+  /** Where this customer delivers to in the outlet's market; null for nowhere. */
+  deliverTo: string | null
+}
+
+/** The storefront as this customer sees it. A failed located read is not a failed
+ *  page: the menu is shown with no delivery claim. */
+export async function getStoreVisit(outletId: string): Promise<StoreVisit | null> {
+  const store = await getStorefront(outletId)
+  if (!store) return null
+  try {
+    const scope = await getMarketScope(store.city.slug)
+    if (scope?.mode !== "delivery") return { store, deliverTo: null }
+    const located = await backendFetch<Storefront>(`${outletPath(outletId)}?${pointParams(scope.point)}`)
+    return { store: located, deliverTo: targetLabel(scope.target) }
+  } catch (err) {
+    console.error("[storefront] Could not check delivery; showing the menu without it.", err)
+    return { store, deliverTo: null }
   }
 }

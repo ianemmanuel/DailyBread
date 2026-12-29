@@ -10,11 +10,11 @@ import { forwardingHeaders } from "./forwarding"
  *
  * The merchant and admin apps' backendFetch THROWS when there is no Clerk token,
  * because every route in those apps requires an identity. This app is the
- * opposite: browsing, storefronts and cart pricing are all public, so the token
+ * opposite: browsing, storefronts and price quotes are all public, so the token
  * is attached only when one happens to exist and its absence is never an error.
  *
- * That mirrors the backend exactly — attachCustomerContext resolves an identity
- * when present and continues anonymously otherwise — so a signed-in visitor and
+ * That mirrors the backend exactly — it resolves an identity when one is
+ * present and continues anonymously otherwise — so a signed-in visitor and
  * a signed-out one hit the same endpoints and the server decides what differs.
  *
  * The token never reaches client JS: Server Components call this directly for

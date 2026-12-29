@@ -9,10 +9,8 @@ export {
   type GeographyUnavailableCause,
   type RegistrationEligibility,
   type PointPolicyResult,
-  type DeliveryPolicyResult,
   type GeographyPlacement,
   type GeographyCapabilityState,
-  type GeographyMarket,
   type GeographyListedMarket,
 } from "./client"
 

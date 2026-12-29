@@ -64,6 +64,15 @@ describe("the verdict on something shared", () => {
     expect(sent()).toEqual({ url: "/api/catalogue/add-ons/a1/send-back", body: { expectedUpdatedAt: T, reasonCode: "BAD_WORDS" } })
   })
 
+  it("judges a menu's name without holding what is on it", async () => {
+    render(<SharedVerdict kind="labels/MENU" target={{ ...target, id: "m1", name: "Lunch" }} countryId="ke" />)
+    await click(button("Send back"))
+    expect(document.body.textContent).toContain("Everything in it stays on sale.")
+    await click(byText("pick modifier_group.sent_back", "button"))
+    await click([...document.querySelectorAll('[role="alertdialog"] button')].at(-1)!)
+    expect(sent()).toEqual({ url: "/api/catalogue/labels/MENU/m1/send-back", body: { expectedUpdatedAt: T, reasonCode: "BAD_WORDS" } })
+  })
+
   it("on a stale version, closes and shows what is there now instead of trying again", async () => {
     fetchMock.mockImplementation(async () => jsonResponse(409, { code: "CATALOGUE_CHANGED", message: "This changed since you opened it." }))
     render(<SharedVerdict kind="modifier-groups" target={target} usedBy={1} countryId="ke" />)

@@ -15,7 +15,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
  * ── What belongs on this list ──────────────────────────────────────────────
  *
  * Only what is durable and personal. Browsing, markets, storefronts, setting
- * a delivery point and pricing a cart are all public by design — the gate goes
+ * a delivery point and pricing a selection are all public by design — the gate goes
  * where the commitment is, not in front of the food. `/account` is the first
  * route that fails that test: it is somebody's own record.
  *

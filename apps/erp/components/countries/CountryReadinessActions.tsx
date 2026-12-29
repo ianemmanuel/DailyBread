@@ -27,6 +27,9 @@ interface Props {
    *  gates turning customer-operations readiness ON (see
    *  setCustomerOperationsReadiness). */
   hasInboundPaymentMethod: boolean
+  /** The country's allergen list is approved: gates turning customer
+   *  operations ON. A country that is open already is not closed by it. */
+  allergensApproved: boolean
   canWrite: boolean
   isGlobal: boolean
 }
@@ -42,7 +45,7 @@ type Kind = "merchants" | "customers"
 export function CountryReadinessActions({
   countrySlug, countryName,
   readyForMerchantOnboarding, readyForCustomerOperations,
-  checklistReady, hasInboundPaymentMethod, canWrite, isGlobal,
+  checklistReady, hasInboundPaymentMethod, allergensApproved, canWrite, isGlobal,
 }: Props) {
   const router = useRouter()
   const [open, setOpen]       = useState<Kind | null>(null)
@@ -57,7 +60,7 @@ export function CountryReadinessActions({
   // the country happens to be ACTIVE — readiness is confirmed BEFORE
   // activation, not after.
   const merchantsDisabled   = readyForMerchantOnboarding ? false : !checklistReady
-  const customersDisabled = readyForCustomerOperations ? false : (!readyForMerchantOnboarding || !hasInboundPaymentMethod)
+  const customersDisabled = readyForCustomerOperations ? false : (!readyForMerchantOnboarding || !hasInboundPaymentMethod || !allergensApproved)
 
   async function confirm(kind: Kind) {
     const turningOn = kind === "merchants" ? !readyForMerchantOnboarding : !readyForCustomerOperations
@@ -115,7 +118,8 @@ export function CountryReadinessActions({
       disabled: customersDisabled,
       disabledHint: !readyForMerchantOnboarding
         ? "Mark this country ready for merchant onboarding first."
-        : "Add a customer payment method first.",
+        : !hasInboundPaymentMethod ? "Add a customer payment method first."
+        : "Approve this country's allergen list first.",
       onDescription: `It's now safe to advertise and open orders to customers in ${countryName}.`,
       offDescription: "Customer-facing operations will be paused in this country.",
     },
@@ -138,6 +142,10 @@ export function CountryReadinessActions({
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{row.label}</p>
                 <p className="text-xs text-muted-foreground">{row.ready ? "Ready" : "Not ready"}</p>
+                {row.disabled && <p className="text-xs text-foreground">{row.disabledHint}</p>}
+                {row.kind === "customers" && row.ready && !allergensApproved && (
+                  <p className="text-xs text-warning">Open without an approved allergen list. Have it reviewed.</p>
+                )}
               </div>
             </div>
             <Button

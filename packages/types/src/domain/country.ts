@@ -34,6 +34,9 @@ export interface Country {
     financiallyReady: boolean
     financialReadinessReasons: FinancialReadinessReason[]
     readyToActivate: boolean
+    //* Someone approved the allergens this country's merchants declare from.
+    //* Not part of readyToActivate: it gates opening to customers.
+    allergensApproved: boolean
   }
   _count? : { cities: number; merchants: number }
   createdByAdminId: string | null

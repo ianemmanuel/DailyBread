@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { UtensilsCrossed, Layers, EyeOff, ShieldAlert, Flag, ArrowUpRight, ArrowRight, ListChecks, CirclePlus } from "lucide-react"
+import { UtensilsCrossed, Layers, EyeOff, ShieldAlert, Flag, ArrowUpRight, ArrowRight, ListChecks, CirclePlus, Tag } from "lucide-react"
 import { adminFetch } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
@@ -29,6 +29,7 @@ export default async function MealsOverviewPage() {
     { label: "Flagged items",    value: data.items.flagged,      icon: Flag,        badge: "icon-badge-warning", href: "/meals/dishes?status=FLAGGED" },
     { label: "Flagged option groups", value: data.modifierGroups.flagged, icon: ListChecks, badge: "icon-badge-warning", href: "/meals/options" },
     { label: "Flagged add-ons",  value: data.addOns.flagged,     icon: CirclePlus,  badge: "icon-badge-warning", href: "/meals/add-ons" },
+    { label: "Flagged menu names", value: data.labels.flagged,   icon: Tag,         badge: "icon-badge-warning", href: "/meals/names" },
     { label: "Open escalations", value: data.escalations.pending, icon: ArrowUpRight, badge: "icon-badge-primary", href: "#escalations" },
   ] : []
 
@@ -119,6 +120,7 @@ export default async function MealsOverviewPage() {
                 : "Merchants' reusable items sold in your city. Item-wide decisions are for country admins." },
               { href: "/meals/options", title: "Option groups", body: "Sizes, sides and extras, reviewed once for every item that uses them." },
               { href: "/meals/add-ons", title: "Add-ons", body: "Priced extras, reviewed once wherever they are used." },
+              { href: "/meals/names", title: "Menu names", body: "The names of menus and sections. A held one is replaced by a general heading; its items stay on sale." },
               { href: "/meals/reasons", title: "Action Reasons", body: "The predefined reasons every consequential action is backed by." },
             ].map((c) => (
               <Link key={c.href} href={c.href} className="admin-card space-y-1 transition-colors hover:border-primary/40">

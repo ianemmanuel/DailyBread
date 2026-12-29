@@ -10,7 +10,7 @@ import type { MenuItemDiscount, MenuItemPricing, MenuOffering } from "@/lib/quer
  * way — the original struck through beside the new price, with the offer named
  * — so a merchant needs to see exactly what their storefront is showing.
  *
- * EVERY PRICE HERE IS THE EXPRESS BACKEND'S, PER OUTLET. Which offer applies, and at
+ * EVERY PRICE HERE IS THE BACKEND'S, PER OUTLET. Which offer applies, and at
  * what price, depends on the outlet: its own price, whether the offer targets
  * it, and its local hours. The backend works that out with the storefront's own
  * evaluator; this component chooses nothing and calculates nothing, so it can

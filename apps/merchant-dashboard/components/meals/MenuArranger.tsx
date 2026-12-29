@@ -20,6 +20,7 @@ import {
   useDeleteMenuSection, useReorderMenuSections, useReorderMenuItems,
   type MenuSectionRow, type MenuItem,
 } from "@/lib/queries/menu"
+import { ReviewNote } from "./ReviewNote"
 
 /*
  * The menu as a customer meets it: headings in order, dishes in order under
@@ -268,6 +269,7 @@ function SectionCard({
                 : `${items.length} dish${items.length === 1 ? "" : "es"}`}
               {!section && " · shown after every section"}
             </p>
+            {section && <ReviewNote review={section} effect={`Its dishes stay on sale, and customers read “${section.heading}” instead of its name`} />}
           </div>
         )}
 

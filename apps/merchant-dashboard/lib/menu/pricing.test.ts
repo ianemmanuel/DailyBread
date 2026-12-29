@@ -5,7 +5,7 @@ import { KES } from "@/test/menu-fixtures"
 import { describePrice, listPrice, priceDraft, priceRule, samePrice } from "./pricing"
 
 /** The cases both backends are held to. */
-const cases = JSON.parse(readFileSync(new URL("../../../backend/src/modules/meals/lib/testdata/prices.json", import.meta.url), "utf8")) as
+const cases = JSON.parse(readFileSync(new URL("./testdata/prices.json", import.meta.url), "utf8")) as
   { name: string; basePriceMinor: number; rule: PriceRule; listPriceMinor: number | null }[]
 
 describe("how an outlet prices an item", () => {

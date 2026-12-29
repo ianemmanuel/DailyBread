@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { ListChecks, CirclePlus } from "lucide-react"
+import { ListChecks, CirclePlus, Tag } from "lucide-react"
 import { adminFetch } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { getFilterableCountries } from "@/lib/countries/filterable-countries"
@@ -10,15 +10,15 @@ import { TablePagination } from "@/components/shared/TablePagination"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { AdminPermissions } from "@repo/types/admin-app"
 import {
-  formatMenuPrice, type AdminAddOnList, type AdminAddOnRow, type AdminGroupList, type AdminGroupRow, type CatalogueMerchant,
+  formatMenuPrice, type AdminAddOnList, type AdminAddOnRow, type AdminGroupList, type AdminGroupRow, type AdminLabelList, type AdminLabelRow, type CatalogueMerchant,
 } from "@/types"
 import { GroupCard, SharedReview } from "./GroupCard"
 import { SharedVerdict } from "./SharedVerdict"
 import { REVIEW_TABS, allergenText, itemsPhrase } from "./catalogue-words"
 
 /*
- * The review queue of what items share: option groups, or add-ons. One screen
- * for both, because the work is the same: read the words, see who is affected,
+ * The review queue of what items share: option groups, add-ons, or the names of
+ * the menus and sections they are under. One screen for all, because the work is the same: read the words, see who is affected,
  * decide. Each card holds everything there is to judge, so there is no second
  * page to open.
  */
@@ -33,6 +33,10 @@ const KINDS = {
   "add-ons": {
     path: "/meals/add-ons", title: "Add-ons", noun: "add-on", icon: CirclePlus,
     description: "Extras a merchant prices once. While one is held, customers are not offered it; the items that use it stay on sale.",
+  },
+  "labels": {
+    path: "/meals/names", title: "Menu names", noun: "name", icon: Tag,
+    description: "The names of published menus and of sections. While one is held, customers read a general heading in its place; everything in it stays on sale.",
   },
 } as const
 
@@ -55,11 +59,12 @@ export async function SharedQueue({ kind, searchParams }: { kind: keyof typeof K
   const kept: Record<string, string> = { ...filters, ...(merchant && merchantName && { merchantName }) }
   const qs = new URLSearchParams({ ...filters, page, pageSize: String(PAGE_SIZE), ...(tab !== "all" && { reviewStatus: tab }) })
   // Uncached: a verdict is given on the words shown here.
-  const result = await adminFetch<AdminGroupList | AdminAddOnList>(`/admin/v1/catalogue/${kind}?${qs}`, { cache: "no-store" }).catch(() => null)
+  const result = await adminFetch<AdminGroupList | AdminAddOnList | AdminLabelList>(`/admin/v1/catalogue/${kind}?${qs}`, { cache: "no-store" }).catch(() => null)
 
   const tabHref = (value: string) => `${meta.path}?${new URLSearchParams({ ...kept, status: value })}`
   const cards = !result ? [] : "groups" in result
     ? result.groups.map((g) => <GroupQueueCard key={g.id} group={g} canModerate={canModerate} />)
+    : "labels" in result ? result.labels.map((l) => <LabelQueueCard key={`${l.kind}:${l.id}`} label={l} canModerate={canModerate} />)
     : result.addOns.map((a) => <AddOnQueueCard key={a.id} addOn={a} canModerate={canModerate} />)
   const waiting = result?.counts ?? { flagged: 0, rejected: 0 }
 
@@ -176,6 +181,32 @@ function AddOnQueueCard({ addOn: a, canModerate }: { addOn: AdminAddOnRow; canMo
       </div>
       <Decision canModerate={canModerate} wide={a.canActItemWide}>
         <SharedVerdict kind="add-ons" target={a} countryId={a.merchant.countryId} />
+      </Decision>
+    </article>
+  )
+}
+
+function LabelQueueCard({ label: l, canModerate }: { label: AdminLabelRow; canModerate: boolean }) {
+  return (
+    <article className="admin-card space-y-3">
+      <Byline merchant={l.merchant} flaggedAt={l.flaggedAt} />
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-medium text-foreground">{l.name}</h2>
+          <span className="badge-neutral">{l.kind === "MENU" ? "Menu" : "Section"}</span>
+          <SharedReview of={l} />
+        </div>
+        {l.description && <p className="text-sm text-foreground">{l.description}</p>}
+        <p className="text-xs text-muted-foreground">
+          {l.shownAs !== l.name && `Customers read “${l.shownAs}” for now. `}
+          {itemsPhrase(l.itemCount)} in it, at {l.outletCount} {l.outletCount === 1 ? "outlet" : "outlets"}.
+        </p>
+        {l.rejectionReason && l.reviewStatus === "MANUALLY_REJECTED" && (
+          <p className="whitespace-pre-line text-xs text-foreground"><span className="font-medium">Merchant was told:</span> {l.rejectionReason}</p>
+        )}
+      </div>
+      <Decision canModerate={canModerate} wide={l.canActItemWide}>
+        <SharedVerdict kind={`labels/${l.kind}`} target={l} countryId={l.merchant.countryId} />
       </Decision>
     </article>
   )

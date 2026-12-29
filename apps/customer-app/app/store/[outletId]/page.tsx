@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { StoreHero } from "@/components/storefront/StoreHero"
 import { StoreHours } from "@/components/storefront/StoreHours"
 import { StoreMenu } from "@/components/storefront/StoreMenu"
-import { getStorefront } from "@/lib/data/storefront"
+import { getStorefront, getStoreVisit } from "@/lib/data/storefront"
 import { outletLabel } from "@/lib/format/outlet"
 
 /*
@@ -24,10 +24,9 @@ import { outletLabel } from "@/lib/format/outlet"
  *
  * ── The menu is read-only, deliberately ────────────────────────────────────
  *
- * The cart and the option sheet were recovered out of this page rather than
- * back into it: there is no `Order` model yet, so an "Add to cart" would price
- * a meal with nowhere to send it. See `MenuItemCard` — it is the honest half:
- * each dish links to its own `/meals/<mealId>` page, read-only as well.
+ * There is no `Order` model yet, so an "Add to cart" would be a promise with
+ * nowhere to send it. See `MenuItemCard`: each dish links to its own
+ * `/meals/<mealId>` page, where a choice is priced and nothing is bought.
  *
  * Per request rather than cached: prices, offers, open-now and availability
  * are all live, and the logo and cover arrive as short-lived signed URLs that
@@ -63,8 +62,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function StorePage({ params }: Props) {
   const { outletId } = await params
-  /* Deduped with generateMetadata's call — same request, same cache entry. */
-  const store = await getStorefront(outletId)
+  const visit = await getStoreVisit(outletId)
 
   /*
    * Not found, suspended, unpublished, or in an area that cannot sell all
@@ -72,11 +70,12 @@ export default async function StorePage({ params }: Props) {
    * (principle 6: an opaque id must not be probeable). One honest not-found,
    * with no invented reason.
    */
-  if (!store) notFound()
+  if (!visit) notFound()
+  const { store, deliverTo } = visit
 
   return (
     <div className="pb-16">
-      <StoreHero store={store} />
+      <StoreHero store={store} deliverTo={deliverTo} />
 
       <div className="shell grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
         <StoreMenu store={store} />

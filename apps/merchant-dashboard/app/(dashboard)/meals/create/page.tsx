@@ -3,7 +3,6 @@ import { ArrowLeft } from "lucide-react"
 import { PageGrid } from "@/components/dashboard/layout/DashboardShell"
 import { PageHeader } from "@/components/dashboard/layout/PageHeader"
 import { MealForm } from "@/components/meals/MealForm"
-import { NotLiveYet } from "@/components/menus/NotLiveYet"
 import { getMenuContext, getMenuPricing } from "@/lib/merchant/menu"
 import { requireSetupAccess, requirePermission } from "@/lib/merchant/guards"
 
@@ -30,7 +29,6 @@ export default async function CreateMealPage({ searchParams }: { searchParams: P
           ? "Several items sold together at one price. Save it as a draft to finish later."
           : "Write it once and sell it at any of your locations, at its own price where it differs. Save it as a draft to finish later."}
       />
-      {combo && <NotLiveYet>Customers can&apos;t see or order combos yet. You can build and price yours now.</NotLiveYet>}
       <MealForm context={context} tax={pricing?.tax ?? null} combo={combo} />
     </PageGrid>
   )

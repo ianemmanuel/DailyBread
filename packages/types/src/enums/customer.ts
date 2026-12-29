@@ -37,7 +37,7 @@ export const ServiceabilityStatus = {
 export type ServiceabilityStatus = (typeof ServiceabilityStatus)[keyof typeof ServiceabilityStatus]
 
 /** How the discovery feed is ordered. RELEVANCE is the default, as on every
- *  marketplace — see the weighting note in customer.discovery.ts. */
+ *  marketplace; how it weighs is the Go backend's (storefront/internal/discovery). */
 export const DiscoverySort = {
   RELEVANCE    : "RELEVANCE",
   DISTANCE     : "DISTANCE",
@@ -54,25 +54,38 @@ export type DiscoverySort = (typeof DiscoverySort)[keyof typeof DiscoverySort]
 export const MenuItemUnavailableReason = {
   /** 86'd at this outlet today. */
   OUT_OF_STOCK   : "OUT_OF_STOCK",
+  /** Its menus do not serve it at this hour. */
+  OUTSIDE_SERVING_HOURS: "OUTSIDE_SERVING_HOURS",
   /** The outlet is shut right now. */
   OUTLET_CLOSED  : "OUTLET_CLOSED",
 } as const
 export type MenuItemUnavailableReason =
   (typeof MenuItemUnavailableReason)[keyof typeof MenuItemUnavailableReason]
 
-/** Why a cart cannot be checked out as it stands. Every one is recoverable by
- *  the customer, which is why they are returned as a list rather than as a
- *  single error — telling someone about one problem at a time is how a basket
- *  gets abandoned. */
-export const CartProblemCode = {
-  OUTLET_UNAVAILABLE   : "OUTLET_UNAVAILABLE",
-  OUTLET_CLOSED        : "OUTLET_CLOSED",
-  ITEM_UNAVAILABLE     : "ITEM_UNAVAILABLE",
-  OPTION_UNAVAILABLE   : "OPTION_UNAVAILABLE",
-  OPTION_NOT_ON_ITEM   : "OPTION_NOT_ON_ITEM",
+/** Why a selection cannot be ordered as it stands. All of them are told at once. */
+export const QuoteProblemCode = {
+  EMPTY_SELECTION: "EMPTY_SELECTION",
+  OUTLET_CLOSED: "OUTLET_CLOSED",
+  OUTLET_DOES_NOT_DELIVER: "OUTLET_DOES_NOT_DELIVER",
+  ITEM_NOT_SOLD_HERE: "ITEM_NOT_SOLD_HERE",
+  ITEM_SOLD_OUT: "ITEM_SOLD_OUT",
+  ITEM_OUTSIDE_SERVING_HOURS: "ITEM_OUTSIDE_SERVING_HOURS",
+  CHOICE_NOT_ON_ITEM: "CHOICE_NOT_ON_ITEM",
+  CHOICE_UNAVAILABLE: "CHOICE_UNAVAILABLE",
   REQUIRED_CHOICE_MISSING: "REQUIRED_CHOICE_MISSING",
-  TOO_MANY_CHOICES     : "TOO_MANY_CHOICES",
-  BELOW_MINIMUM_ORDER  : "BELOW_MINIMUM_ORDER",
-  EMPTY_CART           : "EMPTY_CART",
+  TOO_MANY_CHOICES: "TOO_MANY_CHOICES",
+  PART_NOT_OFFERED: "PART_NOT_OFFERED",
+  PART_UNAVAILABLE: "PART_UNAVAILABLE",
+  REQUIRED_PART_MISSING: "REQUIRED_PART_MISSING",
+  BELOW_MINIMUM_ORDER: "BELOW_MINIMUM_ORDER",
 } as const
-export type CartProblemCode = (typeof CartProblemCode)[keyof typeof CartProblemCode]
+export type QuoteProblemCode = (typeof QuoteProblemCode)[keyof typeof QuoteProblemCode]
+
+/** What became of the price a customer agreed to. PRICE_CHANGED: ask them again. */
+export const QuoteReview = {
+  NONE               : "NONE",
+  SAME               : "SAME",
+  PRICE_CHANGED      : "PRICE_CHANGED",
+  DIFFERENT_SELECTION: "DIFFERENT_SELECTION",
+} as const
+export type QuoteReview = (typeof QuoteReview)[keyof typeof QuoteReview]

@@ -50,13 +50,17 @@ import {
   setDefaultAddress,
   updateAddress,
 } from "@/modules/customer/services/customer.address.service"
-import { resolveDiscoveryLocation } from "@/modules/customer/services/customer.discovery.service"
+import { pointPolicy, toServiceability, type LatLng } from "@/modules/customer/services/customer.geography"
 import { loadAddressBook } from "@/modules/customer/services/customer.address.service"
 import { selectMarket } from "@/modules/customer/services/customer.market.service"
 import { handleSelectMarket } from "@/modules/customer/controllers/customer.account.controller"
 import { insertMarket, insertOrderingRestriction, rect, sweepGeography } from "./geographyFixtures"
 
 const MARKER = "zz-smoke-address"
+
+/** What Geography says of a bare point. A saved address as the place to browse from
+ *  is the Go backend's, tested there (internal/app TestBrowsingFromAnAddress). */
+const located = async (point: LatLng) => ({ serviceability: toServiceability(await pointPolicy(point)) })
 
 /* Three squares in the empty Pacific, far apart and far from any real city, so
  * a point inside one can only ever resolve to the city built for it. */
@@ -340,7 +344,7 @@ async function main() {
      */
     /* The city's own centroid is restricted ground here: a centroid is a map
      * viewport, never a delivery point. */
-    const atCentroid = await resolveDiscoveryLocation(CITY_D_CENTROID, null)
+    const atCentroid = await located(CITY_D_CENTROID)
     check("the city centroid falls in its own market", atCentroid.serviceability.marketplaceAreaId === AREA("d"))
     check(
       "but Geography refuses ordering there, generically: LOCATION_RESTRICTED",
@@ -423,15 +427,6 @@ async function main() {
       latitude: CITY_A.inside.latitude + 0.01, longitude: CITY_A.inside.longitude + 0.01,
     } as never)
     check("a second address in a market is not its default", secondA.isDefault === false)
-
-    /* A customer ordering to their Work address has NOT changed their default.
-     * The selection is per-device state elsewhere; nothing here records it. */
-    const selectedWork = await resolveDiscoveryLocation({ addressId: work.id }, customer.id)
-    check(
-      "a non-default address can be used as the delivery location",
-      selectedWork.serviceability.marketplaceAreaId === AREA("b"),
-    )
-    check("and using it does not change any default", await isDefault(home.id) && await isDefault(work.id))
 
     const promoted = await setDefaultAddress(customer.id, secondA.id)
     check("setting a default moves it within its market", promoted.isDefault === true)
@@ -531,53 +526,8 @@ async function main() {
     )
     await viaController(AREA("a"), { isDefault: true })
 
-    // ── 7. A SELECTED address is authoritative ────────────────────────────
-    const conflicting = await resolveDiscoveryLocation(
-      {
-        addressId: home.id,
-        /* Coordinates for an entirely different country, sent alongside. A
-         * cookie is client-writable, so this is not a hypothetical. */
-        latitude : CITY_C.inside.latitude,
-        longitude: CITY_C.inside.longitude,
-      },
-      customer.id,
-    )
-    check(
-      "the address wins over coordinates sent with it",
-      conflicting.serviceability.marketplaceAreaId === AREA("a"),
-      conflicting.serviceability,
-    )
-
-    await rejects(
-      "another customer's address cannot be used, and 404s rather than 403s",
-      "ADDRESS_NOT_FOUND",
-      () => resolveDiscoveryLocation({ addressId: home.id }, stranger.id),
-    )
-
-    await rejects(
-      "an unknown address is an ERROR — never a silent fall back to the coordinates beside it",
-      "ADDRESS_NOT_FOUND",
-      () => resolveDiscoveryLocation(
-        {
-          addressId: "00000000-0000-4000-8000-000000000000",
-          latitude : CITY_C.inside.latitude,
-          longitude: CITY_C.inside.longitude,
-        },
-        customer.id,
-      ),
-    )
-
-    await rejects(
-      "an address id with no signed-in customer is refused",
-      "AUTH_REQUIRED",
-      () => resolveDiscoveryLocation({ addressId: home.id }, null),
-    )
-
     // ── 8. With NO address, the anonymous point path is untouched ─────────
-    const anonymous = await resolveDiscoveryLocation(
-      { latitude: CITY_B.inside.latitude, longitude: CITY_B.inside.longitude },
-      null,
-    )
+    const anonymous = await located({ latitude: CITY_B.inside.latitude, longitude: CITY_B.inside.longitude })
     check("a bare point still resolves for an anonymous visitor", anonymous.serviceability.marketplaceAreaId === AREA("b"))
     /* Market B has no zone at all: inside an authorized area, only
      * restrictions decide (decision 5), and there are none. Whether any
@@ -607,7 +557,7 @@ async function main() {
       data : { readyForCustomerOperations: false },
     })
 
-    const closed = await resolveDiscoveryLocation(CITY_A.inside, null)
+    const closed = await located(CITY_A.inside)
     check(
       "a point in a country not open to customers is not eligible, with the honest reason",
       closed.serviceability.isEligible === false && closed.serviceability.status === "COUNTRY_NOT_OPEN",
@@ -618,7 +568,7 @@ async function main() {
     } as never))
     check(
       "a market in a country that IS open still resolves",
-      (await resolveDiscoveryLocation(CITY_C.inside, null)).serviceability.status === "ELIGIBLE",
+      (await located(CITY_C.inside)).serviceability.status === "ELIGIBLE",
     )
 
     await prisma.country.update({

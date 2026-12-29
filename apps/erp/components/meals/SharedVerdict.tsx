@@ -17,11 +17,12 @@ import { itemsPhrase } from "./catalogue-words"
  * The verdict on something items SHARE: an option group or an add-on. Its
  * wording lives on it and any number of items can use it, so its verdict is its
  * own. They differ in what a hold does: a group sent back takes every item
- * using it off the menu, an add-on only stops being offered.
+ * using it off the menu, an add-on only stops being offered, and a menu's or a
+ * section's name is only replaced by a general heading.
  */
 
 interface Props {
-  kind     : "modifier-groups" | "add-ons"
+  kind     : "modifier-groups" | "add-ons" | "labels/MENU" | "labels/SECTION"
   /** updatedAt is the version on this page: the verdict is on those words. */
   target   : { id: string; name: string; reviewStatus: ProfileReviewStatus; updatedAt: string }
   /** Items using a group. */
@@ -30,12 +31,33 @@ interface Props {
   countryId: string
 }
 
+const name = (what: string) => () => ({
+  approve : "Approve name",
+  reach   : "Customers read a general heading until it is cleared.",
+  sentBack: `Customers read a general heading instead of this ${what}'s name until the merchant rewrites it. Everything in it stays on sale.`,
+})
+
+const WORDS: Record<Props["kind"], (items: string) => { approve: string; reach: string; sentBack: string }> = {
+  "modifier-groups": (items) => ({
+    approve : "Approve options",
+    reach   : `Shared by ${items}.`,
+    sentBack: `Keeps ${items} off the menu until the merchant rewrites these options.`,
+  }),
+  "add-ons": () => ({
+    approve : "Approve add-on",
+    reach   : "Applies wherever this add-on is used.",
+    sentBack: "Customers are not offered this add-on until the merchant rewrites it. The items that use it stay on sale.",
+  }),
+  "labels/MENU"   : name("menu"),
+  "labels/SECTION": name("section"),
+}
+
 export function SharedVerdict({ kind, target, usedBy = 0, countryId }: Props) {
   const [open, setOpen]     = useState(false)
   const [reason, setReason] = useState<ReasonValue>(EMPTY_REASON)
   const { pending, decide } = useDecision()
 
-  const isGroup  = kind === "modifier-groups"
+  const words    = WORDS[kind](itemsPhrase(usedBy))
   const base     = `/api/catalogue/${kind}/${target.id}`
   const approved = target.reviewStatus === "MANUALLY_APPROVED"
   const sentBack = target.reviewStatus === "MANUALLY_REJECTED"
@@ -49,7 +71,7 @@ export function SharedVerdict({ kind, target, usedBy = 0, countryId }: Props) {
         onClick={() => decide(`${base}/approve`, seen, `${target.name} approved`)}
       >
         {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ThumbsUp className="h-3.5 w-3.5" />}
-        {approved ? "Approved" : isGroup ? "Approve options" : "Approve add-on"}
+        {approved ? "Approved" : words.approve}
       </Button>
       <Button
         type="button" size="sm" variant="outline" className="gap-1.5 rounded-full"
@@ -60,7 +82,7 @@ export function SharedVerdict({ kind, target, usedBy = 0, countryId }: Props) {
         {sentBack ? "Awaiting the merchant" : "Send back"}
       </Button>
       <span className="text-xs text-muted-foreground">
-        {isGroup ? `Shared by ${itemsPhrase(usedBy)}.` : "Applies wherever this add-on is used."}
+        {words.reach}
       </span>
 
       <AlertDialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
@@ -68,9 +90,7 @@ export function SharedVerdict({ kind, target, usedBy = 0, countryId }: Props) {
           <AlertDialogHeader>
             <AlertDialogTitle>Send “{target.name}” back for revision</AlertDialogTitle>
             <AlertDialogDescription>
-              {isGroup
-                ? `Keeps ${itemsPhrase(usedBy)} off the menu until the merchant rewrites these options.`
-                : "Customers are not offered this add-on until the merchant rewrites it. The items that use it stay on sale."}{" "}
+              {words.sentBack}{" "}
               They are told the reason&apos;s standard explanation, and an edit brings it back for review on its own.
             </AlertDialogDescription>
           </AlertDialogHeader>

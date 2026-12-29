@@ -10,7 +10,7 @@ import type { MenuTaxContext } from "@/lib/queries/menu"
  * govern the discount builder: show the number they end up with, never just
  * the one they typed.
  *
- * The arithmetic mirrors the Express backend's lib/pricing/tax.ts, including deriving
+ * The arithmetic mirrors the Go backend's tax module (internal/rates), including deriving
  * the other side by subtraction so the parts always sum to the whole. It is a
  * preview: every saved price is broken down server-side, and that is what the
  * meal list and any future checkout read.

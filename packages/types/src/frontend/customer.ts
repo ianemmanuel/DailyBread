@@ -66,12 +66,19 @@ export type {
   CityMealDiscoveryResult,
   MealDetail,
 
-  // Cart
-  CartLineRequest,
-  PriceCartRequest,
-  PricedCart,
-  PricedCartLine,
-  CartProblem,
+  MenuAllergen,
+  StorefrontPartItem,
+  StorefrontPart,
+  StorefrontMenu,
+  QuotePartRequest,
+  QuoteLineRequest,
+  SelectionQuoteRequest,
+  QuoteProblem,
+  QuotedChoice,
+  QuotedPart,
+  QuotedLine,
+  QuoteTotals,
+  SelectionQuote,
 } from "../domain/customer"
 
 export {
@@ -79,5 +86,6 @@ export {
   ServiceabilityStatus,
   DiscoverySort,
   MenuItemUnavailableReason,
-  CartProblemCode,
+  QuoteProblemCode,
+  QuoteReview,
 } from "../enums/customer"

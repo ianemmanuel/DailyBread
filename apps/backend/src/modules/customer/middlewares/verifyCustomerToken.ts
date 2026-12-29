@@ -41,23 +41,3 @@ export async function verifyCustomerToken(req: Request, _res: Response, next: Ne
     next(new ApiError(HttpStatus.UNAUTHORIZED, "Unauthorized", "INVALID_TOKEN"))
   }
 }
-
-/**
- * The same verification, but a missing or unusable token is not an error.
- *
- * Used by the public browsing surface. Returns the Clerk id when one was
- * genuinely established and null otherwise — a stale token on a public route
- * is simply an anonymous visitor, and failing the request would log people out
- * of browsing.
- */
-export async function resolveOptionalCustomerToken(req: Request): Promise<string | null> {
-  const token = extractBearerToken(req)
-  if (!token) return null
-
-  try {
-    const verified = await verifyRequestToken(req, token)
-    return verified.app === "customer" ? verified.clerkUserId : null
-  } catch {
-    return null
-  }
-}

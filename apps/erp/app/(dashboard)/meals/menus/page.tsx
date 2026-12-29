@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Menus" }
 const PATH = "/meals/menus"
 type Search = Promise<{ page?: string; search?: string; country?: string; status?: string; merchant?: string; outlet?: string }>
 
-/** Merchants' menus: read only. What the platform controls is the items on them. */
+/** Merchants' menus: read only. What the platform controls is the items on them, and their names (Menu names). */
 export default async function MenusPage({ searchParams }: { searchParams: Search }) {
   const session = await getAdminSession()
   if (!session.permissions.includes(AdminPermissions.MERCHANTS_MEALS_READ)) redirect("/overview")
@@ -33,7 +33,7 @@ export default async function MenusPage({ searchParams }: { searchParams: Search
 
   return (
     <div className="page-content animate-slide-up">
-      <PageHeader icon={BookOpen} title="Menus" description="How merchants arrange what they sell, and when. Set by the merchant, view only: act on an item from its own page. Customers are not shown menus yet." />
+      <PageHeader icon={BookOpen} title="Menus" description="How merchants arrange what they sell, and when. Set by the merchant, view only: act on an item from its own page. Once an outlet has a published menu, customers are sold only what is on one there." />
       {(kept.merchant || kept.outlet) && (
         <p className="text-sm text-foreground">
           Showing one {kept.outlet ? "outlet" : "merchant"} only. <Link href={PATH} className="text-primary hover:underline">Clear filter</Link>

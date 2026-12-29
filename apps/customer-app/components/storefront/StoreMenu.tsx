@@ -1,6 +1,7 @@
 import { MenuItemCard } from "./MenuItemCard"
 import { MenuSectionRail } from "./MenuSectionRail"
-import type { Storefront } from "@repo/types/customer-app"
+import type { Storefront, StorefrontMenu } from "@repo/types/customer-app"
+import { formatWhen } from "@/lib/format/when"
 
 /*
  * The menu.
@@ -24,7 +25,7 @@ export function StoreMenu({ store }: { store: Storefront }) {
       <div className="surface px-6 py-12 text-center">
         <p className="font-medium text-foreground">This menu is empty right now</p>
         <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          The kitchen hasn&apos;t published any dishes yet. Try another restaurant, or check back later.
+          There is nothing on sale here at the moment. Try another restaurant, or check back later.
         </p>
       </div>
     )
@@ -34,6 +35,8 @@ export function StoreMenu({ store }: { store: Storefront }) {
 
   return (
     <div className="space-y-8">
+      {store.menus.length > 0 && <ServingTimes menus={store.menus} timeZone={store.city.timezone} />}
+
       {/* Only when there is something to navigate between. */}
       {sections.length > 1 && <MenuSectionRail sections={sections} />}
 
@@ -50,6 +53,7 @@ export function StoreMenu({ store }: { store: Storefront }) {
                 key={item.id}
                 item={item}
                 currency={store.currency}
+                timeZone={store.city.timezone}
                 disabled={closed}
               />
             ))}
@@ -57,5 +61,27 @@ export function StoreMenu({ store }: { store: Storefront }) {
         </section>
       ))}
     </div>
+  )
+}
+
+/** The outlet's published menus and when each is served. The dishes are not split by
+ *  menu: one may be on several, and each says when it can be had. */
+function ServingTimes({ menus, timeZone }: { menus: StorefrontMenu[]; timeZone: string }) {
+  return (
+    <ul aria-label="Menus" className="grid gap-3 sm:grid-cols-2">
+      {menus.map((menu) => (
+        <li key={menu.id} className="surface flex items-start justify-between gap-3 px-4 py-3">
+          <span className="min-w-0">
+            <span className="block break-words font-medium text-foreground">{menu.name}</span>
+            {menu.description && <span className="clamp-2 text-sm text-muted-foreground">{menu.description}</span>}
+          </span>
+          <span className={`chip shrink-0 ${menu.isServing ? "bg-success-bg text-success" : "bg-muted text-muted-foreground"}`}>
+            {menu.isServing
+              ? menu.servedUntil ? `Until ${formatWhen(menu.servedUntil, timeZone)}` : "Serving now"
+              : menu.nextServedAt ? `From ${formatWhen(menu.nextServedAt, timeZone)}` : "Not served now"}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }

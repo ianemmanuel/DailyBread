@@ -1,7 +1,7 @@
 import type { Serviceability, ServiceabilityStatus } from "@repo/types/backend"
 import {
   geography, GeographyUnavailableError, GEOGRAPHY_MAX_BATCH,
-  type DeliveryPolicyResult, type GeographyListedMarket, type GeographyMarket, type PointPolicyResult,
+  type GeographyListedMarket, type PointPolicyResult,
 } from "@/lib/geography"
 import { ApiError } from "@/errors/ApiError"
 import { logger } from "@/lib/pino/logger"
@@ -10,29 +10,20 @@ import { logger } from "@/lib/pino/logger"
  * The customer module's ONE way to Geography (geography slice 10).
  *
  * Geography (the Go backend) owns markets, areas, zones, restrictions and every
- * geographic rule (Go ADR-0003 §5, decision 12). This module owns the customer
- * workflows that need its answers — discovery, storefront, cart, the address
- * book — and composes those answers with its own responsibilities (candidate
- * selection, the outlet's radius, ranking, paging, address persistence). It
- * never re-derives a geographic rule: reasons are Geography's, copied.
+ * geographic rule (Go ADR-0003 §5, decision 12). This module owns the address
+ * book and the customer's chosen markets, and composes Geography's answers with
+ * them. It never re-derives a geographic rule: reasons are Geography's, copied.
  *
  *   pointPolicies     Geography's point policy for a customer's pin (its
- *                     market and destination eligibility). An outlet's own
- *                     point is in Merchant Management's answer
- *                     (customer.eligibleOutlets).
- *   deliveryPolicies  one destination against outlets: which arrangements
- *                     Geography permits for each (decision 5).
- *   marketBySlug      one listed market, for city-wide browsing.
+ *                     market and destination eligibility).
  *   listedMarkets     every listed market: what the customer's chosen markets
  *                     (ConsumerMarket) and an address's market are keyed by.
  *
  * BATCHED: Go answers at most GEOGRAPHY_MAX_BATCH points per call, so a list is
- * sent in chunks of that size (in parallel), never one call per outlet, and
- * every candidate that can affect a result is evaluated before anything is
- * ranked, paged or counted.
+ * sent in chunks of that size (in parallel), never one call per address.
  *
  * FAILS CLOSED: Geography unavailable is 503 GEOGRAPHY_UNAVAILABLE, never an
- * empty feed and never "allowed" (Go ADR-0003 §6).
+ * empty list and never "allowed" (Go ADR-0003 §6).
  */
 
 const log = logger.child({ module: "customer-geography" })
@@ -67,27 +58,6 @@ export async function pointPolicies(points: readonly LatLng[], at?: Date): Promi
   const answers = await Promise.all(chunks(points).map((batch) =>
     ask("point-policy", () => geography.pointPolicy({ points: batch.map(toPoint), at }))))
   return answers.flat()
-}
-
-/** Delivery policy of `destination` for every outlet, in input order. */
-export async function deliveryPolicies(
-  destination: LatLng,
-  outlets    : ReadonlyArray<{ id: string } & LatLng>,
-  at?        : Date,
-): Promise<DeliveryPolicyResult[]> {
-  if (outlets.length === 0) return []
-  const answers = await Promise.all(chunks(outlets).map((batch) =>
-    ask("delivery-policy", () => geography.deliveryPolicy({
-      destination: toPoint(destination),
-      outlets    : batch.map((o) => ({ ref: o.id, point: toPoint(o) })),
-      at,
-    }))))
-  return answers.flat()
-}
-
-/** The listed market with this slug, or null. */
-export function marketBySlug(slug: string): Promise<GeographyMarket | null> {
-  return ask("market", () => geography.market({ slug }))
 }
 
 /** Every listed market (a MarketplaceArea customers browse), read on every

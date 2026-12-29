@@ -1,10 +1,11 @@
 /*
- * Discount rules. Pure — no I/O, no Prisma — so every decision about whether an
- * offer is alive, whether it applies right now, and what it takes off is
- * testable on its own and reachable from both dashboards and the future cart.
+ * Where an offer is in its life. Pure — no I/O, no Prisma — for the pages where a
+ * merchant writes its offers and the ERP reviews them.
  *
- * Two questions are deliberately kept apart, because conflating them is how a
- * happy-hour offer ends up reported as "expired" at 3pm:
+ * What an offer takes off a price, and which one wins, is the Go backend's alone
+ * (its internal/modules/promotions). It answers the two questions below too, and
+ * both are held to one file of cases (modules/meals/lib/pricing/testdata/cases.json,
+ * the same file there): change them together.
  *
  *   LIFECYCLE  — is this offer alive at all?   deriveDiscountState()
  *   WINDOW     — does it apply this minute?    isWithinWindow()
@@ -26,10 +27,6 @@ import type { DayOfWeek } from "@repo/db"
  * config the first time a market genuinely needs its own number.
  */
 export const MAX_DISCOUNT_BPS = 5_000
-
-/** A line may be discounted to this but never through it. Belt and braces with
- *  the percentage ceiling: a fixed-amount offer has no percentage to cap. */
-export const MIN_DISCOUNTED_LINE_MINOR = 0
 
 /** An offer nobody can reach is a mistake, not a strategy. */
 export const MAX_DISCOUNT_DURATION_DAYS = 365
@@ -190,95 +187,3 @@ function matchesDay(days: DayOfWeek[], day: DayOfWeek): boolean {
  *  window reader must agree on what "17:00" means, and two regexes eventually
  *  would not. */
 export { parseHhMm }
-
-// ─── Applying it ──────────────────────────────────────────────────────────────
-
-/** Half-up, and not Math.round, which rounds -0.5 toward zero. Discounts are
- *  non-negative today, but this is the same guard tax.ts carries for the same
- *  reason. */
-function roundHalfUp(value: number): number {
-  return value < 0 ? -Math.round(-value) : Math.round(value)
-}
-
-/**
- * What a percentage takes off ONE line.
- *
- * Applied to the line subtotal, meaning base plus the selected options: 20% off
- * a pizza discounts the large upcharge and the extra cheese too, because that is
- * what the customer is actually paying for the dish. Both reference platforms
- * behave this way, and it is the only reading a customer would predict.
- *
- * Capped so the line can never go below the floor — a discount may make a dish
- * free, but must never make the platform pay the customer.
- */
-export function percentageOffLine(lineSubtotalMinor: number, percentBps: number): number {
-  if (!Number.isInteger(lineSubtotalMinor) || lineSubtotalMinor < 0) {
-    throw new Error("A line subtotal must be a whole, non-negative number of minor units")
-  }
-  if (!Number.isInteger(percentBps) || percentBps < 0 || percentBps > 10_000) {
-    throw new Error("A discount percentage must be a whole number of basis points")
-  }
-
-  const raw = roundHalfUp((lineSubtotalMinor * percentBps) / 10_000)
-  return Math.min(raw, Math.max(0, lineSubtotalMinor - MIN_DISCOUNTED_LINE_MINOR))
-}
-
-/**
- * What a fixed amount takes off a BASKET.
- *
- * Never more than the basket itself, and nothing at all until the minimum is
- * reached. The minimum is checked against the subtotal BEFORE any discount, so
- * one offer cannot pull a basket under the threshold of another.
- */
-export function amountOffOrder(
-  basketSubtotalMinor: number,
-  amountMinor        : number,
-  minSubtotalMinor   : number | null,
-): number {
-  if (!Number.isInteger(basketSubtotalMinor) || basketSubtotalMinor < 0) {
-    throw new Error("A basket subtotal must be a whole, non-negative number of minor units")
-  }
-  if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
-    throw new Error("A fixed discount must be a whole number of minor units above zero")
-  }
-
-  if (minSubtotalMinor != null && basketSubtotalMinor < minSubtotalMinor) return 0
-  return Math.min(amountMinor, basketSubtotalMinor)
-}
-
-/**
- * Spreads a basket-level discount back across the lines that earned it.
- *
- * Needed because tax is per line and rates can differ by dish: a basket
- * discount has to be attributed before tax can be recomputed, or a basket
- * mixing a standard-rated meal and a zero-rated one would be taxed wrongly.
- * Apportioned by each line's share of the subtotal, with the REMAINDER given to
- * the largest line so the parts always sum to the whole — the same
- * derive-by-subtraction rule tax.ts follows.
- */
-export function apportionOrderDiscount(
-  lineSubtotals: readonly number[],
-  discountMinor: number,
-): number[] {
-  const total = lineSubtotals.reduce((sum, value) => sum + value, 0)
-  if (total <= 0 || discountMinor <= 0) return lineSubtotals.map(() => 0)
-
-  const shares = lineSubtotals.map((value) =>
-    Math.min(value, roundHalfUp((value * discountMinor) / total)),
-  )
-
-  // Rounding leaves a stray unit or two either way; it goes to the largest line,
-  // which is the one that can always absorb it.
-  let drift = discountMinor - shares.reduce((sum, value) => sum + value, 0)
-  if (drift !== 0) {
-    let target = 0
-    for (let i = 1; i < lineSubtotals.length; i += 1) {
-      if (lineSubtotals[i]! > lineSubtotals[target]!) target = i
-    }
-    const headroom = lineSubtotals[target]! - shares[target]!
-    drift = Math.max(-shares[target]!, Math.min(drift, headroom))
-    shares[target] = shares[target]! + drift
-  }
-
-  return shares
-}

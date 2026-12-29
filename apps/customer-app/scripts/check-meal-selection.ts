@@ -1,17 +1,23 @@
 /*
  * Assertions for the meal page's pure rules: the option PREVIEW
  * (`lib/meal/selection.ts`), the gallery (`lib/meal/gallery.ts`), the meta
- * description (`lib/meal/meta.ts`), the price summary's wording
- * (`lib/meal/summary.ts`), outlet identity (`lib/format/outlet.ts`), and money
+ * description (`lib/meal/meta.ts`), combos (`lib/meal/combo.ts`), what is done
+ * with a quote (`lib/meal/quote.ts`), allergens (`lib/meal/allergens.ts`), outlet identity (`lib/format/outlet.ts`), and money
  * formatting at every scale the backend sends.
  *
  *   pnpm dlx tsx scripts/check-meal-selection.ts
  */
-import type { CustomerCurrency, MenuImage, StorefrontModifierGroup } from "@repo/types/customer-app"
+import type {
+  CustomerCurrency, MenuAllergen, MenuImage, SelectionQuote, StorefrontModifierGroup, StorefrontPart,
+} from "@repo/types/customer-app"
 
 import { formatMoney, formatMoneyCompact } from "../lib/format/money"
 import { outletIdentity, outletLabel } from "../lib/format/outlet"
-import { listJoin, summaryWording } from "../lib/meal/summary"
+import { formatWhen } from "../lib/format/when"
+import { allergenLine, allergenNotice } from "../lib/meal/allergens"
+import { canPick, NOTHING_CHOSEN, previewChoice, quoteLine } from "../lib/meal/combo"
+import { acceptQuote, NO_QUOTE, receiveQuote } from "../lib/meal/quote"
+import { listJoin } from "../lib/meal/summary"
 import { galleryImages, photoLabel, stepIndex } from "../lib/meal/gallery"
 import { mealMetaDescription } from "../lib/meal/meta"
 import { groupState, previewPrice, selectionRule, toggleOption } from "../lib/meal/selection"
@@ -30,6 +36,7 @@ const group = (
   id, name: id, description: null, minSelect, maxSelect, isRequired: minSelect >= 1,
   options: options.map(([oid, delta, available = true]) => ({
     id: oid, name: oid, priceDeltaMinor: delta, isAvailable: available,
+    soldOutUntil: null, isAddOn: false, allergens: null,
   })),
 })
 
@@ -149,32 +156,65 @@ console.log("outlet identity")
     outletLabel({ name: "Westlands", displayName: "Mama's Kitchen" }) === "Westlands · by Mama's Kitchen")
 }
 
-console.log("price summary wording")
+console.log("combos")
 {
-  const vatIn = { label: "VAT 16%", inclusive: true }
-  const vatOut = { label: "Sales tax 8%", inclusive: false }
+  const part = (id: string, isRequired: boolean, items: Array<[string, number, boolean?, StorefrontModifierGroup[]?]>): StorefrontPart => ({
+    id, name: id, isRequired,
+    items: items.map(([iid, up, available = true, modifierGroups = []]) => ({
+      id: iid, name: iid, description: null, image: null, upchargeMinor: up, isAvailable: available,
+      soldOutUntil: null, allergens: null, modifierGroups,
+    })),
+  })
+  const main = part("main", true, [["burger", 0, true, [size]], ["steak", 700], ["fish", 0, false]])
+  const drink = part("drink", false, [["cola", 0], ["shake", 300]])
 
-  const plain = summaryWording({ optionsMinor: 0, hasChoices: false, offerLabel: null, tax: vatIn })
-  check("no offer: nothing about an offer either way",
-    !plain.showOfferPrice && !plain.included.join().includes("offer") && !plain.excluded.join().includes("offer"), plain)
-  check("inclusive tax is named as included", plain.included.some((l) => l.startsWith("VAT 16%")), plain.included)
-  check("delivery is always named as excluded", plain.excluded.includes("delivery"), plain.excluded)
+  const none = previewChoice(1000, [], [main, drink], NOTHING_CHOSEN)
+  check("a required part is named until picked; an optional one is not", none.missing.join() === "main", none)
+  const some = previewChoice(1000, [extras], [main, drink], {
+    choices: { extras: ["cheese"] },
+    picks  : { main: { itemId: "burger", choices: { size: ["large"] } }, drink: { itemId: "shake", choices: {} } },
+  })
+  check("upcharges and the picked item's choices are added", some.addedMinor === 300 + 2000 + 300 && some.totalMinor === 3600, some)
+  check("nothing is missing then", some.missing.length === 0, some.missing)
+  const half = previewChoice(1000, [], [main], { choices: {}, picks: { main: { itemId: "burger", choices: {} } } })
+  check("a picked item's required choice is named with the item", half.missing.join() === "size (burger)", half.missing)
+  check("a sold-out item is no pick", previewChoice(1000, [], [main], { choices: {}, picks: { main: { itemId: "fish", choices: {} } } }).missing.join() === "main")
+  const starved = part("x", true, [["y", 0, true, [group("g", 2, 2, [["a", 0], ["b", 0, false]])]]])
+  check("an item whose required choices ran out cannot be picked", !canPick(starved.items[0]!) && canPick(main.items[0]!))
+  const line = quoteLine("offer-1", { choices: { extras: ["cheese"] }, picks: { drink: { itemId: "cola", choices: { ice: ["no"] } } } })
+  check("the question carries ids and no price",
+    JSON.stringify(line) === JSON.stringify({ offeringId: "offer-1", quantity: 1, choiceIds: ["cheese"], parts: [{ slotId: "drink", itemId: "cola", choiceIds: ["no"] }] }), line)
+}
 
-  const offerNoChoice = summaryWording({ optionsMinor: 0, hasChoices: false, offerLabel: "20% off", tax: null })
-  check("an offer with no priced choices: the server's offer price is the bottom line",
-    offerNoChoice.showOfferPrice && offerNoChoice.included.includes("the 20% off offer"), offerNoChoice)
+console.log("quotes")
+{
+  const quote = (key: string, listMinor: number, review: SelectionQuote["review"], lines = 1) =>
+    ({ key, review, lines: Array.from({ length: lines }, () => ({ listMinor })) }) as unknown as SelectionQuote
+  const first = receiveQuote(NO_QUOTE, quote("a.1", 1000, "NONE"), 1000)
+  check("a first quote at the page's price is taken", first.agreed?.key === "a.1" && !first.changed)
+  const old = receiveQuote(NO_QUOTE, quote("a.1", 1200, "NONE"), 1000)
+  check("a page left open: a first quote at another price is a changed price", !old.agreed && old.changed?.key === "a.1")
+  const moved = receiveQuote(first, quote("a.2", 1200, "PRICE_CHANGED"), 1000)
+  check("a changed price waits: the agreed one stays", moved.agreed?.key === "a.1" && moved.changed?.key === "a.2", moved)
+  check("until the customer takes it", acceptQuote(moved).agreed?.key === "a.2" && acceptQuote(moved).changed === null)
+  check("another selection is not a changed price", receiveQuote(first, quote("b.1", 1000, "DIFFERENT_SELECTION"), 1000).agreed?.key === "b.1")
+  const gone = receiveQuote(first, quote("a.0", 0, "PRICE_CHANGED", 0), 1000)
+  check("a meal that sold out is a problem, not a new price", gone.changed === null && gone.agreed?.lines.length === 0)
+}
 
-  const offerZeroChoice = summaryWording({ optionsMinor: 0, hasChoices: true, offerLabel: "20% off", tax: null })
-  check("…still true when the choices add nothing (the meal is priced as the server priced it)",
-    offerZeroChoice.showOfferPrice, offerZeroChoice)
+console.log("allergens")
+{
+  const nuts: MenuAllergen = { id: "n", name: "Nuts", presence: "CONTAINS" }
+  const milk: MenuAllergen = { id: "m", name: "Milk", presence: "MAY_CONTAIN" }
+  check("never declared is never 'none'", allergenNotice(null).kind === "undeclared" && allergenNotice([]).kind === "none")
+  check("contains and may contain are told apart", allergenLine([nuts, milk]) === "Contains Nuts. May contain Milk", allergenLine([nuts, milk]))
+  check("nothing to list beside a choice", allergenLine(null) === null && allergenLine([]) === null)
+}
 
-  const offerChoice = summaryWording({ optionsMinor: 200, hasChoices: true, offerLabel: "20% off", tax: vatOut })
-  check("an offer with priced choices is EXCLUDED, never re-derived",
-    !offerChoice.showOfferPrice && offerChoice.excluded.some((l) => l.startsWith("the 20% off offer")), offerChoice)
-  check("exclusive tax is named as excluded, never as included",
-    offerChoice.excluded.some((l) => l.startsWith("Sales tax 8%")) && !offerChoice.included.join().includes("Sales tax"), offerChoice)
-  check("an unconfigured tax is said nowhere",
-    !summaryWording({ optionsMinor: 0, hasChoices: false, offerLabel: null, tax: null }).included.join().includes("tax"))
+console.log("times")
+{
+  check("on the market's clock", formatWhen("2026-12-29T11:00:00.000Z", "Africa/Nairobi") === "Tue 14:00", formatWhen("2026-12-29T11:00:00.000Z", "Africa/Nairobi"))
+  check("across midnight there", formatWhen("2026-12-29T22:30:00.000Z", "Africa/Nairobi") === "Wed 01:30")
   check("lists read as a sentence", listJoin(["a", "b", "c"]) === "a, b and c" && listJoin(["a"]) === "a")
 }
 

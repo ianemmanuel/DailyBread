@@ -1,6 +1,6 @@
 "use client"
 
-import type { ItemStatus, MenuItem, MenuItemImage, MenuOutletOption, PendingChange, PriceRule, Ref, Versioned, Acknowledged } from "./menu"
+import type { Acknowledged, ItemStatus, MenuItem, MenuItemImage, MenuOutletOption, PendingChange, PriceRule, Ref, Review, Serving, Versioned } from "./menu"
 import { send, useMenuWrite } from "./menu"
 
 /*
@@ -8,8 +8,8 @@ import { send, useMenuWrite } from "./menu"
  * backend serves them (backend/docs/catalogue.md).
  *
  * A menu is the merchant's: a named set of items, the outlets that serve it and
- * when. It holds no price and no availability: those are the outlet's. Customers
- * do not see menus, an outlet's section arrangement or combos yet (Part 3).
+ * when. It holds no price and no availability: those are the outlet's. From the
+ * first menu published at an outlet, its published menus say what it sells.
  */
 
 export type MenuStatus = "DRAFT" | "PUBLISHED" | "RETIRED"
@@ -28,10 +28,12 @@ export interface MenuOutlet extends MenuOutletOption {
   /** Its own schedule; null = the menu's. */
   schedule: MenuSchedule | null
   /** What the schedule says there now; null unless the menu is published. */
-  serving : { now: boolean; until: string | null; nextAt: string | null } | null
+  serving : Serving | null
 }
 
-export interface MerchantMenu extends Ref {
+export interface MerchantMenu extends Ref, Review {
+  /** What customers read: its name, or a neutral one while its words are held. */
+  heading      : string
   description  : string | null
   status       : MenuStatus
   image        : MenuItemImage | null
@@ -60,6 +62,20 @@ export const useUpdateMenu = (menuId: string) =>
 export const useSetMenuStatus = (menuId: string) =>
   useMenuWrite((body: { status: "PUBLISHED" | "RETIRED" } & Versioned & Acknowledged) =>
     send<MerchantMenu>("POST", `/menus/${menuId}/status`, body))
+
+/** What publishing or retiring a menu does at one outlet. */
+export interface MenuStatusImpact extends Ref {
+  /** Its first published menu: from then on it sells only what is on one. */
+  adoptsMenus: boolean
+  hides      : Ref[]
+  shows      : Ref[]
+  /** How many items it still sells; none takes it off the marketplace. */
+  left       : number
+}
+
+/** Asked, never saved: the backend makes the change and undoes it. */
+export const menuStatusImpact = async (menuId: string, status: "PUBLISHED" | "RETIRED") =>
+  (await send<{ outlets: MenuStatusImpact[] }>("POST", `/menus/${menuId}/status/impact`, { status })).outlets
 
 // ─── Scheduled changes ───────────────────────────────────────────────────────
 
@@ -112,8 +128,15 @@ export interface SectionArrangement { order: string[] | null; hidden: string[] }
 
 export interface OutletMenu {
   outlet     : MenuOutletOption
-  /** In this outlet's order. */
-  sections   : (Ref & { hidden: boolean })[]
+  /** It has published a menu, so it sells only what is on its published menus. */
+  governedByMenus: boolean
+  /** Its published menus, and when it serves each. */
+  menus      : (Ref & { heading: string; serving: Serving | null })[]
+  /** Customers are offered this outlet at all, and may order from it now. */
+  isTrading  : boolean
+  isOpenNow  : boolean
+  /** In this outlet's order. `heading` is what customers read. */
+  sections   : (Ref & { hidden: boolean; heading: string })[]
   arrangement: SectionArrangement
   /** Each with only this outlet's offering. */
   items      : MenuItem[]

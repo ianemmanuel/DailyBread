@@ -18,10 +18,8 @@ import { askGo, GO_INTERNAL_TIMEOUT_MS, type GoInternalConfig, type GoUnavailabl
  * default "allowed", no cache, no retry, no rule logic of its own: a caller
  * that cannot get Go's answer must refuse or report the check as unavailable.
  *
- * Callers: the customer module (a customer's own point, delivery policy to it,
- * and one market by slug for city-wide browsing), the meal module's outlet
- * clocks and market reach, and marketing. Where an outlet trades and whether it
- * may is part of Merchant Management's answer (lib/outlets).
+ * Callers: the customer module (the point of a saved address, and the listed
+ * markets), the meal module's outlet clocks, and marketing.
  */
 
 export const GEOGRAPHY_TIMEOUT_MS = GO_INTERNAL_TIMEOUT_MS
@@ -93,28 +91,6 @@ const pointPolicyResponse = z.object({
   }).strict()),
 }).strict()
 
-const deliveryPolicyResponse = z.object({
-  results: z.array(z.object({
-    ref             : z.string(),
-    destination     : decision,
-    platformDelivery: decision,
-    merchantDelivery: decision,
-    pickup          : decision,
-  }).strict()),
-}).strict()
-
-const marketDetail = z.object({
-  city    : z.object({ id: z.string(), name: z.string(), slug: z.string(), timezone: z.string() }).strict(),
-  country : z.object({ id: z.string(), name: z.string(), slug: z.string(), code: z.string() }).strict(),
-  areas   : z.array(z.string()),
-  viewport: z.object({
-    center: z.object({ latitude: z.number(), longitude: z.number() }).strict().nullable(),
-    bounds: z.object({ north: z.number(), south: z.number(), east: z.number(), west: z.number() }).strict().nullable(),
-  }).strict(),
-}).strict()
-
-const marketResponse = z.object({ market: marketDetail.nullable() }).strict()
-
 /** A listed market as Customer Management keys a customer's chosen markets
  *  (ConsumerMarket) by it: the area id, slug, public name and country. */
 const listedMarket = z.object({
@@ -130,8 +106,6 @@ export type GeographyPlacement = z.infer<typeof placement>
 export type GeographyCapabilityState = z.infer<typeof capabilityState>
 export type RegistrationEligibility = z.infer<typeof registrationResult>
 export type PointPolicyResult = z.infer<typeof pointPolicyResponse>["results"][number]
-export type DeliveryPolicyResult = z.infer<typeof deliveryPolicyResponse>["results"][number]
-export type GeographyMarket = z.infer<typeof marketDetail>
 export type GeographyListedMarket = z.infer<typeof listedMarket>
 
 export interface Point { latitude: number; longitude: number }
@@ -144,10 +118,6 @@ export interface GeographyClient {
   registrationEligibility(input: { countryId: string; point: Point; at?: Date }): Promise<RegistrationEligibility>
   /** Results in the order of `points`. */
   pointPolicy(input: { points: Point[]; at?: Date }): Promise<PointPolicyResult[]>
-  /** Results in the order of `outlets`; `ref` is echoed back. */
-  deliveryPolicy(input: { destination: Point; outlets: { ref: string; point: Point }[]; at?: Date }): Promise<DeliveryPolicyResult[]>
-  /** The LISTED market with this slug (a public read), or null. */
-  market(input: { slug: string }): Promise<GeographyMarket | null>
   /** Every LISTED market (a public read): what a customer can choose. */
   markets(): Promise<GeographyListedMarket[]>
 }
@@ -173,26 +143,6 @@ export function createGeographyClient(config: GeographyClientConfig): GeographyC
       const { results } = await call("point-policy", { points: points.map(pointBody), ...at(when) }, pointPolicyResponse)
       sameLength("point-policy", results.length, points.length)
       return results
-    },
-
-    async deliveryPolicy({ destination, outlets, at: when }) {
-      const { results } = await call("delivery-policy", {
-        destination: pointBody(destination),
-        outlets    : outlets.map((o) => ({ ref: o.ref, point: pointBody(o.point) })),
-        ...at(when),
-      }, deliveryPolicyResponse)
-      sameLength("delivery-policy", results.length, outlets.length)
-      results.forEach((r, i) => {
-        if (r.ref !== outlets[i]!.ref) {
-          throw new GeographyUnavailableError("MALFORMED_RESPONSE", "Geography delivery-policy answered results out of order")
-        }
-      })
-      return results
-    },
-
-    async market({ slug }) {
-      const { market } = await call("market", { slug }, marketResponse)
-      return market
     },
 
     async markets() {
