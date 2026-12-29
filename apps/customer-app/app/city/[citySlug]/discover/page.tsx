@@ -54,11 +54,11 @@ export default async function DiscoverPage({
   const scope = await getMarketScope(citySlug)
   if (!scope) notFound()
 
-  /* The facet for the filter chips: cuisines that places here (or reaching
-   * this address) actually carry. */
+  /* The facets for the filter chips: cuisines and dish types that places here
+   * (or reaching this address) actually carry. */
   const facet = await getMarketPlaces(scope, { search: query.search, pageSize: "1" })
   const filters: PlacesQuery = {
-    search: query.search, cuisine: query.cuisine, sort: query.sort,
+    search: query.search, cuisine: query.cuisine, dish: query.dish, sort: query.sort,
     openNow: query.openNow, freeDelivery: query.freeDelivery,
   }
 
@@ -68,6 +68,7 @@ export default async function DiscoverPage({
 
       <FeedFilters
         cuisines={facet.kind === "ok" ? facet.cuisines : []}
+        dishTypes={facet.kind === "ok" ? facet.dishTypes : []}
         sortable={scope.mode === "delivery"}
       />
 

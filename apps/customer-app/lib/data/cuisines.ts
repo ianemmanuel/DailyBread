@@ -20,8 +20,8 @@ import type {
 
 const CUISINES_TAG = "cuisines"
 
-/** An hour. The catalogue is admin-curated and changes on the order of weeks;
- *  an image added in the ERP appears within the hour without a deploy. */
+/** An hour. The catalogue is admin-curated and changes on the order of weeks; the
+ *  Go backend purges the tag when it does (app/api/revalidate). */
 const CUISINES_REVALIDATE = 3600
 
 /** How many tiles the landing row shows. Eight fills a desktop row exactly

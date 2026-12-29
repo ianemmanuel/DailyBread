@@ -6,7 +6,7 @@ import { buildAdminSession } from "../services/admin.session.service"
 import { hasOpenComplianceIssuesForCountries } from "../services/admin.merchant.complianceSignal.service"
 import { hasOpenAppealIssuesForCountries } from "../services/admin.merchant.appealSignal.service"
 import { hasFlaggedProfilesForCountries } from "../services/admin.merchantProfile.service"
-import { hasFlaggedMealsForCountries } from "@/modules/meals"
+import { hasFlaggedMealsForCountries } from "../services/admin.catalogueSignal.service"
 import { resolveAdminScope, type PermissionSubject } from "@/lib/permissions/effective"
 
 /**

@@ -18,12 +18,12 @@ export async function PlacesList({
   if (state.kind === "error") return <FeedError message={state.message} />
 
   const hasFilters = Boolean(
-    query.search || query.cuisine || query.openNow || query.hasOffer || query.freeDelivery,
+    query.search || query.cuisine || query.dish || query.openNow || query.hasOffer || query.freeDelivery,
   )
 
   return (
     <div className="space-y-6">
-      <FeedFilters cuisines={state.cuisines} sortable={state.basis === "delivery"} />
+      <FeedFilters cuisines={state.cuisines} dishTypes={state.dishTypes} sortable={state.basis === "delivery"} />
       {state.outlets.length === 0 ? (
         <NoMatches
           hasFilters={hasFilters}

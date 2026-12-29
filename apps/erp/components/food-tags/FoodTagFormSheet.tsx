@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter, SheetTrigger,
 } from "@/components/ui/sheet"
+import { send } from "@/lib/api/send"
 import type { FoodTagKind, FoodTagRow } from "@/types/food-tag.types"
 
 /*
@@ -63,26 +64,16 @@ export function FoodTagFormSheet({ kind, singular, tag, open, onOpenChange, with
   async function save() {
     setSaving(true)
     setError(null)
-    try {
-      const res = await fetch(
-        isEdit ? `/api/food-tags/${kind}/${tag!.id}` : `/api/food-tags/${kind}`,
-        {
-          method : isEdit ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body   : JSON.stringify({ name: trimmedName, description: description.trim() || undefined }),
-        },
-      )
-      const body = await res.json()
-      if (!res.ok) { setError(body.message ?? "Couldn't save"); return }
-
-      toast.success(isEdit ? `${trimmedName} updated` : `${trimmedName} added`)
-      setOpen(false)
-      router.refresh()
-    } catch {
-      setError("Something went wrong. Please try again.")
-    } finally {
-      setSaving(false)
-    }
+    const words = { name: trimmedName, description: description.trim() }
+    const r = tag
+      ? await send(`/api/catalogue/${kind}/${tag.id}`, "PATCH", { ...words, expectedUpdatedAt: tag.updatedAt })
+      : await send(`/api/catalogue/${kind}`, "POST", words)
+    setSaving(false)
+    // A refusal keeps the sheet and what was typed; a stale one says to reload.
+    if (!r.ok) { setError(r.message); return }
+    toast.success(isEdit ? `${trimmedName} updated` : `${trimmedName} added`)
+    setOpen(false)
+    router.refresh()
   }
 
   return (

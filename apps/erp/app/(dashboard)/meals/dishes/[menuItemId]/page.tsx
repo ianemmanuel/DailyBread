@@ -73,6 +73,7 @@ export default async function ItemDetailPage({ params }: Props) {
           {item.section && ` · ${item.section.name}`}
           {item.prepTimeMinutes != null && ` · ${item.prepTimeMinutes} min to prepare`}
         </p>
+        <Link href={`/meals/history/items/${item.id}`} className="text-xs text-primary hover:underline">History</Link>
         {menuStatus.hint && <p className="mt-1 text-xs text-muted-foreground">{menuStatus.hint}</p>}
       </div>
 

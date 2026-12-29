@@ -10,8 +10,8 @@ import {
   AlertDialogDescription, AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
 import type { AdminItemDetail } from "@/types"
-import { MealReasonActions } from "@repo/types/enums"
-import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/meals/ReasonPicker"
+import { ReasonActions } from "@repo/types/enums"
+import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/reasons/ReasonPicker"
 import { useDecision } from "@/components/meals/useDecision"
 
 /*
@@ -48,9 +48,9 @@ interface Props {
 
 /** The reason-backed dialogs and the action each one justifies. */
 const REASON_ACTION = {
-  "send-back": MealReasonActions.DISH_SEND_BACK,
-  suspend    : MealReasonActions.DISH_SUSPEND,
-  ban        : MealReasonActions.DISH_BAN,
+  "send-back": ReasonActions.DISH_SEND_BACK,
+  suspend    : ReasonActions.DISH_SUSPEND,
+  ban        : ReasonActions.DISH_BAN,
 } as const
 
 type Dialog = null | "send-back" | "suspend" | "ban" | "unban"

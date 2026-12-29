@@ -9,6 +9,7 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
 } from "@/components/ui/alert-dialog"
+import { send } from "@/lib/api/send"
 import type { FoodTagKind, TaxonomyStatus } from "@/types/food-tag.types"
 
 /*
@@ -27,7 +28,7 @@ import type { FoodTagKind, TaxonomyStatus } from "@/types/food-tag.types"
  * ── The prop is the MINIMUM it needs ───────────────────────────────────────
  *
  * Not `FoodTagRow`: the details endpoint returns a different, richer shape and
- * would otherwise have to be bent into a list row's type. Four fields are what
+ * would otherwise have to be bent into a list row's type. Five fields are what
  * this actually reads, and `FoodTagRow` satisfies them structurally, so the
  * table needed no change.
  *
@@ -47,6 +48,7 @@ interface Props {
     status: TaxonomyStatus
     /** Merchant profiles already carrying it — what makes this a real decision. */
     merchantCount: number
+    updatedAt: string
   }
   singular: string
   /** "compact" for a table row, "prominent" for a details-page toolbar. */
@@ -64,23 +66,12 @@ export function FoodTagStatusActions({ kind, tag, singular, presentation = "comp
 
   async function apply() {
     setSaving(true)
-    try {
-      const res = await fetch(`/api/food-tags/${kind}/${tag.id}/status`, {
-        method : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ status: nextStatus }),
-      })
-      const body = await res.json()
-      if (!res.ok) { toast.error(body.message ?? "Couldn't update"); return }
-
-      toast.success(suspending ? `${tag.name} suspended` : `${tag.name} reactivated`)
-      setOpen(false)
-      router.refresh()
-    } catch {
-      toast.error("Something went wrong. Please try again.")
-    } finally {
-      setSaving(false)
-    }
+    const r = await send(`/api/catalogue/${kind}/${tag.id}`, "PATCH", { status: nextStatus, expectedUpdatedAt: tag.updatedAt })
+    setSaving(false)
+    if (r.ok) toast.success(suspending ? `${tag.name} suspended` : `${tag.name} reactivated`)
+    else toast.error(r.message)
+    // One that changed meanwhile is shown as it is now, to be decided on again.
+    if (r.ok || r.code === "CATALOGUE_CHANGED") { setOpen(false); router.refresh() }
   }
 
   return (

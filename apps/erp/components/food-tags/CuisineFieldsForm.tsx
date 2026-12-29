@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { send } from "@/lib/api/send"
+import type { CuisineDetail } from "@/types/food-tag.types"
 
 /*
  * The catalogue half of a cuisine — name and description.
@@ -37,13 +39,7 @@ const MAX_DESCRIPTION = 160
 
 interface Props {
   /** Absent when creating. */
-  cuisine?: {
-    id: string
-    slug: string
-    code: string
-    name: string
-    description: string | null
-  }
+  cuisine?: CuisineDetail
 }
 
 export function CuisineFieldsForm({ cuisine }: Props) {
@@ -61,41 +57,23 @@ export function CuisineFieldsForm({ cuisine }: Props) {
   async function save() {
     setSaving(true)
     setError(null)
-    try {
-      const res = await fetch(
-        isEdit ? `/api/food-tags/cuisines/${cuisine!.id}` : "/api/food-tags/cuisines",
-        {
-          method : isEdit ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body   : JSON.stringify({
-            name       : trimmedName,
-            description: description.trim() || undefined,
-          }),
-        },
-      )
-      const body = await res.json()
-      if (!res.ok) {
-        setError(body?.message ?? "Couldn't save")
-        return
-      }
-
-      if (isEdit) {
-        toast.success(`${trimmedName} updated`)
-        router.refresh()
-        return
-      }
-
-      /* Straight to the edit page so the picture can be added now, while the
-       * admin is still thinking about this cuisine — rather than leaving a
-       * catalogue entry that renders a blank tile until somebody notices. */
-      const created = body?.data ?? body
-      toast.success(`${trimmedName} added`, { description: "Now give it a picture." })
-      router.push(`/food-tags/cuisines/${created?.slug ?? ""}/edit`)
-    } catch {
-      setError("Something went wrong. Please try again.")
-    } finally {
-      setSaving(false)
+    const words = { name: trimmedName, description: description.trim() }
+    const r = cuisine
+      ? await send<{ id: string }>(`/api/catalogue/cuisines/${cuisine.id}`, "PATCH", { ...words, expectedUpdatedAt: cuisine.updatedAt })
+      : await send<{ id: string }>("/api/catalogue/cuisines", "POST", words)
+    setSaving(false)
+    // What was typed stays; a stale save says to reload.
+    if (!r.ok) { setError(r.message); return }
+    if (cuisine) {
+      toast.success(`${trimmedName} updated`)
+      router.refresh()
+      return
     }
+    /* Straight to the edit page so the picture can be added now, while the
+     * admin is still thinking about this cuisine — rather than leaving a
+     * catalogue entry that renders a blank tile until somebody notices. */
+    toast.success(`${trimmedName} added`, { description: "Now give it a picture." })
+    router.push(`/food-tags/cuisines/${r.data.id}/edit`)
   }
 
   return (
@@ -139,12 +117,12 @@ export function CuisineFieldsForm({ cuisine }: Props) {
         <div className="max-w-md rounded-xl border border-border px-3.5 py-2.5">
           <p className="text-xs font-medium text-foreground">Code · {cuisine!.code}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            The stable identifier. It never changes, so renaming is always safe.
+            The stable identifier. It never changes, and neither does its public address, so renaming is always safe.
           </p>
         </div>
       )}
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 
       <Button onClick={save} disabled={!canSave} className="gap-2">
         {saving

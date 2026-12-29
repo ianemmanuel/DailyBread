@@ -9,6 +9,7 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
 } from "@/components/ui/alert-dialog"
+import { send } from "@/lib/api/send"
 import type { FoodTagKind } from "@/types/food-tag.types"
 
 /*
@@ -27,7 +28,7 @@ import type { FoodTagKind } from "@/types/food-tag.types"
 
 interface Props {
   kind        : FoodTagKind
-  countryRef  : string
+  countryId   : string
   countryName : string
   /** ACTIVE entries currently switched on for this country. */
   enabledCount: number
@@ -37,7 +38,7 @@ interface Props {
 }
 
 export function OfferAllSwitch({
-  kind, countryRef, countryName, enabledCount, activeTotal, disabled,
+  kind, countryId, countryName, enabledCount, activeTotal, disabled,
 }: Props) {
   const router = useRouter()
   const [confirming, setConfirming] = useState<null | boolean>(null)
@@ -49,30 +50,19 @@ export function OfferAllSwitch({
 
   async function apply(enabled: boolean) {
     setSaving(true)
-    try {
-      const res = await fetch(`/api/food-tags/${kind}/countries/${countryRef}/all`, {
-        method : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body   : JSON.stringify({ enabled }),
-      })
-      const body = await res.json()
-      if (!res.ok) { toast.error(body.message ?? "Couldn't update"); return }
-
-      const changed = body.data?.changed ?? 0
-      toast.success(
-        changed === 0
-          ? "Nothing to change"
-          : enabled
-            ? `${changed} now offered in ${countryName}`
-            : `${changed} withdrawn from ${countryName}`,
-      )
-      setConfirming(null)
-      router.refresh()
-    } catch {
-      toast.error("Something went wrong. Please try again.")
-    } finally {
-      setSaving(false)
-    }
+    const r = await send<{ changed: number }>(`/api/catalogue/countries/${countryId}/tags/${kind}`, "PUT", { enabled })
+    setSaving(false)
+    if (!r.ok) { toast.error(r.message); return }
+    const { changed } = r.data
+    toast.success(
+      changed === 0
+        ? "Nothing to change"
+        : enabled
+          ? `${changed} now offered in ${countryName}`
+          : `${changed} withdrawn from ${countryName}`,
+    )
+    setConfirming(null)
+    router.refresh()
   }
 
   const turningOn = confirming === true

@@ -73,11 +73,11 @@ in Express or the ERP. CI checks every `AdminPermissions` key is active.
 ## 6. Seed Immutable System Data
 
 ```bash
-pnpm db:seed          # geography, action reasons, merchant types, finance
-pnpm db:seed:admin    # action reasons only
+pnpm db:seed          # geography, merchant types, finance
 ```
 
-Safe to run multiple times.
+Safe to run multiple times. Cuisines, dietary tags and the reasons for admins' decisions come with
+the Go backend's migrations.
 
 ---
 

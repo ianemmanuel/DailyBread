@@ -117,12 +117,12 @@ export function MealDetailView({ meal }: { meal: MealDetail }) {
             </dl>
           )}
 
-          {(meal.cuisines.length > 0 || meal.dietaryTags.length > 0) && (
+          {(meal.dishTypes.length > 0 || meal.cuisines.length > 0 || meal.dietaryTags.length > 0) && (
             <div className="flex flex-wrap gap-2">
               {meal.cuisines.map((cuisine) => (
                 <span key={cuisine.id} className="chip-brand">{cuisine.name}</span>
               ))}
-              {meal.dietaryTags.map((tag) => (
+              {[...meal.dishTypes, ...meal.dietaryTags].map((tag) => (
                 <span key={tag.id} className="chip-muted">{tag.name}</span>
               ))}
             </div>

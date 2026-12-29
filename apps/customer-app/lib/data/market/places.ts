@@ -26,6 +26,8 @@ import { pointParams, type MarketScope } from "@/lib/market/context"
 export type PlacesQuery = {
   search?      : string
   cuisine?     : string
+  /** A dish type ID: places that sell one. */
+  dish?        : string
   sort?        : string
   openNow?     : string
   hasOffer?    : string
@@ -43,6 +45,7 @@ export type PlacesState =
       page    : number
       pageSize: number
       cuisines: DiscoveryResult["availableCuisines"]
+      dishTypes: DiscoveryResult["availableDishTypes"]
     }
   | { kind: "error"; message: string }
 
@@ -50,6 +53,7 @@ function filterParams(query: PlacesQuery, allowSort: boolean): URLSearchParams {
   const params = new URLSearchParams()
   if (query.search?.trim())       params.set("search", query.search.trim())
   if (query.cuisine)              params.set("cuisineId", query.cuisine)
+  if (query.dish)                 params.set("dishTypeId", query.dish)
   if (allowSort && query.sort)    params.set("sort", query.sort)
   if (query.openNow === "1")      params.set("openNow", "true")
   if (query.hasOffer === "1")     params.set("hasOffer", "true")
@@ -68,7 +72,7 @@ export async function getMarketPlaces(scope: MarketScope, query: PlacesQuery = {
       const result = await backendFetch<DiscoveryResult>(`/api/customer/v1/discovery/outlets?${params}`)
       return {
         kind: "ok", basis: "delivery", outlets: result.outlets, total: result.total,
-        page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines,
+        page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines, dishTypes: result.availableDishTypes,
       }
     }
 
@@ -88,7 +92,7 @@ export async function getMarketPlaces(scope: MarketScope, query: PlacesQuery = {
     )
     return {
       kind: "ok", basis: "city", outlets: result.outlets, total: result.total,
-      page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines,
+      page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines, dishTypes: result.availableDishTypes,
     }
   } catch (err) {
     return {

@@ -56,6 +56,7 @@ export default async function MenusPage({ searchParams }: { searchParams: Search
             <article key={m.id} className="admin-card">
               <MenuFacts menu={m}>
                 <Link href={`/merchants/accounts/${m.merchant.id}`} className="text-xs text-primary hover:underline">{m.merchant.legalBusinessName}</Link>
+                {" · "}<Link href={`/meals/history/menus/${m.id}`} className="text-xs text-primary hover:underline">History</Link>
               </MenuFacts>
             </article>
           ))}

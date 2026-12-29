@@ -14,20 +14,26 @@ export interface FoodTagRow {
   countryCount: number
   /** Merchant profiles using it — what makes suspending one a real decision. */
   merchantCount : number
-  /** Only present when a single country is in view. */
-  enabledInCountry?: boolean
+  /** Null when no country is in view. */
+  enabledInCountry: boolean | null
+  /** The version an edit is made on. */
+  updatedAt: string
 }
 
 export interface FoodTagListResult {
   tags      : FoodTagRow[]
-  countryId : string | null
+  /** The country in view: a country admin's own when none was asked for. */
+  country   : { id: string; name: string } | null
+  /** The viewer writes the platform's list; and what the country in view offers. */
+  canManage : boolean
+  canOffer  : boolean
   total     : number
   page      : number
   pageSize  : number
   totalPages: number
   /** ACTIVE entries switched on for the country in view — drives the
-   *  "offer everything" switch. Absent when no country is in view. */
-  countryEnabledCount?: number
+   *  "offer everything" switch. Null when no country is in view. */
+  countryEnabledCount: number | null
   /** ACTIVE entries in the whole catalog, not just this page. */
   activeTotal: number
 }
@@ -53,7 +59,7 @@ export const FOOD_TAG_META: Record<FoodTagKind, {
   },
 }
 
-/** One catalog entry's adoption — see getFoodTagAdoption for why the share is
+/** One catalog entry's adoption — the share is
  *  measured against merchant profiles rather than against total selections. */
 export interface FoodTagAdoptionItem {
   id     : string
@@ -62,8 +68,8 @@ export interface FoodTagAdoptionItem {
   status : TaxonomyStatus
   count  : number
   share  : number
-  /** Only present when a single country is in view. */
-  offeredInCountry?: boolean
+  /** Null when no country is in view. */
+  offeredInCountry: boolean | null
 }
 
 export interface FoodTagAdoptionResult {
@@ -73,4 +79,10 @@ export interface FoodTagAdoptionResult {
   /** Active entries offered in the country in view; null when none is. */
   offeredCount  : number | null
   items         : FoodTagAdoptionItem[]
+}
+
+/** One cuisine, as its page and its form read it. */
+export interface CuisineDetail extends Omit<FoodTagRow, "enabledInCountry"> {
+  image    : { url: string; width: number; height: number; blurDataUrl: string | null; alt: string | null } | null
+  countries: { id: string; name: string }[]
 }

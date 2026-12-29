@@ -21,6 +21,7 @@ export function definitionOf(item: MenuItem): ItemPayload {
     allergens      : item.allergens && item.allergens.map((a) => ({ allergenId: a.id, presence: a.presence })),
     cuisineIds     : item.cuisines.map((c) => c.id),
     dietaryTagIds  : item.dietaryTags.map((d) => d.id),
+    dishTypeIds    : item.dishTypes.map((d) => d.id),
     groupIds       : item.groups.map((g) => g.id),
     slots          : item.slots.map(({ id, name, required, items }) => ({
       id, name, required, items: items.map(({ itemId, upchargeMinor }) => ({ itemId, upchargeMinor })),

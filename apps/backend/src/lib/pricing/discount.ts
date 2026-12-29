@@ -4,7 +4,7 @@
  *
  * What an offer takes off a price, and which one wins, is the Go backend's alone
  * (its internal/modules/promotions). It answers the two questions below too, and
- * both are held to one file of cases (modules/meals/lib/pricing/testdata/cases.json,
+ * both are held to one file of cases (modules/offers/testdata/cases.json,
  * the same file there): change them together.
  *
  *   LIFECYCLE  — is this offer alive at all?   deriveDiscountState()

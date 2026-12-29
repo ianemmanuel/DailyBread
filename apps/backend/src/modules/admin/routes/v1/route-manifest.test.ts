@@ -120,23 +120,8 @@ describe("admin route manifest", () => {
     expect(keys.has("settings:zones:set_level")).toBe(false)
   })
 
-  it("Meals: read, review, enforcement and reason authoring are separate gates (RBAC Meals C5)", () => {
-    const R = AdminPermissions.MERCHANTS_MEALS_READ
-    const M = AdminPermissions.MERCHANTS_MEALS_MODERATE
-    const E = AdminPermissions.MERCHANTS_MEALS_ENFORCE
-    const meals = Object.fromEntries(manifest.filter((e) => e.route.includes(" /merchants/meals")).map((e) => [e.route, e.gates]))
-    // Items, listings, groups, add-ons and escalations are the Go backend's
-    // (/catalogue); their gates are its route table.
-    expect(meals).toEqual({
-      "GET /merchants/meals/reasons/library"     : [R],
-      "GET /merchants/meals/reasons/library/:id" : [R],
-      // either key; the service then requires the key governing the requested action
-      "GET /merchants/meals/reasons"             : [[E, M].sort().join("|")],
-    })
-    // Reason AUTHORING is the shared action-reason endpoint: write, then the
-    // per-action domain check in the service (lib/reasons/reason-actions.ts).
-    expect(byRoute.get("POST /action-reasons")?.gates).toEqual([AdminPermissions.SETTINGS_ACTION_REASONS_WRITE])
-    expect(byRoute.get("PATCH /action-reasons/:id")?.gates).toEqual([AdminPermissions.SETTINGS_ACTION_REASONS_WRITE])
+  it("the catalogue, its lists and the reasons are the Go backend's (menu Part 4)", () => {
+    expect(manifest.filter((e) => /^\w+ \/(merchants\/meals|food-tags|action-reasons|catalogue)(\/|$)/.test(e.route)).map((e) => e.route)).toEqual([])
   })
 
   it("matches the pinned route → permission manifest (update the snapshot only for a reviewed change)", () => {

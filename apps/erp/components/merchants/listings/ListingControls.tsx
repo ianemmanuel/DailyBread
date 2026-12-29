@@ -13,8 +13,8 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
-import { MealReasonActions, MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
-import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/meals/ReasonPicker"
+import { ReasonActions, REASON_ACTION_LABEL } from "@repo/types/enums"
+import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/reasons/ReasonPicker"
 import { useDecision } from "@/components/meals/useDecision"
 import { send } from "@/lib/api/send"
 import type { CatalogueAdminStatus } from "@/types"
@@ -61,8 +61,8 @@ const SUCCESS: Record<Action, string> = {
   reinstate: "Suspension lifted",
 }
 const REASON_ACTION = {
-  hide   : MealReasonActions.LISTING_HIDE,
-  suspend: MealReasonActions.LISTING_SUSPEND,
+  hide   : ReasonActions.LISTING_HIDE,
+  suspend: ReasonActions.LISTING_SUSPEND,
 } as const
 
 interface Recipient { id: string; name: string }
@@ -255,10 +255,10 @@ export function ListingControls(props: Props) {
                 <Select value={requested} onValueChange={setRequested}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="Just take a look" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={MealReasonActions.LISTING_HIDE}>{MEAL_REASON_ACTION_LABEL["meal.hidden"]}</SelectItem>
-                    <SelectItem value={MealReasonActions.LISTING_SUSPEND}>{MEAL_REASON_ACTION_LABEL["meal.suspended"]}</SelectItem>
-                    <SelectItem value={MealReasonActions.DISH_SUSPEND}>{MEAL_REASON_ACTION_LABEL["menu_item.suspended"]}</SelectItem>
-                    <SelectItem value={MealReasonActions.DISH_BAN}>{MEAL_REASON_ACTION_LABEL["menu_item.banned"]}</SelectItem>
+                    <SelectItem value={ReasonActions.LISTING_HIDE}>{REASON_ACTION_LABEL["meal.hidden"]}</SelectItem>
+                    <SelectItem value={ReasonActions.LISTING_SUSPEND}>{REASON_ACTION_LABEL["meal.suspended"]}</SelectItem>
+                    <SelectItem value={ReasonActions.DISH_SUSPEND}>{REASON_ACTION_LABEL["menu_item.suspended"]}</SelectItem>
+                    <SelectItem value={ReasonActions.DISH_BAN}>{REASON_ACTION_LABEL["menu_item.banned"]}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

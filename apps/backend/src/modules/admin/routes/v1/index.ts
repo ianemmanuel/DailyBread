@@ -5,8 +5,6 @@ import customersRouter from "./admin.customer.routes"
 import countriesRouter from "./admin.country.routes"
 import kpiRouter from "./admin.kpi.routes"
 import merchantTypesRouter from "./admin.merchantType.routes"
-import foodTagsRouter from "./admin.foodTag.routes"
-import actionReasonsRouter from "./admin.actionReason.routes"
 import auditRouter from "./admin.audit.routes"
 import notificationsRouter from "./admin.notification.routes"
 import paymentMethodsRouter from "./admin.paymentMethod.routes"
@@ -14,7 +12,6 @@ import financeRouter from "./admin.finance.routes"
 import { financeAdminRouter } from "@/modules/finance"
 import { taxAdminRouter } from "@/modules/tax"
 import { marketingAdminRouter } from "@/modules/marketing"
-import { mealsAdminRouter } from "@/modules/meals"
 
 /*
  * The /admin/v1 mount table — declared as DATA so the route-manifest test
@@ -24,19 +21,10 @@ import { mealsAdminRouter } from "@/modules/meals"
 export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Router]> = [
 
   ["/auth", authRouter],
-/*
- * Meal moderation — owned by the meals module, at the URL it always had. It
- * must be mounted BEFORE the merchants router: /merchants/meals would otherwise be
- * offered to the merchants router first, whose parameterised routes could claim
- * it. Same auth inheritance as tax and marketing below.
- */
-  ["/merchants/meals", mealsAdminRouter],
   ["/merchants", merchantsRouter],
   ["/customers", customersRouter],
   ["/countries", countriesRouter],
   ["/merchant-types", merchantTypesRouter],
-  ["/food-tags", foodTagsRouter],
-  ["/action-reasons", actionReasonsRouter],
   ["/audit", auditRouter],
   ["/notifications", notificationsRouter],
   ["/payment-methods", paymentMethodsRouter],

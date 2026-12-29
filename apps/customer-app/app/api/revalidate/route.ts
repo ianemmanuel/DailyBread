@@ -50,6 +50,9 @@ const PURGEABLE_TAGS = new Set([
    * suspended or banned dish must not linger in a cached feed. Ordinary merchant
    * edits ride the 60s revalidate, which is the documented bound for them. */
   "city-inventory",
+  /* The cuisines (lib/data/cuisines.ts), which are kept for an hour: purged when
+   * an admin renames, suspends, pictures or offers one. */
+  "cuisines",
 ])
 
 const SECRET = process.env.STOREFRONT_REVALIDATE_SECRET
@@ -100,7 +103,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ message: "Unknown tag" }, { status: 400 })
   }
 
-  revalidateTag(tag, {})
+  /* Expired now. The default serves the old page once more while it is made anew,
+   * and what was taken down must not be seen even once. */
+  revalidateTag(tag, { expire: 0 })
 
   return NextResponse.json({ revalidated: tag })
 }

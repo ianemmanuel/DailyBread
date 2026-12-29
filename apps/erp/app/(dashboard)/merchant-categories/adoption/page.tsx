@@ -74,14 +74,14 @@ export default async function CatalogAdoptionPage({ searchParams }: PageProps) {
       : Promise.resolve(null),
     canReadFoodTags
       ? adminFetch<FoodTagAdoptionResult>(
-          `/admin/v1/food-tags/cuisines/adoption?${countryQuery}`,
-          { next: { revalidate: 60, tags: ["food-tag-adoption"] } },
+          `/admin/v1/catalogue/cuisines/adoption?${countryQuery}`,
+          { next: { revalidate: 60 } },
         ).catch(() => null)
       : Promise.resolve(null),
     canReadFoodTags
       ? adminFetch<FoodTagAdoptionResult>(
-          `/admin/v1/food-tags/dietary-tags/adoption?${countryQuery}`,
-          { next: { revalidate: 60, tags: ["food-tag-adoption"] } },
+          `/admin/v1/catalogue/dietary-tags/adoption?${countryQuery}`,
+          { next: { revalidate: 60 } },
         ).catch(() => null)
       : Promise.resolve(null),
   ])

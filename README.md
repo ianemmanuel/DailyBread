@@ -18,7 +18,7 @@ pnpm install
 (cd ../backend && docker compose up -d --wait && atlas migrate apply --env local)   # Postgres + schema (Go repo owns it)
 pnpm db:generate
 pnpm db:check       # schema.prisma matches the database
-pnpm db:seed         # catalogues, permissions, geography
+pnpm db:seed         # geography, merchant types, payment methods
 pnpm dev
 ```
 

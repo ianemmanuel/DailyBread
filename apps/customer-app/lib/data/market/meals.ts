@@ -33,6 +33,7 @@ export type MealsState =
       page    : number
       pageSize: number
       cuisines: MealCuisineFacet[]
+      dishTypes: MealCuisineFacet[]
     }
   | { kind: "error"; message: string }
 
@@ -58,7 +59,7 @@ export async function getMarketMeals(scope: MarketScope, query: MealsQuery = {})
       const result = await backendFetch<MealDiscoveryResult>(`/api/customer/v1/discovery/meals?${params}`)
       return {
         kind: "ok", basis: "delivery", meals: result.meals, total: result.total,
-        page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines,
+        page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines, dishTypes: result.availableDishTypes,
       }
     }
 
@@ -76,7 +77,7 @@ export async function getMarketMeals(scope: MarketScope, query: MealsQuery = {})
     )
     return {
       kind: "ok", basis: "city", meals: result.meals, total: result.total,
-      page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines,
+      page: result.page, pageSize: result.pageSize, cuisines: result.availableCuisines, dishTypes: result.availableDishTypes,
     }
   } catch (err) {
     return { kind: "error", message: errorMessage(err) }

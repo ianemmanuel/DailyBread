@@ -53,7 +53,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         </p>
       )}
 
-      <ReviewWorkspace kind="merchant" id={id} status={app.status} record={app} currentAdminId={session.id}
+      <ReviewWorkspace kind="merchant" id={id} status={app.status} record={app} countryId={app.country?.id ?? ""} currentAdminId={session.id}
         canUseDocuments={has(AdminPermissions.MERCHANTS_APPLICATIONS_REVIEW)}
         canReadDocuments={has(AdminPermissions.MERCHANTS_DOCUMENTS_VIEW) || has(AdminPermissions.MERCHANTS_DOCUMENTS_REVIEW)}
         requirementSets={requirementSets} mayReevaluate={has(AdminPermissions.MERCHANTS_APPLICATIONS_REEVALUATE_REQUIREMENTS)}

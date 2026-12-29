@@ -78,10 +78,21 @@ describe("creating an item", () => {
 
     expect(api.createItem).toHaveBeenCalledWith({
       name: "Plate", description: null, portionSize: null, ingredients: null, prepTimeMinutes: null, basePriceMinor: 100000,
-      typeId: null, sectionId: null, allergens: null, cuisineIds: [], dietaryTagIds: [], groupIds: [], slots: [], images: [], isCombo: false, offerings: [],
+      typeId: null, sectionId: null, allergens: null, cuisineIds: [], dietaryTagIds: [], dishTypeIds: [], groupIds: [], slots: [], images: [], isCombo: false, offerings: [],
     })
     expect(api.setStatus).not.toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith("/meals/new")
+  })
+
+  it("offers dish types only when there are some, and sends those picked", async () => {
+    await render(<MealForm context={context} tax={null} />)
+    expect(document.body.textContent).not.toContain("Dish types")
+    act(() => root.unmount()); root = createRoot(host)
+    await render(<MealForm context={{ ...context, dishTypes: [{ id: "d1", name: "Flat", description: null }, { id: "d2", name: "Round", description: null }] }} tax={null} />)
+    type(name(), "Plate"); type(field('input[aria-label^="Price, in"]'), "1000")
+    await click("Round")
+    await click("Save as draft")
+    expect(api.createItem.mock.calls[0]![0]).toMatchObject({ dishTypeIds: ["d2"] })
   })
 
   it("does not go on the menu without a type", async () => {

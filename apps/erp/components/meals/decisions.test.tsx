@@ -12,8 +12,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
 // The reason step has its own server list; here it only has to hand over a choice.
-vi.mock("./ReasonPicker", async (original) => ({
-  ...(await original<typeof import("./ReasonPicker")>()),
+vi.mock("@/components/reasons/ReasonPicker", async (original) => ({
+  ...(await original<typeof import("@/components/reasons/ReasonPicker")>()),
   ReasonPicker: ({ action, value, onChange }: { action: string; value: object; onChange: (v: object) => void }) => (
     <button type="button" onClick={() => onChange({ ...value, reasonCode: "BAD_WORDS" })}>{`pick ${action}`}</button>
   ),

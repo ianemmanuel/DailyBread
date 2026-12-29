@@ -6,7 +6,7 @@ import { CheckCircle2, CircleAlert, ArrowUpRight, Lock } from "lucide-react"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { AdminPermissions } from "@repo/types/admin-app"
-import { MEAL_REASON_ACTION_LABEL } from "@repo/types/enums"
+import { REASON_ACTION_LABEL } from "@repo/types/enums"
 import {
   ACTIVITY_LABEL, BLOCKER_LABEL, CONTROL_ACTION_LABEL, merchantStateOf, platformStatesOf,
 } from "@/components/merchants/listings/listing-labels"
@@ -102,6 +102,7 @@ export default async function MealListingDetailPage({ params }: Props) {
             <p className="text-sm text-muted-foreground">
               {outlet.cityName ?? "Unknown city"}, {listing.country.name} · by {merchantName}
             </p>
+            <Link href={`/meals/history/offerings/${mealId}`} className="text-xs text-primary hover:underline">History</Link>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={merchantState.badge}>{merchantState.label}</span>
@@ -286,7 +287,7 @@ export default async function MealListingDetailPage({ params }: Props) {
                   {esc.createdBy.name}<span className="text-xs text-muted-foreground"> · {esc.countryName}</span>
                 </Row>
                 <Row label="Sent to">{esc.assignedTo.name}</Row>
-                {esc.requestedAction && <Row label="Suggested action">{MEAL_REASON_ACTION_LABEL[esc.requestedAction]}</Row>}
+                {esc.requestedAction && <Row label="Suggested action">{REASON_ACTION_LABEL[esc.requestedAction]}</Row>}
                 <Row label="Raised">{when(esc.createdAt)}</Row>
                 {esc.status === "RESOLVED" && (
                   <Row label="Resolved">{esc.resolvedBy?.name ?? "—"} <span className="text-xs text-muted-foreground">· {when(esc.resolvedAt)}</span></Row>

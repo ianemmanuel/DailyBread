@@ -38,6 +38,7 @@ function matches(query: MarketListQuery, haystack: string[], cuisineId: string |
   /* Sample cuisines carry sample ids, so a real cuisine filter matches none of
    * them — an honest empty row rather than an unfiltered one under a filter. */
   if (query.cuisine && query.cuisine !== cuisineId) return false
+  if (query.dish) return false
   return true
 }
 

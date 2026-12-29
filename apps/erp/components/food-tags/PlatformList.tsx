@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { Loader2, Pencil, Plus, Save } from "lucide-react"
+import { ArrowUp, Loader2, Pencil, Plus, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,7 +17,7 @@ import { send } from "@/lib/api/send"
 import type { PlatformEntry } from "@/types"
 
 /*
- * A list every country shares: item types, or allergens. Merchants choose from
+ * A list every country shares: item types, dish types, or allergens. Merchants choose from
  * it. An entry is withdrawn, never deleted, because items name it. canManage is
  * the server's answer.
  */
@@ -26,6 +26,10 @@ const KINDS = {
   "item-types": {
     singular: "item type", usedBy: "Items", example: "Drink", described: false,
     withdraw: "Merchants can no longer choose it. Items that already have it keep it until they are edited.",
+  },
+  "dish-types": {
+    singular: "dish type", usedBy: "Items", example: "Soup", described: true,
+    withdraw: "Merchants can no longer choose it, and customers can no longer filter by it. Items that already have it keep it until they are edited, and are sold as before.",
   },
   allergens: {
     singular: "allergen", usedBy: "Countries", example: "Milk", described: true,
@@ -51,6 +55,17 @@ export function PlatformList({ kind, entries, canManage }: { kind: keyof typeof 
     if (r.ok || r.code === "CATALOGUE_CHANGED") { setWithdrawing(null); router.refresh() }
   }
 
+  /** Moves one up. The whole list is sent, with the one it was read as. */
+  async function moveUp(at: number) {
+    const was = entries.map((e) => e.id)
+    const ids = was.with(at - 1, was[at]!).with(at, was[at - 1]!)
+    setPending(true)
+    const r = await send(`/api/catalogue/${kind}/order`, "PUT", { ids, expectedIds: was })
+    setPending(false)
+    if (!r.ok) toast.error(r.message)
+    if (r.ok || r.code === "CATALOGUE_CHANGED") router.refresh()
+  }
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,7 +88,7 @@ export function PlatformList({ kind, entries, canManage }: { kind: keyof typeof 
             </TableRow>
           </TableHeader>
           <TableBody>
-            {entries.map((e) => (
+            {entries.map((e, at) => (
               <TableRow key={e.id} className="hover:bg-muted/10">
                 <TableCell>
                   <p className="text-sm font-medium text-foreground">{e.name}</p>
@@ -86,6 +101,11 @@ export function PlatformList({ kind, entries, canManage }: { kind: keyof typeof 
                 {canManage && (
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1.5">
+                      {kind === "dish-types" && at > 0 && (
+                        <Button type="button" size="icon-sm" variant="ghost" disabled={pending} aria-label={`Move ${e.name} up`} onClick={() => moveUp(at)}>
+                          <ArrowUp className="size-3.5" />
+                        </Button>
+                      )}
                       <Button type="button" size="sm" variant="ghost" className="gap-1.5" aria-label={`Edit ${e.name}`} onClick={() => setEditing(e)}>
                         <Pencil className="size-3.5" />Edit
                       </Button>
@@ -137,13 +157,15 @@ function EntrySheet({ kind, entry, onClose }: { kind: keyof typeof KINDS; entry:
   const [saving, setSaving]           = useState(false)
   const [error, setError]             = useState<string | null>(null)
 
-  const ready = name.trim() !== "" && (was ? /^\d+$/.test(position.trim()) : code.trim() !== "")
+  // Dish types are ordered in the list itself.
+  const placed = was !== null && kind !== "dish-types"
+  const ready  = name.trim() !== "" && (was ? !placed || /^\d+$/.test(position.trim()) : code.trim() !== "")
 
   async function save() {
     setSaving(true); setError(null)
     const words = { name: name.trim(), ...(meta.described && { description: description.trim() }) }
     const r = was
-      ? await send(`/api/catalogue/${kind}/${was.id}`, "PATCH", { ...words, position: Number(position), expectedUpdatedAt: was.updatedAt })
+      ? await send(`/api/catalogue/${kind}/${was.id}`, "PATCH", { ...words, ...(placed && { position: Number(position) }), expectedUpdatedAt: was.updatedAt })
       : await send(`/api/catalogue/${kind}`, "POST", { ...words, code: code.trim() })
     setSaving(false)
     // A refusal keeps the sheet and what was typed; a stale one says to reload.
@@ -167,13 +189,13 @@ function EntrySheet({ kind, entry, onClose }: { kind: keyof typeof KINDS; entry:
             <Label htmlFor="entry-name">Name <span className="text-destructive">*</span></Label>
             <Input id="entry-name" value={name} maxLength={60} placeholder={`e.g. ${meta.example}`} onChange={(e) => setName(e.target.value)} />
           </div>
-          {was ? (
+          {placed ? (
             <div className="space-y-1.5">
               <Label htmlFor="entry-position">Position</Label>
               <Input id="entry-position" value={position} inputMode="numeric" onChange={(e) => setPosition(e.target.value)} />
               <p className="text-xs text-muted-foreground">Lower numbers come first when a merchant chooses.</p>
             </div>
-          ) : (
+          ) : !was && (
             <div className="space-y-1.5">
               <Label htmlFor="entry-code">Code <span className="text-destructive">*</span></Label>
               <Input id="entry-code" value={code} maxLength={50} placeholder={`e.g. ${meta.example.toUpperCase()}`} onChange={(e) => setCode(e.target.value)} />
@@ -184,7 +206,7 @@ function EntrySheet({ kind, entry, onClose }: { kind: keyof typeof KINDS; entry:
             <div className="space-y-1.5">
               <Label htmlFor="entry-description">Description</Label>
               <Textarea id="entry-description" value={description} maxLength={300} rows={3} onChange={(e) => setDescription(e.target.value)} />
-              <p className="text-xs text-muted-foreground">What it covers, for the merchant declaring it.</p>
+              <p className="text-xs text-muted-foreground">What it covers, for the merchant choosing it.</p>
             </div>
           )}
           {was && <p className="text-xs text-muted-foreground">Code: {was.code}</p>}

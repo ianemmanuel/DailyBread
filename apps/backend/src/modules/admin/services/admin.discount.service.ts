@@ -6,7 +6,7 @@ import { logger } from "@/lib/pino/logger"
 import { auditService } from "@/services/audit"
 import { deriveDiscountState, type DiscountState } from "@/lib/pricing/discount"
 import { sellingMerchants } from "@/lib/merchants/selling"
-import { loadOutletClocks, offerAppliesAtAnyOutlet, type OfferRow, type OutletClock } from "@/modules/meals"
+import { loadOutletClocks, offerAppliesAtAnyOutlet, type OfferRow, type OutletClock } from "@/modules/offers"
 import { isFilterableState } from "@/lib/pricing/discount-state-filter"
 
 /*
@@ -247,7 +247,7 @@ export async function getDiscountForAdmin(discountId: string, scope: AdminScopeC
  *
  * The list is a queue: name, merchant, value, state, one way in. Targets, caps
  * and the description belong where the decision is actually made — the same
- * split /finance/payout-accounts and /merchants/meals already use.
+ * split /finance/payout-accounts already uses.
  */
 export async function getDiscountDetailForAdmin(discountId: string, scope: AdminScopeContext) {
   const base = await loadInScope(discountId, scope)

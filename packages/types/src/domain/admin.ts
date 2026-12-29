@@ -411,31 +411,3 @@ export interface UnavailableReviewerCaseload {
   unavailableReason: string | null
   assignedApplicationCount: number
 }
-
-//* ─── Standardized action reasons (AdminActionReason) ────────────────────────
-
-export interface AdminActionReason {
-  id         : string
-  code       : string
-  label      : string
-  description: string | null
-  appliesTo  : string[]
-  countryId  : string | null
-  isActive   : boolean
-  createdAt  : Date
-}
-
-export interface CreateActionReasonRequest {
-  code       : string
-  label      : string
-  description?: string
-  appliesTo  : string[]
-  countryId? : string   // omit for a global reason
-}
-
-export interface UpdateActionReasonRequest {
-  label?      : string
-  description?: string
-  appliesTo?  : string[]
-  isActive?   : boolean
-}

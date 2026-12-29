@@ -8,8 +8,8 @@ import {
   AlertDialogDescription, AlertDialogFooter,
 } from "@/components/ui/alert-dialog"
 import type { ProfileReviewStatus } from "@/types"
-import { MealReasonActions } from "@repo/types/enums"
-import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "./ReasonPicker"
+import { ReasonActions } from "@repo/types/enums"
+import { ReasonPicker, EMPTY_REASON, reasonBody, reasonReady, type ReasonValue } from "@/components/reasons/ReasonPicker"
 import { useDecision } from "./useDecision"
 import { itemsPhrase } from "./catalogue-words"
 
@@ -94,7 +94,7 @@ export function SharedVerdict({ kind, target, usedBy = 0, countryId }: Props) {
               They are told the reason&apos;s standard explanation, and an edit brings it back for review on its own.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ReasonPicker action={MealReasonActions.GROUP_SEND_BACK} countryId={countryId} value={reason} onChange={setReason} />
+          <ReasonPicker action={ReasonActions.GROUP_SEND_BACK} countryId={countryId} value={reason} onChange={setReason} />
           <AlertDialogFooter>
             <Button type="button" variant="outline" className="rounded-full" onClick={() => setOpen(false)} disabled={pending}>
               Cancel
