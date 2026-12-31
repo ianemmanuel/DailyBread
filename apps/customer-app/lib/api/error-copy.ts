@@ -26,7 +26,11 @@ const COPY: Record<string, string> = {
   AUTH_REQUIRED: "Please sign in to continue.",
   CUSTOMER_ACCOUNT_PENDING:
     "We're still setting up your account — try again in a second.",
-  CUSTOMER_SUSPENDED: "This account is suspended, so it can't save addresses right now.",
+  // CUSTOMER_SUSPENDED is not here on purpose: the backend's own sentence names
+  // who to contact.
+  CUSTOMER_DELETED: "This account was closed, so it can no longer be used.",
+  PROFILE_CHANGED:
+    "Your details were changed somewhere else. We've loaded the latest: check them and save again.",
 
   // ── The address itself ───────────────────────────────────────────────────
   TOO_MANY_ADDRESSES:

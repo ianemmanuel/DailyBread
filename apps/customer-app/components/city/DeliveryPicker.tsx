@@ -57,7 +57,7 @@ export interface PickerTarget {
 export interface DeliveryPickerProps {
   citySlug   : string
   cityName   : string
-  account    : "anonymous" | "ok" | "pending" | "suspended" | "error"
+  account    : "anonymous" | "ok" | "pending" | "suspended" | "deleted" | "error"
   mode       : "delivery" | "browse"
   /** Delivery was chosen, but that point cannot be served right now. */
   unavailable: boolean
@@ -269,7 +269,7 @@ export function DeliveryPicker({
               )}
               {account === "pending" && "Your account is still being set up — saved addresses appear in a moment."}
               {account === "error" && "We couldn't load your saved addresses just now."}
-              {account === "suspended" && "Saved addresses are unavailable on this account."}
+              {(account === "suspended" || account === "deleted") && "Saved addresses are unavailable on this account."}
             </div>
 
             {error && (

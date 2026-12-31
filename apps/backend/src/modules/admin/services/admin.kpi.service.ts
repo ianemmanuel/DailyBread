@@ -16,7 +16,6 @@ import type {
   CityKPIs,
   MerchantKPIs,
   OutletKPIs,
-  CustomerKPIs,
 } from "@repo/types/backend"
 import {
   buildTrend,
@@ -207,30 +206,9 @@ export async function getOutletKPIs( scope: AdminScopeContext ): Promise<OutletK
   }
 }
 
-//**Customer KPIs
-
-export async function getCustomerKPIs( _scope: AdminScopeContext ): Promise<CustomerKPIs> {
-  const thisMonth = currentMonthStart()
-
-  const [total, active, totalLastMonth] = await prisma.$transaction([
-    prisma.consumerAccount.count({ where: { deletedAt: null } }),
-    prisma.consumerAccount.count({ where: { deletedAt: null, status: "ACTIVE" } }),
-    prisma.consumerAccount.count({ where: { deletedAt: null, createdAt: { lt: thisMonth } } }),
-  ])
-
-  return {
-    total,
-    active,
-    trend: {
-      total: buildTrend(total, totalLastMonth),
-    },
-  }
-}
-
-
 /* ══════════════════════════════════════════════════════════════
    ORCHESTRATOR
-   Calls all five domains in parallel — never sequentially.
+   Calls all four domains in parallel — never sequentially.
    ══════════════════════════════════════════════════════════════ */
 
 /**
@@ -241,12 +219,11 @@ export async function getCustomerKPIs( _scope: AdminScopeContext ): Promise<Cust
 export async function getPlatformKPIs(
   scope: AdminScopeContext,
 ): Promise<KPIResult> {
-  const [countries, cities, merchants, outlets, customers] = await Promise.all([
+  const [countries, cities, merchants, outlets] = await Promise.all([
     getCountryKPIs(scope),
     getCityKPIs(scope),
     getMerchantKPIs(scope),
     getOutletKPIs(scope),
-    getCustomerKPIs(scope),
   ])
 
   return {
@@ -254,7 +231,6 @@ export async function getPlatformKPIs(
     cities,
     merchants,
     outlets,
-    customers,
     computedAt: new Date().toISOString(),
   }
 }

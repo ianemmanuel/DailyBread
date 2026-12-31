@@ -8,11 +8,10 @@ import {
   getCityKPIs,
   getMerchantKPIs,
   getOutletKPIs,
-  getCustomerKPIs,
 } from "../services/admin.kpi.service"
 
 
-//*Full platform snapshot-Fetches all five domain KPI blocks in parallel.
+//*Full platform snapshot-Fetches all four domain KPI blocks in parallel.
 
 export const handleGetKPIs: RequestHandler = async (req, res, next) => {
   try {
@@ -53,13 +52,5 @@ export const handleGetOutletKPIs: RequestHandler = async (req, res, next) => {
     const { adminScope } = req as unknown as AdminRequest
     const data = await getOutletKPIs(adminScope)
     return sendSuccess(res, data, "Outlet KPIs fetched")
-  } catch (err) { next(err) }
-}
-
-export const handleGetCustomerKPIs: RequestHandler = async (req, res, next) => {
-  try {
-    const { adminScope } = req as unknown as AdminRequest
-    const data = await getCustomerKPIs(adminScope)
-    return sendSuccess(res, data, "Customer KPIs fetched")
   } catch (err) { next(err) }
 }

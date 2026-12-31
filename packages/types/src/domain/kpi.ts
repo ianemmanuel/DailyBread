@@ -60,14 +60,6 @@ export interface OutletKPIs {
   }
 }
 
-export interface CustomerKPIs {
-  total:  number
-  active: number
-  trend: {
-    total: KPITrend
-  }
-}
-
 //** Full platform KPI result - Assembles all domain KPIs into one response
 
 export interface KPIResult {
@@ -75,7 +67,6 @@ export interface KPIResult {
   cities:    CityKPIs
   merchants:   MerchantKPIs
   outlets:   OutletKPIs
-  customers: CustomerKPIs
   /** ISO string of when this snapshot was computed */
   computedAt: string
 }

@@ -7,7 +7,6 @@ import {
   handleGetCityKPIs,
   handleGetMerchantKPIs,
   handleGetOutletKPIs,
-  handleGetCustomerKPIs,
 } from "../../controllers/admin.kpi.controller"
 
 
@@ -20,7 +19,6 @@ kpiRouter.get("/countries", READ, handleGetCountryKPIs)
 kpiRouter.get("/cities", READ, handleGetCityKPIs)
 kpiRouter.get("/merchants", READ, handleGetMerchantKPIs)
 kpiRouter.get("/outlets", READ, handleGetOutletKPIs)
-kpiRouter.get("/customers", READ, handleGetCustomerKPIs)
 
 
 export default kpiRouter

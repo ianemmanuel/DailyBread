@@ -16,15 +16,16 @@ import { backendFetch, BackendApiError, isSignedIn } from "@/lib/api/server"
  *
  * ── The states are the point ───────────────────────────────────────────────
  *
- * Two of them are specific to identity and both WILL happen:
+ * Three of them are specific to identity:
  *
  *   PENDING   — the token is valid and the webhook has not landed yet. The
  *               backend answers 503 CUSTOMER_ACCOUNT_PENDING rather than 401
  *               precisely so this is distinguishable from "not signed in", and
  *               the honest response is "give it a second", not an error page.
- *   SUSPENDED — 403. The account exists and has been closed to them. Saying
- *               so plainly is better than a generic failure that reads like a
- *               bug and generates a support ticket.
+ *   SUSPENDED — 403. `message` is the backend's: that it is suspended, and who
+ *               to contact. Never why.
+ *   DELETED   — 403. The account was closed. Not the same thing, and never
+ *               shown as a suspension.
  *
  * Everything else collapses into `error`, which is drawn as a failure and
  * never as an empty address book (recurring bug class #4).
@@ -34,6 +35,7 @@ export type AccountState =
   | { kind: "ok"; session: CustomerSessionData }
   | { kind: "pending" }
   | { kind: "suspended"; message: string }
+  | { kind: "deleted" }
   | { kind: "error"; message: string }
 
 /**
@@ -48,9 +50,8 @@ export const getAccount = cache(async function getAccount(): Promise<AccountStat
   } catch (err) {
     if (err instanceof BackendApiError) {
       if (err.code === "CUSTOMER_ACCOUNT_PENDING") return { kind: "pending" }
-      if (err.code === "CUSTOMER_SUSPENDED" || err.code === "CUSTOMER_DELETED") {
-        return { kind: "suspended", message: err.message }
-      }
+      if (err.code === "CUSTOMER_SUSPENDED") return { kind: "suspended", message: err.message }
+      if (err.code === "CUSTOMER_DELETED") return { kind: "deleted" }
       return { kind: "error", message: err.message }
     }
     return { kind: "error", message: "We couldn't load your account just now." }

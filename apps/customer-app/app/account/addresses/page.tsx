@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ChevronRight, MapPin } from "lucide-react"
 
-import { AccountError, AccountPending, AccountSuspended } from "@/components/account/AccountStates"
+import { AccountUnavailable } from "@/components/account/AccountStates"
 import { AddressBook, type AddressGroup } from "@/components/account/AddressBook"
 import { Button } from "@/components/ui/button"
 import { getAccount } from "@/lib/data/account"
@@ -27,9 +27,7 @@ export const metadata: Metadata = {
 export default async function AddressesPage() {
   const [state, cookie] = await Promise.all([getAccount(), getDeliveryCookie()])
 
-  if (state.kind === "pending")   return <div className="band-tight"><AccountPending /></div>
-  if (state.kind === "suspended") return <div className="band-tight"><AccountSuspended message={state.message} /></div>
-  if (state.kind === "error")     return <div className="band-tight"><AccountError message={state.message} /></div>
+  if (state.kind !== "ok") return <AccountUnavailable state={state} />
 
   const { addresses, markets } = state.session
 

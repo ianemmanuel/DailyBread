@@ -19,9 +19,6 @@ exports[`admin route manifest > matches the pinned route → permission manifest
   "GET /merchants/profiles  merchants:profiles:read",
   "GET /merchants/profiles/export  merchants:profiles:read",
   "GET /merchants/profiles/:merchantId  merchants:profiles:read",
-  "GET /customers/accounts/:customerId  customers:profiles:read",
-  "POST /customers/accounts/:customerId/suspend  customers:accounts:suspend",
-  "POST /customers/accounts/:customerId/reinstate  customers:accounts:reinstate",
   "GET /countries/insights/onboarding  settings:geography:read",
   "GET /countries/:countryRef/merchants  settings:geography:read",
   "GET /countries/:countryRef/merchant-types  settings:geography:read",
@@ -116,6 +113,5 @@ exports[`admin route manifest > matches the pinned route → permission manifest
   "GET /kpis/cities  settings:geography:read",
   "GET /kpis/merchants  settings:geography:read",
   "GET /kpis/outlets  settings:geography:read",
-  "GET /kpis/customers  settings:geography:read",
 ]
 `;
