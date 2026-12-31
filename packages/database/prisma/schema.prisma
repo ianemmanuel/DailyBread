@@ -288,15 +288,19 @@ model AuditLog {
   metadata    Json?
   createdAt   DateTime @default(now())
   //* The acting merchant user, for a write a merchant made (Go backend,
-  //* merchant PLAN I-1). At most one of adminUserId / merchantUserId is set
-  //* (CHECK "AuditLog_one_actor_check"); neither = a system action.
+  //* merchant PLAN I-1). At most one of the three actors is set
+  //* (CHECK "AuditLog_one_actor_check"); none = a system action.
   merchantUserId String?
+  //* The acting customer, for a change they made to their own account (Go backend).
+  consumerAccountId String?
 
-  adminUser    AdminUser?    @relation(fields: [adminUserId], references: [id])
-  merchantUser MerchantUser? @relation(fields: [merchantUserId], references: [id])
+  adminUser       AdminUser?       @relation(fields: [adminUserId], references: [id])
+  merchantUser    MerchantUser?    @relation(fields: [merchantUserId], references: [id])
+  consumerAccount ConsumerAccount? @relation(fields: [consumerAccountId], references: [id])
 
   @@index([adminUserId, createdAt])
   @@index([merchantUserId, createdAt])
+  @@index([consumerAccountId, createdAt])
   @@index([action, createdAt])
   @@index([entityType, entityId])
   @@index([createdAt])
@@ -313,6 +317,7 @@ model AuditLogArchive {
   id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   adminUserId String?
   merchantUserId String?
+  consumerAccountId String?
   action      String
   entityType  String
   entityId    String?
@@ -3410,24 +3415,46 @@ model ConsumerAccount {
   //* Unique among accounts that are not DELETED: partial index
   //* "ConsumerAccount_email_active_key" (Go backend, ADR-0006 §6).
   email            String
+  //* Whether Clerk had verified the email when it last told the Go backend of it.
+  emailVerified    Boolean        @default(false)
+  //* DailyBread's own (the customer edits them; Clerk gives them once, at sign-up).
+  //* Either may be missing: neither is ever required.
+  firstName        String?
+  lastName         String?
+  //* The name as it was kept before there were two. Nothing writes it any more; it
+  //* is the original of one that could not be told apart safely.
   fullName         String?
+  //* Contact information. Nobody has verified it.
   phone            String?
+  //* A first-address hint, never authority. The one column here Express writes.
   countryId        String?
   status           ConsumerStatus @default(ACTIVE)
   suspendedAt      DateTime?
+  //* Internal: never sent to the customer.
   suspensionReason String?
+  //* What a new account with the same verified email is held back by (Go backend,
+  //* docs/customer/customer.md). Partial index "ConsumerAccount_suspendedEmail_idx".
+  suspendedEmail         String?
+  suspendedEmailVerified Boolean @default(false)
+  recreatedFromId        String?
   deletedAt        DateTime?
   //* Clerk's updated_at of the last webhook event applied (Go backend writes it).
   clerkUpdatedAt   DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @default(now()) @updatedAt
 
-  addresses ConsumerAddress[]
-  markets   ConsumerMarket[]
+  addresses     ConsumerAddress[]
+  markets       ConsumerMarket[]
+  auditLogs     AuditLog[]
+  recreatedFrom ConsumerAccount?  @relation("RecreatedAccount", fields: [recreatedFromId], references: [id], onDelete: SetNull)
+  recreatedAs   ConsumerAccount[] @relation("RecreatedAccount")
 
   @@index([externalAuthId])
   @@index([email])
   @@index([status])
+  @@index([createdAt])
+  @@index([phone])
+  @@index([recreatedFromId])
 }
 
 //* A saved DELIVERY DESTINATION, and the only durable customer location in the

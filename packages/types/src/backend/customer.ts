@@ -75,7 +75,8 @@ export interface AuthenticatedCustomerRequest extends Request {
   customerClerkUserId: string
 }
 
-/** After loadCustomerContext: `customer` is always present. */
+/** After loadCustomerContext: `customer` is always present, and ACTIVE. Only who
+ *  they are: the profile is the Go backend's. */
 export interface CustomerRequest extends Request {
-  customer: CustomerAccount
+  customer: Pick<CustomerAccount, "id">
 }

@@ -87,7 +87,7 @@ async function main() {
   const draft = await insertMarket({ id: `${MARKER}-area-d`, countryId: country.id, publicName: "ZZ Draft",
     timezone: TZ, boundary: rect(-139, -138, -30, -29), zones: [], draft: true })
   const customer = await prisma.consumerAccount.create({
-    data: { externalAuthId: `${MARKER}-auth-1`, email: `${MARKER}-one@example.test`, fullName: "ZZ Smoke One" },
+    data: { externalAuthId: `${MARKER}-auth-1`, email: `${MARKER}-one@example.test`, firstName: "ZZ Smoke", lastName: "One" },
   })
 
   try {

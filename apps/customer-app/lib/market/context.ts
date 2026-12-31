@@ -34,7 +34,7 @@ import { resolveMarketChoice, type ResolvedChoice, type ResolvedTarget } from ".
  * THIS market narrows anything; which kitchens reach it is the feed's answer.
  */
 
-export type AccountStatus = "anonymous" | "ok" | "pending" | "suspended" | "error"
+export type AccountStatus = "anonymous" | "ok" | "pending" | "suspended" | "deleted" | "error"
 
 export interface MarketContext {
   market : CityMarket

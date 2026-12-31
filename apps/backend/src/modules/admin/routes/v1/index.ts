@@ -1,7 +1,6 @@
 import { Router } from "express"
 import authRouter from "./admin.auth.routes"
 import merchantsRouter from "./admin.merchant.routes"
-import customersRouter from "./admin.customer.routes"
 import countriesRouter from "./admin.country.routes"
 import kpiRouter from "./admin.kpi.routes"
 import merchantTypesRouter from "./admin.merchantType.routes"
@@ -22,7 +21,6 @@ export const ADMIN_V1_MOUNTS: ReadonlyArray<readonly [path: string, router: Rout
 
   ["/auth", authRouter],
   ["/merchants", merchantsRouter],
-  ["/customers", customersRouter],
   ["/countries", countriesRouter],
   ["/merchant-types", merchantTypesRouter],
   ["/audit", auditRouter],

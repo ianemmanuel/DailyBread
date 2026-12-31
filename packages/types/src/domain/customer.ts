@@ -16,10 +16,26 @@ import type { MenuItemUnavailableReason, QuoteProblemCode, QuoteReview } from ".
 export interface CustomerAccount {
   id       : string
   email    : string
+  /** DailyBread's own names. Either may be missing, and neither is required. */
+  firstName: string | null
+  lastName : string | null
+  /** A name from before there were two, as it was given. Read only: it is what
+   *  to show until the customer completes the two. */
   fullName : string | null
+  /** With its country code (E.164). Contact information: nobody has verified it. */
   phone    : string | null
   countryId: string | null
   status   : ConsumerStatus
+  /** The version PATCH /me expects back. */
+  updatedAt: string
+}
+
+/** PATCH /customer/v1/me (Go backend). What is left out stays; null or "" clears. */
+export interface UpdateCustomerProfile {
+  firstName?: string | null
+  lastName? : string | null
+  phone?    : string | null
+  expectedUpdatedAt: string
 }
 
 export interface CustomerSessionData {

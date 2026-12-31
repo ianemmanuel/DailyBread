@@ -2,8 +2,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight, MapPin } from "lucide-react"
 
-import { AccountError, AccountPending, AccountSuspended } from "@/components/account/AccountStates"
+import { AccountUnavailable } from "@/components/account/AccountStates"
 import { AddressSummary } from "@/components/account/AddressSummary"
+import { ProfileForm } from "@/components/account/ProfileForm"
 import { YourCities } from "@/components/account/YourCities"
 import { Button } from "@/components/ui/button"
 import { getAccount } from "@/lib/data/account"
@@ -15,10 +16,8 @@ import { getAccount } from "@/lib/data/account"
  * and returned here afterwards; this page never renders a signed-out state and
  * does not need to.
  *
- * It is deliberately thin. Editing a name and phone number is not what an
- * account page is FOR at this stage — a customer comes here to check where
- * their food goes, which is the address book. Profile editing exists on the
- * backend (`PATCH /me`) and can be added when there is a reason.
+ * Who they are (their names and phone, which DailyBread keeps) and where their
+ * food goes. The email, password and devices are Clerk's, in its own menu.
  *
  * Dynamic by nature: it reads a token, so it is `ƒ` and `no-store`. That is
  * contained to this subtree — nothing here touches the root layout, so the
@@ -34,20 +33,25 @@ export const metadata: Metadata = {
 export default async function AccountPage() {
   const state = await getAccount()
 
-  if (state.kind === "pending")   return <div className="band-tight"><AccountPending /></div>
-  if (state.kind === "suspended") return <div className="band-tight"><AccountSuspended message={state.message} /></div>
-  if (state.kind === "error")     return <div className="band-tight"><AccountError message={state.message} /></div>
+  if (state.kind !== "ok") return <AccountUnavailable state={state} />
 
   const { customer, addresses, markets } = state.session
+  const name = customer.firstName ?? customer.fullName
 
   return (
     <div className="band-tight space-y-8">
       <header className="space-y-2">
         <h1 className="heading-xl text-balance">
-          {customer.fullName ? `Hello, ${customer.fullName.split(" ")[0]}` : "Your account"}
+          {/* A name from before there were two is said whole, never cut in half. */}
+          {name ? `Hello, ${name}` : "Your account"}
         </h1>
         <p className="lede">{customer.email}</p>
       </header>
+
+      <section aria-labelledby="account-details-title" className="space-y-4">
+        <h2 id="account-details-title" className="heading-lg">Your details</h2>
+        <ProfileForm profile={customer} />
+      </section>
 
       {markets.length > 0 && (
         <section aria-labelledby="account-cities-title" className="space-y-4">

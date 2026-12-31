@@ -11,6 +11,7 @@
 export type {
   // Identity
   CustomerAccount,
+  UpdateCustomerProfile,
   CustomerSessionData,
   CustomerMarket,
   CustomerMarketsResult,

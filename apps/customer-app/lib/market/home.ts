@@ -24,13 +24,13 @@ export interface HomeMarket {
   isDefault: boolean
 }
 
-export async function resolveHomeMarket(): Promise<{ home: HomeMarket | null; suspended: boolean }> {
+export async function resolveHomeMarket(): Promise<{ home: HomeMarket | null; barred: boolean }> {
   const [account, markets, last] = await Promise.all([
     getAccountIfSignedIn(),
     getMarketsSafe(),
     getLastMarket(),
   ])
-  if (account.kind === "suspended") return { home: null, suspended: true }
+  if (account.kind === "suspended" || account.kind === "deleted") return { home: null, barred: true }
 
   const operating = new Map(
     markets.flatMap((market) => market.cities.map((city) => [city.slug, city.name] as const)),
@@ -39,11 +39,11 @@ export async function resolveHomeMarket(): Promise<{ home: HomeMarket | null; su
   const defaultSlug = account.kind === "ok" ? account.session.defaultMarketSlug : null
   const defaultName = defaultSlug ? operating.get(defaultSlug) : undefined
   if (defaultSlug && defaultName) {
-    return { home: { slug: defaultSlug, name: defaultName, isDefault: true }, suspended: false }
+    return { home: { slug: defaultSlug, name: defaultName, isDefault: true }, barred: false }
   }
 
   const lastName = last ? operating.get(last.slug) : undefined
-  if (last && lastName) return { home: { slug: last.slug, name: lastName, isDefault: false }, suspended: false }
+  if (last && lastName) return { home: { slug: last.slug, name: lastName, isDefault: false }, barred: false }
 
-  return { home: null, suspended: false }
+  return { home: null, barred: false }
 }

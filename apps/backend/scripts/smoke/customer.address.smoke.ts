@@ -204,10 +204,10 @@ async function main() {
   await insertOrderingRestriction(`${MARKER}-restriction-d`, countryOne.id, rect(-144, -143.5, -30, -29))
 
   const customer = await prisma.consumerAccount.create({
-    data: { externalAuthId: `${MARKER}-auth-1`, email: `${MARKER}-one@example.test`, fullName: "ZZ Smoke One" },
+    data: { externalAuthId: `${MARKER}-auth-1`, email: `${MARKER}-one@example.test`, firstName: "ZZ Smoke", lastName: "One" },
   })
   const stranger = await prisma.consumerAccount.create({
-    data: { externalAuthId: `${MARKER}-auth-2`, email: `${MARKER}-two@example.test`, fullName: "ZZ Smoke Two" },
+    data: { externalAuthId: `${MARKER}-auth-2`, email: `${MARKER}-two@example.test`, firstName: "ZZ Smoke", lastName: "Two" },
   })
 
   try {

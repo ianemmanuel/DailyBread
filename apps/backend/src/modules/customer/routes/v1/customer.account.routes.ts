@@ -1,8 +1,6 @@
 import { Router } from "express"
 import { customerAuthChain } from "../../middlewares"
 import {
-  handleGetSession,
-  handleUpdateProfile,
   handleListAddresses,
   handleCreateAddress,
   handleUpdateAddress,
@@ -12,7 +10,8 @@ import {
 } from "../../controllers/customer.account.controller"
 
 /*
- * SIGNED IN. The customer's own account and address book.
+ * SIGNED IN. The customer's address book and chosen markets. Who they are (the
+ * session and /me) is the Go backend's.
  *
  * The REQUIRED chain, unlike the discovery routes: this is the customer's own
  * data, so there is no anonymous reading of it.
@@ -20,13 +19,6 @@ import {
 const accountRouter: Router = Router()
 
 accountRouter.use(...customerAuthChain)
-
-//* Who am I, my addresses, and which one to anchor discovery on. One call so
-//* the first screen can render without a second round trip.
-accountRouter.get("/auth/session", handleGetSession)
-
-//* Name and phone only. Email belongs to Clerk and arrives via user.updated.
-accountRouter.patch("/me", handleUpdateProfile)
 
 accountRouter.get ("/addresses", handleListAddresses)
 accountRouter.post("/addresses", handleCreateAddress)

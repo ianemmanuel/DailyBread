@@ -1,48 +1,22 @@
 import { Request, Response, NextFunction } from "express"
 import { prisma, ConsumerStatus } from "@repo/db"
-import type {
-  AuthenticatedCustomerRequest,
-  CustomerRequest,
-  CustomerAccount,
-} from "@repo/types/backend"
-import type { ConsumerStatus as DomainConsumerStatus } from "@repo/types/enums"
+import type { AuthenticatedCustomerRequest, CustomerRequest } from "@repo/types/backend"
 
+import { env } from "@/env"
 import { ApiError } from "@/errors/ApiError"
 import { HttpStatus } from "@/constants/httpStatus"
 import { logger } from "@/lib/pino/logger"
 
 const authLog = logger.child({ module: "auth:customer" })
 
-const ACCOUNT_SELECT = {
-  id: true, email: true, fullName: true, phone: true,
-  countryId: true, status: true, deletedAt: true, suspensionReason: true,
-} as const
-
-interface AccountRow {
-  id       : string
-  email    : string
-  fullName : string | null
-  phone    : string | null
-  countryId: string | null
-  status   : ConsumerStatus
-  deletedAt: Date | null
-  suspensionReason: string | null
-}
-
 /*
- * Prisma's generated enums and @repo/types' hand-declared ones are nominally
- * distinct even with identical values. Cast once, at this exact boundary, the
- * same way loadMerchantContext does.
+ * What a suspended customer is told: that they are, and who to ask. Never why:
+ * the reason is internal, so it is not even read here. Word for word the Go
+ * backend's (its iam/internal/realms/customer, ErrSuspended).
  */
-function toDomain(row: AccountRow): CustomerAccount {
-  return {
-    id       : row.id,
-    email    : row.email,
-    fullName : row.fullName,
-    phone    : row.phone,
-    countryId: row.countryId,
-    status   : row.status as unknown as DomainConsumerStatus,
-  }
+export function suspendedMessage(supportEmail: string | undefined): string {
+  return "Your DailyBread account is suspended. If you think this is a mistake, " +
+    `contact ${supportEmail || "DailyBread support"}.`
 }
 
 /*
@@ -67,7 +41,7 @@ export async function loadCustomerContext(req: Request, _res: Response, next: Ne
 
   const account = await prisma.consumerAccount.findUnique({
     where : { externalAuthId: customerClerkUserId },
-    select: ACCOUNT_SELECT,
+    select: { id: true, status: true, deletedAt: true },
   })
 
   /*
@@ -97,11 +71,11 @@ export async function loadCustomerContext(req: Request, _res: Response, next: Ne
     authLog.warn({ consumerId: account.id }, "Blocked request — customer suspended")
     return next(new ApiError(
       HttpStatus.FORBIDDEN,
-      account.suspensionReason ?? "This account has been suspended.",
+      suspendedMessage(env.CUSTOMER_SUPPORT_EMAIL),
       "CUSTOMER_SUSPENDED",
     ))
   }
 
-  ;(req as CustomerRequest).customer = toDomain(account)
+  ;(req as CustomerRequest).customer = { id: account.id }
   next()
 }

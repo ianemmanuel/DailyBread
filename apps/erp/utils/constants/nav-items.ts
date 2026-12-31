@@ -191,7 +191,7 @@ export const navSections: NavSection[] = [
     title: "Operations",
     items: [
       { label: "Orders",     href: "/orders",     icon: ShoppingBag },
-      { label: "Customers",  href: "/customers",  icon: Users },
+      { label: "Customers",  href: "/customers",  icon: Users, requiredPermission: AdminPermissions.CUSTOMERS_PROFILES_READ },
       { label: "Meal Plans", href: "/meal-plans", icon: UtensilsCrossed },
       { label: "Deliveries", href: "/deliveries", icon: Truck },
     ],

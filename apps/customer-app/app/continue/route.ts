@@ -12,7 +12,7 @@ import { resolveHomeMarket } from "@/lib/market/home"
  * `redirect_url` still wins for the in-page auth walls (saving an address),
  * because this is wired as `fallbackRedirectUrl`, never `forceRedirectUrl`.
  *
- *   suspended   → /account, which says so plainly
+ *   suspended or closed → /account, which says which plainly
  *   otherwise   → their HOME market (`resolveHomeMarket`: the account's
  *                 default city, else the market this device was last in —
  *                 the same answer the navbar's "back to your city" chip shows)
@@ -27,8 +27,8 @@ import { resolveHomeMarket } from "@/lib/market/home"
  * market delivers to is resolved on the market page from the per-city default.
  */
 export async function GET(req: NextRequest) {
-  const { home, suspended } = await resolveHomeMarket()
-  if (suspended) return NextResponse.redirect(new URL("/account", req.url))
+  const { home, barred } = await resolveHomeMarket()
+  if (barred) return NextResponse.redirect(new URL("/account", req.url))
   if (!home) return NextResponse.redirect(new URL("/city", req.url))
 
   const res = NextResponse.redirect(new URL(`/city/${home.slug}`, req.url))

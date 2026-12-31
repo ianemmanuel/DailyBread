@@ -66,7 +66,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ThemeScript />
         <ThemeProvider>
           <ClerkProvider
-            appearance={{ theme: shadcn, variables: { colorRing: "var(--ring)" } }}
+            appearance={{
+              theme    : shadcn,
+              variables: { colorRing: "var(--ring)" },
+              /* Clerk's profile section edits a name and photo DailyBread does not
+                 read: names are ours, on /account. Email, password, connected
+                 accounts and devices have their own sections and stay. */
+              elements : { profileSection__profile: { display: "none" } },
+            }}
           >
             <Navbar />
             <main id="main" className="shell flex flex-1 flex-col">

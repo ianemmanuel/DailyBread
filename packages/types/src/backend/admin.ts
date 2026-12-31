@@ -73,7 +73,6 @@ export type {
   OutletKPIs, 
   MerchantKPIs, 
   KPIResult,
-  CustomerKPIs
 } from "../domain/kpi"
 
 export type { 

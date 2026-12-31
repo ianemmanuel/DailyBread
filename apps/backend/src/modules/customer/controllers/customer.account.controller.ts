@@ -1,7 +1,6 @@
 import type { Request, RequestHandler } from "express"
 import type { CustomerRequest } from "@repo/types/backend"
 import { sendSuccess } from "@/helpers/api-response/response"
-import { getCustomerSession, updateCustomerProfile } from "../services/customer.account.service"
 import {
   listAddresses, createAddress, updateAddress, setDefaultAddress, deleteAddress,
 } from "../services/customer.address.service"
@@ -21,25 +20,6 @@ import { selectMarket } from "../services/customer.market.service"
 
 function customerOf(req: Request) {
   return (req as CustomerRequest).customer
-}
-
-//* GET /customer/v1/auth/session
-export const handleGetSession: RequestHandler = async (req, res, next) => {
-  try {
-    return sendSuccess(res, await getCustomerSession(customerOf(req)), "Session fetched")
-  } catch (err) { next(err) }
-}
-
-//* PATCH /customer/v1/me
-export const handleUpdateProfile: RequestHandler = async (req, res, next) => {
-  try {
-    const body = req.body as Record<string, unknown> | undefined
-    const updated = await updateCustomerProfile(customerOf(req).id, {
-      fullName: body?.fullName as string | null | undefined,
-      phone   : body?.phone as string | null | undefined,
-    })
-    return sendSuccess(res, updated, "Profile updated")
-  } catch (err) { next(err) }
 }
 
 //* GET /customer/v1/addresses

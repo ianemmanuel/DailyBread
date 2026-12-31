@@ -1,8 +1,11 @@
 /**
- * Customer module — the customer's own account.
+ * Customer module — the customer's address book and chosen markets.
  *
- * Owns: the consumer identity (ConsumerAccount), the address book
- * (ConsumerAddress) and the chosen markets (ConsumerMarket). It also serves two
+ * Owns ConsumerAddress and ConsumerMarket until Customer Management Part 2. The
+ * account itself (names, phone, suspension, the ERP's customers) is the Go
+ * backend's since Part 1 (its docs/customer/customer.md): here it is read, to
+ * refuse whoever may not use it, and only `countryId` is written, with a first
+ * address (modules/admin/customer-writes.guard.test.ts). It also serves two
  * public lists: cuisines and the hero promotions. It has no admin surface.
  *
  * What customers browse, open and are quoted is the Go backend's storefront

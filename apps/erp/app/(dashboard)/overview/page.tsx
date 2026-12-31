@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { auth } from "@clerk/nextjs/server"
+import Link from "next/link"
 import { redirect } from "next/navigation"
 import {
   TrendingUp,
@@ -19,7 +20,9 @@ import {
   Eye,
 } from "lucide-react"
 import { ScopeDisplay } from "@/components/dashboard/overview/ScopedDisplay"
-import type { AdminSessionData, ApiSuccess } from "@repo/types/admin-app"
+import { adminFetch } from "@/lib/api"
+import type { CustomerSummary } from "@/types"
+import { AdminPermissions, type AdminSessionData, type ApiSuccess } from "@repo/types/admin-app"
 
 export const metadata: Metadata = { title: "Overview" }
 
@@ -40,14 +43,6 @@ const MOCK_STATS = [
     trend: "up" as const,
     period: "vs last month",
     icon: TrendingUp,
-  },
-  {
-    label: "Active Customers",
-    value: "9,842",
-    change: "+8.3%",
-    trend: "up" as const,
-    period: "this month",
-    icon: Users,
   },
   {
     label: "Active Merchants",
@@ -73,10 +68,10 @@ const MOCK_ORDER_STATUS = {
 }
 
 const MOCK_RECENT_ORDERS = [
-  { id: "#ORD-2547", customer: "Esther Johnson", restaurant: "Green Bowl Kitchen", amount: "₦12,450", status: "preparing", time: "2 min ago" },
-  { id: "#ORD-2546", customer: "Michael Adeyemi", restaurant: "Protein Plus Cafe", amount: "₦8,750", status: "delivering", time: "15 min ago" },
-  { id: "#ORD-2545", customer: "Sarah Williams", restaurant: "Classic Balance", amount: "₦15,200", status: "delivered", time: "32 min ago" },
-  { id: "#ORD-2543", customer: "David Benson", restaurant: "Vegan Delight", amount: "₦9,600", status: "preparing", time: "45 min ago" },
+  { id: "#ORD-2547", restaurant: "Green Bowl Kitchen", amount: "₦12,450", status: "preparing", time: "2 min ago" },
+  { id: "#ORD-2546", restaurant: "Protein Plus Cafe", amount: "₦8,750", status: "delivering", time: "15 min ago" },
+  { id: "#ORD-2545", restaurant: "Classic Balance", amount: "₦15,200", status: "delivered", time: "32 min ago" },
+  { id: "#ORD-2543", restaurant: "Vegan Delight", amount: "₦9,600", status: "preparing", time: "45 min ago" },
 ]
 
 const MOCK_TOP_MEAL_PLANS = [
@@ -89,8 +84,8 @@ const MOCK_TOP_MEAL_PLANS = [
 
 const MOCK_RECENT_ACTIVITY = [
   { type: "merchant", message: "New merchant registered", detail: "Green Bowl Kitchens", time: "2 min ago", icon: Users },
-  { type: "order", message: "Order #ORD-2547 received", detail: "Esther Johnson", time: "2 min ago", icon: ShoppingBag },
-  { type: "payment", message: "Payment received", detail: "₦12,450 from Michael Adeyemi", time: "15 min ago", icon: TrendingUp },
+  { type: "order", message: "Order #ORD-2547 received", detail: "Green Bowl Kitchen", time: "2 min ago", icon: ShoppingBag },
+  { type: "payment", message: "Payment received", detail: "₦12,450", time: "15 min ago", icon: TrendingUp },
   { type: "update", message: "Meal plan updated", detail: "Protein Plus Plan", time: "1 hr ago", icon: Package },
   { type: "review", message: "New review received", detail: "★★★★★ 4.5", time: "2 hr ago", icon: Eye },
 ]
@@ -263,6 +258,12 @@ export default async function OverviewPage() {
 
   const { data: session }: ApiSuccess<AdminSessionData> = await res.json()
 
+  // The one real figure among these: the customers this admin's area reaches.
+  const seesCustomers = session.permissions.includes(AdminPermissions.CUSTOMERS_PROFILES_READ)
+  const customers = seesCustomers
+    ? await adminFetch<CustomerSummary>("/admin/v1/customers/summary", { cache: "no-store" }).catch(() => null)
+    : null
+
   const first = session.firstName?.trim() ?? ""
   const greetingName = first || "Admin"
   const hour = new Date().getHours()
@@ -339,6 +340,28 @@ export default async function OverviewPage() {
             </div>
           )
         })}
+
+        {seesCustomers && (
+          <Link
+            href="/customers"
+            className="rounded-xl border p-5 transition-all duration-200 hover:shadow-md"
+            style={{ backgroundColor: "var(--card)", borderColor: "var(--border)" }}
+          >
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl"
+              style={{ backgroundColor: "color-mix(in oklch, var(--primary) 10%, transparent)" }}
+            >
+              <Users className="h-5 w-5" style={{ color: "var(--primary)" }} />
+            </div>
+            <p className="mt-4 text-2xl font-bold tracking-tight" style={{ color: "var(--foreground)" }}>
+              {customers ? customers.active.toLocaleString() : "—"}
+            </p>
+            <p className="mt-0.5 text-sm" style={{ color: "var(--muted-foreground)" }}>Active Customers</p>
+            <p className="mt-2 text-xs" style={{ color: "var(--muted-foreground)", opacity: 0.6 }}>
+              {customers ? `${customers.joinedLast30Days.toLocaleString()} joined in the last 30 days` : "Couldn't load this just now"}
+            </p>
+          </Link>
+        )}
       </div>
 
       {/* ── Main grid: sales chart + order status ── */}
@@ -443,15 +466,12 @@ export default async function OverviewPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-2">
                     <p className="truncate text-sm font-semibold" style={{ color: "var(--foreground)" }}>
-                      {order.customer}
+                      {order.restaurant}
                     </p>
                     <span className="hidden font-mono text-[10px] sm:inline" style={{ color: "var(--muted-foreground)", opacity: 0.5 }}>
                       {order.id}
                     </span>
                   </div>
-                  <p className="truncate text-xs" style={{ color: "var(--muted-foreground)" }}>
-                    {order.restaurant}
-                  </p>
                 </div>
 
                 <div className="flex shrink-0 flex-col items-end gap-2">
