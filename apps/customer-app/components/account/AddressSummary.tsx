@@ -86,6 +86,11 @@ export function AddressLine({
               .filter(Boolean)
               .join(", ")}
           </p>
+          {address.deliveryInstructions && (
+            <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
+              <span className="font-medium text-foreground">For the rider:</span> {address.deliveryInstructions}
+            </p>
+          )}
         </div>
 
         {isDefault && (

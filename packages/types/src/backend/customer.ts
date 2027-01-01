@@ -1,8 +1,5 @@
 //* src/backend/customer.ts
-//! NEVER import this file in frontend apps — it depends on Express types.
-
-import type { Request } from "express"
-import type { CustomerAccount } from "../domain/customer"
+//! For the Express backend. Frontend apps import ../frontend/customer.ts.
 
 export type {
   CustomerAccount,
@@ -69,14 +66,3 @@ export {
   QuoteProblemCode,
   QuoteReview,
 } from "../enums/customer"
-
-/** After verifyCustomerToken — identity only, no database read yet. */
-export interface AuthenticatedCustomerRequest extends Request {
-  customerClerkUserId: string
-}
-
-/** After loadCustomerContext: `customer` is always present, and ACTIVE. Only who
- *  they are: the profile is the Go backend's. */
-export interface CustomerRequest extends Request {
-  customer: Pick<CustomerAccount, "id">
-}

@@ -17,8 +17,8 @@ import { z } from "zod"
  *
  * ── Client validation tells someone EARLY; it never decides ────────────────
  *
- * Every limit here mirrors the backend's own (`text(...)` in
- * customer.address.service.ts: 40 / 200 / 200 / 100 / 20). The value of
+ * Every limit here mirrors the Go backend's own (its
+ * customer/internal/places/input.go: 40 / 200 / 200 / 100 / 20 / 300). The value of
  * duplicating them is a message under the field instead of a round trip; the
  * backend re-checks all of it, and a crafted request meets exactly the same
  * limits.
@@ -54,6 +54,26 @@ export const addressFormSchema = z.object({
     .trim()
     .max(20, "That does not look like a postal code.")
     .optional(),
+
+  deliveryInstructions: z
+    .string()
+    .trim()
+    .max(300, "Keep it to 300 characters or fewer.")
+    .optional(),
 })
 
 export type AddressFormValues = z.infer<typeof addressFormSchema>
+
+/** The form and the pin as the API takes them: what was left empty is sent as nothing. */
+export function addressBody(values: AddressFormValues, pin: { latitude: number; longitude: number }) {
+  return {
+    label               : values.label || null,
+    addressLine1        : values.addressLine1,
+    addressLine2        : values.addressLine2 || null,
+    city                : values.city,
+    postalCode          : values.postalCode || null,
+    deliveryInstructions: values.deliveryInstructions || null,
+    latitude            : pin.latitude,
+    longitude           : pin.longitude,
+  }
+}

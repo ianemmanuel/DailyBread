@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation"
 import { AdminPermissions } from "@repo/types/admin-app"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
+import { getScopeTier } from "@/lib/auth/scope-tier"
 import { customerName, eventActor, eventTitle } from "@/lib/customers"
 import { BackButton } from "@/components/shared/BackButton"
 import { FetchError } from "@/components/shared/FetchError"
@@ -43,6 +44,8 @@ export default async function CustomerPage({ params, searchParams }: Props) {
   if (!c) notFound()
 
   const name = customerName(c)
+  // The server answers for the admin's own area only, so the figures say so.
+  const within = getScopeTier(session) === "GLOBAL" ? "" : " in your area"
   const details: [string, string][] = [
     ["First name", c.firstName ?? "—"],
     ["Last name", c.lastName ?? "—"],
@@ -51,7 +54,8 @@ export default async function CustomerPage({ params, searchParams }: Props) {
     ["Phone", c.phone ? `${c.phone} (not verified)` : "—"],
     ["Joined", when(c.createdAt)],
     ["Last changed", when(c.updatedAt)],
-    ["Markets chosen", c.markets.map((m) => m.name).join(", ") || "—"],
+    [`Markets${within}`, c.markets.map((m) => m.name).join(", ") || "—"],
+    [`Saved addresses${within}`, String(c.savedAddressCount)],
   ]
 
   return (

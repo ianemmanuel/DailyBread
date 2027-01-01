@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
         addressLine2: body.addressLine2,
         city        : body.city,
         postalCode  : body.postalCode,
+        deliveryInstructions: body.deliveryInstructions,
         latitude    : body.latitude,
         longitude   : body.longitude,
         isDefault   : body.isDefault === true,

@@ -24,7 +24,6 @@ export interface CustomerAccount {
   fullName : string | null
   /** With its country code (E.164). Contact information: nobody has verified it. */
   phone    : string | null
-  countryId: string | null
   status   : ConsumerStatus
   /** The version PATCH /me expects back. */
   updatedAt: string
@@ -55,7 +54,7 @@ export interface CustomerSessionData {
 
 /**
  * One of the customer's markets ("Your cities" in the app), with its defaults
- * already resolved by the backend (customer.markets.ts). The frontend never
+ * already resolved by the backend. The frontend never
  * re-derives any of it. A market is a listed MarketplaceArea (Go ADR-0003
  * decision 1), never a City: `slug` is the `/city/[slug]` segment and the key
  * of the delivery cookie.
@@ -69,15 +68,20 @@ export interface CustomerMarket {
   /** The customer's default market — exactly one market has it whenever the
    *  list is non-empty. */
   isDefault        : boolean
+  /** They chose it themselves ("Add to your cities", "Make default city"). False:
+   *  it is listed only because they have an address in it, and goes with the last. */
+  isChosen         : boolean
   /** This market's default delivery address, validated against where each
    *  pin is placed today. Null only when the market holds no address. */
   defaultAddressId : string | null
   addressCount     : number
-  /** When the customer last chose this market. Null for a market known only
-   *  because an address is placed in it. */
+  /** When the customer last chose this market or saved an address in it. */
   lastSelectedAt   : string | null
 }
 
+/** PUT /customer/v1/markets/{slug}: an explicit choice, never a page being looked at.
+ *  DELETE on the same path takes it back (409 MARKET_HAS_ADDRESSES while an address is
+ *  saved there). Both answer CustomerMarketsResult. */
 export interface SelectCustomerMarketRequest {
   /** Also make this the default market. Never implied by selecting. */
   isDefault?: boolean
@@ -110,6 +114,8 @@ export interface CustomerAddress {
    *  is `serviceability.marketName`, resolved from the pin. */
   city        : string
   postalCode  : string | null
+  /** For whoever delivers. */
+  deliveryInstructions: string | null
   /** Derived from the pin by the server, never echoed back from the request. */
   countryId   : string
   latitude    : number
@@ -118,6 +124,8 @@ export interface CustomerAddress {
    *  Defaults are per market — one in Nairobi, another in Mombasa. */
   isDefault   : boolean
   createdAt   : string
+  /** The version an edit sends back. */
+  updatedAt   : string
   /** Resolved on every READ, never stored: geography changes when an admin
    *  edits an area, a zone or a restriction, so a saved verdict would go
    *  quietly stale. Always present, because an address without a pin can no
@@ -134,12 +142,20 @@ export interface UpsertCustomerAddressRequest {
   /** For printing only; it does not decide the address's geography. */
   city         : string
   postalCode?  : string | null
+  /** At most 300 characters. */
+  deliveryInstructions?: string | null
   /** OPTIONAL, and only ever a cross-check. The server derives the country
    *  from the coordinates; a supplied id that disagrees is rejected. */
   countryId?   : string | null
   latitude     : number
   longitude    : number
   isDefault?   : boolean
+}
+
+/** PUT /customer/v1/addresses/{id}: the whole address as it is to be, and the
+ *  `updatedAt` it was changed from (409 ADDRESS_CHANGED when that is not the latest). */
+export interface UpdateCustomerAddressRequest extends UpsertCustomerAddressRequest {
+  expectedUpdatedAt: string
 }
 
 // ─── Serviceability ──────────────────────────────────────────────────────────

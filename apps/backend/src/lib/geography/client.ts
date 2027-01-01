@@ -18,8 +18,8 @@ import { askGo, GO_INTERNAL_TIMEOUT_MS, type GoInternalConfig, type GoUnavailabl
  * default "allowed", no cache, no retry, no rule logic of its own: a caller
  * that cannot get Go's answer must refuse or report the check as unavailable.
  *
- * Callers: the customer module (the point of a saved address, and the listed
- * markets), the meal module's outlet clocks, and marketing.
+ * Callers: the offers module's outlet clocks (point policy) and marketing (the
+ * listed markets). Customers' addresses and markets are the Go backend's own.
  */
 
 export const GEOGRAPHY_TIMEOUT_MS = GO_INTERNAL_TIMEOUT_MS
@@ -91,8 +91,7 @@ const pointPolicyResponse = z.object({
   }).strict()),
 }).strict()
 
-/** A listed market as Customer Management keys a customer's chosen markets
- *  (ConsumerMarket) by it: the area id, slug, public name and country. */
+/** A listed market: the area id, slug, public name and country. */
 const listedMarket = z.object({
   id       : z.string(),
   slug     : z.string(),

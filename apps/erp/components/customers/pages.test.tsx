@@ -24,7 +24,7 @@ const row = {
 }
 const detail = {
   ...row, emailVerified: true, updatedAt: row.createdAt, deletedAt: null, suspensionReason: "Repeated chargebacks", holdsBackNewAccounts: true,
-  markets: [{ id: "m1", name: "Nairobi" }], recreatedFrom: null, recreatedAs: [{ id: "c2", status: "SUSPENDED", createdAt: row.createdAt }],
+  markets: [{ id: "m1", name: "Nairobi" }], savedAddressCount: 3, recreatedFrom: null, recreatedAs: [{ id: "c2", status: "SUSPENDED", createdAt: row.createdAt }],
   capabilities: { canSuspend: false, canReinstate: true },
 }
 const history = {
@@ -86,6 +86,13 @@ describe("the customers pages", () => {
       expect(html).toContain(text)
     }
     expect(html).not.toContain(">Suspend<")
+  })
+
+  it("say how much of the customer's places they show, and nothing of an address", async () => {
+    as("GLOBAL")
+    expect(await one()).toMatch(/>Markets<\/dt><dd[^>]*>Nairobi<.*>Saved addresses<\/dt><dd[^>]*>3</)
+    as("MARKET")
+    expect(await one()).toMatch(/>Markets in your area<.*>Saved addresses in your area<\/dt><dd[^>]*>3</)
   })
 
   it("answer not found for a customer the server does not show", async () => {

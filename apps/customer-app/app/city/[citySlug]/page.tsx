@@ -3,6 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Compass, MapPin } from "lucide-react"
 
+import { AddToYourCities } from "@/components/city/AddToYourCities"
 import { AreasOfOperation } from "@/components/city/AreasOfOperation"
 import { Categories } from "@/components/home/Categories"
 import { CtaBand } from "@/components/home/CtaBand"
@@ -89,6 +90,7 @@ export default async function CityPage({
                 </Link>
               </Button>
             )}
+            {scope.context.canAdd && <AddToYourCities citySlug={city.slug} cityName={city.name} />}
           </>
         }
       />

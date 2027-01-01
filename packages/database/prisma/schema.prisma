@@ -441,6 +441,7 @@ model Country {
   outletReadinessPolicies OutletReadinessPolicy[]
   allergens               AllergenCountry[]
   allergenReviews         CountryAllergenReview[]
+  customerAddresses       ConsumerAddress[]
 
   @@index([status])
   @@index([slug])
@@ -3426,8 +3427,6 @@ model ConsumerAccount {
   fullName         String?
   //* Contact information. Nobody has verified it.
   phone            String?
-  //* A first-address hint, never authority. The one column here Express writes.
-  countryId        String?
   status           ConsumerStatus @default(ACTIVE)
   suspendedAt      DateTime?
   //* Internal: never sent to the customer.
@@ -3475,6 +3474,8 @@ model ConsumerAddress {
   //* wrong with nothing to refresh it (principle 4).
   city              String
   postalCode        String?
+  //* For whoever delivers, as the customer wrote it. At most 300 characters.
+  deliveryInstructions String?
   //* DERIVED from the pin at write time, never taken from the client. A
   //* supplied country that disagrees with the coordinates is rejected outright
   //* rather than silently corrected.
@@ -3485,24 +3486,32 @@ model ConsumerAddress {
   latitude          Float
   longitude         Float
   createdAt         DateTime @default(now())
+  //* The version an edit says it was made from.
   updatedAt         DateTime @default(now()) @updatedAt
 
   consumer          ConsumerAccount  @relation(fields: [consumerAccountId], references: [id], onDelete: Cascade)
-  /// The markets that use this address as their default. Deleting the address
-  /// clears those pointers (SetNull) rather than failing.
+  country           Country          @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  /// The markets that use this address as their default. The Go backend clears those
+  /// pointers before it deletes the address (NoAction).
   defaultForMarkets ConsumerMarket[]
 
+  //* The target of ConsumerMarket's key: a default address is the same customer's.
+  @@unique([id, consumerAccountId])
   @@index([consumerAccountId])
+  @@index([countryId])
 }
 
-/// A market the customer has chosen to order in — "Your cities" in the app.
+/// One of a customer's markets — "Your cities" in the app. The Go backend writes it,
+/// and ConsumerAddress (its docs/customer/customer.md); Express neither reads nor writes them.
 /// The market is a MarketplaceArea (Go ADR-0003 decision 1), never a City.
 ///
 /// The MARKET is stored here, and nowhere on the address: an address's market
 /// is Geography's placement of its pin, re-read on every request, because a
 /// boundary redraw would make a stored one wrong with nothing to refresh it.
-/// A market row records a CHOICE the customer made (they picked this market,
-/// or saved an address in it), which a boundary redraw cannot invalidate.
+///
+/// `chosenAt` is when the customer chose the market themselves. Null: the row is only
+/// here for the default address of a market they have an address in, and it goes with
+/// the last of them. Looking at a market's page is neither.
 ///
 /// `defaultAddressId` is this market's default delivery address. It is a
 /// CLAIM, validated on read: honoured only while that address is still placed
@@ -3518,6 +3527,7 @@ model ConsumerMarket {
   isDefault         Boolean  @default(false)
   defaultAddressId  String?
   lastSelectedAt    DateTime @default(now())
+  chosenAt          DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @default(now()) @updatedAt
 
@@ -3525,7 +3535,7 @@ model ConsumerMarket {
   /// The market is a MarketplaceArea (Go ADR-0003 decision 1). Geography owns
   /// the area; this table only points at it. RESTRICT: areas retire, never delete.
   marketplaceArea MarketplaceArea  @relation(fields: [marketplaceAreaId], references: [id], onDelete: Restrict)
-  defaultAddress ConsumerAddress? @relation(fields: [defaultAddressId], references: [id], onDelete: SetNull)
+  defaultAddress ConsumerAddress? @relation(fields: [defaultAddressId, consumerAccountId], references: [id, consumerAccountId], onDelete: NoAction)
 
   @@unique([consumerAccountId, marketplaceAreaId])
   @@index([marketplaceAreaId])

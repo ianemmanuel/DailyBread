@@ -9,15 +9,13 @@ import { ClerkLoading, Show, SignInButton } from "@clerk/nextjs"
 import { AlertCircle, ArrowRight, BookmarkPlus, Check, Loader2, MapPin } from "lucide-react"
 import type { CustomerAddress } from "@repo/types/customer-app"
 
+import { AddressFields } from "@/components/location/AddressFields"
 import { Button } from "@/components/ui/button"
-import {
-  Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage,
-} from "@/components/ui/form"
-import { Input } from "@/components/ui/input"
+import { Form } from "@/components/ui/form"
 import { clientFetch } from "@/lib/api/client"
 import { customerErrorMessage } from "@/lib/api/error-copy"
 import type { PointPlace } from "@/lib/location/place"
-import { addressFormSchema, type AddressFormValues } from "@/lib/validation/address"
+import { addressBody, addressFormSchema, type AddressFormValues } from "@/lib/validation/address"
 
 /*
  * "Save this address" — the auth wall, placed where the commitment is.
@@ -87,6 +85,7 @@ export function SaveAddressPanel({
        * the pin may well be in a different city than the page. */
       city        : place.marketName ?? cityName,
       postalCode  : "",
+      deliveryInstructions: "",
     },
   })
 
@@ -95,15 +94,7 @@ export function SaveAddressPanel({
     try {
       const address = await clientFetch<CustomerAddress>("/api/account/addresses", {
         method: "POST",
-        body  : JSON.stringify({
-          label       : values.label || null,
-          addressLine1: values.addressLine1,
-          addressLine2: values.addressLine2 || null,
-          city        : values.city,
-          postalCode  : values.postalCode || null,
-          latitude    : point.latitude,
-          longitude   : point.longitude,
-        }),
+        body  : JSON.stringify(addressBody(values, point)),
       })
 
       /* Saving it also selects it: they just pinned this spot and confirmed
@@ -160,7 +151,7 @@ export function SaveAddressPanel({
             onClick={() => {
               form.reset({
                 label: "", addressLine1: "", addressLine2: "",
-                city: place.marketName ?? cityName, postalCode: "",
+                city: place.marketName ?? cityName, postalCode: "", deliveryInstructions: "",
               })
               setPhase({ step: "idle" })
             }}
@@ -209,91 +200,7 @@ export function SaveAddressPanel({
               Save this address
             </p>
 
-            <FormField
-              control={form.control}
-              name="addressLine1"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Street, building or landmark</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      placeholder="Rhapta Road, Cove Court"
-                      autoComplete="address-line1"
-                      className="h-11 text-base sm:text-sm"
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="addressLine2"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>
-                    Apartment, floor or delivery note
-                    <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      placeholder="Apartment 3B, green gate, ask for John"
-                      autoComplete="address-line2"
-                      className="h-11 text-base sm:text-sm"
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    The pin gets the rider to the building — this gets them to your door.
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="city"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        placeholder="Nairobi"
-                        autoComplete="address-level2"
-                        className="h-11 text-base sm:text-sm"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="label"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      Name it
-                      <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
-                    </FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        placeholder="Home, Work, Mum's place"
-                        className="h-11 text-base sm:text-sm"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+            <AddressFields control={form.control} />
 
             {phase.step === "error" && (
               <p role="status" className="flex items-start gap-2 text-sm text-muted-foreground">

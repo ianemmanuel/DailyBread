@@ -43,6 +43,8 @@ export interface MarketContext {
    *  first. An address in another market is never offered here. */
   addresses           : CustomerAddress[]
   cityDefaultAddressId: string | null
+  /** A signed-in customer who has not chosen this market: it can be added to theirs. */
+  canAdd              : boolean
   choice              : ResolvedChoice
 }
 
@@ -59,14 +61,15 @@ export const getMarketContext = cache(async (citySlug: string): Promise<MarketCo
     .filter((address) => address.serviceability.marketplaceAreaId === market.city.id)
   /* Per-market defaults live in the customer's markets (ConsumerMarket),
    * keyed by the same area this page is: `market.city.id` is its id. */
-  const cityDefaultAddressId =
-    session?.markets.find((m) => m.marketplaceAreaId === market.city.id)?.defaultAddressId ?? null
+  const mine = session?.markets.find((m) => m.marketplaceAreaId === market.city.id)
+  const cityDefaultAddressId = mine?.defaultAddressId ?? null
 
   return {
     market,
     account: account.kind,
     addresses,
     cityDefaultAddressId,
+    canAdd : session !== null && !mine?.isChosen,
     choice : resolveMarketChoice(cookie.markets[market.city.slug], addresses, cityDefaultAddressId),
   }
 })

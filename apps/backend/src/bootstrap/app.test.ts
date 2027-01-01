@@ -40,7 +40,14 @@ describe("bootstrap/app — the shipped middleware order", () => {
   it("protected routes still refuse without a verified token — anonymous, junk or forged", async () => {
     expect((await call("/api/merchant/v1/discounts")).status).toBe(401)
     expect((await call("/api/admin/v1/kpis", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
-    expect((await call("/api/customer/v1/account", { headers: { Authorization: "Bearer junk" } })).status).toBe(401)
+  })
+
+  it("customers' accounts, addresses and markets are not served here: they are the Go backend's", async () => {
+    for (const path of ["account", "addresses", "addresses/a1", "addresses/a1/default", "markets/nairobi-ke"]) {
+      for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
+        expect((await call(`/api/customer/v1/${path}`, { method })).status).toBe(404)
+      }
+    }
   })
 
   it("a public storefront route needs no sign-in", async () => {

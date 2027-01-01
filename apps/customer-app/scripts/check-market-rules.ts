@@ -1,7 +1,7 @@
 /*
  * Assertions for the two pure rules market navigation rests on — the
- * per-market delivery cookie and `resolveMarketChoice`. This app has no test
- * runner; these need no DOM and no network, so a plain script is enough.
+ * per-market delivery cookie and `resolveMarketChoice`. They need
+ * no DOM and no network, so a plain script is enough.
  *
  *   pnpm dlx tsx scripts/check-market-rules.ts
  */
@@ -20,8 +20,8 @@ function check(label: string, ok: boolean, detail?: unknown) {
 }
 
 const address = (id: string, citySlug: string): CustomerAddress => ({
-  id, label: id, addressLine1: `${id} street`, addressLine2: null, city: "x", postalCode: null,
-  countryId: "ke", latitude: 0, longitude: 0, isDefault: false, createdAt: "2026-01-01T00:00:00Z",
+  id, label: id, addressLine1: `${id} street`, addressLine2: null, city: "x", postalCode: null, deliveryInstructions: null,
+  countryId: "ke", latitude: 0, longitude: 0, isDefault: false, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
   serviceability: {
     status: "ELIGIBLE", isEligible: true, marketplaceAreaId: citySlug, marketName: citySlug, zoneName: "Zone", countryId: "ke",
   },
