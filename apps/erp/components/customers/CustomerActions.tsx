@@ -13,6 +13,9 @@ import {
 import { send } from "@/lib/api/send"
 import type { CustomerDetail } from "@/types"
 
+/** The account is no longer as the page shows it. */
+const MOVED_ON = ["STATUS_CHANGED", "ALREADY_SUSPENDED", "NOT_SUSPENDED", "CUSTOMER_DELETED"]
+
 type Subject = Pick<CustomerDetail, "id" | "email" | "status" | "emailVerified" | "capabilities">
 
 /**
@@ -43,13 +46,14 @@ export function CustomerActions({ customer: c }: { customer: Subject }) {
     setError(null)
     const res = await send(`/api/customers/${c.id}/${suspend ? "suspend" : "reinstate"}`, "POST", suspend ? { reason: reason.trim() } : {})
     setBusy(false)
-    if (!res.ok) {
+    if (!res.ok && !(res.code && MOVED_ON.includes(res.code))) {
       setError(res.message)
-      // Someone else decided first, or it is not there any more: show what is true now.
-      if (res.code === "STATUS_CHANGED" || res.code === "ALREADY_SUSPENDED" || res.code === "NOT_SUSPENDED") router.refresh()
       return
     }
-    toast.success(suspend ? "Customer suspended" : deleted ? "Email restriction lifted" : "Customer reinstated")
+    // Decided, or someone else decided first. Either way the dialog closes before the
+    // page shows what is true now: left open, it would become the opposite action.
+    if (res.ok) toast.success(suspend ? "Customer suspended" : deleted ? "Email restriction lifted" : "Customer reinstated")
+    else toast.error(res.message)
     setOpen(false)
     setReason("")
     router.refresh()

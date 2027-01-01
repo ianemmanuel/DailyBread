@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AdminPermissions } from "@repo/types/admin-app"
+import { toast } from "sonner"
 import { button, byText, cleanup, click, jsonResponse, render, type } from "@/test/dom"
 import { customerName, eventTitle, lookupBody } from "@/lib/customers"
 import { navSections } from "@/utils/constants/nav-items"
@@ -14,6 +15,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const fetchMock = vi.fn()
 beforeEach(() => {
   refresh.mockReset()
+  vi.mocked(toast.error).mockReset()
   fetchMock.mockReset()
   vi.stubGlobal("fetch", fetchMock)
 })
@@ -51,13 +53,33 @@ describe("customer actions", () => {
   })
 
   it("keeps the dialog open on a refusal, and shows it", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(409, { code: "STATUS_CHANGED", message: "It changed." }))
+    fetchMock.mockResolvedValue(jsonResponse(403, { code: "CUSTOMER_SCOPE_FORBIDDEN", message: "Not yours to do." }))
     render(<CustomerActions customer={customer({ status: "SUSPENDED", capabilities: { canSuspend: false, canReinstate: true } })} />)
     await click(button("Reinstate"))
     await click(confirm())
     expect(sent().url).toBe("/api/customers/c1/reinstate")
-    expect(byText("It changed.", "[role=alert]")).not.toBeNull()
-    expect(refresh).toHaveBeenCalled()
+    expect(byText("Not yours to do.", "[role=alert]")).not.toBeNull()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  // Left open, it would turn into the opposite action once the page is refreshed, and
+  // pressing again would undo what the other admin had just decided.
+  it.each([
+    ["ALREADY_SUSPENDED", "ACTIVE", "Suspend"],
+    ["CUSTOMER_DELETED", "ACTIVE", "Suspend"],
+    ["NOT_SUSPENDED", "SUSPENDED", "Reinstate"],
+    ["STATUS_CHANGED", "SUSPENDED", "Reinstate"],
+  ] as const)("closes, says so and refreshes when someone else decided first (%s)", async (code, status, act) => {
+    fetchMock.mockResolvedValue(jsonResponse(409, { code, message: "Somebody was first." }))
+    const suspend = act === "Suspend"
+    render(<CustomerActions customer={customer({ status, capabilities: { canSuspend: suspend, canReinstate: !suspend } })} />)
+    await click(button(act))
+    if (suspend) await type(document.querySelector("#customer-reason"), "Chargebacks")
+    await click(confirm())
+    expect(document.querySelector("[role=alertdialog]")).toBeNull()
+    expect(toast.error).toHaveBeenCalledWith("Somebody was first.")
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it("calls it what it is for a deleted account", async () => {
