@@ -18,6 +18,7 @@ export type {
   SelectCustomerMarketRequest,
   CustomerAddress,
   UpsertCustomerAddressRequest,
+  UpdateCustomerAddressRequest,
 
   // Coverage
   Serviceability,

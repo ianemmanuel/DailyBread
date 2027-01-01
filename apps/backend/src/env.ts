@@ -29,9 +29,6 @@ const envSchema = z.object({
   //* (and its Svix secret) is served by the Go backend since the 8E cutover.
   CLERK_CUSTOMER_ISSUER: issuerUrl(),
   CLERK_CUSTOMER_JWKS_URL: z.string().url(),
-  //* Who a suspended customer is told to contact. The Go backend reads the same
-  //* variable and says the same words. Required in production (checked below).
-  CUSTOMER_SUPPORT_EMAIL: z.preprocess(emptyAsUnset, z.string().email().optional()),
 
   //* Merchant module
   CLERK_MERCHANT_ISSUER: issuerUrl(),
@@ -261,11 +258,6 @@ function loadEnv() {
       "✗ CLERK_AUTHORIZED_PARTIES is required when NODE_ENV=production — the comma-separated origins " +
       "of the customer app, merchant dashboard and ERP (Clerk's azp check)",
     )
-    process.exit(1)
-  }
-
-  if (parsed.data.NODE_ENV === "production" && !parsed.data.CUSTOMER_SUPPORT_EMAIL) {
-    console.error("✗ CUSTOMER_SUPPORT_EMAIL is required when NODE_ENV=production")
     process.exit(1)
   }
 
