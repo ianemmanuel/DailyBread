@@ -3,12 +3,12 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertCircle, ArrowRight, Check, Loader2, Plus, Star, Trash2 } from "lucide-react"
+import { AlertCircle, ArrowRight, Check, Loader2, Pencil, Plus, Star, Trash2 } from "lucide-react"
 import type { CustomerAddress } from "@repo/types/customer-app"
 
 import { AddressLine } from "@/components/account/AddressSummary"
 import { Button } from "@/components/ui/button"
-import { clientFetch } from "@/lib/api/client"
+import { ClientApiError, clientFetch } from "@/lib/api/client"
 import { customerErrorMessage } from "@/lib/api/error-copy"
 import { deliverToAddress } from "@/lib/market/actions"
 
@@ -22,6 +22,8 @@ import { deliverToAddress } from "@/lib/market/actions"
  *                    device has chosen nothing — on a new laptop, after
  *                    clearing cookies. Making Kilimani the Nairobi default
  *                    leaves the Mombasa default where it was.
+ *
+ * Editing one is its own page, with the map.
  *
  * Adding an address is a link to that city's map, never a form here: an
  * address is a pin, and the location page is the one place a pin is made.
@@ -50,6 +52,8 @@ export function AddressBook({ groups }: { groups: AddressGroup[] }) {
       router.refresh()
     } catch (err) {
       setError(customerErrorMessage(err, "That didn't work. Please try again."))
+      /* Removed or moved somewhere else meanwhile: show what is there now. */
+      if (err instanceof ClientApiError && (err.status === 404 || err.status === 409)) router.refresh()
     } finally {
       setBusy(null)
     }
@@ -136,6 +140,12 @@ export function AddressBook({ groups }: { groups: AddressGroup[] }) {
                           Make default for {group.cityName}
                         </Button>
                       )}
+                      <Button asChild size="sm" variant="ghost" className="rounded-full">
+                        <Link href={`/account/addresses/${address.id}`}>
+                          <Pencil aria-hidden className="size-3.5" />
+                          Edit
+                        </Link>
+                      </Button>
                       <Button
                         type="button"
                         size="sm"

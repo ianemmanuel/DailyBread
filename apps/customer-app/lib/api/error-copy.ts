@@ -42,7 +42,15 @@ const COPY: Record<string, string> = {
   INCOMPLETE_LOCATION: "That map location didn't come through. Move the pin and try again.",
   COUNTRY_MISMATCH: "That pin isn't in the country you chose. Move it, or pick the right country.",
   ADDRESS_NOT_FOUND: "We couldn't find that address — it may have been removed.",
+  ADDRESS_CHANGED:
+    "This address was changed somewhere else. We've loaded the latest: check it and save again.",
+  ADDRESS_ALREADY_SAVED: "You already have another address saved exactly like this one.",
+  ADDRESS_OUTSIDE_MARKETS: "That address is no longer inside a city we deliver in.",
   ADDRESS_NOT_PINNED: "That address has no map location yet. Open it and drop a pin.",
+
+  // ── Your cities ──────────────────────────────────────────────────────────
+  MARKET_HAS_ADDRESSES: "You still have addresses saved in this city. Remove them first, then the city.",
+  MARKET_NOT_FOUND: "We don't deliver in that city any more.",
 
   // ── Infrastructure ───────────────────────────────────────────────────────
   BACKEND_URL_MISSING: "We can't reach DailyBread right now. Please try again shortly.",

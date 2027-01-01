@@ -35,8 +35,10 @@ export interface CustomerDetail extends CustomerRow {
   suspensionReason    : string | null
   /** A new account with the same verified email starts suspended. */
   holdsBackNewAccounts: boolean
-  /** The markets they chose, among those this admin covers. */
+  /** The markets they chose or have an address in, and how many addresses they have
+   *  saved: both only as far as this admin covers. Never what an address says. */
   markets             : { id: string; name: string }[]
+  savedAddressCount   : number
   /** The suspended account this one was matched to by a verified email. */
   recreatedFrom       : RelatedCustomer | null
   recreatedAs         : RelatedCustomer[]

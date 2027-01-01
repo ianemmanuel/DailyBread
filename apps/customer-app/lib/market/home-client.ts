@@ -19,3 +19,8 @@ export function fetchHomeMarket(): Promise<HomeMarketResponse> {
   promise.catch(() => { inflight = null })
   return promise
 }
+
+/** The customer just changed their cities: ask again. */
+export function forgetHomeMarket(): void {
+  inflight = null
+}

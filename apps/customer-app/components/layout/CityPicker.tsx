@@ -6,13 +6,13 @@ import { usePathname, useRouter } from "next/navigation"
 import { ArrowRight, Check, ChevronDown, ChevronsUpDown, Loader2, MapPin, Star } from "lucide-react"
 import type { Market } from "@repo/types/customer-app"
 
-import { MARKET_CHANGED_EVENT } from "@/components/city/RememberMarket"
 import { Button } from "@/components/ui/button"
 import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { clientFetch } from "@/lib/api/client"
+import { MARKET_CHANGED_EVENT } from "@/lib/market/actions"
 import { fetchHomeMarket } from "@/lib/market/home-client"
 import { citySlugFromPath } from "@/constants/links/nav-links"
 import { LAST_MARKET_COOKIE, parseLastMarket } from "@/lib/location/cookie"
@@ -56,8 +56,8 @@ import { cn } from "@/lib/utils"
  * A signed-out visitor has no "your cities", so the city this device was last
  * in is offered as "Recently visited" instead.
  *
- * Choosing a city only NAVIGATES; it carries no delivery point (each market
- * keeps its own choice). The list loads when the picker OPENS.
+ * Picking a city only NAVIGATES: it does not make it one of "your cities" (its page
+ * offers that), and it carries no delivery point (each market keeps its own choice). The list loads when the picker OPENS.
  */
 
 const SEARCH_THRESHOLD = 8
@@ -117,12 +117,17 @@ export function CityPicker({ className }: { className?: string }) {
   React.useEffect(() => {
     if (currentSlug) return
     let cancelled = false
-    fetchHomeMarket()
-      .then((answer) => {
-        if (!cancelled) setHome(answer && { slug: answer.slug, name: answer.name, isDefault: answer.isDefault })
-      })
-      .catch(() => { /* The cookie's guess stands. */ })
-    return () => { cancelled = true }
+    const ask = () => {
+      fetchHomeMarket()
+        .then((answer) => {
+          if (!cancelled) setHome(answer && { slug: answer.slug, name: answer.name, isDefault: answer.isDefault })
+        })
+        .catch(() => { /* The cookie's guess stands. */ })
+    }
+    ask()
+    /* Their cities changed on this very page (the account page). */
+    window.addEventListener(MARKET_CHANGED_EVENT, ask)
+    return () => { cancelled = true; window.removeEventListener(MARKET_CHANGED_EVENT, ask) }
   }, [currentSlug, pathname])
 
   async function load() {

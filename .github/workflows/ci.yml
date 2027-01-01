@@ -142,6 +142,9 @@ jobs:
           R2_PUBLIC_ENDPOINT: ""
           R2_PUBLIC_CDN_URL: ""
 
+      - name: Customer App tests (vitest)
+        run: pnpm --filter customer-app test
+
       - name: db:check (schema.prisma describes the Atlas-built database)
         run: pnpm db:check
 
