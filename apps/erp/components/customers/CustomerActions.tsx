@@ -70,7 +70,7 @@ export function CustomerActions({ customer: c }: { customer: Subject }) {
       <AlertDialog open={open} onOpenChange={(o) => { if (!busy) setOpen(o) }}>
         <AlertDialogContent className="rounded-2xl">
           <AlertDialogHeader>
-            <AlertDialogTitle>{act}: {c.email}</AlertDialogTitle>
+            <AlertDialogTitle>{c.email ? `${act}: ${c.email}` : act}</AlertDialogTitle>
             <AlertDialogDescription>{says}</AlertDialogDescription>
           </AlertDialogHeader>
 

@@ -76,6 +76,24 @@ export default async function CustomersPage({ searchParams }: PageProps) {
         </div>
       ) : <FetchError context="the customer figures" message="Reload the page to try again." />}
 
+      {!!summary?.signInRemovalsPending && (
+        <p role="status" className="admin-card text-sm text-muted-foreground">
+          {summary.signInRemovalsPending === 1
+            ? "1 closed account still has its sign-in at Clerk."
+            : `${summary.signInRemovalsPending.toLocaleString()} closed accounts still have their sign-ins at Clerk.`}
+          {" "}Deleting them is retried automatically; none of them can be used. If this stays, tell an engineer.
+        </p>
+      )}
+
+      {!!summary?.signInRemovalsFailed && (
+        <p role="alert" className="admin-card text-sm text-destructive">
+          {summary.signInRemovalsFailed === 1
+            ? "1 closed account's sign-in could not be deleted at Clerk and is no longer retried."
+            : `${summary.signInRemovalsFailed.toLocaleString()} closed accounts' sign-ins could not be deleted at Clerk and are no longer retried.`}
+          {" "}Tell an engineer. None of them can be used.
+        </p>
+      )}
+
       <CustomerLookup />
 
       <TableFilterBar

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { send } from "@/lib/api/send"
-import { customerName, lookupBody } from "@/lib/customers"
+import { customerTitle, lookupBody } from "@/lib/customers"
 import type { CustomerLookupResult } from "@/types"
 import { CustomerStatusBadge } from "./CustomerStatusBadge"
 
@@ -61,7 +61,7 @@ export function CustomerLookup() {
             {found.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">{customerName(c) ?? "No name given"}</p>
+                  <p className="truncate text-sm font-medium text-foreground">{customerTitle(c)}</p>
                   <p className="truncate text-xs text-muted-foreground">{[c.email, c.phone].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="flex items-center gap-3">

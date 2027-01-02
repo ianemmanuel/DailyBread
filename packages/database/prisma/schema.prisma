@@ -3414,8 +3414,10 @@ model ConsumerAccount {
   //* The identity provider's subject — see AdminUser.externalAuthId.
   externalAuthId   String         @unique
   //* Unique among accounts that are not DELETED: partial index
-  //* "ConsumerAccount_email_active_key" (Go backend, ADR-0006 §6).
-  email            String
+  //* "ConsumerAccount_email_active_key" (Go backend, ADR-0006 §6). Null exactly when
+  //* the account is DELETED, and then so are the names and the phone: CHECK
+  //* "ConsumerAccount_erased_when_deleted_check".
+  email            String?
   //* Whether Clerk had verified the email when it last told the Go backend of it.
   emailVerified    Boolean        @default(false)
   //* DailyBread's own (the customer edits them; Clerk gives them once, at sign-up).

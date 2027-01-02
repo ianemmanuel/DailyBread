@@ -234,6 +234,7 @@ export const AdminPermissions = {
   CUSTOMERS_ORDERS_REFUND     : "customers:orders:refund",
   CUSTOMERS_ACCOUNTS_SUSPEND  : "customers:accounts:suspend",
   CUSTOMERS_ACCOUNTS_REINSTATE: "customers:accounts:reinstate",
+  CUSTOMERS_ACCOUNTS_CLOSE    : "customers:accounts:close",
 
   // ── Orders ────────────────────────────────────────────────────────────────
   ORDERS_ALL_READ             : "orders:all:read",

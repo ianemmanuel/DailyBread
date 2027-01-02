@@ -109,6 +109,16 @@ export default async function AccountPage() {
           </div>
         </section>
       )}
+
+      <section aria-labelledby="account-close-title" className="space-y-3 border-t border-border pt-8">
+        <h2 id="account-close-title" className="heading-md">Close your account</h2>
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+          This erases your details, addresses and cities for good. You&apos;ll see what it means before anything happens.
+        </p>
+        <Button asChild variant="outline" className="h-11 rounded-full px-6">
+          <Link href="/account/close">Close account</Link>
+        </Button>
+      </section>
     </div>
   )
 }

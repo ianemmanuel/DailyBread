@@ -5,7 +5,8 @@ export type CustomerStatus = "ACTIVE" | "SUSPENDED" | "DELETED"
 
 export interface CustomerRow {
   id          : string
-  email       : string
+  /** Null on a deleted account, as are the names and the phone: they were erased. */
+  email       : string | null
   firstName   : string | null
   lastName    : string | null
   /** A name from before there were two, as it was given. Never cut into parts. */
@@ -20,12 +21,31 @@ export interface CustomerRow {
 
 export interface CustomerList { customers: CustomerRow[]; total: number; page: number; pageSize: number; totalPages: number }
 
-export interface CustomerSummary { active: number; suspended: number; nameIncomplete: number; joinedLast30Days: number }
+export interface CustomerSummary { active: number; suspended: number; nameIncomplete: number; joinedLast30Days: number
+  /** Closed accounts whose sign-in is not deleted at Clerk: still retried, and given up
+   *  on. Only a global admin's. */
+  signInRemovalsPending?: number
+  signInRemovalsFailed? : number
+}
 
 /** `inReach`: whether the asking admin may open them, or was only told of them. */
 export interface CustomerLookupResult { customers: (CustomerRow & { inReach: boolean })[] }
 
 export interface RelatedCustomer { id: string; status: CustomerStatus; createdAt: string }
+
+/** Who had an account closed: themselves, support, or nobody: their sign-in was deleted
+ *  at Clerk, or was found gone when someone else signed up with the email. */
+export type ClosureCause = "CUSTOMER" | "SUPPORT" | "CLERK" | "EMAIL_RELEASED"
+
+export interface CustomerClosure {
+  /** Null: closed before this was recorded. */
+  cause   : ClosureCause | null
+  /** The admin and what they gave as the reason, when it was SUPPORT. */
+  closedBy: string | null
+  reason  : string | null
+  /** Their sign-in at Clerk: gone, being retried, in need of somebody, or not recorded. */
+  signIn  : "REMOVED" | "PENDING" | "FAILED" | "UNKNOWN"
+}
 
 export interface CustomerDetail extends CustomerRow {
   emailVerified       : boolean
@@ -42,7 +62,9 @@ export interface CustomerDetail extends CustomerRow {
   /** The suspended account this one was matched to by a verified email. */
   recreatedFrom       : RelatedCustomer | null
   recreatedAs         : RelatedCustomer[]
-  capabilities        : { canSuspend: boolean; canReinstate: boolean }
+  /** Null on an account that is open. */
+  closure             : CustomerClosure | null
+  capabilities        : { canSuspend: boolean; canReinstate: boolean; canClose: boolean }
 }
 
 export interface CustomerEvent {
@@ -53,6 +75,8 @@ export interface CustomerEvent {
   /** Which details changed. What they said is not kept. */
   fields   : string[]
   reason   : string | null
+  /** Why an account was closed; null on any other event. */
+  cause    : ClosureCause | null
   createdAt: string
 }
 

@@ -29,6 +29,7 @@ const COPY: Record<string, string> = {
   // CUSTOMER_SUSPENDED is not here on purpose: the backend's own sentence names
   // who to contact.
   CUSTOMER_DELETED: "This account was closed, so it can no longer be used.",
+  ACKNOWLEDGEMENT_REQUIRED: "Tick the box first, so we know you understand this can't be undone.",
   PROFILE_CHANGED:
     "Your details were changed somewhere else. We've loaded the latest: check them and save again.",
 

@@ -5,10 +5,11 @@ import { AdminPermissions } from "@repo/types/admin-app"
 import { adminFetch, ApiCallError } from "@/lib/api"
 import { getAdminSession } from "@/lib/auth/session"
 import { getScopeTier } from "@/lib/auth/scope-tier"
-import { customerName, eventActor, eventTitle } from "@/lib/customers"
+import { closedHow, customerTitle, eventActor, eventTitle, SIGN_IN_REMOVAL } from "@/lib/customers"
 import { BackButton } from "@/components/shared/BackButton"
 import { FetchError } from "@/components/shared/FetchError"
 import { TablePagination } from "@/components/shared/TablePagination"
+import { CloseCustomer } from "@/components/customers/CloseCustomer"
 import { CustomerActions } from "@/components/customers/CustomerActions"
 import { CustomerStatusBadge } from "@/components/customers/CustomerStatusBadge"
 import type { CustomerDetail, CustomerHistory, RelatedCustomer } from "@/types"
@@ -43,20 +44,27 @@ export default async function CustomerPage({ params, searchParams }: Props) {
   ])
   if (!c) notFound()
 
-  const name = customerName(c)
+  const deleted = c.status === "DELETED"
   // The server answers for the admin's own area only, so the figures say so.
   const within = getScopeTier(session) === "GLOBAL" ? "" : " in your area"
   const details: [string, string][] = [
-    ["First name", c.firstName ?? "—"],
-    ["Last name", c.lastName ?? "—"],
-    ...(c.fullName && !c.nameComplete ? [["Name as first given", c.fullName] as [string, string]] : []),
-    ["Email", `${c.email} (${c.emailVerified ? "verified" : "not verified"})`],
-    ["Phone", c.phone ? `${c.phone} (not verified)` : "—"],
     ["Joined", when(c.createdAt)],
     ["Last changed", when(c.updatedAt)],
-    [`Markets${within}`, c.markets.map((m) => m.name).join(", ") || "—"],
-    [`Saved addresses${within}`, String(c.savedAddressCount)],
   ]
+  // Of a deleted account there is nothing else: a dash would read as never given.
+  if (!deleted) {
+    details.unshift(
+      ["First name", c.firstName ?? "—"],
+      ["Last name", c.lastName ?? "—"],
+      ...(c.fullName && !c.nameComplete ? [["Name as first given", c.fullName] as [string, string]] : []),
+      ["Email", `${c.email} (${c.emailVerified ? "verified" : "not verified"})`],
+      ["Phone", c.phone ? `${c.phone} (not verified)` : "—"],
+    )
+    details.push(
+      [`Markets${within}`, c.markets.map((m) => m.name).join(", ") || "—"],
+      [`Saved addresses${within}`, String(c.savedAddressCount)],
+    )
+  }
 
   return (
     <div className="page-content animate-slide-up">
@@ -65,12 +73,19 @@ export default async function CustomerPage({ params, searchParams }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">{name ?? "No name given"}</h1>
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">{customerTitle(c)}</h1>
             <CustomerStatusBadge status={c.status} />
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">{c.email}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {c.email ?? (c.holdsBackNewAccounts
+              ? "Their name, phone, addresses and markets were erased. Their email is kept only to hold back new accounts, until that is lifted."
+              : "Their name, email, phone, addresses and markets were erased.")}
+          </p>
         </div>
-        <CustomerActions customer={c} />
+        <div className="flex flex-wrap gap-2">
+          <CustomerActions customer={c} />
+          <CloseCustomer customer={c} />
+        </div>
       </div>
 
       {!c.nameComplete && c.status === "ACTIVE" && (
@@ -82,16 +97,32 @@ export default async function CustomerPage({ params, searchParams }: Props) {
       {(c.status !== "ACTIVE" || c.holdsBackNewAccounts || c.recreatedFrom || c.recreatedAs.length > 0) && (
         <section className="admin-card space-y-3" aria-labelledby="standing-title">
           <h2 id="standing-title" className="text-sm font-semibold text-foreground">Standing</h2>
-          {c.deletedAt && <p className="text-sm text-foreground">Deleted {when(c.deletedAt)}.</p>}
+          {deleted && (
+            <p className="text-sm text-foreground">
+              {closedHow(c.closure?.cause ?? null)}{c.deletedAt && `, ${when(c.deletedAt)}`}.
+            </p>
+          )}
+          {c.closure?.cause === "SUPPORT" && (
+            <div>
+              <p className="text-xs text-muted-foreground">Reason (internal), given by {c.closure.closedBy ?? "a former admin"}</p>
+              <p className="whitespace-pre-wrap text-sm text-foreground">{c.closure.reason ?? "—"}</p>
+            </div>
+          )}
+          {c.closure && (
+            <div>
+              <p className="text-xs text-muted-foreground">Their sign-in</p>
+              <p className={`text-sm ${c.closure.signIn === "FAILED" ? "text-destructive" : "text-foreground"}`}>{SIGN_IN_REMOVAL[c.closure.signIn]}</p>
+            </div>
+          )}
           {c.suspendedAt && <p className="text-sm text-foreground">Suspended {when(c.suspendedAt)}.</p>}
           {c.suspensionReason && (
             <div>
-              <p className="text-xs text-muted-foreground">Reason (internal: the customer is not told it)</p>
+              <p className="text-xs text-muted-foreground">{deleted ? "Reason for the suspension" : "Reason"} (internal: the customer is not told it)</p>
               <p className="whitespace-pre-wrap text-sm text-foreground">{c.suspensionReason}</p>
             </div>
           )}
           {c.holdsBackNewAccounts && (
-            <p className="text-sm text-muted-foreground">A new account that verifies this email starts suspended, until it is reviewed.</p>
+            <p className="text-sm text-muted-foreground">A new account that verifies {deleted ? "the email it had" : "this email"} starts suspended, until it is reviewed.</p>
           )}
           {c.recreatedFrom && (
             <div>
