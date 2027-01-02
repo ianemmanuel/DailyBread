@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { TablePagination } from "@/components/shared/TablePagination"
-import { customerName } from "@/lib/customers"
+import { customerName, customerTitle } from "@/lib/customers"
 import type { CustomerList } from "@/types"
 import { CustomerStatusBadge } from "./CustomerStatusBadge"
 
@@ -40,10 +40,10 @@ export function CustomersTable({ result, params }: { result: CustomerList; param
                 <TableCell>
                   <Link href={`/customers/${c.id}`} className="group block min-w-0">
                     <p className="truncate font-medium text-foreground transition-colors group-hover:text-primary">
-                      {customerName(c) ?? "No name given"}
+                      {customerTitle(c)}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {c.email}
+                      {c.email ?? "Details erased"}
                       {!c.nameComplete && customerName(c) && " · name incomplete"}
                     </p>
                   </Link>

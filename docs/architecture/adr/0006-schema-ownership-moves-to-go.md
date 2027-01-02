@@ -40,6 +40,7 @@ ADR-0004 kept Prisma as the schema owner until Express is retired. The product o
    | `MenuSection_merchantId_name_live_key` | partial unique index | section names unique among live rows |
    | `MerchantUser_email_active_key` | partial unique index | merchant user emails unique among non-deleted rows (`WHERE NOT "isDeleted"`); Go ADR-0002 §2.9, slice 8E |
    | `ConsumerAccount_email_active_key` | partial unique index | customer emails unique among accounts that are not `DELETED`; Go ADR-0002 §2.9, slice 8E |
+   | `ConsumerAccount_erased_when_deleted_check` | CHECK | a `DELETED` customer has no email, name or phone, and any other has an email; Go ADR-0002 §9, Customer Part 3. Prisma only sees that `email` is nullable |
    | `MerchantDocument_…_current_key`, `…_pending_key` (merchant), `…_applicationId_documentTypeId_current_key`; `OutletDocument_…_current_key`, `…_pending_key` | partial unique indexes | one document in force and one waiting per owner and document type; merchant PLAN Part 3 |
    | `DocumentRequirement_open_key` | partial unique index on expressions | one open-ended version per document type, city, business type and operating format; Part 3 |
    | `MerchantSuspension_merchantId_compliance_open_key`, `OutletSuspension_outletId_compliance_open_key` | partial unique indexes | one open compliance suspension per merchant and outlet; Part 3 |
